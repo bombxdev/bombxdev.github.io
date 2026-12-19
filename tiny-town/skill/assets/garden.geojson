@@ -1,0 +1,75 @@
+{
+  "type": "FeatureCollection",
+  "title": "สวนริมคลอง",
+  "subtitle": "CANAL GARDEN",
+  "credit": "Fictional coordinates · Tiny Town",
+  "seed": 122,
+  "roofs": ["#395e65", "#488e88", "#e59648"],
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "kind": "road"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [100, 14.002],
+          [100.002, 14.0017],
+          [100.004, 14.002]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "kind": "road"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [100, 14.0008],
+          [100.002, 14.00055],
+          [100.004, 14.0008]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "kind": "road"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [100.001, 14],
+          [100.001, 14.0024]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "kind": "river"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [100, 14.0014],
+          [100.002, 14.0011],
+          [100.004, 14.0014]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "kind": "market"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [100.0025, 14.00025]
+      }
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tiny Town"
+  short_description: "Build animated Three.js towns from a sketch or GeoJSON"
+  default_prompt: "Use $tiny-town to build a miniature Thai riverside town with a market and moving boats."
