@@ -1,7 +1,7 @@
 const point = (p) => Array.isArray(p) && p.length >= 2 && p.slice(0, 2).every(Number.isFinite)
 export const KINDS = [
   'temple', 'market', 'church', 'mall', 'station', 'school', 'police', 'clocktower', 'fountain',
-  'reclining', 'airport', 'central', 'university', 'buddha', 'floating', 'stadium',
+  'reclining', 'airport', 'central', 'university', 'buddha', 'floating', 'stadium', 'hospital', 'bus',
 ]
 const fail = (message) => {
   throw new Error(message)
@@ -10,8 +10,8 @@ export function layout(data) {
   if (!data || typeof data !== 'object') fail('Expected a town or a FeatureCollection')
   const input = data.type === 'FeatureCollection' ? project(data) : data
   const { roads, rivers = [], rails = [], size = [80, 46], landmarks = [], seed = 72 } = input
-  if (!point(size) || size.length !== 2 || size.some((n) => n < 12 || n > 200))
-    fail('Set size to [width,depth] between 12 and 200')
+  if (!point(size) || size.length !== 2 || size.some((n) => n < 12 || n > 260))
+    fail('Set size to [width,depth] between 12 and 260')
   if (!Array.isArray(roads) || !roads.length || !Array.isArray(rivers) || !Array.isArray(rails))
     fail('Supply at least one road and an optional rivers array')
   if (!Number.isInteger(seed)) fail('Use an integer seed')
@@ -26,7 +26,7 @@ export function layout(data) {
         fail('Remove consecutive duplicate points')
     segments += line.length - 1
   }
-  if (segments > 1200) fail('Crop or simplify the district to at most 1200 segments')
+  if (segments > 2400) fail('Crop or simplify the district to at most 2400 segments')
   if (!Array.isArray(landmarks) || landmarks.length > 30) fail('Use up to 30 landmarks')
   for (const l of landmarks)
     if (
@@ -51,7 +51,7 @@ export function layout(data) {
     if (input[k] !== undefined && (!Array.isArray(input[k]) || !input[k].every((n) => typeof n === 'string')))
       fail(k + ' must be an array of text')
   const extras = {}
-  for (const k of ['overpasses', 'hills', 'fields', 'labels']) {
+  for (const k of ['overpasses', 'hills', 'fields', 'labels', 'ponds', 'noCrossing']) {
     const v = input[k] ?? []
     if (!Array.isArray(v) || !v.every((o) => o && typeof o === 'object' && inside(o.at ?? o.from ?? [0, 0])))
       fail(k + ' must be an array of objects placed on the board')
@@ -61,9 +61,23 @@ export function layout(data) {
     if (!Number.isInteger(o.road) || !roads[o.road] || !inside(o.from) || !inside(o.to))
       fail('Each overpass needs road index, from and to on the board')
   if (input.cityRadius !== undefined && !Number.isFinite(input.cityRadius)) fail('cityRadius must be a number')
+  if (input.detail !== undefined && !(input.detail >= 0.2 && input.detail <= 1)) fail('detail must be 0.2-1')
+  if (input.cityCenter !== undefined && !inside(input.cityCenter)) fail('cityCenter must be on the board')
+  for (const [k, n, ok] of [
+    ['roadClass', roads.length, (v) => v === 'major' || v === 'minor'],
+    ['riverWidths', rivers.length, (v) => Number.isFinite(v) && v > 0 && v < 10],
+  ])
+    if (input[k] !== undefined && (!Array.isArray(input[k]) || input[k].length !== n || !input[k].every(ok)))
+      fail(k + ' must match its lines one for one')
   return {
+    roadClass: input.roadClass,
+    riverWidths: input.riverWidths,
+    detail: input.detail ?? 1,
+    cityCenter: input.cityCenter ?? [0, 0],
+    scale: input.scale,
     ...extras,
     cityRadius: input.cityRadius,
+    mainStreet: input.mainStreet && inside(input.mainStreet.at) ? input.mainStreet : undefined,
     size,
     roads,
     rivers,
