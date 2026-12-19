@@ -16,7 +16,7 @@ sun.castShadow = true
 const [W, D] = town.size,
   R = Math.hypot(W, D) / 2 + 3
 Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 200 })
-sun.shadow.mapSize.set(2048, 2048)
+sun.shadow.mapSize.set(4096, 4096)
 sun.shadow.bias = -0.00025
 sun.shadow.normalBias = 0.035
 scene.add(sun, sky)
@@ -85,6 +85,64 @@ const rivers = town.rivers.map(path),
 const water = rivers.flatMap((r) => r.parts),
   streets = roads.flatMap((r) => r.parts),
   tracks = rails.flatMap((r) => r.parts)
+function nearest(route, [px, pz]) {
+  let best = Infinity,
+    at = 0
+  for (let n = 0; n <= route.length; n += 0.05) {
+    const [x, z] = route.at(n),
+      d = hypot(x - px, z - pz)
+    if (d < best) [best, at] = [d, n]
+  }
+  return at
+}
+const smoothstep = (f) => f * f * (3 - 2 * f)
+// elevated road spans (overpasses): lift[i](n) is the deck height along road i
+const lift = roads.map(() => () => 0)
+const spans = (town.overpasses || []).map((o) => {
+  const road = roads[o.road]
+  let n0 = nearest(road, o.from),
+    n1 = nearest(road, o.to)
+  if (n0 > n1) [n0, n1] = [n1, n0]
+  const h = o.height || 1.75,
+    ramp = 7
+  const prev = lift[o.road]
+  lift[o.road] = (n) =>
+    max(prev(n), n < n0 || n > n1 ? 0 : h * smoothstep(clamp(min(n - n0, n1 - n) / ramp, 0, 1)))
+  return { ...o, n0, n1 }
+})
+// terrain hills
+const hills = town.hills || []
+function hillAt(x, z) {
+  let y = 0
+  for (const { at, r, h } of hills) {
+    const q = ((x - at[0]) / r[0]) ** 2 + ((z - at[1]) / r[1]) ** 2
+    if (q < 1) y = max(y, h * (1 - q) ** 1.25 * (1 + 0.06 * sin(x * 1.3) * cos(z * 1.1)))
+  }
+  return y
+}
+for (const { at, r } of hills) {
+  const geo = new T.PlaneGeometry(r[0] * 2 + 1, r[1] * 2 + 1, 36, 36)
+  geo.rotateX(-PI / 2)
+  const pos = geo.attributes.position,
+    colors = []
+  const low = new T.Color(0x86b552),
+    high = new T.Color(0x3f7a3a),
+    c = new T.Color()
+  let top = 0
+  for (let i = 0; i < pos.count; i++) top = max(top, hillAt(pos.getX(i) + at[0], pos.getZ(i) + at[1]))
+  for (let i = 0; i < pos.count; i++) {
+    const y = hillAt(pos.getX(i) + at[0], pos.getZ(i) + at[1])
+    pos.setY(i, y > 0 ? y : -0.06)
+    c.copy(low).lerp(high, top ? y / top : 0)
+    colors.push(c.r, c.g, c.b)
+  }
+  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  geo.computeVertexNormals()
+  const mesh = new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true, flatShading: true }))
+  mesh.position.set(at[0], 0, at[1])
+  mesh.castShadow = mesh.receiveShadow = true
+  scene.add(mesh)
+}
 function near(x, z, segments, r) {
   return segments.some((p) => {
     const dx = x - p.x,
@@ -132,7 +190,43 @@ for (const road of roads) {
     }
   }
 }
+for (const sp of spans) {
+  const road = roads[sp.road],
+    up = lift[sp.road],
+    step = 0.5
+  for (let n = sp.n0; n < sp.n1; n += step) {
+    const y0 = up(n),
+      y1 = up(n + step),
+      y = (y0 + y1) / 2
+    if (y < 0.05) continue
+    const [x, z, a] = road.at(n + step / 2)
+    const b = frame(x, z, a),
+      pitch = atan2(y1 - y0, step)
+    b(0, y + 0.02, 0, step + 0.04, 0.3, 2.8, 0xcfc6b8, cube, 0, 0, pitch)
+    b(0, y + 0.19, 0, step + 0.04, 0.05, 1.86, 0x6a625a, cube, 0, 0, pitch)
+    for (const side of [-1, 1]) b(0, y + 0.42, side * 1.33, step + 0.04, 0.28, 0.12, 0xe9e1d2, cube, 0, 0, pitch)
+    const k = Math.round((n - sp.n0) / step)
+    if (k % 6 === 3 && y > 0.6 && !near(x, z, tracks, 1.4))
+      b(0, (y - 0.14) / 2, 0, 0.45, y - 0.14, 1.7, 0xb9b1a5)
+    if (k % 2 === 0 && y > 0.4) b(0, y + 0.215, 0, 0.5, 0.01, 0.05, 0xffebc2)
+  }
+}
 for (const rail of rails) {
+  // black steel truss where the railway crosses water (สะพานดำ)
+  for (let n = 0.25, k = 0; n < rail.length; n += 0.5, k++) {
+    const [x, z, a] = rail.at(n)
+    if (!near(x, z, water, 3.3)) continue
+    const b = frame(x, z, a),
+      black = 0x24262b
+    for (const s of [-1, 1]) {
+      b(0, 1.62, s * 1.02, 0.54, 0.12, 0.12, black)
+      b(0, 0.3, s * 1.02, 0.54, 0.14, 0.14, black)
+      if (k % 2 === 0) b(0, 0.96, s * 1.02, 0.09, 1.3, 0.09, black)
+      else b(0, 0.96, s * 1.02, 0.09, 1.5, 0.09, black, cube, 0, 0, 0.42 * (k % 4 === 1 ? 1 : -1))
+    }
+    if (k % 2 === 0) b(0, 1.66, 0, 0.09, 0.09, 2.1, black)
+    b(0, 0.24, 0, 0.54, 0.1, 2.2, 0x3a3c40)
+  }
   strip(rail, 2.1, 0.1, 0xa39788)
   strip(rail, 1.7, 0.115, 0x8a7f74)
   for (let n = 0.2; n < rail.length; n += 0.42) frame(...rail.at(n))(0, 0.13, 0, 0.16, 0.05, 1.45, 0x6b4f3a)
@@ -143,7 +237,7 @@ for (const rail of rails) {
 for (const road of roads)
   for (let n = 0.25; n < road.length; n += 0.5) {
     const [x, z, a] = road.at(n)
-    if (!near(x, z, tracks, 1.0)) continue
+    if (!near(x, z, tracks, 1.0) || lift[roads.indexOf(road)](n) > 0.3) continue
     for (const side of [-1, 1]) {
       const [px, pz] = road.at(n - side * 2.2, side * 1.55)
       const b = frame(px, pz, a)
@@ -154,8 +248,9 @@ for (const road of roads)
   }
 const lots = [],
   rects = []
-function clear(x, z, r) {
+function clear(x, z, r, allowHill) {
   return (
+    (allowHill || hillAt(x, z) < 0.03) &&
     Math.abs(x) + r < W / 2 &&
     Math.abs(z) + r < D / 2 &&
     !near(x, z, water, 3 + r) &&
@@ -344,7 +439,194 @@ function school(b) {
   for (const s of [-1, 1]) b(s * 4.6, 0.5, 3.7, 0.3, 1.0, 0.3, blue)
   b(0, 1.05, 3.7, 9.5, 0.2, 0.2, blue)
 }
+function police(b) {
+  const wall = 0xf1e3c4
+  b(0, 1.3, -0.9, 6.2, 2.6, 3, wall)
+  b(0, 0.12, -0.9, 6.4, 0.24, 3.1, 0x8a6a52)
+  roof(b, 2.6, 6.4, 3.3, 0.75, 0x7a3b2a)
+  for (let i = -2; i <= 2; i++) {
+    for (const y of [0.85, 1.85]) if (i || y > 1) b(i * 1.15, y, 0.62, 0.55, 0.6, 0.06, 'glass')
+    b(i * 1.15 + 0.57, 1.3, 0.64, 0.12, 2.6, 0.08, ivory)
+  }
+  b(0, 0.65, 0.62, 0.9, 1.3, 0.07, 0x5a3a26)
+  b(0, 1.42, 1.15, 2.4, 0.1, 1.1, 0x7a3b2a)
+  for (const s of [-1, 1]) b(s * 1.1, 0.7, 1.62, 0.1, 1.4, 0.1, ivory)
+  b(0, 2.32, 0.66, 2.8, 0.34, 0.08, 0x3b2a20)
+  b(0, 2.32, 0.71, 2.4, 0.1, 0.03, gold)
+  b(0, 2.55, 0.67, 0.42, 0.42, 0.06, gold, disc, PI / 2)
+  b(-2.6, 1.7, 2.3, 0.06, 3.4, 0.06, 0xdddddd)
+  ;[0xa51931, 0xf4f5f8, 0x2d2a4a, 0x2d2a4a, 0xf4f5f8, 0xa51931].forEach((c, i) =>
+    b(-2.16, 3.25 - i * 0.1, 2.3, 0.86, 0.1, 0.03, c),
+  )
+  for (const x of [0.9, 2.3]) {
+    b(x, 0.24, 2.35, 0.5, 0.26, 1.02, 0xf4f4f4)
+    b(x, 0.27, 2.35, 0.51, 0.1, 1.03, 0x5a3a26)
+    b(x, 0.43, 2.3, 0.46, 0.2, 0.6, 0x294658)
+    b(x - 0.1, 0.57, 2.3, 0.12, 0.07, 0.2, 0xd62b2b)
+    b(x + 0.1, 0.57, 2.3, 0.12, 0.07, 0.2, 0x2b5cd6)
+  }
+}
+function clocktower(b) {
+  const cream = 0xf5ecd8
+  b(0, 0.25, 0, 2.2, 0.5, 2.2, 0xdcd3c4)
+  b(0, 3.2, 0, 1.2, 5.4, 1.2, cream)
+  for (const s of [-1, 1]) for (const t of [-1, 1]) b(s * 0.62, 3.2, t * 0.62, 0.18, 5.4, 0.18, gold)
+  for (let y = 1.4; y < 5.5; y += 1.2) for (const s of [-1, 1]) b(0, y, s * 0.61, 0.3, 0.6, 0.04, 'glass')
+  b(0, 6.4, 0, 1.6, 1.5, 1.6, cream)
+  for (const s of [-1, 1]) {
+    b(0, 6.4, s * 0.82, 1.15, 0.06, 1.15, ivory, disc, PI / 2)
+    b(s * 0.82, 6.4, 0, 1.15, 0.06, 1.15, ivory, disc, PI / 2, PI / 2)
+    b(0, 6.55, s * 0.86, 0.06, 0.4, 0.03, 0x22313f)
+    b(s * 0.86, 6.55, 0, 0.03, 0.4, 0.06, 0x22313f)
+    b(0.12, 6.4, s * 0.86, 0.3, 0.06, 0.03, 0x22313f)
+  }
+  b(0, 7.25, 0, 1.9, 0.2, 1.9, gold)
+  b(0, 8.2, 0, 1.4, 1.7, 1.4, 0xc8102e, cone)
+  b(0, 9.2, 0, 0.12, 0.5, 0.12, gold)
+}
+function fountain(b) {
+  b(0, 0.076, 0, 7.6, 0.152, 7.6, 0x726960, disc)
+  b(0, 0.17, 0, 5.2, 0.2, 5.2, 0xe6cd9f, disc)
+  b(0, 0.2, 0, 4.8, 0.22, 4.8, 0x7fb85a, disc)
+  for (let i = 0; i < 12; i++) {
+    const t = (i / 12) * 2 * PI
+    b(cos(t) * 2.05, 0.42, sin(t) * 2.05, 0.32, 0.3, 0.32, pick([0xe85324, 0xffae15, 0xd8433a, 0xf7e3c7]), leaf)
+  }
+  b(0, 0.38, 0, 3.0, 0.32, 3.0, 0xdcd3c4, disc)
+  b(0, 0.5, 0, 2.6, 0.06, 2.6, 0x5dd8cf, disc)
+  b(0, 0.95, 0, 0.36, 1.0, 0.36, ivory, disc)
+  b(0, 1.48, 0, 1.3, 0.12, 1.3, ivory, disc)
+  b(0, 1.53, 0, 1.1, 0.04, 1.1, 0x5dd8cf, disc)
+}
+function reclining(b) {
+  b(0, 0.3, 0, 8.6, 0.6, 4.6, ivory)
+  b(0, 0.62, 0, 8.2, 0.06, 4.2, 0xc8b48a)
+  // the reclining Buddha, head to the west
+  b(-2.9, 1.0, 0.2, 1.1, 0.7, 1.4, 0xc8102e)
+  b(-2.9, 1.35, 0.0, 0.42, 1.0, 0.42, gold)
+  b(-2.9, 1.95, 0.25, 1.1, 1.2, 1.1, gold, leaf)
+  b(-2.9, 2.65, 0.25, 0.45, 0.6, 0.45, gold, cone)
+  b(0.3, 1.25, 0.3, 5.6, 1.15, 1.5, gold)
+  b(0.3, 1.82, 0.3, 5.4, 0.12, 1.2, 0xe0912a)
+  b(3.3, 1.05, 0.3, 0.6, 0.85, 1.3, gold)
+  for (const s of [-1, 1]) for (const t of [-1, 1]) b(s * 3.9, 1.85, t * 2.0, 0.22, 2.5, 0.22, ivory)
+  roof(b, 3.1, 8.8, 4.8, 1.25, 0xcb3d1e)
+  roof(b, 3.9, 6.6, 3.4, 1.0, 0x17815d)
+  for (const s of [-1, 1]) b(s * 4.4, 4.5, 0, 0.26, 0.9, 0.24, gold, cone)
+}
+function airport(b) {
+  b(0, 0.11, 4.2, 26.5, 0.06, 2.4, 0x55595e)
+  for (let u = -12; u <= 12; u += 1.6) b(u, 0.145, 4.2, 0.8, 0.01, 0.1, 0xffffff)
+  for (const e of [-1, 1]) for (let w = -0.9; w <= 0.9; w += 0.3) b(e * 12.6, 0.145, 4.2 + w, 0.6, 0.01, 0.12, 0xffffff)
+  b(-9, 0.1, 2.2, 1.2, 0.05, 3.2, 0x6a6e73)
+  b(9, 0.1, 2.2, 1.2, 0.05, 3.2, 0x6a6e73)
+  b(0, 0.1, 0.9, 19.2, 0.05, 1.2, 0x6a6e73)
+  for (let u = -9; u <= 9; u += 1) b(u, 0.13, 0.9, 0.5, 0.01, 0.06, 0xf2c14e)
+  b(0, 0.1, -1.9, 15, 0.05, 3.6, 0x8a8f94)
+  b(0, 1.0, -5.3, 12.5, 2.0, 3.0, 0xe8eef2)
+  b(0, 1.0, -6.82, 12, 1.4, 0.06, 'glass')
+  b(0, 1.0, -3.78, 12, 1.2, 0.06, 'glass')
+  b(0, 2.12, -5.3, 13.2, 0.24, 3.8, 0x9fb6c8)
+  for (let u = -4.5; u <= 4.5; u += 3) b(u, 0.95, -3.2, 0.45, 0.45, 1.3, 0xd8dde2)
+  b(0, 2.5, -6.75, 4.4, 0.45, 0.1, 0x2f5d8a)
+  b(0, 2.5, -6.8, 3.8, 0.15, 0.04, 0xffffff)
+  b(8.6, 2.5, -5.8, 0.9, 5.0, 0.9, 0xe8eef2)
+  b(8.6, 5.3, -5.8, 1.5, 0.8, 1.5, 'glass')
+  b(8.6, 5.8, -5.8, 1.7, 0.15, 1.7, 0x5c6b73)
+  b(-8.6, 0.6, -5.4, 2.4, 1.2, 2.2, 0xcfd6dc)
+  for (let u = -11; u <= 11; u += 2.2) b(u, 0.3, -7.6, 0.07, 0.6, 0.07, 0xb8bcc0)
+}
+function central(b) {
+  const red = 0xd7262f
+  b(0, 1.25, -0.6, 10, 2.5, 5.6, 0xf4f1ea)
+  b(0, 1.0, 2.21, 9.2, 1.3, 0.06, 'glass')
+  for (const s of [-1, 1]) b(s * 5.01, 1.0, -0.6, 0.06, 1.3, 5, 'glass')
+  b(0, 2.3, 2.25, 10.2, 0.36, 0.1, red)
+  b(0, 2.9, 2.2, 3.6, 0.7, 0.14, red)
+  b(0, 2.9, 2.28, 3.1, 0.24, 0.05, 0xffffff)
+  b(0, 1.3, 2.75, 3.2, 0.1, 1.0, 0x5c6b73)
+  b(-3.2, 2.85, -1.6, 3.4, 0.7, 3.4, 0xd8d3c8)
+  for (let i = 0; i < 6; i++) b(-4.4 + (i % 3) * 1.1, 3.35, -2.4 + Math.floor(i / 3) * 1.6, 0.5, 0.26, 0.9, pick(paintCars))
+  for (let i = 0; i < 10; i++)
+    b(-4.2 + (i % 5) * 1.6, 0.24, 3.5 + Math.floor(i / 5) * 1.1, 0.9, 0.28, 0.45, pick(paintCars))
+}
+function university(b) {
+  const wall = 0xf3efe6,
+    navy = 0x1f3f7a
+  b(-0.6, 1.5, -1.6, 8.4, 3, 2.2, wall)
+  for (let i = -3; i <= 3; i++) for (const y of [0.7, 1.6, 2.5]) b(-0.6 + i * 1.1, y, -0.47, 0.7, 0.5, 0.06, 'glass')
+  roof(b, 3, 8.6, 2.5, 0.6, 0x3b5f8a)
+  b(3.6, 2.6, -1.6, 1.3, 5.2, 1.3, wall)
+  b(3.6, 4.6, -0.93, 0.8, 0.8, 0.05, ivory, disc, PI / 2)
+  b(3.6, 5.4, -1.6, 1.5, 0.3, 1.5, navy)
+  b(-2.5, 0.9, 1.4, 3.2, 1.8, 1.6, wall)
+  roof(b, 1.8, 3.4, 1.8, 0.45, 0x3b5f8a)
+  b(1.2, 0.08, 1.3, 4.2, 0.05, 2.6, 0x77b356)
+  for (const s of [-1, 1]) b(1.2 + s * 2.4, 0.7, 3.6, 0.35, 1.4, 0.35, navy)
+  b(1.2, 1.35, 3.6, 5.2, 0.35, 0.3, navy)
+  b(1.2, 1.35, 3.76, 1.6, 0.18, 0.03, 0xffffff)
+}
+function buddha(b) {
+  b(0, 0.6, 0, 4.4, 1.2, 3.4, ivory)
+  b(0, 1.35, 0, 3.8, 0.4, 2.9, 0xe7b04a, disc)
+  b(0, 1.9, 0.25, 3.5, 0.75, 2.1, gold, leaf)
+  b(0, 3.2, -0.15, 1.9, 2.3, 1.15, gold)
+  for (const s of [-1, 1]) b(s * 1.05, 2.9, 0.05, 0.5, 1.7, 0.75, gold)
+  b(0, 2.35, 0.7, 1.1, 0.3, 0.55, gold)
+  b(0.3, 3.3, 0.45, 0.45, 2.1, 0.06, 0xe0912a, cube, 0, 0, 0.32)
+  b(0, 4.75, -0.1, 1.05, 1.2, 1.0, gold, leaf)
+  b(0, 5.5, -0.1, 0.42, 0.75, 0.42, gold, cone)
+  for (const s of [-1, 1]) b(s * 0.55, 4.55, -0.1, 0.12, 0.6, 0.18, gold)
+  // steps down the hill toward the city
+  for (let i = 0; i < 4; i++) b(0, -0.2 - i * 0.35, 2.4 + i * 0.6, 1.6, 0.35, 0.6, 0xdcd3c4)
+}
+function floating(b) {
+  b(0, 0.22, 2.9, 9.2, 0.14, 1.6, wood)
+  for (let u = -4.4; u <= 4.4; u += 1.1) b(u, 0.05, 3.6, 0.12, 0.5, 0.12, 0x5e3524)
+  for (let i = -2; i <= 2; i++) {
+    const u = i * 1.8
+    b(u, 0.55, 0.6, 0.08, 1.1, 0.08, wood)
+    b(u, 1.3, 0.6, 1.6, 0.45, 1.6, [0xf46934, 0x2b978e, 0xffbc26, 0xd8433a, 0x2b978e][i + 2], cone)
+    b(u, 0.38, 1.05, 1.3, 0.5, 0.5, wood)
+    for (let j = 0; j < 5; j++) b(u - 0.45 + j * 0.22, 0.7, 1.05, 0.22, 0.2, 0.22, pick([0xe85324, 0xffae15, 0xabc747]), leaf)
+  }
+  b(0, 1.2, -1.9, 7, 2.4, 1.6, 0xd9b48a)
+  roof(b, 2.4, 7.2, 1.9, 0.6, 0x8e3b2c)
+  for (let i = -1; i <= 1; i++) {
+    const u = i * 2.9
+    b(u, 0.13, 5.0, 2.0, 0.24, 0.6, wood)
+    b(u, 0.25, 5.0, 1.8, 0.1, 0.5, ivory)
+    for (let j = 0; j < 4; j++) b(u - 0.6 + j * 0.4, 0.38, 5.0, 0.26, 0.22, 0.26, pick([0xe85324, 0xffae15, 0xabc747, 0x7b3f8c]), leaf)
+    b(u + 0.7, 0.45, 5.0, 0.2, 0.32, 0.22, pick(paintCars))
+    b(u + 0.7, 0.66, 5.0, 0.36, 0.1, 0.36, 0xe8c27a, cone)
+  }
+}
+function stadium(b) {
+  b(0, 0.09, 0, 9.4, 0.08, 6.2, 0xc0583a, disc)
+  b(0, 0.12, 0, 7.2, 0.06, 4.2, 0x5fa64a)
+  b(0, 0.155, 0, 0.06, 0.01, 4.0, 0xffffff)
+  b(0, 0.155, 0, 1.2, 0.01, 1.2, 0xffffff, disc)
+  for (const s of [-1, 1]) {
+    b(s * 3.4, 0.4, 0, 0.06, 0.55, 1.2, 0xffffff)
+    for (let k = 0; k < 3; k++) b(0, 0.25 + k * 0.35, s * (3.55 + k * 0.38), 8.2, 0.5 + k * 0.35, 0.4, [0xd8d3c8, 0x2f5d8a, 0xc8b48a][k])
+    b(0, 1.75, s * 4.1, 8.4, 0.1, 1.4, 0xe9eef2)
+    for (const t of [-1, 1]) {
+      b(t * 5.0, 2.2, s * 3.3, 0.12, 4.4, 0.12, 0x9aa0a6)
+      b(t * 5.0, 4.45, s * 3.3, 0.7, 0.35, 0.2, 'lamp')
+    }
+  }
+}
 const KINDS = {
+  police: { draw: police, plaza: [8, 6.6, 0.3] },
+  clocktower: { draw: clocktower, plaza: [4.4, 4.4, 0] },
+  fountain: { draw: fountain, plaza: [7.6, 7.6, 0], bare: true },
+  reclining: { draw: reclining, plaza: [9.6, 6, 0] },
+  airport: { draw: airport, plaza: [28, 17, 0], color: 0xa5c870 },
+  central: { draw: central, plaza: [11, 9, 0.6] },
+  university: { draw: university, plaza: [10, 8.4, 0.4] },
+  buddha: { draw: buddha, plaza: [7, 7.4, 0.6] },
+  floating: { draw: floating, plaza: [9.6, 6.2, -0.3] },
+  stadium: { draw: stadium, plaza: [11, 9.6, 0] },
   temple: { draw: temple, plaza: [5.9, 5.4, 0] },
   church: { draw: church, plaza: [5.9, 5.4, 0] },
   market: { draw: market, plaza: [8.4, 7, 0] },
@@ -356,11 +638,59 @@ for (const l of town.landmarks) {
   const [x, z] = l.at,
     a = ((l.yaw || 0) * PI) / 180,
     b = frame(x, z, a)
-  const [pw, pd, pz] = KINDS[l.kind].plaza
+  const K = KINDS[l.kind],
+    [pw, pd, pz] = K.plaza,
+    y0 = l.kind === 'buddha' ? hillAt(x, z) : 0
+  l._y = y0
   rects.push({ x, z, c: cos(a), s: sin(a), hw: pw / 2 + 0.25, hd: pd / 2 + 0.25, ou: 0, ow: pz })
-  b(0, 0.047, pz, pw, 0.094, pd, 0xe6cd9e)
-  KINDS[l.kind].draw(b)
+  if (!K.bare) b(0, (y0 + 0.094) / 2, pz, pw, y0 + 0.094, pd, K.color || 0xe6cd9e)
+  K.draw(frame(x, z, a, y0))
 }
+// rice fields
+for (const f of town.fields || []) {
+  const [x, z] = f.at,
+    [fw, fd] = f.size,
+    a = ((f.yaw || 0) * PI) / 180,
+    b = frame(x, z, a)
+  rects.push({ x, z, c: cos(a), s: sin(a), hw: fw / 2, hd: fd / 2, ou: 0, ow: 0 })
+  b(0, 0.05, 0, fw, 0.1, fd, 0x6e9b45)
+  for (let u = -fw / 2 + 0.35; u < fw / 2; u += 0.7) b(u, 0.12, 0, 0.42, 0.06, fd - 0.3, pick([0xa8d05a, 0x9cc74f, 0xb7d866]))
+  for (const s of [-1, 1]) b(0, 0.13, (s * fd) / 2, fw, 0.08, 0.18, 0x8b6b45)
+}
+// cable car to the hilltop Buddha
+const cables = []
+for (const l of town.landmarks)
+  if (l.kind === 'buddha' && l.cable) {
+    const a = ((l.yaw || 0) * PI) / 180,
+      [x, z] = l.at
+    const top = [x + cos(a) * 2.6 + sin(a) * -2.4, z - sin(a) * 2.6 + cos(a) * -2.4]
+    const base = l.cable
+    const yb = hillAt(...base),
+      yt = l._y
+    const c = { from: [base[0], yb + 1.6, base[1]], to: [top[0], yt + 1.6, top[1]] }
+    cables.push(c)
+    const bb = frame(base[0], base[1], atan2(base[1] - top[1], top[0] - base[0]), yb)
+    bb(0, 0.7, 0, 1.6, 1.4, 1.4, 0xe9eef2)
+    roof(bb, 1.4, 1.8, 1.6, 0.4, 0x2f5d8a)
+    const tb = frame(top[0], top[1], 0, yt)
+    tb(0, 0.8, 0, 1.2, 1.6, 1.2, 0xe9eef2)
+    const len = hypot(c.to[0] - c.from[0], c.to[2] - c.from[2]),
+      ang = atan2(c.from[2] - c.to[2], c.to[0] - c.from[0])
+    const rise = atan2(c.to[1] - c.from[1], len)
+    for (const off of [-0.18, 0.18]) {
+      const mid = frame((c.from[0] + c.to[0]) / 2, (c.from[2] + c.to[2]) / 2, ang, (c.from[1] + c.to[1]) / 2 + 0.25)
+      mid(0, 0, off, hypot(len, c.to[1] - c.from[1]), 0.03, 0.03, 0x30343a, cube, 0, 0, rise)
+    }
+    for (let i = 1; i < 3; i++) {
+      const f = i / 3,
+        px = mix(c.from[0], c.to[0], f),
+        pz = mix(c.from[2], c.to[2], f),
+        py = mix(c.from[1], c.to[1], f) + 0.25,
+        g = hillAt(px, pz)
+      frame(px, pz, ang, g)(0, (py - g) / 2, 0, 0.18, py - g, 0.18, 0x9aa0a6)
+      frame(px, pz, ang, g)(0, py - g, 0, 0.12, 0.08, 0.8, 0x9aa0a6)
+    }
+  }
 function house(b) {
   const wall = pick(town.walls || [0xffefcc, 0xefbc8c, 0x9ed4bc]),
     tile = pick(town.roofs || [0xbc4224, 0xdc6032, 0x35716a])
@@ -398,7 +728,7 @@ for (const road of roads)
   for (const side of [-1, 1])
     for (let n = 1.64; n < road.length; n += 2.88) {
       const [x, z, a] = road.at(n, side * 2.79)
-      if (clear(x, z, 1.38) && random() < 0.94) {
+      if (clear(x, z, 1.38) && random() < 0.94 * min(1, 1.6 * urban(x, z))) {
         lots.push([x, z, 1.38])
         house(frame(x, z, a + (side > 0 ? PI : 0)))
       }
@@ -407,6 +737,7 @@ for (const road of roads)
   for (const side of [-1, 1])
     for (let n = 2.2; n < road.length - 1; n += 5.6) {
       const [x, z, a] = road.at(n + (side > 0 ? 2.8 : 0), side * 1.5)
+      if (lift[roads.indexOf(road)](n + (side > 0 ? 2.8 : 0)) > 0.05) continue
       if (
         Math.abs(x) > W / 2 - 0.4 ||
         Math.abs(z) > D / 2 - 0.4 ||
@@ -426,10 +757,16 @@ for (const road of roads)
       b(0, 1.48, -side * 0.18, 0.06, 0.05, 0.4, 0x3a4550)
       b(0, 1.42, -side * 0.34, 0.2, 0.1, 0.16, 'lamp')
     }
+function urban(x, z) {
+  const R = town.cityRadius
+  if (!R) return 1
+  const d = hypot(x, z)
+  return d < R ? 1 : max(0.08, 1 - (d - R) / 28)
+}
 for (let i = 0; i < W * D * 0.32; i++) {
   const x = (random() - 0.5) * W,
     z = (random() - 0.5) * D
-  if (clear(x, z, 1.49)) {
+  if (random() < urban(x, z) && clear(x, z, 1.49)) {
     lots.push([x, z, 1.49])
     house(frame(x, z, pick([0, PI, PI / 2, -PI / 2]) + 0.25 * random()))
   }
@@ -438,8 +775,8 @@ for (let i = 0; i < W * D * 1.13; i++) {
   const x = (random() - 0.5) * W,
     z = (random() - 0.5) * D,
     r = random() * 0.86 + 0.53
-  if (!clear(x, z, r * 0.76)) continue
-  const b = frame(x, z),
+  if (!clear(x, z, r * 0.76, true) || (hillAt(x, z) > 0.4 && random() < 0.55)) continue
+  const b = frame(x, z, 0, hillAt(x, z)),
     h = r * (1.5 + random() * 0.89)
   lots.push([x, z, r * 0.76])
   b(0, h * 0.48, 0, 0.22, h, 0.22, wood)

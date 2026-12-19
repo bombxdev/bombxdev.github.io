@@ -21,7 +21,8 @@ function person() {
     ...[1, -1].map((s) => [0, 0.102, s * 0.056, 0.075, 0.213, 0.07, 0x284057]),
   ])
 }
-for (const road of roads.slice(0, 12)) {
+for (const [ri, road] of roads.slice(0, 14).entries()) {
+  const up = lift[ri]
   if (road.length < 4) continue
   const count = min(12, Math.floor(road.length / 5))
   for (let i = 0; i < count; i++) {
@@ -30,8 +31,9 @@ for (const road of roads.slice(0, 12)) {
       speed = 0.43 + random() * 0.22
     movers.push((time) => {
       const q = (i / count + (time * speed) / road.length) % 1
-      const [x, z, a] = road.at((side === 1 ? q : 1 - q) * road.length, side * 1.02)
-      obj.position.set(x, 0.13 + 0.016 * Math.abs(sin(time * 8 + i)), z)
+      const n = (side === 1 ? q : 1 - q) * road.length
+      const [x, z, a] = road.at(n, side * 1.02)
+      obj.position.set(x, 0.13 + up(n) + 0.016 * Math.abs(sin(time * 8 + i)), z)
       obj.rotation.y = a + (side === 1 ? 0 : PI)
       for (const j of [3, 4]) obj.children[j].rotation.z = (j === 3 ? 1 : -1) * sin(time * 8 + i) * 0.57
     })
@@ -66,8 +68,9 @@ for (const road of roads.slice(0, 12)) {
         const distance = (time * 2.05 + i * spacing) % road.length
         const u = distance / road.length
         const n = road.length * (u + (0.65 * sin(2 * PI * u)) / (2 * PI))
-        const [x, z, a] = road.at(side > 0 ? n : road.length - n, side * 0.43)
-        car.position.set(x, 0.151, z)
+        const m = side > 0 ? n : road.length - n
+        const [x, z, a] = road.at(m, side * 0.43)
+        car.position.set(x, 0.151 + up(m), z)
         car.rotation.y = a + (side === 1 ? 0 : PI)
       })
     }
@@ -155,6 +158,115 @@ for (const rail of rails.slice(0, 2)) {
     })
   })
 }
+// fountain jets
+for (const l of town.landmarks)
+  if (l.kind === 'fountain') {
+    const jets = []
+    for (let i = 0; i < 7; i++) {
+      const t = (i / 6) * 2 * PI,
+        r = i ? 0.95 : 0
+      jets.push([model([[0, 0.5, 0, 0.09, 1, 0.09, 0xc9f4ee]]), l.at[0] + cos(t) * r, l.at[1] + sin(t) * r, i])
+    }
+    movers.push((time) => {
+      for (const [m, x, z, i] of jets) {
+        const h = i ? 0.55 + 0.35 * Math.abs(sin(time * 1.6 + i)) : 1.3 + 0.3 * sin(time * 2.3)
+        m.position.set(x, i ? 0.5 : 1.55, z)
+        m.scale.set(1, h, 1)
+      }
+    })
+  }
+// aircraft at the airport
+function plane(tail) {
+  return model([
+    [0, 0.45, 0, 2.6, 0.34, 0.34, 0xf4f6f8],
+    [1.38, 0.45, 0, 0.3, 0.26, 0.26, 0xf4f6f8, leaf],
+    [1.2, 0.52, 0, 0.25, 0.1, 0.3, 0x294658],
+    [0.05, 0.38, 0, 0.55, 0.05, 2.7, 0xdfe5ea],
+    [-1.15, 0.85, 0, 0.42, 0.62, 0.06, tail],
+    [-1.15, 0.5, 0, 0.32, 0.05, 1.1, 0xdfe5ea],
+    ...[-0.75, 0.75].map((w) => [0.25, 0.27, w, 0.48, 0.17, 0.17, 0x9aa0a6]),
+    [0.9, 0.14, 0, 0.06, 0.2, 0.06, 0x30343a],
+    ...[-0.3, 0.3].map((w) => [-0.05, 0.14, w, 0.08, 0.2, 0.08, 0x30343a]),
+  ])
+}
+for (const l of town.landmarks)
+  if (l.kind === 'airport') {
+    const a = ((l.yaw || 0) * PI) / 180,
+      c = cos(a),
+      sn = sin(a),
+      [lx, lz] = l.at
+    const place = (u, w) => [lx + c * u + sn * w, lz - sn * u + c * w]
+    for (const [u, tail] of [[-3, 0x6b3fa0], [3, 0x1e84a6]]) {
+      const p = plane(tail),
+        [x, z] = place(u, -2.6)
+      p.position.set(x, 0.1, z)
+      p.rotation.y = a - PI / 2
+    }
+    const land = plane(0xc8382c),
+      up = plane(0x178a68),
+      period = 26
+    // waypoints in airport-local coordinates [u, w, y]
+    const lerp3 = (p, q, f) => p.map((v, i) => mix(v, q[i], f))
+    const path = (keys, t) => {
+      for (let i = 1; i < keys.length; i++)
+        if (t <= keys[i][0]) {
+          const f = (t - keys[i - 1][0]) / (keys[i][0] - keys[i - 1][0])
+          return lerp3(keys[i - 1][1], keys[i][1], keys[i][2] ? keys[i][2](f) : f)
+        }
+      return keys.at(-1)[1]
+    }
+    const easeOut = (f) => 1 - (1 - f) ** 2,
+      easeIn = (f) => f * f
+    const landing = [
+      [0, [70, 4.2, 12]],
+      [8, [11, 4.2, 0.1]],
+      [12, [-9, 4.2, 0.1], easeOut],
+      [14, [-11, 0.9, 0.1]],
+      [17, [-6, 0.9, 0.1]],
+      [18, [-6, -1.2, 0.1]],
+      [26, [-6, -1.2, 0.1]],
+    ]
+    const takeoff = [
+      [0, [6, -1.2, 0.1]],
+      [3, [9, 0.9, 0.1]],
+      [5, [12, 4.2, 0.1]],
+      [6, [12, 4.2, 0.1]],
+      [12, [-6, 4.2, 0.1], easeIn],
+      [20, [-70, 4.2, 14], easeIn],
+      [26, [-70, 4.2, 14]],
+    ]
+    const fly = (obj, keys, t) => {
+      const [u, w, y] = path(keys, t),
+        [u1, w1, y1] = path(keys, t + 0.05)
+      const [x, z] = place(u, w),
+        [x1, z1] = place(u1, w1)
+      obj.position.set(x, y, z)
+      obj.visible = Math.abs(x) < W / 2 + 1 && Math.abs(z) < D / 2 + 1 && t < 25.5
+      if (hypot(x1 - x, z1 - z) > 1e-4) obj.rotation.y = atan2(-(z1 - z), x1 - x)
+      obj.rotation.z = clamp((y1 - y) * 3, -0.25, 0.25)
+    }
+    movers.push((time) => {
+      fly(land, landing, time % period)
+      fly(up, takeoff, (time + 13) % period)
+    })
+  }
+// cable car cabins
+for (const c of cables) {
+  const cabins = [0, 1, 2].map(() =>
+    model([
+      [0, -0.35, 0, 0.55, 0.5, 0.5, 0xe8732a],
+      [0, -0.3, 0, 0.57, 0.2, 0.52, 0x9fd2e8],
+      [0, 0, 0, 0.04, 0.5, 0.04, 0x30343a],
+    ]),
+  )
+  movers.push((time) => {
+    cabins.forEach((cab, i) => {
+      const f = (time / 14 + i / 3) % 1,
+        g = f < 0.5 ? f * 2 : 2 - f * 2
+      cab.position.set(mix(c.from[0], c.to[0], g), mix(c.from[1], c.to[1], g) + 0.25 - 0.3 * sin(PI * g), mix(c.from[2], c.to[2], g))
+    })
+  })
+}
 const crowds = {
   market: { n: 9, c: [0, 2.6], r: [3.4, 0.8], v: 0.32 },
   station: { n: 6, c: [0, -2.7], r: [4.2, 0.35], v: 0.25 },
@@ -162,6 +274,15 @@ const crowds = {
   mall: { n: 7, c: [0.6, 3.95], r: [3.2, 0.3], v: 0.28 },
   temple: { n: 3, c: [0, 2.3], r: [2.1, 0.3], v: 0.2 },
   church: { n: 3, c: [0, 2.4], r: [2.1, 0.3], v: 0.2 },
+  police: { n: 3, c: [-0.6, 1.9], r: [2.2, 0.3], v: 0.18 },
+  clocktower: { n: 4, c: [0, 0], r: [1.75, 1.75], v: 0.22 },
+  reclining: { n: 5, c: [0, 2.6], r: [3.6, 0.25], v: 0.16 },
+  airport: { n: 6, c: [0, -7.25], r: [5.5, 0.2], v: 0.3 },
+  central: { n: 8, c: [0, 3.0], r: [4.3, 0.3], v: 0.3 },
+  university: { n: 7, c: [1.2, 1.3], r: [2.0, 1.0], v: 0.3 },
+  buddha: { n: 5, c: [0, 2.6], r: [2.6, 0.5], v: 0.15 },
+  floating: { n: 8, c: [0, 2.0], r: [4.0, 0.35], v: 0.25 },
+  stadium: { n: 10, c: [0, 0], r: [3.2, 1.8], v: 0.8, small: true },
 }
 for (const l of town.landmarks) {
   const cr = crowds[l.kind]
@@ -177,7 +298,7 @@ for (const l of town.landmarks) {
       dir = random() < 0.5 ? -1 : 1,
       speed = cr.v * (0.7 + random() * 0.6),
       wobble = random()
-    if (l.kind === 'school') obj.scale.setScalar(0.8)
+    if (l.kind === 'school' || cr.small) obj.scale.setScalar(0.8)
     const bag = random() < 0.5 && l.kind === 'market'
     if (bag) obj.add(model([[0.02, 0.27, 0.15, 0.1, 0.13, 0.06, 0xffffff]]))
     const pos = (t) => {
@@ -191,7 +312,7 @@ for (const l of town.landmarks) {
     movers.push((time) => {
       const [x, z] = pos(time),
         [x1, z1] = pos(time + 0.05)
-      const y = l.kind === 'station' ? 0.44 : 0.094
+      const y = (l._y || 0) + (l.kind === 'station' ? 0.44 : l.kind === 'floating' ? 0.29 : 0.094)
       obj.position.set(x, y + 0.016 * Math.abs(sin(time * 8 + i)), z)
       heading(obj, x, z, x1, z1)
       const moving = hypot(x1 - x, z1 - z) > 0.002
@@ -205,7 +326,10 @@ const labelLayer = document.createElement('div')
 labelLayer.id = 'labels'
 document.body.append(labelLayer)
 const labels = []
-const tall = { mall: 10.8, station: 5, school: 4.4, market: 3.8, temple: 6.8, church: 8 }
+const tall = {
+  mall: 10.8, station: 5, school: 4.4, market: 3.8, temple: 6.8, church: 8, police: 4.2, clocktower: 10,
+  fountain: 2.6, reclining: 5.4, airport: 6.4, central: 4.2, university: 6.2, buddha: 6.4, floating: 3.4, stadium: 5,
+}
 function addLabel(text, x, y, z, minor) {
   const el = document.createElement('div')
   el.className = 'pin' + (minor ? ' minor' : '')
@@ -213,7 +337,15 @@ function addLabel(text, x, y, z, minor) {
   labelLayer.append(el)
   labels.push({ el, p: new T.Vector3(x, y, z), minor })
 }
-for (const l of town.landmarks) if (l.name) addLabel(l.name, l.at[0], tall[l.kind] || 5, l.at[1], false)
+for (const l of town.landmarks)
+  if (l.name) addLabel(l.name, l.at[0], (l._y || 0) + (tall[l.kind] || 5), l.at[1], false)
+for (const h of hills) if (h.name) addLabel(h.name, h.at[0] + h.r[0] * 0.35, h.h * 0.7, h.at[1] + h.r[1] * 0.3, false)
+for (const o of town.labels || []) addLabel(o.text, o.at[0], o.y || 1, o.at[1], o.minor ?? false)
+for (const sp of spans)
+  if (sp.name) {
+    const [x, z] = roads[sp.road].at((sp.n0 + sp.n1) / 2)
+    addLabel(sp.name, x, 2.4, z, true)
+  }
 ;(town.roadNames || []).forEach((name, i) => {
   const r = roads[i]
   if (!r || !name) return
@@ -299,7 +431,7 @@ addEventListener('keydown', (e) => {
 const stops = town.landmarks.filter((l) => l.tour !== false)
 const targets = [
   [0, 0],
-  ...stops.map((l) => l.at),
+  ...stops.map((l) => l.view || l.at),
   roads[0].at(roads[0].length * 0.48).slice(0, 2),
 ]
 const info = [
@@ -307,7 +439,7 @@ const info = [
   ...stops,
   { name: (town.roadNames || [])[0] || 'ถนนสายหลัก', caption: 'รถ สองแถว และคนเดินบนถนนสายหลัก' },
 ]
-const STOP = 6.5
+const STOP = 6
 let shown = -1
 function showStop(i) {
   if (i === shown) return
