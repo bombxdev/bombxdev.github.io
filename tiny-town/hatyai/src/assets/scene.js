@@ -89,11 +89,15 @@ function path(points) {
 // S < 1 means a true-scale plan: small houses, narrow roads, thin canals
 const S = town.detail ?? 1,
   RS = S < 1 ? 0.62 : 1
-const roadW = (i) =>
-  town.roadClass?.[i] === 'minor' ? [1.15, 0.8] : S < 1 ? [1.7, 1.2] : [2.55, 1.78]
+// road widths: [kerb to kerb, asphalt]. A full OSM network (S <= 0.35) needs narrower streets
+const FULL = S <= 0.35
+const WIDTHS = FULL
+  ? { major: [1.0, 0.75], mid: [0.72, 0.52], minor: [0.42, 0.3] }
+  : { major: S < 1 ? [1.7, 1.2] : [2.55, 1.78], mid: S < 1 ? [1.7, 1.2] : [2.55, 1.78], minor: [1.15, 0.8] }
+const roadW = (i) => WIDTHS[town.roadClass?.[i] || 'major']
 const riverW = (i) => {
   const w = town.riverWidths?.[i] ?? 4.85
-  return [w + (S < 1 ? 0.75 : 1.25), w + (S < 1 ? 0.35 : 0.6), w]
+  return FULL ? [w + 0.3, w + 0.15, w] : [w + (S < 1 ? 0.75 : 1.25), w + (S < 1 ? 0.35 : 0.6), w]
 }
 const rivers = town.rivers.map(path),
   roads = town.roads.map(path),
@@ -131,9 +135,23 @@ const spans = (town.overpasses || []).map((o) => {
     max(prev(n), n < n0 || n > n1 ? 0 : h * smoothstep(clamp(min(n - n0, n1 - n) / ramp, 0, 1)))
   return { ...o, n0, n1 }
 })
-// terrain hills
+// terrain: real elevation grid (metres) when the plan has one, otherwise drawn hills
 const hills = town.hills || []
+const TR = town.terrain
+const terrainY = TR
+  ? TR.metres.map((m) => max(0, m - TR.base) / TR.metresPerUnit)
+  : null
 function hillAt(x, z) {
+  if (TR) {
+    const gx = clamp((x + W / 2) / TR.step, 0, TR.cols - 1.001),
+      gz = clamp((z + D / 2) / TR.step, 0, TR.rows - 1.001)
+    const i = Math.floor(gx),
+      j = Math.floor(gz),
+      fx = gx - i,
+      fz = gz - j,
+      at = (a, b) => terrainY[b * TR.cols + a]
+    return mix(mix(at(i, j), at(i + 1, j), fx), mix(at(i, j + 1), at(i + 1, j + 1), fx), fz)
+  }
   let y = 0
   for (const { at, r, h } of hills) {
     const q = ((x - at[0]) / r[0]) ** 2 + ((z - at[1]) / r[1]) ** 2
@@ -141,7 +159,58 @@ function hillAt(x, z) {
   }
   return y
 }
-for (const { at, r } of hills) {
+if (TR) {
+  const geo = new T.PlaneGeometry(W, D, TR.cols - 1, TR.rows - 1)
+  geo.rotateX(-PI / 2)
+  const pos = geo.attributes.position,
+    colors = [],
+    c = new T.Color()
+  const ramp = [
+    [0, new T.Color(0x9eb66b)],
+    [0.6, new T.Color(0x7aa851)],
+    [2.5, new T.Color(0x4f8a3f)],
+    [6, new T.Color(0x3a6e37)],
+    [9.5, new T.Color(0x8c8a6a)],
+  ]
+  for (let i = 0; i < pos.count; i++) {
+    const y = hillAt(pos.getX(i), pos.getZ(i))
+    pos.setY(i, y > 0.02 ? y : -0.05)
+    let k = 0
+    while (k < ramp.length - 2 && y > ramp[k + 1][0]) k++
+    c.copy(ramp[k][1]).lerp(ramp[k + 1][1], clamp((y - ramp[k][0]) / (ramp[k + 1][0] - ramp[k][0]), 0, 1))
+    colors.push(c.r, c.g, c.b)
+  }
+  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  geo.computeVertexNormals()
+  const mesh = new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true, flatShading: true }))
+  mesh.castShadow = mesh.receiveShadow = true
+  scene.add(mesh)
+  // soil walls close the board edge under the hills
+  const wall = [],
+    n = 400
+  const edges = [
+    [(t) => [-W / 2 + W * t, -D / 2]],
+    [(t) => [W / 2, -D / 2 + D * t]],
+    [(t) => [W / 2 - W * t, D / 2]],
+    [(t) => [-W / 2, D / 2 - D * t]],
+  ]
+  for (const [f] of edges)
+    for (let i = 0; i < n; i++) {
+      const [ax, az] = f(i / n),
+        [bx, bz] = f((i + 1) / n),
+        ya = hillAt(ax, az),
+        yb = hillAt(bx, bz)
+      if (ya < 0.02 && yb < 0.02) continue
+      wall.push(ax, -0.2, az, bx, -0.2, bz, bx, yb, bz, ax, -0.2, az, bx, yb, bz, ax, ya, az)
+    }
+  if (wall.length) {
+    const g = new T.BufferGeometry()
+    g.setAttribute('position', new T.Float32BufferAttribute(wall, 3))
+    g.computeVertexNormals()
+    scene.add(new T.Mesh(g, new T.MeshLambertMaterial({ color: 0xb48152, side: T.DoubleSide })))
+  }
+}
+for (const { at, r } of TR ? [] : hills) {
   // keep the terrain mesh on the board even when a hill runs off its edge
   const x0 = max(at[0] - r[0] - 0.5, -W / 2),
     x1 = min(at[0] + r[0] + 0.5, W / 2),
@@ -218,11 +287,24 @@ function closest(x, z, segments) {
   }
   return at
 }
+// a flat band along a route; on terrain it is cut into short pitched pieces that follow the ground
 function strip(route, width, height, color) {
-  for (const { x, z, l, a, start } of route.parts) {
+  for (const { x, z, l, a, c, s, start } of route.parts) {
     const line = frame(x, z, a)
-    line(l / 2, height / 2, 0, l + 0.02, height, width, color)
-    if (start) line(0, height / 2, 0, width, height, width, color, disc)
+    const hs = [0, 0.5, 1].map((f) => hillAt(x + c * l * f, z - s * l * f))
+    if (!TR || max(...hs) < 0.02) {
+      line(l / 2, height / 2, 0, l + 0.02, height, width, color)
+      if (start) line(0, height / 2, 0, width, height, width, color, disc)
+      continue
+    }
+    const n = Math.ceil(l / 0.5),
+      st = l / n
+    for (let k = 0; k < n; k++) {
+      const y0 = hillAt(x + c * st * k, z - s * st * k),
+        y1 = hillAt(x + c * st * (k + 1), z - s * st * (k + 1))
+      line(st * (k + 0.5), (y0 + y1) / 2 + height / 2 - 0.02, 0, st + 0.04, height + 0.04, width, color, cube, 0, 0, atan2(y1 - y0, st))
+    }
+    if (start) line(0, hs[0] + height / 2, 0, width, height, width, color, disc)
   }
 }
 for (const [ri, river] of rivers.entries()) {
@@ -249,18 +331,52 @@ for (const p of ponds) {
   frame(x, z)(0, 0.065 / 2, 0, p.r[0] * 2 + 0.35, 0.065, p.r[1] * 2 + 0.35, 0x50bcac, disc)
   frame(x, z)(0, 0.083 / 2, 0, p.r[0] * 2, 0.083, p.r[1] * 2, 0x129b99, disc)
 }
+// lakes, ponds, reservoirs and river banks mapped as areas
+const pools = (town.waterAreas || []).map(({ points }) => {
+  const ys = points.map(([x, z]) => hillAt(x, z))
+  const y = min(...ys) + 0.08
+  const shape = new T.Shape(points.map(([x, z]) => new T.Vector2(x, -z)))
+  const geo = new T.ShapeGeometry(shape)
+  geo.rotateX(-PI / 2)
+  const mesh = new T.Mesh(geo, new T.MeshLambertMaterial({ color: 0x129b99 }))
+  mesh.position.y = y
+  mesh.receiveShadow = true
+  scene.add(mesh)
+  const edge = path([...points, points[0]])
+  edge.parts.forEach((p) => (p.hw = 0.1))
+  strip(edge, 0.22, 0.06, 0xdcb07c)
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
+  for (const [x, z] of points) [x0, x1, z0, z1] = [min(x0, x), max(x1, x), min(z0, z), max(z1, z)]
+  return { points, edge, box: [x0, x1, z0, z1] }
+})
+water.push(...pools.flatMap((p) => p.edge.parts))
+function inPool(x, z, pad = 0) {
+  return pools.some(({ points, box }) => {
+    if (x < box[0] - pad || x > box[1] + pad || z < box[2] - pad || z > box[3] + pad) return false
+    let inside = false
+    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+      const [xi, zi] = points[i],
+        [xj, zj] = points[j]
+      if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside
+    }
+    return inside
+  })
+}
 for (const [ri, road] of roads.entries()) {
   const [kerb, asphalt] = roadW(ri),
-    minor = town.roadClass?.[ri] === 'minor'
+    cls = town.roadClass?.[ri] || 'major',
+    minor = cls === 'minor'
   strip(road, kerb, 0.127, 0xe6cd9f)
-  strip(road, asphalt, 0.15, minor ? 0x837a70 : 0x726960)
+  strip(road, asphalt, minor ? 0.144 : cls === 'mid' ? 0.147 : 0.15, minor ? 0x837a70 : 0x726960)
   if (!minor)
-    for (let n = 0.7 * (S < 1 ? 0.6 : 1); n < road.length - 0.4; n += 1.4 * (S < 1 ? 0.6 : 1))
-      frame(...road.at(n), 0, S < 1 ? 0.6 : 1)(0, 0.155 / (S < 1 ? 0.6 : 1), 0, 0.54, 0.009, 0.047, 0xffebc2)
+    for (let n = 0.7 * (S < 1 ? 0.6 : 1); n < road.length - 0.4; n += 1.4 * (S < 1 ? 0.6 : 1)) {
+      const [x, z, a] = road.at(n)
+      frame(x, z, a, hillAt(x, z), S < 1 ? 0.6 : 1)(0, 0.155 / (S < 1 ? 0.6 : 1), 0, 0.54, 0.009, 0.047, 0xffebc2)
+    }
   for (let n = 0.25; n < road.length; n += 0.5) {
     const [x, z, a] = road.at(n)
     if (!near(x, z, water, -0.2)) continue
-    const b = frame(x, z, a)
+    const b = frame(x, z, a, hillAt(x, z))
     for (const side of [-1, 1]) {
       b(0, 0.32 * max(S, 0.6), side * (kerb / 2 - 0.04), 0.075, 0.4 * max(S, 0.6), 0.075, 0xffefd5)
       b(0, 0.52 * max(S, 0.6), side * (kerb / 2 - 0.04), 0.53, 0.07, 0.082, 0xa44c29)
@@ -348,7 +464,8 @@ function lotFree(x, z, r) {
 for (const p of ponds) rects.push({ x: p.at[0], z: p.at[1], c: 1, s: 0, hw: p.r[0] + 0.6, hd: p.r[1] + 0.6, ou: 0, ow: 0 })
 function clear(x, z, r, allowHill) {
   return (
-    (allowHill || hillAt(x, z) < 0.03) &&
+    (allowHill || hillAt(x, z) < (TR ? 1.2 : 0.03)) &&
+    !inPool(x, z) &&
     Math.abs(x) + r < W / 2 &&
     Math.abs(z) + r < D / 2 &&
     !near(x, z, water, (S < 1 ? 0.25 : -0.05) + r) &&
@@ -903,7 +1020,7 @@ for (const l of town.landmarks) {
   l._k = k
   const [pw, pd, pz] = K.plaza,
     b = frame(x, z, a),
-    y0 = l.kind === 'buddha' ? hillAt(x, z) : l.inset ? 0.5 : 0
+    y0 = l.inset ? 0.5 : l.kind === 'buddha' || TR ? hillAt(x, z) : 0
   l._y = y0
   rects.push({ x, z, c: cos(a), s: sin(a), hw: (pw * k) / 2 + 0.25, hd: (pd * k) / 2 + 0.25, ou: 0, ow: pz * k })
   if (l.inset) {
@@ -1029,7 +1146,7 @@ function build(x, z, a, r) {
   houses++
   lots.push([x, z, r])
   if (S >= 1) return house(frame(x, z, a))
-  cottage(frame(x, z, a, 0, S), core(x, z))
+  cottage(frame(x, z, a, hillAt(x, z) - 0.03, S), core(x, z))
 }
 for (const [ri, road] of roads.entries())
   for (const side of [-1, 1]) {
@@ -1044,13 +1161,13 @@ for (const [ri, road] of roads.entries())
       }
     }
   }
-const LS = S < 1 ? 0.7 : 1
-for (const road of roads)
+const LS = FULL ? 0.5 : S < 1 ? 0.7 : 1
+for (const [ri, road] of roads.entries())
   for (const side of [-1, 1])
     for (let n = 2.2 * LS; n < road.length - 1; n += 5.6 * LS) {
-      const [x, z, a] = road.at(n + (side > 0 ? 2.8 * LS : 0), side * (roadW(roads.indexOf(road))[0] / 2 + 0.22 * LS))
-      if (lift[roads.indexOf(road)](n + (side > 0 ? 2.8 : 0)) > 0.05) continue
-      if (town.roadClass?.[roads.indexOf(road)] === 'minor') continue
+      if (town.roadClass?.[ri] === 'minor') break
+      const [x, z, a] = road.at(n + (side > 0 ? 2.8 * LS : 0), side * (roadW(ri)[0] / 2 + 0.22 * LS))
+      if (lift[ri](n + (side > 0 ? 2.8 : 0)) > 0.05) continue
       if (
         Math.abs(x) > W / 2 - 0.4 ||
         Math.abs(z) > D / 2 - 0.4 ||
@@ -1065,7 +1182,7 @@ for (const road of roads)
       )
         continue
       lots.push([x, z, 0.2 * LS])
-      const b = frame(x, z, a, 0, LS)
+      const b = frame(x, z, a, hillAt(x, z), LS)
       b(0, 0.75, 0, 0.06, 1.5, 0.06, 0x3a4550)
       b(0, 1.48, -side * 0.18, 0.06, 0.05, 0.4, 0x3a4550)
       b(0, 1.42, -side * 0.34, 0.2, 0.1, 0.16, 'lamp')
@@ -1085,7 +1202,7 @@ if (S < 1)
     if (!core(x, z) || !clear(x, z, r)) continue
     made++
     lots.push([x, z, r])
-    tower(frame(x, z, facing(x, z, streets), 0, S))
+    tower(frame(x, z, facing(x, z, streets), hillAt(x, z), S))
   }
 for (let i = 0; i < (W * D * 0.32) / S; i++) {
   const x = (random() - 0.5) * W,

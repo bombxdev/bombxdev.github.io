@@ -26,7 +26,7 @@ export function layout(data) {
         fail('Remove consecutive duplicate points')
     segments += line.length - 1
   }
-  if (segments > 2400) fail('Crop or simplify the district to at most 2400 segments')
+  if (segments > 40000) fail('Crop or simplify the district to at most 40000 segments')
   if (!Array.isArray(landmarks) || landmarks.length > 30) fail('Use up to 30 landmarks')
   for (const l of landmarks)
     if (
@@ -51,7 +51,7 @@ export function layout(data) {
     if (input[k] !== undefined && (!Array.isArray(input[k]) || !input[k].every((n) => typeof n === 'string')))
       fail(k + ' must be an array of text')
   const extras = {}
-  for (const k of ['overpasses', 'hills', 'fields', 'labels', 'ponds', 'noCrossing']) {
+  for (const k of ['overpasses', 'hills', 'fields', 'labels', 'ponds', 'noCrossing', 'peaks', 'waterAreas']) {
     const v = input[k] ?? []
     if (!Array.isArray(v) || !v.every((o) => o && typeof o === 'object' && inside(o.at ?? o.from ?? [0, 0])))
       fail(k + ' must be an array of objects placed on the board')
@@ -64,12 +64,22 @@ export function layout(data) {
   if (input.detail !== undefined && !(input.detail >= 0.2 && input.detail <= 1)) fail('detail must be 0.2-1')
   if (input.cityCenter !== undefined && !inside(input.cityCenter)) fail('cityCenter must be on the board')
   for (const [k, n, ok] of [
-    ['roadClass', roads.length, (v) => v === 'major' || v === 'minor'],
+    ['roadClass', roads.length, (v) => v === 'major' || v === 'mid' || v === 'minor'],
     ['riverWidths', rivers.length, (v) => Number.isFinite(v) && v > 0 && v < 10],
   ])
     if (input[k] !== undefined && (!Array.isArray(input[k]) || input[k].length !== n || !input[k].every(ok)))
       fail(k + ' must match its lines one for one')
+  for (const a of extras.waterAreas)
+    if (!Array.isArray(a.points) || a.points.length < 3 || !a.points.every(inside)) fail('Each water area needs 3+ points on the board')
+  const tr = input.terrain
+  if (
+    tr !== undefined &&
+    !(tr.cols > 1 && tr.rows > 1 && tr.step > 0 && Array.isArray(tr.metres) && tr.metres.length === tr.cols * tr.rows &&
+      tr.metres.every(Number.isFinite) && tr.metresPerUnit > 0 && Number.isFinite(tr.base))
+  )
+    fail('terrain needs cols x rows metres, step, base and metresPerUnit')
   return {
+    terrain: tr,
     roadClass: input.roadClass,
     riverWidths: input.riverWidths,
     detail: input.detail ?? 1,
