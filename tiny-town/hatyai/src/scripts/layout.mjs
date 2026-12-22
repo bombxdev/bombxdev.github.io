@@ -67,6 +67,7 @@ export function layout(data) {
   for (const [k, n, ok] of [
     ['roadClass', roads.length, (v) => v === 'major' || v === 'mid' || v === 'minor'],
     ['riverWidths', rivers.length, (v) => Number.isFinite(v) && v > 0 && v < 10],
+    ['roadOneway', roads.length, (v) => v === 0 || v === 1 || v === 2],
   ])
     if (input[k] !== undefined && (!Array.isArray(input[k]) || input[k].length !== n || !input[k].every(ok)))
       fail(k + ' must match its lines one for one')
@@ -111,6 +112,7 @@ export function layout(data) {
     ...real,
     terrain: tr,
     roadClass: input.roadClass,
+    roadOneway: input.roadOneway,
     riverWidths: input.riverWidths,
     detail: input.detail ?? 1,
     cityCenter: input.cityCenter ?? [0, 0],
