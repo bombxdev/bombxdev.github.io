@@ -78,7 +78,36 @@ export function layout(data) {
       tr.metres.every(Number.isFinite) && tr.metresPerUnit > 0 && Number.isFinite(tr.base))
   )
     fail('terrain needs cols x rows metres, step, base and metresPerUnit')
+  // v5 true-scale extras: building footprints, their styles, places, traffic lights, grounds
+  const real = {}
+  if (input.realScale) {
+    const B = input.buildings ?? []
+    if (!Array.isArray(B) || B.length > 120000 || !B.every((b) => Array.isArray(b) && b.length >= 8 && b.length % 2 === 0 && b.every(Number.isInteger)))
+      fail('buildings: up to 120000 arrays [style, height dm, x0, z0, dx, dz, ...] of integers')
+    const styles = input.buildingStyles ?? []
+    if (!Array.isArray(styles) || !B.every((b) => styles[b[0]]))
+      fail('every building style needs an entry in buildingStyles')
+    for (const st of styles)
+      for (const k of ['walls', 'roofs'])
+        if (!Array.isArray(st[k]) || !st[k].every((c) => /^#[a-f0-9]{6}$/i.test(c))) fail('buildingStyles need #rrggbb walls and roofs')
+    const cats = input.placeCategories ?? []
+    const places = input.places ?? []
+    if (!places.every((p) => typeof p.name === 'string' && inside(p.at) && cats.some((c) => c.id === p.cat)))
+      fail('each place needs a name, an at on the board and a cat from placeCategories')
+    const signals = input.signals ?? []
+    if (!signals.every(inside)) fail('signals must be [x,z] points on the board')
+    const grounds = input.grounds ?? []
+    if (!grounds.every((g) => Array.isArray(g.points) && g.points.length >= 3 && g.points.every(inside)))
+      fail('each ground needs 3+ points on the board')
+    if (input.buildingHeightScale !== undefined && !(input.buildingHeightScale > 0 && input.buildingHeightScale <= 5))
+      fail('buildingHeightScale must be 0-5')
+    Object.assign(real, {
+      realScale: true, buildings: B, buildingStyles: styles, placeCategories: cats, places, signals, grounds,
+      buildingHeightScale: input.buildingHeightScale,
+    })
+  }
   return {
+    ...real,
     terrain: tr,
     roadClass: input.roadClass,
     riverWidths: input.riverWidths,

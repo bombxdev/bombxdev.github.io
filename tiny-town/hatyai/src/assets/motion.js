@@ -68,8 +68,9 @@ const walkerParts = [
 ]
 const walkers = fleet(walkerParts, 3000),
   shoppers = fleet([...walkerParts, [0.02, 0.27, 0.15, 0.1, 0.13, 0.06, 0xffffff]], 400)
-const PS = S < 1 ? S * 1.15 : 1,
-  CS = S < 1 ? S * 1.1 : 1
+// true scale: cars ~1.5x and people ~1.3x life size so they stay visible
+const PS = REAL ? 0.08 : S < 1 ? S * 1.15 : 1,
+  CS = REAL ? 0.15 : S < 1 ? S * 1.1 : 1
 function person(bag) {
   const u = (bag ? shoppers : walkers).add({ 0: pick(paint) })
   if (u) u.o.scale.setScalar(PS)
@@ -107,6 +108,105 @@ const hideAt = town.landmarks
   })
 const hidden = (x, z) => hideAt.some(([u, v, r]) => hypot(x - u, z - v) < r)
 const busy = (ri) => town.roadClass?.[ri] !== 'minor'
+// ---- traffic lights: each junction cluster alternates two phases (roads crossing at ~90 degrees)
+const CYCLE = 16
+function lightOf(cl, phase, time) {
+  const t = (time + cl.shift) % CYCLE
+  if (phase === 0) return t < 6.5 ? 'G' : t < 8 ? 'Y' : 'R'
+  return t < 8 ? 'R' : t < 14.5 ? 'G' : 'Y'
+}
+const junctions = [...new Set(signalPoles.map((p) => p.cl))]
+// where each busy road passes a signalled junction: its stop points along the road
+const stopsOf = new Map()
+for (const cl of junctions)
+  for (const [ri, road] of roads.entries()) {
+    if (!busy(ri) || !near(cl.x, cl.z, road.parts, 0.35)) continue
+    const n = nearest(road, [cl.x, cl.z]),
+      a = road.at(n)[2]
+    if (!stopsOf.has(ri)) stopsOf.set(ri, [])
+    stopsOf.get(ri).push({ n, cl, phase: Math.abs(cos(a - cl.a0)) > 0.707 ? 0 : 1 })
+  }
+// cars keep their place in a lane, queue behind each other and stop at red lights
+const lanes = []
+function lane(ri, road, side) {
+  const L = road.length,
+    total = min(12, Math.floor(L / 3)),
+    asphalt = roadW(ri)[1],
+    up = lift[ri]
+  const stops = (stopsOf.get(ri) || []).map((s) => ({ ...s, d: side > 0 ? s.n - 0.22 : L - s.n - 0.22 })).sort((p, q) => p.d - q.d)
+  const cars = []
+  for (let i = 0; i < total; i++) {
+    const c = pick(paint),
+      car = random() < 0.3 ? songthaews.add() : sedans.add({ 0: c, 2: c })
+    if (!car) continue
+    car.o.scale.setScalar(CS)
+    cars.push({ car, d: L - ((i + random() * 0.5) * L) / total, v: 0.42 + random() * 0.12 })
+  }
+  return { ri, road, side, L, cars, stops, asphalt, up }
+}
+const GAP = 0.24
+function driveLanes(time, dt) {
+  for (const ln of lanes) {
+    const { cars, L } = ln
+    if (!cars.length) continue
+    cars.sort((p, q) => q.d - p.d)
+    cars.forEach((c, i) => {
+      let target = c.d + c.v * dt
+      for (const st of ln.stops) {
+        if (st.d < c.d - 0.01 || st.d > target + 0.3) continue
+        const light = lightOf(st.cl, st.phase, time)
+        if (light === 'R' || (light === 'Y' && st.d - c.d > 0.15)) target = min(target, max(c.d, st.d))
+      }
+      const lead = i ? cars[i - 1].d : cars.length > 1 ? cars.at(-1).d + L : Infinity
+      target = min(target, max(c.d, lead - GAP))
+      c.d = target
+    })
+    for (const c of cars) if (c.d > L) c.d -= L
+    for (const c of cars) {
+      const m = ln.side > 0 ? c.d : L - c.d
+      const [x, z, a] = ln.road.at(clamp(m, 0, L), ln.side * ln.asphalt * 0.25)
+      c.car.o.position.set(x, 0.151 * LV + ln.up(m) + hillAt(x, z), z)
+      c.car.o.rotation.y = a + (ln.side === 1 ? 0 : PI)
+      c.car.visible = !hidden(x, z) && c.d > 0.05 && c.d < L - 0.05
+    }
+  }
+}
+// signal lamps: red, amber, green per pole, lit by the junction's phase
+const lampMesh = new T.InstancedMesh(cube, new T.MeshBasicMaterial(), max(1, signalPoles.length * 3))
+lampMesh.count = signalPoles.length * 3
+const LAMPS = [[0xff3b2f, 0x3a1512], [0xffc21a, 0x3a2e10], [0x2fe06a, 0x10301a]]
+signalPoles.forEach((p, i) => {
+  for (let k = 0; k < 3; k++) {
+    const y = p.y + 0.142 - k * 0.017
+    tmp.position.set(p.x + sin(p.a) * -p.reach, y, p.z + cos(p.a) * -p.reach)
+    tmp.rotation.set(0, p.a, 0)
+    tmp.scale.set(0.022, 0.014, 0.012)
+    tmp.updateMatrix()
+    lampMesh.setMatrixAt(i * 3 + k, tmp.matrix)
+    lampMesh.setColorAt(i * 3 + k, new T.Color(LAMPS[k][1]))
+  }
+})
+scene.add(lampMesh)
+const lampColor = new T.Color()
+let lastLight = -1
+function paintLights(time) {
+  const tick = Math.floor(time * 4)
+  if (tick === lastLight) return
+  lastLight = tick
+  signalPoles.forEach((p, i) => {
+    const on = { R: 0, Y: 1, G: 2 }[lightOf(p.cl, p.phase, time)]
+    for (let k = 0; k < 3; k++) lampMesh.setColorAt(i * 3 + k, lampColor.set(LAMPS[k][k === on ? 0 : 1]))
+  })
+  if (lampMesh.instanceColor) lampMesh.instanceColor.needsUpdate = true
+}
+let lastDrive = null
+movers.push((time) => {
+  let dt = lastDrive === null ? 0 : time - lastDrive
+  lastDrive = time
+  if (dt < 0 || dt > 0.5) dt = 0.05
+  driveLanes(time, dt)
+  paintLights(time)
+})
 for (const [ri, road] of roads.entries()) {
   if (S >= 1 && ri >= 14) break
   const up = lift[ri],
@@ -123,14 +223,18 @@ for (const [ri, road] of roads.entries()) {
     movers.push((time) => {
       const q = (i / count + (time * speed) / road.length) % 1
       const n = (side === 1 ? q : 1 - q) * road.length
-      const [x, z, a] = road.at(n, side * (kerb / 2 - 0.12 * (S < 1 ? 1 : 2.1)))
-      obj.o.position.set(x, 0.13 + up(n) + hillAt(x, z) + 0.016 * Math.abs(sin(time * 8 + i)), z)
+      const [x, z, a] = road.at(n, side * (kerb / 2 - (REAL ? 0.03 : 0.12 * (S < 1 ? 1 : 2.1))))
+      obj.o.position.set(x, 0.13 * LV + up(n) + hillAt(x, z) + 0.016 * PS * Math.abs(sin(time * 8 + i)), z)
       obj.o.rotation.y = a + (side === 1 ? 0 : PI)
       obj.swing = sin(time * 8 + i) * 0.57
       obj.visible = !hidden(x, z)
     })
   }
   if (road.length < 10 || !busy(ri)) continue
+  if (REAL) {
+    for (const side of [-1, 1]) lanes.push(lane(ri, road, side))
+    continue
+  }
   for (const side of [-1, 1]) {
     const total = S < 1 ? min(14, Math.floor(road.length / 5)) : min(9, Math.floor(road.length / 4.6)),
       spacing = road.length / total
@@ -173,15 +277,15 @@ for (const [ri, river] of rivers.entries()) {
     for (let k = 0; k < (S < 1 ? max(1, Math.floor(river.length / 60)) : 1); k++) {
       const boat = boats.add({ 3: side === 1 ? gold : 0xd44b32 })
       if (!boat) continue
-      if (S < 1) boat.o.scale.setScalar(clamp(w * 0.42, 0.4, 0.75))
+      if (S < 1) boat.o.scale.setScalar(REAL ? clamp(w * 0.2, 0.08, 0.14) : clamp(w * 0.42, 0.4, 0.75))
       const off = S < 1 ? side * w * 0.22 : side * 0.98,
         shift = k / max(1, Math.floor(river.length / 60))
       movers.push((time) => {
         const q = (0.29 + shift + (time * 1.32 * (S < 1 ? 0.6 : 1)) / river.length) % 1
         const [x, z, a] = river.at((side > 0 ? q : 1 - q) * river.length, off)
-        boat.o.position.set(x, 0.091 + hillAt(x, z) + sin(time * 3) * 0.024, z)
+        boat.o.position.set(x, 0.091 * LV + hillAt(x, z) + sin(time * 3) * 0.024 * LV, z)
         boat.o.rotation.y = a + (side === 1 ? 0 : PI)
-        boat.visible = !near(x, z, streets, S < 1 ? 0.5 : 1.05)
+        boat.visible = !near(x, z, streets, REAL ? 0.15 : S < 1 ? 0.5 : 1.05)
       })
     }
 }
@@ -246,7 +350,7 @@ for (const rail of S < 1 ? rails.filter((r) => r.length > 40).slice(0, 2) : rail
       car.visible = n > 0.6 && n < rail.length - 0.6
       if (!car.visible) return
       const [x, z, a] = rail.at(clamp(n, 0, rail.length))
-      car.position.set(x, 0.17, z)
+      car.position.set(x, REAL ? 0.025 : 0.17, z)
       car.rotation.y = a + (dir > 0 ? 0 : PI)
     })
   })
@@ -361,12 +465,12 @@ for (const c of cables) {
       [0, 0, 0, 0.04, 0.5, 0.04, 0x30343a],
     ]),
   )
-  cabins.forEach((cab) => cab.scale.setScalar(max(S, 0.6)))
+  cabins.forEach((cab) => cab.scale.setScalar(REAL ? 0.15 : max(S, 0.6)))
   movers.push((time) => {
     cabins.forEach((cab, i) => {
       const f = (time / 14 + i / 3) % 1,
         g = f < 0.5 ? f * 2 : 2 - f * 2
-      cab.position.set(mix(c.from[0], c.to[0], g), mix(c.from[1], c.to[1], g) + 0.25 - 0.3 * sin(PI * g), mix(c.from[2], c.to[2], g))
+      cab.position.set(mix(c.from[0], c.to[0], g), mix(c.from[1], c.to[1], g) + (0.25 - 0.3 * sin(PI * g)) * Q, mix(c.from[2], c.to[2], g))
     })
   })
 }
@@ -391,7 +495,7 @@ const crowds = {
 }
 for (const l of town.landmarks) {
   const cr = crowds[l.kind]
-  if (!cr) continue
+  if (!cr || (REAL && !l._model)) continue
   const a = ((l.yaw || 0) * PI) / 180,
     c = cos(a),
     sn = sin(a),
@@ -417,7 +521,7 @@ for (const l of town.landmarks) {
     movers.push((time) => {
       const [x, z] = pos(time),
         [x1, z1] = pos(time + 0.05)
-      const y = (l._y || 0) + (l.kind === 'station' ? 0.44 * k : l.kind === 'floating' ? 0.29 * k : l.inset ? 0.06 : 0.094)
+      const y = (l._y || 0) + (l.kind === 'station' ? 0.44 * k : l.kind === 'floating' ? 0.29 * k : l.inset ? 0.06 : REAL ? 0.01 : 0.094)
       obj.o.position.set(x, y + 0.016 * Math.abs(sin(time * 8 + i)), z)
       heading(obj.o, x, z, x1, z1)
       const moving = hypot(x1 - x, z1 - z) > 0.002
@@ -425,7 +529,7 @@ for (const l of town.landmarks) {
     })
   }
 }
-// floating labels
+// ---- labels: landmarks, places by category, roads and water, shown by zoom level ----
 const labelLayer = document.createElement('div')
 labelLayer.id = 'labels'
 document.body.append(labelLayer)
@@ -435,63 +539,126 @@ const tall = {
   fountain: 2.6, reclining: 5.4, airport: 6.4, central: 4.2, university: 6.2, buddha: 6.4, floating: 3.4, stadium: 5,
   hospital: 8.4, bus: 3,
 }
-function addLabel(text, x, y, z, minor) {
+const cats = new Map((town.placeCategories || []).map((c) => [c.id, c]))
+const off = new Set(JSON.parse(localStorage.getItem('tinyTownOff') || '[]'))
+// minZoom: the zoom from which a label may show (1 = whole board)
+function addLabel(text, x, y, z, minor, o = {}) {
   const el = document.createElement('div')
-  el.className = 'pin' + (minor ? ' minor' : '')
-  el.textContent = text
+  el.style.display = 'none'
+  const cat = o.cat || (minor ? 'road' : 'landmark')
+  el.className = 'pin' + (minor ? ' minor' : '') + (o.icon ? ' poi' : '')
+  if (o.icon) {
+    const i = document.createElement('i')
+    i.textContent = o.icon
+    el.append(i)
+  }
+  el.append(text)
   labelLayer.append(el)
-  labels.push({ el, p: new T.Vector3(x, y, z), minor })
+  const lb = { el, p: new T.Vector3(x, y, z), minor, cat, minZoom: o.minZoom ?? (minor ? 3 : 0), name: text, at: [x, z], on: false }
+  if (o.fly !== false)
+    el.onclick = () => {
+      flyTo(x, z, max(view.zoom, o.zoomTo || (REAL ? 28 : 6)))
+      card(text, o.caption || cats.get(cat)?.name || '')
+    }
+  labels.push(lb)
+  return lb
 }
 for (const l of town.landmarks)
-  if (l.name) addLabel(l.name, l.at[0], (l._y || 0) + (tall[l.kind] || 5) * (l._k || 1) + 0.3, l.at[1], false)
-for (const pk of town.peaks || []) addLabel(pk.name, pk.at[0], hillAt(...pk.at) + 0.4, pk.at[1], false)
+  if (l.name)
+    addLabel(
+      l.name,
+      l.at[0],
+      l._top ?? (l._y || 0) + (tall[l.kind] || 5) * (l._k || 1) + (REAL ? 0.08 : 0.3),
+      l.at[1],
+      false,
+      { cat: 'landmark', caption: l.caption, zoomTo: l.inset ? 3 : REAL ? (l.kind === 'university' ? 12 : 30) : 6 },
+    )
+for (const pk of town.peaks || []) addLabel(pk.name, pk.at[0], hillAt(...pk.at) + (REAL ? 0.1 : 0.4), pk.at[1], false, { cat: 'landmark', zoomTo: 10 })
 for (const h of hills) if (h.name) addLabel(h.name, h.at[0] + h.r[0] * 0.35, h.h * 0.7, h.at[1] + h.r[1] * 0.3, false)
-for (const o of town.labels || []) addLabel(o.text, o.at[0], o.y || 1, o.at[1], o.minor ?? false)
+for (const o of town.labels || []) addLabel(o.text, o.at[0], REAL ? 0.2 : o.y || 1, o.at[1], o.minor ?? false, { cat: 'landmark', minZoom: 3 })
 for (const sp of spans)
   if (sp.name) {
     const [x, z] = roads[sp.road].at((sp.n0 + sp.n1) / 2)
-    addLabel(sp.name, x, 2.4, z, true)
+    addLabel(sp.name, x, REAL ? 0.35 : 2.4, z, true, { cat: 'road', minZoom: 4 })
   }
-// one label per name, on its longest piece (major roads only on true-scale plans)
-function nameLines(names, lines, keep) {
+const IMPORTANT = new Set(['gov', 'school', 'temple', 'mosque', 'shrine', 'hospital', 'market', 'mall', 'transit', 'landmark'])
+const placeLabels_ = (filter) => {
+  for (const p of town.places || [])
+    if (filter(p)) {
+      const c = cats.get(p.cat) || {}
+      addLabel(p.name, p.at[0], hillAt(...p.at) + 0.12, p.at[1], false, {
+        cat: p.cat, icon: c.icon || '•', minZoom: IMPORTANT.has(p.cat) ? 5 : p.cat === 'food' ? 12 : 8, caption: c.name,
+      })
+    }
+}
+placeLabels_((p) => IMPORTANT.has(p.cat))
+// road names: every named piece, repeated along long roads; minor streets only when close
+const roadZoom = (i) => ({ major: 2.2, mid: 5, minor: 11 })[town.roadClass?.[i] || 'major']
+const named = (town.roadNames || []).map((n, i) => [n, i]).filter(([n]) => n)
+const roadLabel = (i) => {
+  const r = roads[i],
+    name = town.roadNames[i]
+  if (S >= 1 || !REAL) return
+  const every = { major: 22, mid: 14, minor: 6 }[town.roadClass?.[i] || 'major']
+  const count = max(1, Math.round(r.length / every))
+  if (r.length < 1.2) return
+  for (let k = 0; k < count; k++) {
+    const [x, z] = r.at((r.length * (k + 0.5)) / count)
+    addLabel(name, x, hillAt(x, z) + 0.03, z, true, { cat: 'road', minZoom: roadZoom(i) * (k ? 1.6 : 1), zoomTo: 30 })
+  }
+}
+if (REAL) {
+  for (const [, i] of named) if (town.roadClass[i] === 'major') roadLabel(i)
+} else {
+  // one label per name, on its longest piece (major roads only on true-scale plans)
+  const labelled = (i) => S >= 1 || (!FULL && busy(i)) || town.roadClass?.[i] === 'major' ||
+    (town.roadClass?.[i] === 'mid' && roads[i].length > 8 && !/ซอย|Soi/.test(town.roadNames[i]))
   const best = new Map()
-  names.forEach((name, i) => {
-    if (!name || !lines[i] || !keep(i)) return
-    if (!best.has(name) || lines[best.get(name)].length < lines[i].length) best.set(name, i)
+  for (const [name, i] of named) if (labelled(i) && (!best.has(name) || roads[best.get(name)].length < roads[i].length)) best.set(name, i)
+  for (const [name, i] of best) {
+    const r = roads[i],
+      [x, z] = r.at(r.length * (i === 0 ? 0.72 : S < 1 ? 0.5 : 0.36))
+    addLabel(name, x, 0.3, z, true)
+  }
+}
+{
+  const best = new Map()
+  ;(town.riverNames || []).forEach((name, i) => {
+    if (name && (!best.has(name) || rivers[best.get(name)].length < rivers[i].length)) best.set(name, i)
   })
-  return [...best].map(([name, i]) => [name, lines[i], i])
-}
-const labelled = (i) =>
-  S >= 1 ||
-  (!FULL && busy(i)) ||
-  town.roadClass?.[i] === 'major' ||
-  (town.roadClass?.[i] === 'mid' && roads[i].length > 8 && !/ซอย|Soi/.test(town.roadNames[i]))
-for (const [name, r, i] of nameLines(town.roadNames || [], roads, labelled)) {
-  const [x, z] = r.at(r.length * (i === 0 ? 0.72 : S < 1 ? 0.5 : 0.36))
-  addLabel(name, x, 0.3, z, true)
-}
-for (const [name, r] of nameLines(town.riverNames || [], rivers, () => true)) {
-  const [x, z] = r.at(r.length * (S < 1 ? 0.4 : 0.18))
-  addLabel(name, x, 0.3, z, true)
+  for (const [name, i] of best) {
+    const r = rivers[i],
+      [x, z] = r.at(r.length * (S < 1 ? 0.4 : 0.18))
+    addLabel(name, x, REAL ? 0.05 : 0.3, z, true, { cat: 'water', minZoom: 2 })
+  }
 }
 if (rails[0]) {
   const [x, z] = rails[0].at(rails[0].length * 0.2)
-  addLabel('ทางรถไฟสายใต้', x, 0.4, z, true)
+  addLabel('ทางรถไฟสายใต้', x, REAL ? 0.05 : 0.4, z, true, { cat: 'road', minZoom: 2 })
 }
+if (REAL) for (const [, i] of named) if (town.roadClass[i] === 'mid') roadLabel(i)
+placeLabels_((p) => !IMPORTANT.has(p.cat))
+if (REAL) for (const [, i] of named) if (town.roadClass[i] === 'minor') roadLabel(i)
 const projected = new T.Vector3()
-// labels that would cover an earlier one stay hidden, so the wide view stays readable
+// earlier labels win; a label that would cover one already placed stays hidden
 function placeLabels() {
-  const showMinor = view.zoom >= (S < 1 ? 3 : 1.7),
-    taken = []
+  const taken = [],
+    zoomNow = view.zoom
   for (const lb of labels) {
     const { el, p, minor } = lb
-    projected.copy(p).project(camera)
-    const sx = (projected.x * 0.5 + 0.5) * innerWidth,
+    let on = zoomNow >= lb.minZoom && !off.has(lb.cat) && !(minor && document.body.classList.contains('clean') && lb.cat !== 'landmark')
+    let sx = 0,
+      sy = 0
+    if (on) {
+      projected.copy(p).project(camera)
+      sx = (projected.x * 0.5 + 0.5) * innerWidth
       sy = (-projected.y * 0.5 + 0.5) * innerHeight
-    let on = (!minor || showMinor) && sx > -80 && sx < innerWidth + 80 && sy > -40 && sy < innerHeight + 40
+      on = sx > -80 && sx < innerWidth + 80 && sy > -40 && sy < innerHeight + 40
+    }
     if (on) {
       if (!lb.w) {
         el.style.display = ''
+        lb.on = true
         lb.w = el.offsetWidth || 80
         lb.h = el.offsetHeight || 22
       }
@@ -499,12 +666,15 @@ function placeLabels() {
       on = !taken.some((t) => box[0] < t[2] + 2 && box[2] > t[0] - 2 && box[1] < t[3] + 2 && box[3] > t[1] - 2)
       if (on) taken.push(box)
     }
-    el.style.display = on ? '' : 'none'
+    if (on !== lb.on || (!on && lb.w && el.style.display !== 'none')) el.style.display = on ? '' : 'none'
+    lb.on = on
     if (on) el.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-100%)`
   }
 }
 const params = new URLSearchParams(location.search)
+let lastFrame = ''
 const view = { x: 0, z: 0, yaw: -0.24, elevation: 0.72, zoom: 1 }
+const MAXZOOM = REAL ? 90 : S < 1 ? 24 : 12
 function homeAngle() {
   if (params.has('top')) return 0
   return innerHeight > innerWidth * 1.2 && W > D ? -PI / 2 + 0.11 : -0.24
@@ -552,13 +722,17 @@ $('#tour').onclick = () => {
 }
 $('#home').onclick = () => {
   setTour(false)
+  fly = null
   Object.assign(view, initial, { yaw: homeAngle() })
 }
 $('#pause').onclick = () => pause(!paused)
 $('#light').onclick = () => light(!dusk)
 addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return
   if (e.key.toLowerCase() === 'h') toggleClean()
   if (e.key === 'Escape') $('#home').click()
+  if (e.key === '+' || e.key === '=') zoomAt(1.6)
+  if (e.key === '-') zoomAt(1 / 1.6)
 })
 const stops = town.landmarks.filter((l) => l.tour !== false)
 const targets = [
@@ -569,18 +743,23 @@ const targets = [
 const info = [
   { name: 'ภาพรวมเมือง', caption: town.subtitle },
   ...stops,
-  { name: town.mainStreet?.name || (town.roadNames || [])[0] || 'ถนนสายหลัก', caption: 'รถ สองแถว และคนเดินบนถนนสายหลัก' },
+  { name: town.mainStreet?.name || (town.roadNames || [])[0] || 'ถนนสายหลัก', caption: 'รถ สองแถว ไฟจราจร และคนเดินบนถนนสายหลัก' },
 ]
 const STOP = 6
 let shown = -1
 function showStop(i) {
   if (i === shown) return
   shown = i
+  if (i < 0) return $('#stop').classList.remove('on')
+  card(info[i].name, info[i].caption)
+}
+function card(name, caption) {
   const el = $('#stop')
-  if (i < 0) return el.classList.remove('on')
-  el.querySelector('b').textContent = info[i].name || ''
-  el.querySelector('span').textContent = info[i].caption || ''
+  el.querySelector('b').textContent = name || ''
+  el.querySelector('span').textContent = caption || ''
   el.classList.add('on')
+  clearTimeout(card.t)
+  if (!tour) card.t = setTimeout(() => el.classList.remove('on'), 6000)
 }
 function flight(t) {
   const n = (t / STOP) % targets.length,
@@ -596,73 +775,12 @@ function flight(t) {
     mix(i ? -0.26 : wide, j ? -0.26 : wide, s) +
     0.19 * sin((t * 2 * PI) / (targets.length * STOP)) * (i && j ? 1 : i ? 1 - s : s)
   view.elevation = mix(i ? 0.52 : 0.72, j ? 0.52 : 0.72, s)
-  const close = clamp(max(W, D) / (innerWidth < innerHeight ? 20 : 16), 1.7, S < 1 ? 14 : 6)
+  const close = REAL ? 26 : clamp(max(W, D) / (innerWidth < innerHeight ? 20 : 16), 1.7, S < 1 ? 14 : 6)
   view.zoom = Math.exp(mix(i ? Math.log(close) : 0, j ? Math.log(close) : 0, s))
 }
-const points = new Map()
-function span() {
-  const [a, b] = points.values()
-  return hypot(a.clientX - b.clientX, a.clientY - b.clientY)
-}
-canvas.onpointerdown = (e) => {
-  setTour(false)
-  canvas.setPointerCapture(e.pointerId)
-  points.set(e.pointerId, e)
-}
-canvas.onlostpointercapture = (e) => points.delete(e.pointerId)
-canvas.oncontextmenu = (e) => e.preventDefault()
-function zoom(ratio) {
-  view.zoom = clamp(view.zoom * ratio, 0.5, S < 1 ? 24 : 12)
-}
+// ---- camera ----
 let units = 1
-canvas.onpointermove = (e) => {
-  const last = points.get(e.pointerId)
-  if (!last) return
-  const dx = e.clientX - last.clientX,
-    dy = e.clientY - last.clientY
-  const multi = points.size === 2,
-    before = multi ? span() : 0
-  points.set(e.pointerId, e)
-  if (multi || e.shiftKey || e.buttons === 2) {
-    if (multi && before > 0) zoom(span() / before)
-    const u = units * (multi ? 0.5 : 1),
-      v = dy / sin(view.elevation)
-    view.x = clamp(view.x - u * (cos(view.yaw) * dx + sin(view.yaw) * v), -W / 2, W / 2)
-    view.z = clamp(view.z - u * (-sin(view.yaw) * dx + cos(view.yaw) * v), -D / 2, D / 2)
-  } else {
-    view.yaw -= dx * 0.007
-    view.elevation = clamp(view.elevation + dy * 0.005, 0.21, 1.53)
-  }
-}
-canvas.onwheel = (e) => {
-  e.preventDefault()
-  setTour(false)
-  zoom(Math.exp(-e.deltaY * 0.0014))
-}
-function resize() {
-  if (view.zoom === 1 && !tour) view.yaw = homeAngle()
-  renderer.setPixelRatio(min(2, devicePixelRatio))
-  renderer.setSize(innerWidth, innerHeight)
-}
-addEventListener('resize', resize)
-resize()
-let lastFrame = ''
-function draw(t) {
-  const state = [
-    t,
-    tour,
-    dusk,
-    view.x,
-    view.z,
-    view.yaw,
-    view.zoom,
-    view.elevation,
-    innerWidth,
-    innerHeight,
-  ].join('/')
-  if (paused && state === lastFrame) return
-  lastFrame = state
-  if (tour) flight(t - start)
+function updateCamera() {
   const { x, z, yaw, elevation, zoom } = view
   const c = cos(yaw),
     s = sin(yaw),
@@ -675,10 +793,248 @@ function draw(t) {
   const height = width / aspect
   units = width / innerWidth
   Object.assign(camera, { left: -width / 2, right: width / 2, top: height / 2, bottom: -height / 2 })
-  const y = 1.2 + min(1, (zoom - 1) * 0.46)
+  const y = REAL ? hillAt(clamp(x, -W / 2, W / 2), clamp(z, -D / 2, D / 2)) * clamp((zoom - 1) / 6, 0, 1) : 1.2 + min(1, (zoom - 1) * 0.46)
   camera.position.set(x + 180 * b * s, y + 180 * a, z + 180 * b * c)
   camera.lookAt(x, y, z)
   camera.updateProjectionMatrix()
+  camera.updateMatrixWorld()
+}
+// the ground point under a screen position (plane at the local ground height)
+const ray = new T.Raycaster(),
+  ndc = new T.Vector2(),
+  hit = new T.Vector3()
+function groundAt(cx, cy) {
+  ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1)
+  ray.setFromCamera(ndc, camera)
+  let h = 0
+  for (let k = 0; k < 3; k++) {
+    const t = (h - ray.ray.origin.y) / ray.ray.direction.y
+    if (!Number.isFinite(t)) return null
+    hit.copy(ray.ray.direction).multiplyScalar(t).add(ray.ray.origin)
+    h = hillAt(clamp(hit.x, -W / 2, W / 2), clamp(hit.z, -D / 2, D / 2))
+  }
+  return [hit.x, hit.z]
+}
+const keep = () => {
+  view.x = clamp(view.x, -W / 2, W / 2)
+  view.z = clamp(view.z, -D / 2, D / 2)
+}
+// zoom keeping the point under the cursor fixed, as on a web map
+function zoomAt(ratio, cx = innerWidth / 2, cy = innerHeight / 2) {
+  fly = null
+  updateCamera()
+  const p0 = groundAt(cx, cy)
+  view.zoom = clamp(view.zoom * ratio, 0.5, MAXZOOM)
+  updateCamera()
+  const p1 = groundAt(cx, cy)
+  if (p0 && p1) {
+    view.x += p0[0] - p1[0]
+    view.z += p0[1] - p1[1]
+  }
+  keep()
+}
+let fly = null
+function flyTo(x, z, zoom, ms = 1100) {
+  setTour(false)
+  fly = { from: { ...view }, to: { x, z, zoom: clamp(zoom, 0.5, MAXZOOM) }, t0: performance.now(), ms }
+}
+function flying(now) {
+  if (!fly) return
+  const f = clamp((now - fly.t0) / fly.ms, 0, 1),
+    e = f < 0.5 ? 4 * f ** 3 : 1 - (-2 * f + 2) ** 3 / 2
+  const { from, to } = fly
+  view.x = mix(from.x, to.x, e)
+  view.z = mix(from.z, to.z, e)
+  // zoom out a little mid-way on long hops, like a map fly-over
+  const dist = hypot(to.x - from.x, to.z - from.z),
+    dip = clamp(dist / 40, 0, 1) * sin(PI * e)
+  view.zoom = Math.exp(mix(Math.log(from.zoom), Math.log(to.zoom), e) - dip * 1.2)
+  if (f >= 1) fly = null
+}
+// ---- pointer: drag pans, right/ctrl drag turns and tilts, two fingers pinch, twist and pan ----
+const points = new Map()
+let grab = null,
+  lastTap = 0
+canvas.onpointerdown = (e) => {
+  setTour(false)
+  fly = null
+  canvas.setPointerCapture(e.pointerId)
+  points.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  updateCamera()
+  grab = points.size === 1 ? groundAt(e.clientX, e.clientY) : null
+  if (e.pointerType !== 'mouse' && points.size === 1) {
+    const now = performance.now()
+    if (now - lastTap < 300) zoomSmooth(2, e.clientX, e.clientY)
+    lastTap = now
+  }
+}
+canvas.onlostpointercapture = (e) => {
+  points.delete(e.pointerId)
+  grab = null
+}
+canvas.oncontextmenu = (e) => e.preventDefault()
+function zoomSmooth(ratio, cx, cy) {
+  updateCamera()
+  const p = groundAt(cx, cy)
+  if (!p) return zoomAt(ratio, cx, cy)
+  // fly so the clicked point ends up where it was clicked
+  const z1 = clamp(view.zoom * ratio, 0.5, MAXZOOM),
+    k = 1 - view.zoom / z1
+  flyTo(view.x + (p[0] - view.x) * k, view.z + (p[1] - view.z) * k, z1, 450)
+}
+canvas.ondblclick = (e) => zoomSmooth(e.shiftKey ? 0.5 : 2, e.clientX, e.clientY)
+canvas.onpointermove = (e) => {
+  const last = points.get(e.pointerId)
+  if (!last) return
+  const dx = e.clientX - last.x,
+    dy = e.clientY - last.y
+  if (points.size === 2) {
+    const [a, b] = [...points.values()]
+    const before = { mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, d: hypot(a.x - b.x, a.y - b.y), t: atan2(b.y - a.y, b.x - a.x) }
+    points.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const [c, d] = [...points.values()]
+    const after = { mx: (c.x + d.x) / 2, my: (c.y + d.y) / 2, d: hypot(c.x - d.x, c.y - d.y), t: atan2(d.y - c.y, d.x - c.x) }
+    if (before.d > 0) zoomAt(after.d / before.d, after.mx, after.my)
+    let turn = after.t - before.t
+    if (turn > PI) turn -= 2 * PI
+    if (turn < -PI) turn += 2 * PI
+    view.yaw -= turn
+    // two fingers moving up or down together tilt the view
+    if (Math.abs(after.d - before.d) < 2 && Math.abs(turn) < 0.01 && Math.abs(after.my - before.my) > Math.abs(after.mx - before.mx))
+      view.elevation = clamp(view.elevation + (after.my - before.my) * 0.004, 0.21, 1.53)
+    else {
+      updateCamera()
+      const p0 = groundAt(before.mx, before.my),
+        p1 = groundAt(after.mx, after.my)
+      if (p0 && p1) {
+        view.x += p0[0] - p1[0]
+        view.z += p0[1] - p1[1]
+      }
+    }
+    keep()
+    return
+  }
+  points.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (e.buttons === 2 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
+    view.yaw -= dx * 0.007
+    view.elevation = clamp(view.elevation + dy * 0.005, 0.21, 1.53)
+    return
+  }
+  updateCamera()
+  const p = groundAt(e.clientX, e.clientY)
+  if (grab && p) {
+    view.x += grab[0] - p[0]
+    view.z += grab[1] - p[1]
+    keep()
+  }
+}
+canvas.onwheel = (e) => {
+  e.preventDefault()
+  setTour(false)
+  zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0016)), e.clientX, e.clientY)
+}
+// labels take clicks but let the wheel through to the map
+labelLayer.addEventListener('wheel', (e) => canvas.onwheel(e), { passive: false })
+// zoom buttons, compass, layers panel and search
+const ui = document.createElement('div')
+ui.id = 'mapui'
+ui.innerHTML =
+  '<button id="zin" title="ซูมเข้า (+)">+</button><button id="zout" title="ซูมออก (−)">−</button><button id="north" title="หันทิศเหนือขึ้น">N</button><button id="layersbtn" title="เลือกป้ายที่แสดง">ป้าย</button>'
+document.body.append(ui)
+$('#zin').onclick = () => zoomSmooth(2, innerWidth / 2, innerHeight / 2)
+$('#zout').onclick = () => zoomSmooth(0.5, innerWidth / 2, innerHeight / 2)
+$('#north').onclick = () => {
+  fly = null
+  view.yaw = 0
+}
+const panel = document.createElement('div')
+panel.id = 'layers'
+const layerList = [
+  { id: 'landmark', name: 'จุดเด่น/Landmark', icon: '★' },
+  { id: 'road', name: 'ชื่อถนน', icon: '🛣' },
+  { id: 'water', name: 'คลอง/แม่น้ำ', icon: '〰' },
+  ...(town.placeCategories || []).filter((c) => c.id !== 'landmark' && (town.places || []).some((p) => p.cat === c.id)),
+]
+panel.innerHTML = '<b>ป้ายที่แสดง</b>' + layerList.map((c) => `<label><input type="checkbox" data-cat="${c.id}"><i>${c.icon}</i>${c.name}</label>`).join('') +
+  '<div class="row"><button data-all="1">แสดงทั้งหมด</button><button data-all="0">ซ่อนทั้งหมด</button></div>'
+document.body.append(panel)
+const syncLayers = () => {
+  panel.querySelectorAll('input').forEach((i) => (i.checked = !off.has(i.dataset.cat)))
+  localStorage.setItem('tinyTownOff', JSON.stringify([...off]))
+  lastFrame = ''
+}
+panel.onchange = (e) => {
+  const c = e.target.dataset.cat
+  if (!c) return
+  e.target.checked ? off.delete(c) : off.add(c)
+  syncLayers()
+}
+panel.onclick = (e) => {
+  const all = e.target.dataset?.all
+  if (all === undefined) return
+  for (const c of layerList) all === '1' ? off.delete(c.id) : off.add(c.id)
+  syncLayers()
+}
+syncLayers()
+$('#layersbtn').onclick = () => {
+  panel.classList.toggle('on')
+  pressed('layersbtn', panel.classList.contains('on'))
+}
+const search = document.createElement('div')
+search.id = 'search'
+search.innerHTML = '<input type="search" placeholder="ค้นหาสถานที่ ถนน..." aria-label="ค้นหาสถานที่"><ul></ul>'
+document.body.append(search)
+const index = []
+{
+  const seen = new Set()
+  for (const lb of labels)
+    if (!seen.has(lb.name + lb.cat) && lb.name) {
+      seen.add(lb.name + lb.cat)
+      index.push(lb)
+    }
+}
+const input = search.querySelector('input'),
+  results = search.querySelector('ul')
+input.oninput = () => {
+  const q = input.value.trim().toLowerCase()
+  results.innerHTML = ''
+  if (!q) return
+  const found = index.filter((lb) => lb.name.toLowerCase().includes(q)).slice(0, 8)
+  for (const lb of found) {
+    const li = document.createElement('li')
+    li.textContent = (lb.el.querySelector('i')?.textContent || (lb.cat === 'road' ? '🛣' : '★')) + ' ' + lb.name
+    li.onclick = () => {
+      results.innerHTML = ''
+      input.value = lb.name
+      input.blur()
+      off.delete(lb.cat)
+      syncLayers()
+      flyTo(lb.at[0], lb.at[1], lb.cat === 'road' ? 22 : REAL ? 30 : 6)
+      card(lb.name, cats.get(lb.cat)?.name || '')
+    }
+    results.append(li)
+  }
+}
+input.onkeydown = (e) => {
+  if (e.key === 'Enter') results.querySelector('li')?.click()
+  if (e.key === 'Escape') {
+    input.value = ''
+    results.innerHTML = ''
+  }
+}
+function resize() {
+  if (view.zoom === 1 && !tour) view.yaw = homeAngle()
+  renderer.setPixelRatio(min(2, devicePixelRatio))
+  renderer.setSize(innerWidth, innerHeight)
+}
+addEventListener('resize', resize)
+resize()
+function draw(t) {
+  if (tour) flight(t - start)
+  const state = [t, tour, dusk, view.x, view.z, view.yaw, view.zoom, view.elevation, innerWidth, innerHeight].join('/')
+  if (paused && state === lastFrame) return
+  lastFrame = state
+  updateCamera()
   for (const move of movers) move(t)
   flushFleets()
   renderer.render(scene, camera)
@@ -688,6 +1044,7 @@ function animate(ms) {
   const dt = previous ? min(0.075, (ms - previous) / 1000) : 0
   previous = ms
   if (!paused) time += dt
+  flying(performance.now())
   draw(time)
   requestAnimationFrame(animate)
 }
@@ -708,5 +1065,9 @@ window.tinyTown = {
   },
   tour: setTour,
   light,
+  view,
+  flyTo,
+  zoomAt,
+  labels: () => labels.filter((l) => l.on).map((l) => l.name),
 }
 requestAnimationFrame(animate)

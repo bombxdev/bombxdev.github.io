@@ -32,7 +32,7 @@ async function main() {
     result =
       '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f1e4cb"><title>Tiny Town</title>\n<style>' +
       (await read('assets/style.css')) +
-      '</style>\n<body><main><small></small><h1></h1><p class="hint">ลากเพื่อหมุน · ล้อเมาส์/สองนิ้วเพื่อซูม · Shift+ลาก/สองนิ้วเพื่อเลื่อน</p></main><aside id="stop" aria-live="polite"><b></b><span></span></aside><nav><button id="home" title="กลับมุมภาพรวม (Esc)">ภาพรวม</button><button id="tour" title="พาชมอัตโนมัติ">ทัวร์</button><button id="light" title="โหมดแสงเย็น">แสงเย็น</button><button id="pause">หยุด</button></nav><footer></footer><noscript>เปิด JavaScript เพื่อดูเมืองจิ๋ว</noscript>\n<script type="text/plain" id="licenses">' +
+      '</style>\n<body><main><small></small><h1></h1><p class="hint">ลากเพื่อเลื่อน · ล้อเมาส์/บีบสองนิ้วเพื่อซูมตรงจุด · ดับเบิลคลิกซูมเข้า · คลิกขวาลากหรือ Ctrl+ลาก/บิดสองนิ้วเพื่อหมุน · แตะป้ายเพื่อซูมไปที่นั่น</p></main><aside id="stop" aria-live="polite"><b></b><span></span></aside><nav><button id="home" title="กลับมุมภาพรวม (Esc)">ภาพรวม</button><button id="tour" title="พาชมอัตโนมัติ">ทัวร์</button><button id="light" title="โหมดแสงเย็น">แสงเย็น</button><button id="pause">หยุด</button></nav><footer></footer><noscript>เปิด JavaScript เพื่อดูเมืองจิ๋ว</noscript>\n<script type="text/plain" id="licenses">' +
       (await read('LICENSE')) +
       '\n' +
       (await read('assets/three-LICENSE.txt')) +
