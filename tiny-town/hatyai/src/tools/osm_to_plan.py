@@ -2,11 +2,13 @@
 """Build the Hat Yai Tiny Town plan from OpenStreetMap data at one uniform scale.
 
 Usage:
-  python3 osm_to_plan.py hatyai-osm.json hatyai-dem.json ../../output/hatyai-plan.json
+  python3 osm_to_plan.py hatyai-osm.json hatyai-dem.json hatyai-places.json ../../output/hatyai-plan.json
 
 hatyai-osm.json is the raw Overpass answer (`out geom tags`) for QUERY below. Fetch it with
   curl -X POST https://overpass.openstreetmap.fr/api/interpreter --data-urlencode "data=$(python3 osm_to_plan.py --query)"
 hatyai-dem.json is SRTM elevation sampled on the board grid by dem_grid.py.
+hatyai-places.json holds building footprints, places and traffic lights (see places.py).
+Road names are Thai: see road_names.py and road-names-th.json.
 Map data © OpenStreetMap contributors, ODbL (openstreetmap.org/copyright).
 
 Every road, canal, railway and landmark is placed with the same projection: UNITS_PER_KM board
@@ -14,6 +16,7 @@ units per kilometre, centred on ORIGIN. Only the airport (about 12 km south-west
 labelled inset because it lies far outside the board. Terrain uses true vertical scale.
 """
 import json, math, sys
+from road_names import th_name
 
 BBOX = (6.980, 100.445, 7.052, 100.535)  # south, west, north, east for the query
 ORIGIN = (100.4905, 7.0180)  # lon, lat of the board centre
@@ -217,12 +220,13 @@ def main():
     if sys.argv[1:] == ['--query']:
         print(QUERY)
         return
-    src, dem_src, dst = sys.argv[1], sys.argv[2], sys.argv[3]
+    src, dem_src, places_src, dst = sys.argv[1:5]
     els = json.load(open(src))['elements']
     ways = [e for e in els if e['type'] == 'way' and 'geometry' in e]
 
     # roads: every OSM road of the listed classes, grouped by name and class
     groups = {}
+    TH_OF = {}
     long_bridges = []
     for w in ways:
         t = w.get('tags', {})
@@ -231,6 +235,8 @@ def main():
             continue
         cls = ROAD_CLASS[h]
         name = t.get('name', '')
+        if t.get('name:th') and name and name not in TH_OF:
+            TH_OF[name] = t['name:th']
         if 'คู่ขนาน' in name:  # frontage roads beside a highway are narrow service roads
             cls = 'minor'
         groups.setdefault((name or '#' + cls, cls), []).append(w)
@@ -249,7 +255,7 @@ def main():
                 if len(piece) >= 2 and length(piece) > (1.0 if cls != 'minor' else 0.5):
                     roads.append(piece)
                     road_class.append(cls)
-                    road_names.append('' if name.startswith('#') else EN.get(name, name))
+                    road_names.append('' if name.startswith('#') else th_name(name, TH_OF.get(name)) or '')
 
     # waterways: rivers, canals and streams as lines, width from the OSM width tag when present
     rgroups = {}
@@ -319,7 +325,7 @@ def main():
             if best is None or d < best[0]:
                 best = (d, i)
         if best and best[0] < 3 and not any(o['road'] == best[1] for o in overpasses):
-            overpasses.append({'road': best[1], 'from': a, 'to': b, 'height': 0.9, 'name': 'สะพานข้ามทางรถไฟ ' + name})
+            overpasses.append({'road': best[1], 'from': a, 'to': b, 'height': 0.22, 'name': 'สะพานข้ามทางรถไฟ ' + th_name(name)})
 
     # terrain: SRTM metres on a 1-unit grid, true vertical scale above the town floor
     dem = json.load(open(dem_src))
@@ -341,7 +347,7 @@ def main():
     plan = {
         'title': 'หาดใหญ่ เมืองจิ๋ว',
         'subtitle': 'HAT YAI  /  SONGKHLA  /  THAILAND',
-        'credit': 'ถนน คลอง แหล่งน้ำ ทางรถไฟ และสถานที่ ตามพิกัดจริงจาก © OpenStreetMap contributors (openstreetmap.org/copyright) · ความสูงภูเขาจาก SRTM สเกลจริง · สเกลเดียวทั้งผัง ~1:42,000 · สนามบินเป็นภาพแทรกนอกสเกล · รถ คน เรือ รถไฟ เครื่องบินเป็นภาพจำลอง',
+        'credit': 'ถนน คลอง แหล่งน้ำ ทางรถไฟ อาคาร ไฟจราจร และสถานที่ ตามจริงจาก © OpenStreetMap contributors (openstreetmap.org/copyright) · ความสูงภูเขาจาก SRTM · สเกลเดียวทั้งผัง ~1:42,000 · ความสูงอาคารที่ OSM ไม่ระบุเป็นค่าประมาณ · สนามบินเป็นภาพแทรกนอกสเกล · รถ คน เรือเป็นภาพจำลอง',
         'scale': {'unitsPerKm': UNITS_PER_KM, 'origin': list(ORIGIN), 'source': 'OpenStreetMap (ODbL)'},
         'seed': 90,
         'size': list(SIZE),
@@ -383,6 +389,29 @@ def main():
             {'kind': 'airport', 'name': 'ท่าอากาศยานหาดใหญ่ (ภาพแทรก)', 'caption': 'ภาพแทรกย่อส่วนนอกสเกล: สนามบินจริงอยู่ห่างตัวเมืองไปทางตะวันตกเฉียงใต้ราว 12 กม.', 'at': [-92, 73], 'yaw': 7, 'inset': True, 'scale': 0.55},
         ],
     }
+    # v5: real building footprints, places, traffic lights; landmark models at real size
+    import places as PL
+    kx = 111.320 * math.cos(math.radians(ORIGIN[1])) * UNITS_PER_KM
+    kz = 110.574 * UNITS_PER_KM
+    fine = lambda lon, lat: [(lon - ORIGIN[0]) * kx, (ORIGIN[1] - lat) * kz]
+    # model size: board units per model unit (clock tower ~20 m, Buddha statue 19.9 m on its base,
+    # reclining Buddha hall ~50 m, roundabout island ~30 m, stadium track ~170 m)
+    MODEL_SCALE = {'clocktower': 0.05, 'buddha': 0.1, 'reclining': 0.14, 'fountain': 0.095, 'floating': 0.16, 'stadium': 0.43}
+    for l in plan['landmarks']:
+        if l['kind'] in MODEL_SCALE and not l.get('inset'):
+            l['scale'] = MODEL_SCALE[l['kind']]
+    extra = PL.build(places_src, fine, SIZE, plan['landmarks'], plan['cityCenter'])
+    plan.update({
+        'realScale': True,
+        'buildings': extra['buildings'],
+        'buildingStyles': extra['styles'],
+        'grounds': extra['grounds'],
+        'signals': extra['signals'],
+        'placeCategories': extra['categories'],
+        'places': extra['places'],
+    })
+    print(len(extra['buildings']), 'buildings', extra['stats'], len(extra['places']), 'places', len(extra['signals']), 'signals', len(extra['grounds']), 'grounds')
+    print('roads without a Thai name:', sum(1 for n in road_names if not n), 'of', len(road_names))
     with open(dst, 'w') as f:
         json.dump(plan, f, ensure_ascii=False, separators=(',', ':'))
     segs = sum(len(r) - 1 for r in roads)
