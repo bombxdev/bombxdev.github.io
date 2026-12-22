@@ -423,3 +423,86 @@ footer {
     max-height: 60vh;
   }
 }
+
+/* dragging the map never selects label or title text (no highlight boxes over the town) */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+#search input {
+  -webkit-user-select: text;
+  user-select: text;
+}
+main {
+  z-index: 2;
+}
+#mapui #shot {
+  display: grid;
+  place-items: center;
+  color: #193c39;
+}
+#shotveil {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: none;
+  cursor: crosshair;
+  background: #1a26240f;
+  touch-action: none;
+}
+#shotveil.on {
+  display: block;
+}
+#shotveil .tip {
+  position: absolute;
+  left: 50%;
+  top: 16px;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: #fffdf3f5;
+  box-shadow: 0 4px 14px #36261233;
+  font: 700 13px system-ui, sans-serif;
+  color: #193c39;
+  pointer-events: none;
+}
+.shotframe {
+  position: fixed;
+  display: none;
+  border: 2px dashed #14685f;
+  background: #ffffff22;
+  box-shadow: 0 0 0 9999px #1a262444;
+  pointer-events: none;
+  z-index: 5;
+}
+#shotbar {
+  position: fixed;
+  z-index: 6;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: #fffdf3f8;
+  box-shadow: 0 6px 20px #36261233;
+  font: 600 12px system-ui, sans-serif;
+  color: #193c39;
+}
+#shotbar.on {
+  display: flex;
+}
+#shotbar button {
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: #14685f;
+  color: #fff;
+  font: 700 13px system-ui, sans-serif;
+}
+#shotbar button[data-a='cancel'] {
+  background: #e9e2d3;
+  color: #193c39;
+}
