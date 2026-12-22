@@ -1314,6 +1314,8 @@ function insidePoly(points, x, z) {
   }
   return inside
 }
+// building outlines, kept for the drive mode to bump into
+const footprints = []
 if (REAL && town.buildings?.length) {
   const styles = (town.buildingStyles || []).map((st) => ({
     ...st,
@@ -1362,6 +1364,7 @@ if (REAL && town.buildings?.length) {
       const [px, pz] = pts.at(-1)
       pts.push([px + b[i] / 100, pz + b[i + 1] / 100])
     }
+    footprints.push(pts)
     const n = pts.length
     let cx = 0,
       cz = 0,

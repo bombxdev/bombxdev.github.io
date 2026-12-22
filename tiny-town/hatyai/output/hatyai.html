@@ -507,6 +507,114 @@ main {
   background: #e9e2d3;
   color: #193c39;
 }
+
+/* drive mode */
+#drivehud {
+  display: none;
+}
+.driving #drivehud {
+  display: block;
+}
+.driving #mapui,
+.driving #search,
+.driving #layers,
+.driving main .hint,
+.driving #stop {
+  display: none !important;
+}
+#drivehud .speed {
+  position: fixed;
+  z-index: 3;
+  right: 18px;
+  bottom: 96px;
+  min-width: 96px;
+  padding: 8px 14px;
+  border-radius: 16px;
+  background: #fffdf3f2;
+  box-shadow: 0 6px 20px #36261233;
+  text-align: center;
+  color: #193c39;
+  font-family: system-ui, sans-serif;
+}
+#drivehud .speed b {
+  display: block;
+  font-size: 34px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+#drivehud .speed small {
+  font-size: 11px;
+  font-weight: 700;
+}
+#drivehud .keys {
+  position: fixed;
+  z-index: 3;
+  left: 50%;
+  top: 14px;
+  transform: translateX(-50%);
+  padding: 7px 14px;
+  border-radius: 12px;
+  background: #fffdf3e6;
+  font: 700 12px system-ui, sans-serif;
+  color: #193c39;
+  white-space: nowrap;
+}
+#driveexit {
+  position: fixed;
+  z-index: 3;
+  right: 18px;
+  top: 14px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #fffdf3f2;
+  box-shadow: 0 4px 14px #36261222;
+  font: 700 13px system-ui, sans-serif;
+  color: #193c39;
+}
+#drivehud .pads {
+  display: none;
+}
+@media (pointer: coarse) {
+  #drivehud .keys {
+    display: none;
+  }
+  #drivehud .pads {
+    position: fixed;
+    z-index: 3;
+    left: 12px;
+    right: 12px;
+    bottom: 92px;
+    display: flex;
+    gap: 10px;
+    pointer-events: none;
+  }
+  #drivehud .pads span {
+    flex: 1;
+  }
+  #drivehud .pads button {
+    pointer-events: auto;
+    width: 64px;
+    height: 64px;
+    border-radius: 18px;
+    background: #fffdf3e6;
+    box-shadow: 0 4px 14px #36261233;
+    font: 800 16px system-ui, sans-serif;
+    color: #193c39;
+    touch-action: none;
+  }
+  #drivehud .pads button[data-k='up'] {
+    background: #14685f;
+    color: #fff;
+  }
+  #drivehud .speed {
+    bottom: 170px;
+  }
+}
+@media (max-width: 760px) {
+  .driving main {
+    display: none;
+  }
+}
 </style>
 <body><main><small></small><h1></h1><p class="hint">ลากเพื่อหมุนกล้อง (ปุ่ม ⟲/✥ เปลี่ยนเป็นลากเลื่อน) · Shift/คลิกขวาลากเพื่อเลื่อน · ล้อเมาส์/บีบสองนิ้วซูมตรงจุด · ปุ่ม มุม เปลี่ยนเป็นมุมข้าง · แตะป้ายเพื่อซูมไปที่นั่น</p></main><aside id="stop" aria-live="polite"><b></b><span></span></aside><nav><button id="home" title="กลับมุมภาพรวม (Esc)">ภาพรวม</button><button id="tour" title="พาชมอัตโนมัติ">ทัวร์</button><button id="light" title="โหมดแสงเย็น">แสงเย็น</button><button id="pause">หยุด</button></nav><footer></footer><noscript>เปิด JavaScript เพื่อดูเมืองจิ๋ว</noscript>
 <script type="text/plain" id="licenses">MIT License
@@ -1872,6 +1980,8 @@ function insidePoly(points, x, z) {
   }
   return inside
 }
+// building outlines, kept for the drive mode to bump into
+const footprints = []
 if (REAL && town.buildings?.length) {
   const styles = (town.buildingStyles || []).map((st) => ({
     ...st,
@@ -1920,6 +2030,7 @@ if (REAL && town.buildings?.length) {
       const [px, pz] = pts.at(-1)
       pts.push([px + b[i] / 100, pz + b[i + 1] / 100])
     }
+    footprints.push(pts)
     const n = pts.length
     let cx = 0,
       cz = 0,
@@ -2366,6 +2477,8 @@ for (const [key, list] of batches) {
 window.tinyTownStats = { houses, trees, signals: signalPoles.length, instances: [...batches.values()].reduce((n, l) => n + l.length, 0), meshes: batches.size }
 batches.clear()
 
+// drive mode state (set up at the end of this file)
+let drive = null
 const movers = []
 function model(parts) {
   const obj = new T.Group()
@@ -2397,7 +2510,10 @@ function fleet(parts, capacity) {
     const i = f.units.length
     if (i >= capacity) return null
     const u = { o: new T.Object3D(), visible: true, swing: 0 }
-    parts.forEach((p, j) => meshes[j].setColorAt(i, new T.Color(colors[j] ?? p[6])))
+    parts.forEach((p, j) => {
+      meshes[j].setColorAt(i, new T.Color(colors[j] ?? p[6]))
+      meshes[j].instanceColor.needsUpdate = true
+    })
     f.units.push(u)
     meshes.forEach((m) => (m.count = f.units.length))
     return u
@@ -3126,10 +3242,12 @@ function placeLabels() {
     let sx = 0,
       sy = 0
     if (on) {
-      projected.copy(p).project(camera)
+      projected.copy(p).project(drive ? chase : camera)
       sx = (projected.x * 0.5 + 0.5) * innerWidth
       sy = (-projected.y * 0.5 + 0.5) * innerHeight
       on = sx > -80 && sx < innerWidth + 80 && sy > -40 && sy < innerHeight + 40
+      // driving: only nearby landmarks and places in front of the car
+      if (drive) on = on && projected.z < 1 && (lb.cat === 'landmark' || p.distanceTo(chase.position) < 6) && lb.cat !== 'road'
     }
     if (on) {
       if (!lb.w) {
@@ -3573,6 +3691,7 @@ blurScene.add(new T.Mesh(new T.PlaneGeometry(2, 2), blurMat))
 function present() {
   // strongest on oblique views, none looking straight down
   const k = tilt ? clamp((1.25 - view.elevation) / 0.55, 0, 1) * clamp((view.zoom - 1.5) / 3, 0.35, 1) : 0
+  if (drive) return renderer.render(scene, chase)
   if (k < 0.05) return renderer.render(scene, camera)
   const size = renderer.getDrawingBufferSize(new T.Vector2())
   for (const rt of shiftRT) if (rt.width !== size.x || rt.height !== size.y) rt.setSize(size.x, size.y)
@@ -3601,9 +3720,10 @@ resize()
 function draw(t) {
   if (tour) flight(t - start)
   const state = [t, tour, dusk, view.x, view.z, view.yaw, view.zoom, view.elevation, innerWidth, innerHeight].join('/')
-  if (paused && state === lastFrame) return
+  if (paused && state === lastFrame && !drive) return
   lastFrame = state
   updateCamera()
+  if (drive) driveStep()
   needle.setAttribute('transform', `rotate(${(view.yaw * 180) / PI})`)
   for (const move of movers) move(t)
   flushFleets()
@@ -3762,6 +3882,197 @@ requestAnimationFrame(animate)
     } catch {
       note.textContent = 'เบราว์เซอร์นี้คัดลอกรูปไม่ได้ ใช้ บันทึก .png แทน'
     }
+  }
+}
+
+// ---- drive mode: a car of your own, third-person chase camera, simple arcade physics ----
+// W/↑ throttle, S/↓ brake then reverse, A/D or ←/→ steer, Space handbrake, Esc to leave.
+// 1 unit = MPU metres; speeds below are in units per second (0.4 u/s is about 60 km/h)
+const chase = new T.PerspectiveCamera(58, innerWidth / innerHeight, 0.004, 26)
+// haze on the horizon while driving: softer distance, and less to draw
+const driveFog = new T.Fog(0xf3ead6, 7, 25)
+{
+  const keys = new Set()
+  const KEYMAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hand' }
+  addEventListener('keydown', (e) => {
+    if (!drive || e.target.closest?.('input')) return
+    if (e.code === 'Escape') return leave()
+    const k = KEYMAP[e.code]
+    if (k) {
+      keys.add(k)
+      e.preventDefault()
+    }
+  })
+  addEventListener('keyup', (e) => KEYMAP[e.code] && keys.delete(KEYMAP[e.code]))
+  addEventListener('blur', () => keys.clear())
+  // building outlines in a coarse grid for bumping into
+  const GRID = 2,
+    cellsB = new Map()
+  for (const pts of footprints) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
+    for (const [x, z] of pts) {
+      x0 = min(x0, x); x1 = max(x1, x); z0 = min(z0, z); z1 = max(z1, z)
+    }
+    const fp = { pts, x0, x1, z0, z1 }
+    for (let i = Math.floor(x0 / GRID); i <= Math.floor(x1 / GRID); i++)
+      for (let j = Math.floor(z0 / GRID); j <= Math.floor(z1 / GRID); j++) {
+        const key = i + ',' + j
+        if (!cellsB.has(key)) cellsB.set(key, [])
+        cellsB.get(key).push(fp)
+      }
+  }
+  const inBuilding = (x, z) =>
+    (cellsB.get(Math.floor(x / GRID) + ',' + Math.floor(z / GRID)) || []).some(({ pts, x0, x1, z0, z1 }) => {
+      if (x < x0 || x > x1 || z < z0 || z > z1) return false
+      let inside = false
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [xi, zi] = pts[i], [xj, zj] = pts[j]
+        if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside
+      }
+      return inside
+    })
+  const onRoad = (x, z) => near(x, z, streets, 0.01)
+  const hud = document.createElement('div')
+  hud.id = 'drivehud'
+  hud.innerHTML =
+    '<div class="speed"><b>0</b><small>กม./ชม.</small></div><div class="keys">W/↑ เร่ง · S/↓ เบรก/ถอย · A D เลี้ยว · Space เบรกมือ · Esc ออก</div><button id="driveexit">ออกจากโหมดขับ</button>' +
+    '<div class="pads"><button data-k="left">◀</button><button data-k="right">▶</button><span></span><button data-k="down">เบรก</button><button data-k="up">เร่ง</button></div>'
+  document.body.append(hud)
+  const speedEl = hud.querySelector('.speed b')
+  // touch pedals and steering for phones
+  for (const btn of hud.querySelectorAll('[data-k]')) {
+    const k = btn.dataset.k
+    btn.onpointerdown = (e) => {
+      keys.add(k)
+      btn.setPointerCapture(e.pointerId)
+    }
+    btn.onpointerup = btn.onpointercancel = () => keys.delete(k)
+  }
+  $('#driveexit').onclick = () => leave()
+  const btn = document.createElement('button')
+  btn.id = 'drive'
+  btn.title = 'ขับรถชมเมือง (มุมมองบุคคลที่ 3)'
+  btn.textContent = 'ขับรถ'
+  $('nav').insertBefore(btn, $('#pause'))
+  btn.onclick = () => (drive ? leave() : enter())
+
+  function enter() {
+    if (tour) setTour(false)
+    fly = null
+    // start on the busy road nearest the middle of the screen, heading along it
+    let best = null
+    for (const [ri, road] of roads.entries()) {
+      if (!busy(ri) || road.length < 2) continue
+      const n = nearest(road, [view.x, view.z]),
+        [x, z, a] = road.at(n)
+      const d = hypot(x - view.x, z - view.z)
+      if (!best || d < best.d) best = { d, x, z, a, ri }
+    }
+    if (!best) return
+    const one = town.roadOneway?.[best.ri],
+      side = roadW(best.ri)[1] * (one ? 0 : 0.25)
+    const car = sedans.add({ 0: 0xd8342a, 2: 0xd8342a }) || songthaews.add()
+    if (!car) return
+    car.o.scale.setScalar(CS)
+    drive = {
+      car,
+      x: best.x + sin(best.a) * side,
+      z: best.z + cos(best.a) * side,
+      h: best.a,
+      v: 0,
+      steer: 0,
+      last: performance.now(),
+      cam: null,
+    }
+    scene.fog = dusk ? new T.Fog(0x2a2f45, 6, 25) : driveFog
+    document.body.classList.add('driving')
+    pressed('drive', true)
+    btn.textContent = 'เลิกขับ'
+    lastFrame = ''
+  }
+  function leave() {
+    if (!drive) return
+    const { car, x, z, h } = drive
+    car.visible = false
+    car.o.position.set(0, -50, 0)
+    drive = null
+    keys.clear()
+    scene.fog = null
+    document.body.classList.remove('driving')
+    pressed('drive', false)
+    btn.textContent = 'ขับรถ'
+    // back to the map, looking at where the car stopped, facing the same way
+    flyTo(x, z, max(view.zoom, 40))
+    view.yaw = PI / 2 - h
+    lastFrame = ''
+  }
+  // per frame: throttle, brakes, drag and grip; the car turns like a bicycle (rate = speed / wheelbase * tan(steer))
+  window.tinyTown.drive = { keys, state: () => drive && { v: drive.v, h: drive.h, x: drive.x, z: drive.z, kmh: Math.abs(drive.v) * MPU * 3.6 } }
+  window.driveStep = function driveStep(step) {
+    const d = drive,
+      now = performance.now(),
+      dt = step ?? min(0.05, (now - d.last) / 1000)
+    d.last = now
+    const road = onRoad(d.x, d.z)
+    const MAX = 0.75, // about 110 km/h
+      REV = 0.12,
+      ACCEL = 0.13, // gentle at first, about 90 km/h after 10 s or so
+      BRAKE = 0.42,
+      WHEELBASE = 0.06
+    let a = 0
+    if (keys.has('up')) a += d.v < 0 ? BRAKE : ACCEL * (1 - (max(0, d.v) / MAX) ** 2)
+    if (keys.has('down')) a -= d.v > 0.01 ? BRAKE : ACCEL * 0.6 * (1 + d.v / REV)
+    // rolling resistance (more on grass) and air drag slow the car when you let go
+    // grass: much more rolling resistance and drag, so the car slows down gradually off the road
+    const roll = road ? 0.012 : 0.06,
+      drag = (road ? 0.1 : 0.9) * d.v * Math.abs(d.v)
+    const resist = Math.sign(d.v) * (roll + (keys.has('hand') ? 0.5 : 0)) + drag
+    let v = d.v + (a - resist) * dt
+    if (Math.sign(v) !== Math.sign(d.v) && !keys.has('up') && !keys.has('down')) v = 0
+    if (Math.abs(v) < 0.002 && !a) v = 0
+    d.v = v
+    // steering: quick at low speed, gentler at high speed, centres itself when released
+    const want = (keys.has('left') ? 1 : 0) - (keys.has('right') ? 1 : 0),
+      lock = 0.55 / (1 + Math.abs(v) * 4)
+    d.steer += (want * lock - d.steer) * min(1, dt * 6)
+    d.h += (v / WHEELBASE) * Math.tan(d.steer) * dt
+    const nx = d.x + cos(d.h) * v * dt,
+      nz = d.z - sin(d.h) * v * dt
+    // bump into buildings and the board's edge: stop and bounce back a little
+    const fx = nx + cos(d.h) * 0.05 * Math.sign(v || 1),
+      fz = nz - sin(d.h) * 0.05 * Math.sign(v || 1)
+    // blocked only when moving into a building, so a car that ended up against a wall can always back out
+    const wet = (x, z) => near(x, z, water, -0.02) && !onRoad(x, z)
+    const hit = (inBuilding(fx, fz) && !inBuilding(d.x, d.z)) || (wet(fx, fz) && !wet(d.x, d.z))
+    if (hit || Math.abs(fx) > W / 2 - 0.1 || Math.abs(fz) > D / 2 - 0.1) d.v = -d.v * 0.25
+    else {
+      d.x = nx
+      d.z = nz
+    }
+    const y = roadY(d.x, d.z) + 0.151 * LV,
+      ahead = roadY(d.x + cos(d.h) * 0.05, d.z - sin(d.h) * 0.05),
+      behind = roadY(d.x - cos(d.h) * 0.05, d.z + sin(d.h) * 0.05)
+    const o = d.car.o
+    o.position.set(d.x, y, d.z)
+    o.rotation.set(0, d.h, Math.atan2(ahead - behind, 0.1), 'YXZ')
+    d.car.visible = true
+    // chase camera: behind and above, swinging round smoothly, pulled back a little with speed
+    const back = 0.42 + Math.abs(v) * 0.15,
+      up = 0.15 + Math.abs(v) * 0.03
+    const tx = d.x - cos(d.h) * back,
+      tz = d.z + sin(d.h) * back,
+      ty = max(y + up, hillAt(tx, tz) + 0.05)
+    if (!d.cam) d.cam = new T.Vector3(tx, ty, tz)
+    d.cam.lerp(new T.Vector3(tx, ty, tz), min(1, dt * 4))
+    chase.position.copy(d.cam)
+    chase.lookAt(d.x + cos(d.h) * 0.25, y + 0.035, d.z - sin(d.h) * 0.25)
+    chase.aspect = innerWidth / innerHeight
+    chase.updateProjectionMatrix()
+    chase.updateMatrixWorld()
+    view.x = d.x
+    view.z = d.z
+    view.yaw = PI / 2 - d.h
+    speedEl.textContent = Math.round(Math.abs(v) * MPU * 3.6)
   }
 }
 
