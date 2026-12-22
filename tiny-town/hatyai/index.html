@@ -2383,11 +2383,12 @@ const hideAt = town.landmarks
 const hidden = (x, z) => hideAt.some(([u, v, r]) => hypot(x - u, z - v) < r)
 const busy = (ri) => town.roadClass?.[ri] !== 'minor'
 // ---- traffic lights: each junction cluster alternates two phases (roads crossing at ~90 degrees)
-const CYCLE = 16
+// each phase: green, amber, then a short all-red so the junction clears before the other phase goes
+const CYCLE = 18
 function lightOf(cl, phase, time) {
-  const t = (time + cl.shift) % CYCLE
-  if (phase === 0) return t < 6.5 ? 'G' : t < 8 ? 'Y' : 'R'
-  return t < 8 ? 'R' : t < 14.5 ? 'G' : 'Y'
+  const t = (((time + cl.shift) % CYCLE) + CYCLE) % CYCLE
+  if (phase === 0) return t < 7 ? 'G' : t < 8.5 ? 'Y' : 'R'
+  return t < 9 ? 'R' : t < 16 ? 'G' : t < 17.5 ? 'Y' : 'R'
 }
 const junctions = [...new Set(signalPoles.map((p) => p.cl))]
 // where each busy road passes a signalled junction: its stop points along the road
@@ -2400,6 +2401,32 @@ for (const cl of junctions)
     if (!stopsOf.has(ri)) stopsOf.set(ri, [])
     stopsOf.get(ri).push({ n, cl, phase: Math.abs(cos(a - cl.a0)) > 0.707 ? 0 : 1 })
   }
+// the stop line sits where the road meets the edge of the crossing roads (not at the junction centre, which
+// on a wide crossing is out in the middle of the other traffic): one per direction of approach
+for (const [ri, list] of stopsOf)
+  for (const st of list) {
+    const road = roads[ri],
+      cross = []
+    for (const [rj, other] of stopsOf)
+      if (rj !== ri && other.some((o) => o.cl === st.cl && o.phase !== st.phase)) cross.push([roads[rj].parts, roadW(rj)[0] / 2 + 0.05])
+    const clearOf = (m) => {
+      const [x, z] = road.at(clamp(m, 0, road.length))
+      return cross.every(([parts, r]) => closest(x, z, parts)[2] > r)
+    }
+    // the stretch of this road that lies on the crossing roads, searched around the junction
+    let lo = Infinity,
+      hi = -Infinity
+    if (cross.length)
+      for (let m = st.n - 1.5; m <= st.n + 1.5; m += 0.02)
+        if (m >= 0 && m <= road.length && !clearOf(m)) {
+          lo = min(lo, m)
+          hi = max(hi, m)
+        }
+    // cars wait with their nose (about half a car, plus a little) short of the crossing
+    const HALF = 0.1
+    st.back = lo < Infinity ? st.n - lo + HALF : 0.22
+    st.ahead = hi > -Infinity ? hi - st.n + HALF : 0.22
+  }
 // cars keep their place in a lane, queue behind each other and stop at red lights
 const lanes = []
 function lane(ri, road, side, dir = side) {
@@ -2407,7 +2434,10 @@ function lane(ri, road, side, dir = side) {
     total = min(12, Math.floor(L / 3)),
     asphalt = roadW(ri)[1],
     up = lift[ri]
-  const stops = (stopsOf.get(ri) || []).map((s) => ({ ...s, d: dir > 0 ? s.n - 0.22 : L - s.n - 0.22 })).sort((p, q) => p.d - q.d)
+  const stops = (stopsOf.get(ri) || [])
+    .map((s) => ({ ...s, d: dir > 0 ? s.n - s.back : L - s.n - s.ahead }))
+    .filter((s) => s.d > 0.05)
+    .sort((p, q) => p.d - q.d)
   const cars = []
   for (let i = 0; i < total; i++) {
     const c = pick(paint),
@@ -3013,8 +3043,8 @@ let lastFrame = ''
 const view = { x: 0, z: 0, yaw: -0.24, elevation: 0.72, zoom: 1 }
 const MAXZOOM = REAL ? 90 : S < 1 ? 24 : 12
 function homeAngle() {
-  if (params.has('top')) return 0
-  return innerHeight > innerWidth * 1.2 && W > D ? -PI / 2 + 0.11 : -0.24
+  // the board as it is, north up, on every screen; a compass shows the direction when the camera turns
+  return 0
 }
 view.yaw = homeAngle()
 // ?top: straight down with north up, for checking the plan against a map
@@ -3293,7 +3323,7 @@ labelLayer.addEventListener('wheel', (e) => canvas.onwheel(e), { passive: false 
 const ui = document.createElement('div')
 ui.id = 'mapui'
 ui.innerHTML =
-  '<button id="zin" title="ซูมเข้า (+)">+</button><button id="zout" title="ซูมออก (−)">−</button><button id="north" title="หันทิศเหนือขึ้น">N</button><button id="tilt" title="เปลี่ยนมุมกล้อง: มองจากด้านบน / มุมเฉียง / มุมข้าง">มุม</button><button id="dragmode"></button><button id="layersbtn" title="เลือกป้ายที่แสดง">ป้าย</button>'
+  '<button id="zin" title="ซูมเข้า (+)">+</button><button id="zout" title="ซูมออก (−)">−</button><button id="north" title="เข็มทิศ (กดเพื่อหันทิศเหนือขึ้น)" aria-label="เข็มทิศ"><svg viewBox="-20 -20 40 40" width="34" height="34"><circle r="17" fill="none" stroke="#c9bfa8" stroke-width="1.5"/><g id="needle"><path d="M0 -15 L5 0 L-5 0 Z" fill="#d23b2a"/><path d="M0 15 L5 0 L-5 0 Z" fill="#8f877a"/><text y="-17.5" text-anchor="middle" font-size="8" font-weight="800" fill="#d23b2a">N</text></g></svg></button><button id="tilt" title="เปลี่ยนมุมกล้อง: มองจากด้านบน / มุมเฉียง / มุมข้าง">มุม</button><button id="dragmode"></button><button id="layersbtn" title="เลือกป้ายที่แสดง">ป้าย</button>'
 document.body.append(ui)
 $('#zin').onclick = () => zoomSmooth(2, innerWidth / 2, innerHeight / 2)
 $('#zout').onclick = () => zoomSmooth(0.5, innerWidth / 2, innerHeight / 2)
@@ -3320,6 +3350,7 @@ $('#dragmode').onclick = () => {
   syncDrag()
 }
 syncDrag()
+const needle = $('#needle')
 $('#north').onclick = () => {
   fly = null
   view.yaw = 0
@@ -3462,6 +3493,7 @@ function draw(t) {
   if (paused && state === lastFrame) return
   lastFrame = state
   updateCamera()
+  needle.setAttribute('transform', `rotate(${(view.yaw * 180) / PI})`)
   for (const move of movers) move(t)
   flushFleets()
   present()
