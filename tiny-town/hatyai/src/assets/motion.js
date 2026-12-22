@@ -165,7 +165,7 @@ function driveLanes(time, dt) {
     for (const c of cars) {
       const m = ln.dir > 0 ? c.d : L - c.d
       const [x, z, a] = ln.road.at(clamp(m, 0, L), ln.side * ln.asphalt * 0.25)
-      c.car.o.position.set(x, 0.151 * LV + ln.up(m) + hillAt(x, z), z)
+      c.car.o.position.set(x, 0.151 * LV + ln.up(m) + roadY(x, z), z)
       c.car.o.rotation.y = a + (ln.dir === 1 ? 0 : PI)
       c.car.visible = !hidden(x, z) && c.d > 0.05 && c.d < L - 0.05
     }
@@ -594,7 +594,7 @@ const labels = []
 const tall = {
   mall: 10.8, station: 5, school: 4.4, market: 3.8, temple: 6.8, church: 8, police: 4.2, clocktower: 10,
   fountain: 2.6, reclining: 5.4, airport: 6.4, central: 4.2, university: 6.2, buddha: 6.4, floating: 3.4, stadium: 5,
-  hospital: 8.4, bus: 3,
+  hospital: 8.4, bus: 3, chuechang: 33,
 }
 const cats = new Map((town.placeCategories || []).map((c) => [c.id, c]))
 const off = new Set(JSON.parse(localStorage.getItem('tinyTownOff') || '[]'))
