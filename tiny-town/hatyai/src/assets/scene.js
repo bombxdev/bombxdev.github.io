@@ -357,10 +357,9 @@ function ribbon(route, width, height, color) {
   }
   const col = new T.Color(color),
     base = ribbonPos.length / 3
-  const yAt = (x, z) => {
-    const g = meshAt(x, z)
-    return max(g, 0) + height + (g > 0.02 ? 0.012 : 0)
-  }
+  // every layer of a road (kerb, asphalt) gets the same level cross-section per centre point, so the
+  // layers keep their order on slopes instead of the wider kerb poking through the asphalt
+  const lv = pts.map(([x, z]) => roadBase(x, z))
   for (let i = 0; i < pts.length; i++) {
     const a = nrm[i - 1] || (closed ? nrm.at(-1) : nrm[0]),
       b = nrm[i] || (closed ? nrm[0] : nrm.at(-1))
@@ -373,7 +372,7 @@ function ribbon(route, width, height, color) {
     for (const sd of [-1, 1]) {
       const x = pts[i][0] + sd * mx * k,
         z = pts[i][1] + sd * mz * k
-      ribbonPos.push(x, yAt(x, z), z)
+      ribbonPos.push(x, lv[i] + height, z)
       ribbonCol.push(col.r, col.g, col.b)
     }
     if (i) {
@@ -383,9 +382,12 @@ function ribbon(route, width, height, color) {
   }
   if (closed) return
   // round ends so a road meets the road it joins without a square notch
-  for (const [x, z] of [pts[0], pts.at(-1)]) {
+  for (const [[x, z], l] of [
+    [pts[0], lv[0]],
+    [pts.at(-1), lv.at(-1)],
+  ]) {
     const c0 = ribbonPos.length / 3,
-      y = yAt(x, z) - 0.0005
+      y = l + height - 0.0005
     ribbonPos.push(x, y, z)
     ribbonCol.push(col.r, col.g, col.b)
     for (let t = 0; t <= 12; t++) {
@@ -396,8 +398,18 @@ function ribbon(route, width, height, color) {
     }
   }
 }
+// the level a road sits on at a centre point: the highest terrain within reach of its widest edge, plus a
+// clearance that fades in smoothly (no step at the foot of a hill), 0 on the flat board
+const ROAD_R = 0.3,
+  RING = [...Array(8)].map((_, i) => [cos((i * PI) / 4) * ROAD_R, sin((i * PI) / 4) * ROAD_R])
+function roadBase(x, z) {
+  if (!TR) return 0
+  let g = meshAt(x, z)
+  for (const [dx, dz] of RING) g = max(g, meshAt(x + dx, z + dz))
+  return g <= 0 ? 0 : g + 0.012 * smoothstep(clamp(g / 0.06, 0, 1))
+}
 // the top of the road surface at a point (for markings and cars on hill roads)
-const roadY = (x, z) => (REAL && TR ? (meshAt(x, z) > 0.02 ? meshAt(x, z) + 0.012 : 0) : hillAt(x, z))
+const roadY = (x, z) => (REAL && TR ? roadBase(x, z) : hillAt(x, z))
 function flushRibbons() {
   if (!ribbonIdx.length) return
   const geo = new T.BufferGeometry()
