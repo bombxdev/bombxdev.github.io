@@ -336,9 +336,10 @@ function meshAt(x, z) {
 }
 // true scale: roads and canals are one continuous ribbon each (mitred corners, round ends) laid on the
 // terrain, instead of a box per segment with a disc at every bend (which showed as beads on hill roads)
-const ribbonPos = [],
-  ribbonCol = [],
-  ribbonIdx = []
+// one buffer per layer height: the layers are painted in height order (bank, water, kerb, asphalt) instead of
+// by depth, so where pieces at slightly different ground levels overlap, the lower layer never shows through
+const ribbonLayers = new Map()
+let ribbonPos, ribbonCol, ribbonIdx
 // right: the half width on the right of the way's direction (a divided carriageway keeps its kerb on the
 // left, the outer side for left-hand traffic, so the median between the two carriageways stays open)
 function ribbon(route, width, height, color, right = width / 2) {
@@ -361,6 +362,8 @@ function ribbon(route, width, height, color, right = width / 2) {
       L = hypot(dx, dz) || 1
     nrm.push([-dz / L, dx / L])
   }
+  if (!ribbonLayers.has(height)) ribbonLayers.set(height, { pos: [], col: [], idx: [] })
+  ;({ pos: ribbonPos, col: ribbonCol, idx: ribbonIdx } = ribbonLayers.get(height))
   const col = new T.Color(color),
     base = ribbonPos.length / 3
   // every layer of a road (kerb, asphalt) gets the same level cross-section per centre point, so the
@@ -424,16 +427,24 @@ function roadBase(x, z) {
 // the top of the road surface at a point (for markings and cars on hill roads)
 const roadY = (x, z) => (REAL && TR ? roadBase(x, z) : hillAt(x, z))
 function flushRibbons() {
-  if (!ribbonIdx.length) return
-  const geo = new T.BufferGeometry()
-  geo.setAttribute('position', new T.Float32BufferAttribute(ribbonPos, 3))
-  geo.setAttribute('color', new T.Float32BufferAttribute(ribbonCol, 3))
-  geo.setIndex(ribbonIdx)
-  geo.computeVertexNormals()
-  const mesh = new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }))
-  mesh.receiveShadow = true
-  scene.add(mesh)
-  ribbonPos.length = ribbonCol.length = ribbonIdx.length = 0
+  const heights = [...ribbonLayers.keys()].sort((p, q) => p - q)
+  heights.forEach((h, k) => {
+    const { pos, col, idx } = ribbonLayers.get(h)
+    if (!idx.length) return
+    const geo = new T.BufferGeometry()
+    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+    geo.setAttribute('color', new T.Float32BufferAttribute(col, 3))
+    geo.setIndex(idx)
+    geo.computeVertexNormals()
+    // drawn after the ground and buildings, without writing depth: still hidden behind anything that stands
+    // in front of it, while a higher layer always covers a lower one
+    const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, depthWrite: false })
+    const mesh = new T.Mesh(geo, mat)
+    mesh.renderOrder = 1 + k
+    mesh.receiveShadow = true
+    scene.add(mesh)
+  })
+  ribbonLayers.clear()
 }
 function strip(route, width, height, color, right) {
   if (REAL) return ribbon(route, width, height, color, right)

@@ -650,16 +650,22 @@ function addLabel(text, x, y, z, minor, o = {}) {
   labels.push(lb)
   return lb
 }
+// a landmark is a place to visit; other modelled buildings (school, police, hospital ...) carry the label of
+// their place category, so they look like the other places and follow that category's switch
 for (const l of town.landmarks)
-  if (l.name)
+  if (l.name) {
+    const place = l.cat && l.cat !== 'landmark' ? cats.get(l.cat) : null
     addLabel(
       l.name,
       l.at[0],
       l._top ?? (l._y || 0) + (tall[l.kind] || 5) * (l._k || 1) + (REAL ? 0.08 : 0.3),
       l.at[1],
       false,
-      { cat: 'landmark', caption: l.caption, zoomTo: l.inset ? 3 : REAL ? (l.kind === 'university' ? 12 : 30) : 6 },
+      place
+        ? { cat: l.cat, icon: place.icon || '•', minZoom: 5, caption: place.name, zoomTo: l.kind === 'university' ? 12 : 30 }
+        : { cat: 'landmark', caption: l.caption, zoomTo: l.inset ? 3 : REAL ? (l.kind === 'university' ? 12 : 30) : 6 },
     )
+  }
 for (const pk of town.peaks || []) addLabel(pk.name, pk.at[0], hillAt(...pk.at) + (REAL ? 0.1 : 0.4), pk.at[1], false, { cat: 'landmark', zoomTo: 10 })
 for (const h of hills) if (h.name) addLabel(h.name, h.at[0] + h.r[0] * 0.35, h.h * 0.7, h.at[1] + h.r[1] * 0.3, false)
 for (const o of town.labels || []) addLabel(o.text, o.at[0], REAL ? 0.2 : o.y || 1, o.at[1], o.minor ?? false, { cat: 'landmark', minZoom: 3 })
@@ -829,7 +835,7 @@ addEventListener('keydown', (e) => {
   if (e.key === '+' || e.key === '=') zoomAt(1.6)
   if (e.key === '-') zoomAt(1 / 1.6)
 })
-const stops = town.landmarks.filter((l) => l.tour !== false)
+const stops = town.landmarks.filter((l) => l.tour !== false && (!l.cat || l.cat === 'landmark'))
 const targets = [
   [0, 0],
   ...stops.map((l) => l.view || l.at),
@@ -1087,7 +1093,9 @@ const layerList = [
   { id: 'landmark', name: 'จุดเด่น/Landmark', icon: '★' },
   { id: 'road', name: 'ชื่อถนน', icon: '🛣' },
   { id: 'water', name: 'คลอง/แม่น้ำ', icon: '〰' },
-  ...(town.placeCategories || []).filter((c) => c.id !== 'landmark' && (town.places || []).some((p) => p.cat === c.id)),
+  ...(town.placeCategories || []).filter(
+    (c) => c.id !== 'landmark' && [...(town.places || []), ...town.landmarks].some((p) => p.cat === c.id),
+  ),
 ]
 panel.innerHTML = '<b>ป้ายที่แสดง</b>' + layerList.map((c) => `<label><input type="checkbox" data-cat="${c.id}"><i>${c.icon}</i>${c.name}</label>`).join('') +
   '<div class="row"><button data-all="1">แสดงทั้งหมด</button><button data-all="0">ซ่อนทั้งหมด</button></div>'
