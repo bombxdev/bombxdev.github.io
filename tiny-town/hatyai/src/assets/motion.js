@@ -112,7 +112,10 @@ for (const [ri, road] of roads.entries()) {
   const up = lift[ri],
     [kerb, asphalt] = roadW(ri)
   if (road.length < 4) continue
-  const count = S < 1 ? min(busy(ri) ? 10 : 3, Math.floor(road.length / (busy(ri) ? 6 : 10))) : min(12, Math.floor(road.length / 5))
+  const count =
+    S < 1
+      ? min(busy(ri) ? 10 : FULL ? 1 : 3, Math.floor(road.length / (busy(ri) ? 6 : FULL ? 14 : 10)))
+      : min(12, Math.floor(road.length / 5))
   for (let i = 0; i < count; i++) {
     const obj = person(),
       side = i % 2 ? 1 : -1,
@@ -121,7 +124,7 @@ for (const [ri, road] of roads.entries()) {
       const q = (i / count + (time * speed) / road.length) % 1
       const n = (side === 1 ? q : 1 - q) * road.length
       const [x, z, a] = road.at(n, side * (kerb / 2 - 0.12 * (S < 1 ? 1 : 2.1)))
-      obj.o.position.set(x, 0.13 + up(n) + 0.016 * Math.abs(sin(time * 8 + i)), z)
+      obj.o.position.set(x, 0.13 + up(n) + hillAt(x, z) + 0.016 * Math.abs(sin(time * 8 + i)), z)
       obj.o.rotation.y = a + (side === 1 ? 0 : PI)
       obj.swing = sin(time * 8 + i) * 0.57
       obj.visible = !hidden(x, z)
@@ -143,7 +146,7 @@ for (const [ri, road] of roads.entries()) {
         const n = road.length * (u + (0.65 * sin(2 * PI * u)) / (2 * PI))
         const m = side > 0 ? n : road.length - n
         const [x, z, a] = road.at(m, side * (S < 1 ? asphalt * 0.25 : 0.43))
-        car.o.position.set(x, 0.151 + up(m), z)
+        car.o.position.set(x, 0.151 + up(m) + hillAt(x, z), z)
         car.o.rotation.y = a + (side === 1 ? 0 : PI)
         car.visible = !hidden(x, z)
       })
@@ -176,7 +179,7 @@ for (const [ri, river] of rivers.entries()) {
       movers.push((time) => {
         const q = (0.29 + shift + (time * 1.32 * (S < 1 ? 0.6 : 1)) / river.length) % 1
         const [x, z, a] = river.at((side > 0 ? q : 1 - q) * river.length, off)
-        boat.o.position.set(x, 0.091 + sin(time * 3) * 0.024, z)
+        boat.o.position.set(x, 0.091 + hillAt(x, z) + sin(time * 3) * 0.024, z)
         boat.o.rotation.y = a + (side === 1 ? 0 : PI)
         boat.visible = !near(x, z, streets, S < 1 ? 0.5 : 1.05)
       })
@@ -441,6 +444,7 @@ function addLabel(text, x, y, z, minor) {
 }
 for (const l of town.landmarks)
   if (l.name) addLabel(l.name, l.at[0], (l._y || 0) + (tall[l.kind] || 5) * (l._k || 1) + 0.3, l.at[1], false)
+for (const pk of town.peaks || []) addLabel(pk.name, pk.at[0], hillAt(...pk.at) + 0.4, pk.at[1], false)
 for (const h of hills) if (h.name) addLabel(h.name, h.at[0] + h.r[0] * 0.35, h.h * 0.7, h.at[1] + h.r[1] * 0.3, false)
 for (const o of town.labels || []) addLabel(o.text, o.at[0], o.y || 1, o.at[1], o.minor ?? false)
 for (const sp of spans)
@@ -457,7 +461,12 @@ function nameLines(names, lines, keep) {
   })
   return [...best].map(([name, i]) => [name, lines[i], i])
 }
-for (const [name, r, i] of nameLines(town.roadNames || [], roads, (i) => S >= 1 || busy(i))) {
+const labelled = (i) =>
+  S >= 1 ||
+  (!FULL && busy(i)) ||
+  town.roadClass?.[i] === 'major' ||
+  (town.roadClass?.[i] === 'mid' && roads[i].length > 8 && !/ซอย|Soi/.test(town.roadNames[i]))
+for (const [name, r, i] of nameLines(town.roadNames || [], roads, labelled)) {
   const [x, z] = r.at(r.length * (i === 0 ? 0.72 : S < 1 ? 0.5 : 0.36))
   addLabel(name, x, 0.3, z, true)
 }
@@ -497,9 +506,12 @@ function placeLabels() {
 const params = new URLSearchParams(location.search)
 const view = { x: 0, z: 0, yaw: -0.24, elevation: 0.72, zoom: 1 }
 function homeAngle() {
+  if (params.has('top')) return 0
   return innerHeight > innerWidth * 1.2 && W > D ? -PI / 2 + 0.11 : -0.24
 }
 view.yaw = homeAngle()
+// ?top: straight down with north up, for checking the plan against a map
+if (params.has('top')) Object.assign(view, { yaw: 0, elevation: PI / 2 - 0.0001 })
 const initial = { ...view }
 let paused = matchMedia('(prefers-reduced-motion: reduce)').matches,
   tour = false,

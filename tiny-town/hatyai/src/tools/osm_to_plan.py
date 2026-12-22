@@ -2,15 +2,16 @@
 """Build the Hat Yai Tiny Town plan from OpenStreetMap data at one uniform scale.
 
 Usage:
-  python3 osm_to_plan.py hatyai-osm.json ../../output/hatyai-plan.json
+  python3 osm_to_plan.py hatyai-osm.json hatyai-dem.json ../../output/hatyai-plan.json
 
 hatyai-osm.json is the raw Overpass answer (`out geom tags`) for QUERY below. Fetch it with
   curl -X POST https://overpass.openstreetmap.fr/api/interpreter --data-urlencode "data=$(python3 osm_to_plan.py --query)"
+hatyai-dem.json is SRTM elevation sampled on the board grid by dem_grid.py.
 Map data © OpenStreetMap contributors, ODbL (openstreetmap.org/copyright).
 
 Every road, canal, railway and landmark is placed with the same projection: UNITS_PER_KM board
 units per kilometre, centred on ORIGIN. Only the airport (about 12 km south-west) is drawn as a
-labelled inset because it lies far outside the board.
+labelled inset because it lies far outside the board. Terrain uses true vertical scale.
 """
 import json, math, sys
 
@@ -20,40 +21,34 @@ UNITS_PER_KM = 24.0
 SIZE = (212, 164)  # board width (x, east) and depth (z, south) in units
 
 QUERY = (
-    '[out:json][timeout:120];('
-    'way["highway"~"^(trunk|primary|secondary|tertiary|residential|unclassified)$"]({b});'
+    '[out:json][timeout:180];('
+    'way["highway"~"^(motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|unclassified|residential|living_street)$"]({b});'
     'way["railway"="rail"]({b});'
-    'way["waterway"~"river|canal|stream|drain"]["name"]({b});'
+    'way["waterway"]({b});'
+    'way["natural"="water"]({b});relation["natural"="water"]({b});'
+    'way["waterway"="riverbank"]({b});way["landuse"="reservoir"]({b});'
+    'node["natural"="peak"]({b});'
     ');out geom tags;'
 ).format(b=','.join(map(str, BBOX)))
 
-MAJOR = {
-    'ถนนเพชรเกษม', 'ถนนกาญจนวณิชย์', 'ถนนศรีภูวนารถ', 'ถนนราษฎร์ยินดี', 'ถนนลพบุรีราเมศวร์',
-    'ถนนธรรมนูญวิถี', 'ถนนศุภสารรังสรรค์', 'ถนนประชาธิปัตย์', 'ถนนนิพันธ์สงเคราะห์', 'ถนนรัถการ',
-    'ถนนราษฏร์อุทิศ', 'ถนนปุณณกัณฑ์', 'ถนนสัจจกุล', 'ถนนจุติอนุสรณ์', 'ถนนสงขลานครินทร์',
-    'ถนนนวลแก้วอุทิศ', 'Khlong Hae-Khu Tao Road', 'ถนนพลพิชัย', 'ถนนทุ่งรี', 'สข.4029',
-    'ถนนกาญจนวนิช-ทุ่งโดน',
+# OSM highway class -> board road class (sets width, traffic and street lamps)
+ROAD_CLASS = {
+    'motorway': 'major', 'trunk': 'major', 'primary': 'major', 'secondary': 'major',
+    'tertiary': 'mid', 'unclassified': 'mid', 'residential': 'minor', 'living_street': 'minor',
 }
-MINOR = {
-    'ถนนนิพัทธ์อุทิศ 1', 'ถนนนิพัทธ์อุทิศ 2', 'ถนนนิพัทธ์อุทิศ 3', 'ถนนเสน่หานุสรณ์', 'ถนนหน้าสถานี',
-    'ถนนนิพัทธ์สงเคราะห์ 2', 'ถนนนิพัทธ์สงเคราะห์ 3', 'ถนนนิพัทธ์สงเคราะห์ 4', 'ถนนชีอุทิศ',
-    'ถนนผดุงภักดี', 'ถนนหอยมุกต์', 'ถนนละม้ายสงเคราะห์', 'ถนนทุ่งเสา 2', 'ถนนสามชัย', 'ถนนประชายินดี',
-    'ถนนคลองเรียน 1', 'ถนนคลองเรียน 2', 'ถนนสาครมงคล', 'ถนนเลียบคลอง ร.5', 'ถนนมนตรี 1',
-    'Duangchan Road', 'ถนนฉัยยากุลอุทิศ', 'Thanon Jirnakorn', 'ถนนกิมประดิษฐ์', 'ถนนสวนศิริ',
-    'ถนนประชาธิปัตย์ 1', 'Thanon Nipatpukdee', 'ถนนนิยมรัฐ', 'อุโมงค์กัลยาณมิตร', 'Thanon Pracharak',
-    'ถนนแสงอาทิตย์', 'ถนนทิพรัตน์', 'Thanon Chokesaman 5', 'Chokesamam 1 Road', 'ถนนสุนทรวิถี',
-}
-# Canal name -> (display name, water width in units)
+# waterway type -> water width in board units when OSM gives no width tag
+WATER_WIDTH = {'river': 1.0, 'canal': 0.55, 'stream': 0.3, 'drain': 0.25}
+M_PER_UNIT = 1000 / UNITS_PER_KM
+TERRAIN_BASE = 20  # metres: ground lower than this is the flat town floor
+
 EN = {
     'Thanon Jirnakorn': 'ถนนจิระนคร', 'Duangchan Road': 'ถนนดวงจันทร์', 'Thanon Nipatpukdee': 'ถนนนิพัทธ์ภักดี',
     'Thanon Pracharak': 'ถนนประชารักษ์', 'Chokesamam 1 Road': 'ถนนโชคสมาน 1', 'Thanon Chokesaman 5': 'ถนนโชคสมาน 5',
     'Khlong Hae-Khu Tao Road': 'ถนนคลองแห-คูเต่า',
 }
-RIVERS = {
-    'คลองอุ่ตะเภา': ('คลองอู่ตะเภา', 2.2), 'คลองอู่ตะเภา': ('คลองอู่ตะเภา', 2.2),
-    'คลองเตย': ('คลองเตย', 1.5), 'Klong Toei': ('คลองเตย', 1.5),
-    'Klong Samsib Mate': ('คลองสามสิบเมตร', 1.1), 'Klong Hae': ('คลองแห', 1.3),
-    'Klong Reian': ('คลองเรียน', 1.0), 'คลองหวะ': ('คลองหวะ', 1.3),
+RIVER_NAMES = {
+    'คลองอุ่ตะเภา': 'คลองอู่ตะเภา', 'Klong Toei': 'คลองเตย', 'Klong Samsib Mate': 'คลองสามสิบเมตร',
+    'Klong Hae': 'คลองแห', 'Klong Reian': 'คลองเรียน',
 }
 
 def proj(lon, lat):
@@ -117,31 +112,70 @@ def length(pts):
     return sum(math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) for i in range(1, len(pts)))
 
 def chains(ways):
-    """Join ways that share end points into longer polylines."""
+    """Join ways that share end points into longer polylines (endpoint index, linear time)."""
     key = lambda p: (round(p['lon'], 7), round(p['lat'], 7))
-    segs = [[(key(p), (p['lon'], p['lat'])) for p in w['geometry']] for w in ways]
+    segs = {i: [(key(p), (p['lon'], p['lat'])) for p in w['geometry']] for i, w in enumerate(ways)}
+    ends = {}
+    for i, sg in segs.items():
+        for k in (sg[0][0], sg[-1][0]):
+            ends.setdefault(k, set()).add(i)
     out = []
+    def take(k, cur_id):
+        for j in ends.get(k, ()):
+            if j != cur_id and j in segs:
+                return j
+        return None
     while segs:
-        cur = segs.pop(0)
-        grown = True
-        while grown:
-            grown = False
-            for i, s in enumerate(segs):
-                if s[0][0] == cur[-1][0]:
-                    cur += s[1:]
-                elif s[-1][0] == cur[-1][0]:
-                    cur += s[::-1][1:]
-                elif s[-1][0] == cur[0][0]:
-                    cur = s[:-1] + cur
-                elif s[0][0] == cur[0][0]:
-                    cur = s[::-1][:-1] + cur
+        i = next(iter(segs))
+        cur = segs.pop(i)
+        for k in (cur[0][0], cur[-1][0]):
+            ends[k].discard(i)
+        for back in (False, True):
+            while True:
+                k = cur[0][0] if back else cur[-1][0]
+                j = take(k, None)
+                if j is None or cur[0][0] == cur[-1][0]:
+                    break
+                sg = segs.pop(j)
+                for kk in (sg[0][0], sg[-1][0]):
+                    ends[kk].discard(j)
+                if back:
+                    sg = sg if sg[-1][0] == k else sg[::-1]
+                    cur = sg[:-1] + cur
                 else:
-                    continue
-                segs.pop(i)
-                grown = True
-                break
+                    sg = sg if sg[0][0] == k else sg[::-1]
+                    cur = cur + sg[1:]
         out.append([proj(*c) for _, c in cur])
     return out
+
+def rings(members):
+    """Closed outer rings of a multipolygon relation, as lists of OSM points."""
+    fake = [{'geometry': m['geometry']} for m in members if m.get('role', 'outer') == 'outer' and m.get('geometry')]
+    return chains(fake)
+
+def clip_poly(poly):
+    """Sutherland-Hodgman clip of a polygon to the board."""
+    hw, hd = SIZE[0] / 2, SIZE[1] / 2
+    for axis, sign, lim in ((0, 1, hw), (0, -1, hw), (1, 1, hd), (1, -1, hd)):
+        inside = lambda p: sign * p[axis] <= lim
+        out = []
+        for i, cur in enumerate(poly):
+            prev = poly[i - 1]
+            if inside(cur):
+                if not inside(prev):
+                    t = (sign * lim - prev[axis]) / (cur[axis] - prev[axis])
+                    out.append([round(prev[0] + t * (cur[0] - prev[0]), 2), round(prev[1] + t * (cur[1] - prev[1]), 2)])
+                out.append(cur)
+            elif inside(prev):
+                t = (sign * lim - prev[axis]) / (cur[axis] - prev[axis])
+                out.append([round(prev[0] + t * (cur[0] - prev[0]), 2), round(prev[1] + t * (cur[1] - prev[1]), 2)])
+        poly = out
+        if not poly:
+            return []
+    return poly
+
+def area(poly):
+    return abs(sum(poly[i - 1][0] * poly[i][1] - poly[i][0] * poly[i - 1][1] for i in range(len(poly)))) / 2
 
 def seg_dist(p, a, b):
     dx, dz = b[0] - a[0], b[1] - a[1]
@@ -173,57 +207,91 @@ def tidy(pts, tol):
             res.append(p)
     return res
 
+def tidy_ring(ring, tol):
+    """Simplify a closed ring (split in two so the end points differ). Returns it open."""
+    pts = ring[:-1] if ring[0] == ring[-1] else ring
+    h = len(pts) // 2
+    return tidy(pts[: h + 1], tol)[:-1] + tidy(pts[h:] + [pts[0]], tol)[:-1]
+
 def main():
     if sys.argv[1:] == ['--query']:
         print(QUERY)
         return
-    src, dst = sys.argv[1], sys.argv[2]
+    src, dem_src, dst = sys.argv[1], sys.argv[2], sys.argv[3]
     els = json.load(open(src))['elements']
     ways = [e for e in els if e['type'] == 'way' and 'geometry' in e]
 
+    # roads: every OSM road of the listed classes, grouped by name and class
     groups = {}
     long_bridges = []
     for w in ways:
         t = w.get('tags', {})
-        h = t.get('highway')
-        if not h or t.get('junction') == 'roundabout' or 'คู่ขนาน' in t.get('name', ''):
+        h = t.get('highway', '').replace('_link', '')
+        if h not in ROAD_CLASS:
             continue
+        cls = ROAD_CLASS[h]
         name = t.get('name', '')
-        if name in MAJOR or (not name and h in ('trunk', 'primary', 'secondary')):
-            cls = 'major'
-        elif name in MINOR:
+        if 'คู่ขนาน' in name:  # frontage roads beside a highway are narrow service roads
             cls = 'minor'
-        else:
-            continue
-        groups.setdefault((name or '#' + h, cls), []).append(w)
-        if t.get('bridge') and t.get('layer', '0') not in ('0', '-1'):
+        groups.setdefault((name or '#' + cls, cls), []).append(w)
+        if t.get('bridge') and t.get('layer', '0') not in ('0', '-1') and cls != 'minor':
             pts = [proj(p['lon'], p['lat']) for p in w['geometry']]
             if length(pts) > 4 and not any(nm == name and math.hypot(pa[0] - pts[-1][0], pa[1] - pts[-1][1]) < 1.5 for nm, pa, _ in long_bridges):
                 long_bridges.append((name, pts[0], pts[-1]))
 
+    order = {'major': 0, 'mid': 1, 'minor': 2}
     roads, road_class, road_names = [], [], []
-    for (name, cls), ws in sorted(groups.items(), key=lambda kv: (kv[0][1] != 'major', kv[0][0])):
-        for ch in chains(merge_carriageways(ws)):
-            for piece in clip(tidy(ch, 0.2)):
-                if len(piece) >= 2 and length(piece) > (2.5 if cls == 'major' else 1.5):
+    for (name, cls), ws in sorted(groups.items(), key=lambda kv: (order[kv[0][1]], kv[0][0])):
+        if cls != 'minor':
+            ws = merge_carriageways(ws, 1.3 if cls == 'major' else 0.7)
+        for ch in chains(ws):
+            for piece in clip(tidy(ch, 0.08)):
+                if len(piece) >= 2 and length(piece) > (1.0 if cls != 'minor' else 0.5):
                     roads.append(piece)
                     road_class.append(cls)
                     road_names.append('' if name.startswith('#') else EN.get(name, name))
 
-    # rivers
+    # waterways: rivers, canals and streams as lines, width from the OSM width tag when present
     rgroups = {}
     for w in ways:
         t = w.get('tags', {})
-        if t.get('waterway') and t.get('name') in RIVERS:
-            rgroups.setdefault(RIVERS[t['name']], []).append(w)
+        kind = t.get('waterway')
+        if kind not in WATER_WIDTH or t.get('tunnel') in ('yes', 'culvert'):
+            continue
+        width = WATER_WIDTH[kind]
+        try:
+            width = min(2.0, max(width * 0.6, float(t['width'].split()[0]) / M_PER_UNIT))
+        except (KeyError, ValueError):
+            pass
+        name = RIVER_NAMES.get(t.get('name', ''), t.get('name', ''))
+        rgroups.setdefault((name, round(width, 2)), []).append(w)
     rivers, river_names, river_widths = [], [], []
-    for (name, width), ws in rgroups.items():
+    for (name, width), ws in sorted(rgroups.items(), key=lambda kv: -kv[0][1]):
         for ch in chains(ws):
-            for piece in clip(tidy(ch, 0.25)):
-                if len(piece) >= 2 and length(piece) > 4:
+            for piece in clip(tidy(ch, 0.08)):
+                if len(piece) >= 2 and length(piece) > 1.0:
                     rivers.append(piece)
                     river_names.append(name)
                     river_widths.append(width)
+
+    # water areas: lakes, ponds, reservoirs and mapped river banks
+    polys = []
+    for e in els:
+        t = e.get('tags', {})
+        if not (t.get('natural') == 'water' or t.get('waterway') == 'riverbank' or t.get('landuse') == 'reservoir'):
+            continue
+        if e['type'] == 'way' and e.get('geometry') and len(e['geometry']) > 3:
+            outer = [[proj(p['lon'], p['lat']) for p in e['geometry']]]
+        elif e['type'] == 'relation':
+            outer = rings(e.get('members', []))
+        else:
+            continue
+        for ring in outer:
+            if len(ring) < 4 or math.hypot(ring[0][0] - ring[-1][0], ring[0][1] - ring[-1][1]) > 0.05:
+                continue
+            poly = clip_poly(tidy_ring(ring, 0.05))
+            if len(poly) >= 3 and area(poly) > 0.25:
+                polys.append({'name': t.get('name', ''), 'points': poly})
 
     # railway main lines (no service tracks)
     rw = [w for w in ways if w.get('tags', {}).get('railway') == 'rail' and not w['tags'].get('service')]
@@ -251,17 +319,33 @@ def main():
             if best is None or d < best[0]:
                 best = (d, i)
         if best and best[0] < 3 and not any(o['road'] == best[1] for o in overpasses):
-            overpasses.append({'road': best[1], 'from': a, 'to': b, 'height': 1.1, 'name': 'สะพานข้ามทางรถไฟ ' + name})
+            overpasses.append({'road': best[1], 'from': a, 'to': b, 'height': 0.9, 'name': 'สะพานข้ามทางรถไฟ ' + name})
 
+    # terrain: SRTM metres on a 1-unit grid, true vertical scale above the town floor
+    dem = json.load(open(dem_src))
+    terrain = {
+        'step': dem['step'], 'cols': dem['cols'], 'rows': dem['rows'], 'base': TERRAIN_BASE,
+        'metresPerUnit': round(M_PER_UNIT, 3), 'source': 'SRTM 30 m (AWS Terrain Tiles)',
+        'metres': [int(round(v)) for row in dem['metres'] for v in row],
+    }
+    peaks = []
+    for e in els:
+        t = e.get('tags', {})
+        if e['type'] == 'node' and t.get('natural') == 'peak' and t.get('ele'):
+            ele = int(float(t['ele']))
+            if t.get('name') or ele >= 300:
+                peaks.append({'name': (t.get('name', '').replace('บันใด', 'บันได') or 'ยอดเขา') + f' {ele} ม.', 'at': proj(e['lon'], e['lat']), 'ele': ele})
+
+    peaks.sort(key=lambda pk: (pk['name'].startswith('ยอดเขา '), -pk['ele']))
     P = lambda lon, lat: proj(lon, lat)
     plan = {
         'title': 'หาดใหญ่ เมืองจิ๋ว',
         'subtitle': 'HAT YAI  /  SONGKHLA  /  THAILAND',
-        'credit': 'ถนน คลอง ทางรถไฟ และสถานที่ วางตามพิกัดจริงจาก © OpenStreetMap contributors (openstreetmap.org/copyright) สเกลเดียวทั้งผัง ~1:42,000 (ความสูงขยาย) · สนามบินเป็นภาพแทรกนอกสเกล · รถ คน เรือ รถไฟ เครื่องบินเป็นภาพจำลอง',
+        'credit': 'ถนน คลอง แหล่งน้ำ ทางรถไฟ และสถานที่ ตามพิกัดจริงจาก © OpenStreetMap contributors (openstreetmap.org/copyright) · ความสูงภูเขาจาก SRTM สเกลจริง · สเกลเดียวทั้งผัง ~1:42,000 · สนามบินเป็นภาพแทรกนอกสเกล · รถ คน เรือ รถไฟ เครื่องบินเป็นภาพจำลอง',
         'scale': {'unitsPerKm': UNITS_PER_KM, 'origin': list(ORIGIN), 'source': 'OpenStreetMap (ODbL)'},
         'seed': 90,
         'size': list(SIZE),
-        'detail': 0.45,
+        'detail': 0.3,
         'cityCenter': P(100.4720, 7.0070),
         'cityRadius': 34,
         'mainStreet': {'name': 'ถนนเพชรเกษม ย่านกิมหยง', 'at': P(100.4712, 7.0080)},
@@ -275,12 +359,10 @@ def main():
         'rivers': rivers,
         'riverNames': river_names,
         'riverWidths': river_widths,
+        'waterAreas': polys,
         'rails': rails,
-        'ponds': [{'name': 'อ่างเก็บน้ำ ม.อ.', 'at': P(100.50403, 7.0096), 'r': [3.9, 4.2]}],
-        'hills': [
-            {'name': 'เขาคอหงส์', 'at': P(100.5275, 7.0185), 'r': [13, 34], 'h': 13},
-            {'name': 'สวนสาธารณะเทศบาลนครหาดใหญ่', 'at': P(100.5125, 7.0405), 'r': [13, 10], 'h': 9},
-        ],
+        'terrain': terrain,
+        'peaks': peaks,
         'labels': [{'text': 'สะพานดำ (สะพานรถไฟข้ามคลองอู่ตะเภา)', 'at': P(100.4599, 7.02455), 'y': 1.6}],
         'landmarks': [
             {'kind': 'market', 'name': 'ตลาดกิมหยง', 'caption': 'ตลาดเก่ากลางเมือง ข้างถนนเพชรเกษมเชิงสะพานข้ามทางรถไฟ', 'at': P(100.46989, 7.00838), 'view': P(100.4675, 7.0075), 'overMinor': True},
@@ -304,7 +386,9 @@ def main():
     with open(dst, 'w') as f:
         json.dump(plan, f, ensure_ascii=False, separators=(',', ':'))
     segs = sum(len(r) - 1 for r in roads)
-    print(f'{len(roads)} roads ({road_class.count("major")} major), {segs} segments, {len(rivers)} rivers, {len(rails)} rails, {len(overpasses)} overpasses:', [o['name'] for o in overpasses])
+    print(f'{len(roads)} roads ({road_class.count("major")} major, {road_class.count("mid")} mid), {segs} segments, '
+          f'{len(rivers)} waterways ({sum(len(r) - 1 for r in rivers)} segments), {len(polys)} water areas, {len(rails)} rails, '
+          f'{len(overpasses)} overpasses {[o["name"] for o in overpasses]}, {len(peaks)} peaks')
 
 if __name__ == "__main__":
     main()
