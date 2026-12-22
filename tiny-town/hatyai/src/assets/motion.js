@@ -740,9 +740,18 @@ placeLabels_((p) => !IMPORTANT.has(p.cat))
 if (REAL) for (const [, i] of named) if (town.roadClass[i] === 'minor') roadLabel(i)
 const projected = new T.Vector3()
 // earlier labels win; a label that would cover one already placed stays hidden
+// the title card, search box, buttons and bottom bar: no label goes under them
+const UI_BOXES = ['main', '#search', '#mapui', 'nav', '#stop', '#layers', '#shotbar']
 function placeLabels() {
   const taken = [],
     zoomNow = view.zoom
+  for (const sel of UI_BOXES) {
+    const el = document.querySelector(sel)
+    // fixed elements have no offsetParent: a hidden one simply has an empty box
+    if (!el) continue
+    const r = el.getBoundingClientRect()
+    if (r.width && r.height) taken.push([r.left - 4, r.top - 4, r.right + 4, r.bottom + 4])
+  }
   for (const lb of labels) {
     const { el, p, minor } = lb
     let on = zoomNow >= lb.minZoom && !off.has(lb.cat) && !(minor && document.body.classList.contains('clean') && lb.cat !== 'landmark')
@@ -1055,7 +1064,7 @@ labelLayer.addEventListener('wheel', (e) => canvas.onwheel(e), { passive: false 
 const ui = document.createElement('div')
 ui.id = 'mapui'
 ui.innerHTML =
-  '<button id="zin" title="ซูมเข้า (+)">+</button><button id="zout" title="ซูมออก (−)">−</button><button id="north" title="เข็มทิศ (กดเพื่อหันทิศเหนือขึ้น)" aria-label="เข็มทิศ"><svg viewBox="-20 -20 40 40" width="34" height="34"><circle r="17" fill="none" stroke="#c9bfa8" stroke-width="1.5"/><g id="needle"><path d="M0 -15 L5 0 L-5 0 Z" fill="#d23b2a"/><path d="M0 15 L5 0 L-5 0 Z" fill="#8f877a"/><text y="-17.5" text-anchor="middle" font-size="8" font-weight="800" fill="#d23b2a">N</text></g></svg></button><button id="tilt" title="เปลี่ยนมุมกล้อง: มองจากด้านบน / มุมเฉียง / มุมข้าง">มุม</button><button id="dragmode"></button><button id="layersbtn" title="เลือกป้ายที่แสดง">ป้าย</button>'
+  '<button id="zin" title="ซูมเข้า (+)">+</button><button id="zout" title="ซูมออก (−)">−</button><button id="north" title="เข็มทิศ (กดเพื่อหันทิศเหนือขึ้น)" aria-label="เข็มทิศ"><svg viewBox="-20 -20 40 40" width="34" height="34"><circle r="17" fill="none" stroke="#c9bfa8" stroke-width="1.5"/><g id="needle"><path d="M0 -15 L5 0 L-5 0 Z" fill="#d23b2a"/><path d="M0 15 L5 0 L-5 0 Z" fill="#8f877a"/><text y="-17.5" text-anchor="middle" font-size="8" font-weight="800" fill="#d23b2a">N</text></g></svg></button><button id="tilt" title="เปลี่ยนมุมกล้อง: มองจากด้านบน / มุมเฉียง / มุมข้าง">มุม</button><button id="dragmode"></button><button id="layersbtn" title="เลือกป้ายที่แสดง">ป้าย</button><button id="shot" title="แคปรูปเฉพาะจุด: ลากกรอบแล้วบันทึกเป็น .png หรือคัดลอก" aria-label="แคปรูป"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>'
 document.body.append(ui)
 $('#zin').onclick = () => zoomSmooth(2, innerWidth / 2, innerHeight / 2)
 $('#zout').onclick = () => zoomSmooth(0.5, innerWidth / 2, innerHeight / 2)
@@ -1264,3 +1273,126 @@ window.tinyTown = {
   labels: () => labels.filter((l) => l.on).map((l) => l.name),
 }
 requestAnimationFrame(animate)
+
+// ---- capture: drag a frame over the map, then save it as a .png or copy it to the clipboard ----
+{
+  const veil = document.createElement('div')
+  veil.id = 'shotveil'
+  veil.innerHTML = '<div class="tip">ลากกรอบบริเวณที่ต้องการแคป (คลิกเฉย ๆ = ทั้งจอ) · Esc เพื่อยกเลิก</div>'
+  const bar = document.createElement('div')
+  bar.id = 'shotbar'
+  bar.innerHTML = '<button data-a="save">บันทึก .png</button><button data-a="copy">คัดลอก</button><button data-a="cancel">ยกเลิก</button><span></span>'
+  const frameEl = document.createElement('div')
+  frameEl.className = 'shotframe'
+  document.body.append(veil, frameEl, bar)
+  let from = null,
+    rect = null,
+    blob = null
+  const done = () => {
+    veil.classList.remove('on')
+    bar.classList.remove('on')
+    frameEl.style.display = 'none'
+    from = rect = blob = null
+    pressed('shot', false)
+  }
+  $('#shot').onclick = () => {
+    if (veil.classList.contains('on') || bar.classList.contains('on')) return done()
+    veil.classList.add('on')
+    pressed('shot', true)
+  }
+  addEventListener('keydown', (e) => e.key === 'Escape' && (veil.classList.contains('on') || bar.classList.contains('on')) && done())
+  const box = (e) => {
+    const x0 = min(from[0], e.clientX),
+      y0 = min(from[1], e.clientY)
+    return [x0, y0, Math.abs(e.clientX - from[0]), Math.abs(e.clientY - from[1])]
+  }
+  veil.onpointerdown = (e) => {
+    from = [e.clientX, e.clientY]
+    veil.setPointerCapture(e.pointerId)
+  }
+  veil.onpointermove = (e) => {
+    if (!from) return
+    const [x, y, w, h] = box(e)
+    Object.assign(frameEl.style, { display: 'block', left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' })
+  }
+  veil.onpointerup = async (e) => {
+    if (!from) return
+    let [x, y, w, h] = box(e)
+    // a click without dragging takes the whole screen
+    if (w < 12 || h < 12) [x, y, w, h] = [0, 0, innerWidth, innerHeight]
+    rect = [x, y, w, h]
+    from = null
+    veil.classList.remove('on')
+    blob = await capture(rect)
+    Object.assign(frameEl.style, { display: 'block', left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' })
+    bar.querySelector('span').textContent = `${Math.round(w)} × ${Math.round(h)} px`
+    bar.classList.add('on')
+  }
+  // the 3D picture plus the visible labels, cropped to the frame, at the screen's pixel density
+  async function capture([x, y, w, h]) {
+    const pr = renderer.getPixelRatio(),
+      out = document.createElement('canvas')
+    out.width = Math.round(w * pr)
+    out.height = Math.round(h * pr)
+    const g = out.getContext('2d')
+    present()
+    g.drawImage(renderer.domElement, x * pr, y * pr, w * pr, h * pr, 0, 0, out.width, out.height)
+    g.scale(pr, pr)
+    g.translate(-x, -y)
+    for (const lb of labels) {
+      if (!lb.on) continue
+      const el = lb.el,
+        r = el.getBoundingClientRect()
+      if (r.right < x || r.left > x + w || r.bottom < y || r.top > y + h) continue
+      const cs = getComputedStyle(el)
+      g.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+      g.textBaseline = 'middle'
+      g.textAlign = 'center'
+      const cx = r.left + r.width / 2,
+        cy = r.top + r.height / 2,
+        text = el.textContent
+      if (lb.minor) {
+        g.lineJoin = 'round'
+        g.lineWidth = 3.5
+        g.strokeStyle = '#fffdf3'
+        g.strokeText(text, cx, cy)
+      } else {
+        g.fillStyle = '#fffdf3ee'
+        g.beginPath()
+        g.roundRect(r.left, r.top, r.width, r.height, 9)
+        g.moveTo(cx - 5, r.bottom)
+        g.lineTo(cx, r.bottom + 5)
+        g.lineTo(cx + 5, r.bottom)
+        g.fill()
+      }
+      g.fillStyle = cs.color
+      g.fillText(text, cx, cy)
+    }
+    return new Promise((ok) => out.toBlob(ok, 'image/png'))
+  }
+  bar.onclick = async (e) => {
+    const a = e.target.dataset.a
+    if (!a) return
+    const note = bar.querySelector('span')
+    if (a === 'cancel') return done()
+    if (!blob) return
+    if (a === 'save') {
+      const url = URL.createObjectURL(blob),
+        link = document.createElement('a')
+      const d = new Date(),
+        pad = (n) => String(n).padStart(2, '0')
+      link.href = url
+      link.download = `hatyai-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.png`
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 2000)
+      return done()
+    }
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+      note.textContent = 'คัดลอกแล้ว ✓'
+      setTimeout(done, 900)
+    } catch {
+      note.textContent = 'เบราว์เซอร์นี้คัดลอกรูปไม่ได้ ใช้ บันทึก .png แทน'
+    }
+  }
+}
