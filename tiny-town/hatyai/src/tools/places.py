@@ -285,8 +285,8 @@ def build(src, proj, size, landmarks, city_center):
         else:
             lm_points.append((l['at'], spec[0], l))
     # model landmarks replace whatever footprint sits under them
-    clear_r = {'clocktower': 0.3, 'buddha': 0.55, 'reclining': 0.75, 'stadium': 2.2, 'floating': 0.9, 'fountain': 0.4}
-    clears = [(l['at'], clear_r[l['kind']]) for l in landmarks if l['kind'] in clear_r and not l.get('inset')]
+    clear_r = {'clocktower': 0.3, 'buddha': 0.55, 'reclining': 0.75, 'stadium': 2.2, 'floating': 0.9, 'fountain': 0.4, 'chuechang': 0.62}
+    clears = [(l['at'], l.get('clear', clear_r[l['kind']])) for l in landmarks if l['kind'] in clear_r and not l.get('inset')]
 
     ctx_tests = [
         (S_EDU, lambda t: t.get('amenity') in ('school', 'university', 'college', 'kindergarten')),

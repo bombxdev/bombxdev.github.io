@@ -315,7 +315,103 @@ function closest(x, z, segments) {
   return at
 }
 // a flat band along a route; on terrain it is cut into short pitched pieces that follow the ground
+// the terrain mesh's own height (same triangles as the PlaneGeometry), so ribbons lie exactly on it
+function meshAt(x, z) {
+  if (!TR) return 0
+  const gx = clamp((x + W / 2) / TR.step, 0, TR.cols - 1.001),
+    gz = clamp((z + D / 2) / TR.step, 0, TR.rows - 1.001)
+  const i = Math.floor(gx),
+    j = Math.floor(gz),
+    fx = gx - i,
+    fz = gz - j,
+    at = (a, b) => {
+      const y = terrainY[b * TR.cols + a]
+      return y > 0.02 ? y : -0.05
+    }
+  const A = at(i, j),
+    B = at(i, j + 1),
+    C = at(i + 1, j + 1),
+    Dd = at(i + 1, j)
+  return fx + fz <= 1 ? A + fx * (Dd - A) + fz * (B - A) : C + (1 - fx) * (B - C) + (1 - fz) * (Dd - C)
+}
+// true scale: roads and canals are one continuous ribbon each (mitred corners, round ends) laid on the
+// terrain, instead of a box per segment with a disc at every bend (which showed as beads on hill roads)
+const ribbonPos = [],
+  ribbonCol = [],
+  ribbonIdx = []
+function ribbon(route, width, height, color) {
+  const parts = route.parts
+  if (!parts.length) return
+  const pts = [[parts[0].x, parts[0].z]]
+  for (const p of parts) {
+    const n = TR ? Math.max(1, Math.ceil(p.l / 0.25)) : 1
+    for (let k = 1; k <= n; k++) pts.push([p.x + (p.c * p.l * k) / n, p.z - (p.s * p.l * k) / n])
+  }
+  const closed = hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < 1e-3
+  const nrm = []
+  for (let i = 1; i < pts.length; i++) {
+    const dx = pts[i][0] - pts[i - 1][0],
+      dz = pts[i][1] - pts[i - 1][1],
+      L = hypot(dx, dz) || 1
+    nrm.push([-dz / L, dx / L])
+  }
+  const col = new T.Color(color),
+    base = ribbonPos.length / 3
+  const yAt = (x, z) => {
+    const g = meshAt(x, z)
+    return max(g, 0) + height + (g > 0.02 ? 0.012 : 0)
+  }
+  for (let i = 0; i < pts.length; i++) {
+    const a = nrm[i - 1] || (closed ? nrm.at(-1) : nrm[0]),
+      b = nrm[i] || (closed ? nrm[0] : nrm.at(-1))
+    let mx = a[0] + b[0],
+      mz = a[1] + b[1]
+    const ml = hypot(mx, mz) || 1
+    mx /= ml
+    mz /= ml
+    const k = width / 2 / max(0.4, mx * b[0] + mz * b[1])
+    for (const sd of [-1, 1]) {
+      const x = pts[i][0] + sd * mx * k,
+        z = pts[i][1] + sd * mz * k
+      ribbonPos.push(x, yAt(x, z), z)
+      ribbonCol.push(col.r, col.g, col.b)
+    }
+    if (i) {
+      const v = base + i * 2
+      ribbonIdx.push(v - 2, v, v - 1, v - 1, v, v + 1)
+    }
+  }
+  if (closed) return
+  // round ends so a road meets the road it joins without a square notch
+  for (const [x, z] of [pts[0], pts.at(-1)]) {
+    const c0 = ribbonPos.length / 3,
+      y = yAt(x, z) - 0.0005
+    ribbonPos.push(x, y, z)
+    ribbonCol.push(col.r, col.g, col.b)
+    for (let t = 0; t <= 12; t++) {
+      const an = (t / 12) * 2 * PI
+      ribbonPos.push(x + (cos(an) * width) / 2, y, z + (sin(an) * width) / 2)
+      ribbonCol.push(col.r, col.g, col.b)
+      if (t) ribbonIdx.push(c0, c0 + t + 1, c0 + t)
+    }
+  }
+}
+// the top of the road surface at a point (for markings and cars on hill roads)
+const roadY = (x, z) => (REAL && TR ? (meshAt(x, z) > 0.02 ? meshAt(x, z) + 0.012 : 0) : hillAt(x, z))
+function flushRibbons() {
+  if (!ribbonIdx.length) return
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.Float32BufferAttribute(ribbonPos, 3))
+  geo.setAttribute('color', new T.Float32BufferAttribute(ribbonCol, 3))
+  geo.setIndex(ribbonIdx)
+  geo.computeVertexNormals()
+  const mesh = new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }))
+  mesh.receiveShadow = true
+  scene.add(mesh)
+  ribbonPos.length = ribbonCol.length = ribbonIdx.length = 0
+}
 function strip(route, width, height, color) {
+  if (REAL) return ribbon(route, width, height, color)
   for (const { x, z, l, a, c, s, start } of route.parts) {
     const line = frame(x, z, a)
     const hs = [0, 0.5, 1].map((f) => hillAt(x + c * l * f, z - s * l * f))
@@ -402,7 +498,7 @@ for (const [ri, road] of roads.entries()) {
     for (let n = 0.7 * DK; n < road.length - 0.4 * DK; n += 1.4 * DK) {
       const [x, z, a] = road.at(n)
       if (REAL && nearOther(x, z, ri, 0.04)) continue
-      frame(x, z, a, hillAt(x, z), DK)(0, (0.155 * LV) / DK, 0, 0.54, 0.009, one ? 0.03 : 0.047, one ? 0xf4f1ea : 0xffebc2)
+      frame(x, z, a, roadY(x, z), DK)(0, (0.155 * LV) / DK, 0, 0.54, 0.009, one ? 0.03 : 0.047, one ? 0xf4f1ea : 0xffebc2)
     }
   for (let n = 0.25; n < road.length; n += 0.5) {
     const [x, z, a] = road.at(n)
@@ -712,6 +808,68 @@ function police(b) {
     b(x + 0.1, 0.57, 2.3, 0.12, 0.07, 0.2, 0x2b5cd6)
   }
 }
+// Wat Chue Chang (Chinese Mahayana temple): a white hall faced with ceramic tiles under tiers of red curved
+// roofs, a small pavilion on top, a green-roofed gate in front and a small white pagoda with green eaves.
+// Model units are metres; the front (gate side) is +z.
+let ccDims = [30, 37]
+function chuechang(b) {
+  const [W, D] = ccDims,
+    white = 0xf5f2ec,
+    red = 0xb8442c,
+    redD = 0x8e3324,
+    green = 0x2a9a5c,
+    tile = 0xd9d2c8,
+    z0 = -2.5,
+    BD = D - 6
+  b(0, 0.6, 0, W, 1.2, D, 0xe3ddd2)
+  // ground hall, two storeys, with tile panels, arched doors and red porch columns
+  b(0, 5.7, z0, W - 2, 9, BD, white)
+  for (const side of [-1, 1]) {
+    for (let x = -W / 2 + 4; x <= W / 2 - 4; x += 4) {
+      b(x, 4, z0 + side * (BD / 2 + 0.05), 1.8, 2.6, 0.1, redD)
+      b(x, 8, z0 + side * (BD / 2 + 0.05), 1.4, 1.4, 0.1, tile)
+    }
+    for (let z = z0 - BD / 2 + 4; z <= z0 + BD / 2 - 4; z += 4) {
+      b(side * ((W - 2) / 2 + 0.05), 4, z, 0.1, 2.6, 1.8, redD)
+      b(side * ((W - 2) / 2 + 0.05), 8, z, 0.1, 1.4, 1.4, tile)
+    }
+  }
+  for (let x = -W / 2 + 2; x <= W / 2 - 2; x += 4) b(x, 5.7, z0 + BD / 2 + 1.2, 0.7, 9, 0.7, red)
+  // first roof: a wide red eave with upturned corners
+  b(0, 10.5, z0, W + 3, 0.5, BD + 3, red)
+  b(0, 11.1, z0, W + 1, 0.7, BD + 1, red)
+  for (const s of [-1, 1]) for (const t of [-1, 1]) b(s * (W / 2 + 1.4), 11.2, z0 + t * (BD / 2 + 1.4), 1, 1.3, 1, red, cube, 0, PI / 4)
+  b(0, 11.6, z0, W - 1, 0.4, BD - 1, 0xe9e4da)
+  // upper hall and its hipped roof with a green and gold ridge
+  b(0, 15.4, z0, W - 8, 7.2, BD - 8, white)
+  for (let x = -(W - 8) / 2 + 3; x <= (W - 8) / 2 - 3; x += 3.5) b(x, 15.5, z0 + (BD - 8) / 2 + 0.05, 1.3, 2.4, 0.1, redD)
+  b(0, 19.2, z0, W - 4, 0.5, BD - 4, red)
+  b(0, 21.8, z0, W - 5, 4.6, BD - 5, red, cone)
+  b(0, 23.6, z0, 6, 0.5, 0.6, green)
+  for (const s of [-1, 1]) b(s * 3.4, 23.9, z0, 1.4, 1, 0.6, gold)
+  // the top pavilion
+  b(0, 25.6, z0, 6, 4, 6, white)
+  b(0, 27.8, z0, 8.4, 0.4, 8.4, red)
+  b(0, 29.4, z0, 7.6, 3, 7.6, red, cone)
+  b(0, 31.4, z0, 0.6, 1.6, 0.6, gold)
+  // front courtyard wall and the green gate
+  for (const s of [-1, 1]) b(s * (W / 4 + 3), 1.9, D / 2 - 0.4, W / 2 - 6, 1.4, 0.4, 0xe8e2d6)
+  for (const s of [-1, 1]) b(s * 3.4, 3, D / 2 - 0.6, 0.9, 4.2, 0.9, 0xe8e2d6)
+  b(0, 5.2, D / 2 - 0.6, 9.6, 0.5, 2.6, green)
+  b(0, 5.8, D / 2 - 0.6, 7.6, 0.7, 2, green)
+  b(0, 6.35, D / 2 - 0.6, 6.4, 0.35, 0.5, 0xd93a2b)
+  for (const s of [-1, 1]) b(s * 3.2, 6.6, D / 2 - 0.6, 0.8, 0.6, 0.5, gold)
+  // small white pagoda with green eaves in the courtyard
+  const px = W / 2 - 4,
+    pz = D / 2 - 3.5
+  for (let i = 0; i < 6; i++) {
+    const r = 2.6 - i * 0.28,
+      y = 1.2 + i * 1.5
+    b(px, y + 0.65, pz, r, 1.3, r, white, disc)
+    b(px, y + 1.38, pz, r + 1, 0.22, r + 1, green, disc)
+  }
+  b(px, 11, pz, 0.3, 1.6, 0.3, gold)
+}
 function clocktower(b) {
   const cream = 0xf5ecd8
   b(0, 0.25, 0, 2.2, 0.5, 2.2, 0xdcd3c4)
@@ -920,6 +1078,7 @@ const KINDS = {
   bus: { draw: bus, plaza: [11.4, 7.4, 0.2] },
   police: { draw: police, plaza: [8, 6.6, 0.3] },
   clocktower: { draw: clocktower, plaza: [4.4, 4.4, 0] },
+  chuechang: { draw: chuechang, plaza: [30, 37, 0], bare: true },
   fountain: { draw: fountain, plaza: [7.6, 7.6, 0], bare: true },
   reclining: { draw: reclining, plaza: [9.6, 6, 0] },
   airport: { draw: airport, plaza: [28, 17, 0], color: 0xa5c870 },
@@ -987,7 +1146,7 @@ function hops(x0, z0, x1, z1, overMinor) {
 const fitLog = []
 // on a true-scale plan most landmarks are their real OSM buildings (styled in the plan);
 // only these keep a hand-built model, drawn at real size
-const MODELS = new Set(['clocktower', 'fountain', 'buddha', 'reclining', 'floating', 'stadium', 'airport'])
+const MODELS = new Set(['clocktower', 'fountain', 'buddha', 'reclining', 'floating', 'stadium', 'airport', 'chuechang'])
 for (const l of town.landmarks) {
   const K = KINDS[l.kind]
   if (REAL && !MODELS.has(l.kind)) {
@@ -1073,6 +1232,22 @@ for (const l of town.landmarks) {
     // a plaza laid over small lanes sits just above their asphalt
     const t = l.overMinor ? 0.17 : 0.094
     b(0, (y0 + t) / 2, pz * k, pw * k, y0 + t, pd * k, K.color || 0xe6cd9e)
+  }
+  if (l.kind === 'chuechang') {
+    // turn the model so its gate faces the nearest street (the footprint is 30 x 37 m)
+    const [qx, qz] = closest(x, z, streets),
+      dx = qx - x,
+      dz = qz - z,
+      lx = dx * cos(a) - dz * sin(a),
+      lz = dx * sin(a) + dz * cos(a)
+    if (Math.abs(lz) >= Math.abs(lx)) {
+      if (lz < 0) a += PI
+      ccDims = [30, 37]
+    } else {
+      a += lx > 0 ? PI / 2 : -PI / 2
+      ccDims = [37, 30]
+    }
+    l.yaw = (a * 180) / PI
   }
   K.draw(frame(x, z, a, y0, k))
 }
@@ -1581,6 +1756,7 @@ for (let i = 0; i < W * D * (REAL ? 3 : 1.13) && trees < (REAL ? 22000 : S < 1 ?
     leaf,
   )
 }
+flushRibbons()
 for (const [key, list] of batches) {
   const isMaterial = key === glass || key === lamp
   const mesh = new T.InstancedMesh(isMaterial ? cube : key, isMaterial ? key : standard, list.length)

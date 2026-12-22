@@ -414,6 +414,7 @@ def main():
             {'kind': 'school', 'name': 'โรงเรียนแสงทองวิทยา', 'caption': 'ถนนธรรมนูญวิถี', 'at': P(100.47551, 7.00523), 'overMinor': True},
             {'kind': 'bus', 'name': 'สถานีขนส่งหาดใหญ่', 'caption': 'ถนนกาญจนวณิชย์ ใกล้เซ็นทรัล', 'at': P(100.48191, 6.99466)},
             {'kind': 'central', 'name': 'เซ็นทรัล หาดใหญ่', 'caption': 'ถนนกาญจนวณิชย์ ทางใต้ของเมือง', 'at': P(100.48349, 6.99189)},
+            {'kind': 'chuechang', 'name': 'วัดฉื่อฉาง', 'caption': 'วัดจีนนิกาย ตึกขาวกรุกระเบื้องเซรามิก หลังคาแดงซ้อนชั้น ประตูเขียว ถนนศุภสารรังสรรค์', 'at': P(100.47212, 7.00868), 'yaw': 7.6},
             {'kind': 'reclining', 'name': 'วัดหาดใหญ่ใน', 'caption': 'พระพุทธหัตถมงคล (พระนอน) ฝั่งตะวันตกคลองอู่ตะเภา', 'at': P(100.4536, 7.00364)},
             {'kind': 'stadium', 'name': 'สนามกีฬาจิระนคร', 'caption': 'เหนือวงเวียนน้ำพุ', 'at': P(100.47178, 7.02034)},
             {'kind': 'university', 'name': 'มหาวิทยาลัยสงขลานครินทร์', 'caption': 'ม.อ. วิทยาเขตหาดใหญ่ ริมอ่างเก็บน้ำ', 'at': P(100.49727, 7.00925)},
@@ -432,6 +433,25 @@ def main():
     for l in plan['landmarks']:
         if l['kind'] in MODEL_SCALE and not l.get('inset'):
             l['scale'] = MODEL_SCALE[l['kind']]
+        if l['kind'] == 'fountain':
+            # sit the fountain on the real roundabout island: the centre of the closed loop road around it
+            best = None
+            for i, r in enumerate(roads):
+                if len(r) > 4 and r[0] == r[-1]:
+                    c = [sum(q[0] for q in r[:-1]) / (len(r) - 1), sum(q[1] for q in r[:-1]) / (len(r) - 1)]
+                    d = math.hypot(c[0] - l['at'][0], c[1] - l['at'][1])
+                    if d < 2 and (best is None or d < best[0]):
+                        best = (d, c, r)
+            if best:
+                _, c, r = best
+                rad = sum(math.hypot(q[0] - c[0], q[1] - c[1]) for q in r[:-1]) / (len(r) - 1)
+                island = max(0.15, rad - 0.62 / 2)
+                l['at'] = [round(c[0], 2), round(c[1], 2)]
+                l['scale'] = round(2 * island / 5.2, 4)
+                l['clear'] = round(island + 0.05, 2)
+        if l['kind'] == 'chuechang':
+            # the OSM footprint (about 30 x 37 m) sets the position and the facing of the model (1 model unit = 1 m)
+            l['scale'] = round(1 / M_PER_UNIT, 5)
     extra = PL.build(places_src, fine, SIZE, plan['landmarks'], plan['cityCenter'])
     plan.update({
         'realScale': True,
