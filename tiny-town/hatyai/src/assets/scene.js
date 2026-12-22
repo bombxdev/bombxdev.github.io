@@ -38,6 +38,10 @@ const standard = new T.MeshLambertMaterial({ flatShading: true })
 const glass = new T.MeshLambertMaterial({ color: 0x244857 })
 const lamp = new T.MeshLambertMaterial({ color: 0xfff4d6 })
 const special = { glass, lamp }
+// dusk strength for building windows (set by the light switch)
+const windowGlow = { value: 0 }
+// street-lamp heads, drawn as soft glows at dusk
+const lampGlows = []
 const batches = new Map(),
   tmp = new T.Object3D()
 function frame(x = 0, z = 0, a = 0, y = 0, k = 1) {
@@ -268,6 +272,18 @@ function gridOf(segments) {
   }
   grids.set(segments, g)
   return g
+}
+// near() but ignoring the parts of road `ri` (a lamp on a road's own pavement is not "in the street")
+function nearOther(x, z, ri, r) {
+  const list = gridOf(streets).get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || []
+  return list.some((p) => {
+    if (p.ri === ri) return false
+    const dx = x - p.x,
+      dz = z - p.z,
+      u = clamp(dx * p.c - dz * p.s, 0, p.l),
+      e = r + (p.hw || 0)
+    return (dx - p.c * u) ** 2 + (dz + p.s * u) ** 2 < e * e
+  })
 }
 function near(x, z, segments, r) {
   const list = r <= PAD ? gridOf(segments).get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || [] : segments
@@ -1094,11 +1110,16 @@ if (REAL && town.buildings?.length) {
   }
   const pos = new Float32Array(nv * 3),
     col = new Uint8Array(nv * 3),
+    wb = new Float32Array(nv),
     idx = new Uint32Array(ni)
+  // wb: the building's ground level on wall vertices (windows are drawn from there), NO_WIN on roofs and sign bands
+  const NO_WIN = -1000
+  let wbase = NO_WIN
   let v = 0,
     f = 0
   const put = (x, y, z, c) => {
     pos.set([x, y, z], v * 3)
+    wb[v] = wbase
     col[v * 3] = c.r * 255
     col[v * 3 + 1] = c.g * 255
     col[v * 3 + 2] = c.b * 255
@@ -1146,6 +1167,7 @@ if (REAL && town.buildings?.length) {
     const hash = (Math.imul(k + 1, 2654435761) >>> 0) / 4294967296
     const wall = st.walls[Math.floor(hash * st.walls.length)],
       roofC = st.roofs[Math.floor(((hash * 7919) % 1) * st.roofs.length)]
+    wbase = base
     const bot = pts.map(([x, z]) => put(x, base, z, shade.copy(wall).multiplyScalar(0.86)))
     const ring = (lo, hi, c0, c1) => {
       const a = lo === bot ? bot : pts.map(([x, z]) => put(x, lo, z, c0)),
@@ -1161,8 +1183,10 @@ if (REAL && town.buildings?.length) {
       const bandC = new T.Color(st.band),
         yb = top - min(h * 0.22, 0.12)
       ring(bot, yb, null, wall)
+      wbase = NO_WIN
       ring(yb, top, bandC, bandC)
     } else ring(bot, top, null, wall)
+    wbase = NO_WIN
     const rf = pts.map(([x, z]) => put(x, top, z, roofC))
     const len = (a, b) => hypot(pts[a][0] - pts[b][0], pts[a][1] - pts[b][1])
     if (st.hip && n === 4 && (x1 - x0) * (z1 - z0) < 0.5 && b[1] < 140) {
@@ -1192,9 +1216,42 @@ if (REAL && town.buildings?.length) {
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.BufferAttribute(pos.subarray(0, v * 3), 3))
   geo.setAttribute('color', new T.BufferAttribute(col.subarray(0, v * 3), 3, true))
+  geo.setAttribute('wb', new T.BufferAttribute(wb.subarray(0, v), 1))
   geo.setIndex(new T.BufferAttribute(idx.subarray(0, f), 1))
   geo.computeBoundingSphere()
-  const mesh = new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: T.DoubleSide }))
+  const mat = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: T.DoubleSide })
+  // windows: a floor-by-floor pattern on every wall (dark glass by day, a random share lit at dusk).
+  // Floors are 3.3 m and window bays 3.2 m at true scale; far away the pattern fades to its average.
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uDusk = windowGlow
+    sh.uniforms.uFloor = { value: 3.3 / MPU }
+    sh.uniforms.uBay = { value: 3.2 / MPU }
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float wb;\nvarying float vWb;\nvarying vec3 vWP;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWb = wb;\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uDusk, uFloor, uBay;\nvarying float vWb;\nvarying vec3 vWP;')
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        if (vWb > -100.0) {
+          vec3 wn = normalize(cross(dFdx(vWP), dFdy(vWP)));
+          if (abs(wn.y) < 0.5) {
+            vec2 tg = normalize(vec2(-wn.z, wn.x));
+            float u = dot(vWP.xz, tg) / uBay, fl = (vWP.y - vWb) / uFloor;
+            float fu = fract(u), fv = fract(fl);
+            float win = step(0.2, fu) * step(fu, 0.8) * step(0.36, fv) * step(fv, 0.84);
+            float aa = 1.0 - smoothstep(0.3, 0.7, max(fwidth(u), fwidth(fl)));
+            float id = fract(sin(dot(vec3(floor(u), floor(fl), floor(vWb * 97.0)), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+            float lit = step(0.45, id) * win;
+            float shadeW = mix(0.29, win, aa);
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.42 + vec3(0.05, 0.08, 0.11), shadeW * 0.75);
+            totalEmissiveRadiance += uDusk * vec3(1.0, 0.72, 0.36) * mix(0.16, lit * 1.1, aa);
+          }
+        }`,
+      )
+  }
+  const mesh = new T.Mesh(geo, mat)
   mesh.castShadow = mesh.receiveShadow = true
   scene.add(mesh)
   window.tinyTownBuildings = { count: town.buildings.length, vertices: v, triangles: f / 3 }
@@ -1387,15 +1444,23 @@ const LS = REAL ? 0.14 : FULL ? 0.5 : S < 1 ? 0.7 : 1
 for (const [ri, road] of roads.entries())
   for (const side of [-1, 1])
     for (let n = 2.2 * LS; n < road.length - 1; n += 5.6 * LS) {
-      if (town.roadClass?.[ri] === 'minor') break
-      const [x, z, a] = road.at(n + (side > 0 ? 2.8 * LS : 0), side * (roadW(ri)[0] / 2 + 0.22 * LS))
+      if (town.roadClass?.[ri] === 'minor') {
+        // lanes and sois: no pole models (too many to draw), only their lamp light at dusk, every ~40 m
+        if (REAL && side > 0 && n % (2 * 5.6 * LS) < 5.6 * LS) {
+          const [x, z] = road.at(n, roadW(ri)[0] / 2 - 0.02)
+          if (!built(x, z, 0.0)) lampGlows.push(x, hillAt(x, z) + 1.3 * LS, z)
+        }
+        continue
+      }
+      // at true scale the poles stand on the pavement edge, inside the kerb strip, so shophouse fronts do not hide them
+      const [x, z, a] = road.at(n + (side > 0 ? 2.8 * LS : 0), side * (roadW(ri)[0] / 2 + (REAL ? -0.03 : 0.22 * LS)))
       if (lift[ri](n + (side > 0 ? 2.8 : 0)) > 0.05) continue
       if (
         Math.abs(x) > W / 2 - 0.4 ||
         Math.abs(z) > D / 2 - 0.4 ||
         near(x, z, water, 0.15) ||
         near(x, z, tracks, 0.5) ||
-        near(x, z, streets, 0.07) ||
+        (REAL ? nearOther(x, z, ri, 0.07) : near(x, z, streets, 0.07)) ||
         !rects.every(({ x: cx, z: cz, c, s, hw, hd, ow }) => {
           const u = c * (x - cx) - s * (z - cz),
             w = s * (x - cx) + c * (z - cz) - ow
@@ -1403,8 +1468,9 @@ for (const [ri, road] of roads.entries())
         })
       )
         continue
-      if (REAL && built(x, z, 0.03)) continue
+      if (REAL && built(x, z, 0.0)) continue
       lots.push([x, z, 0.2 * LS])
+      lampGlows.push(x, hillAt(x, z) + 1.42 * LS, z)
       const b = frame(x, z, a, hillAt(x, z), LS)
       b(0, 0.75, 0, 0.06, 1.5, 0.06, 0x3a4550)
       b(0, 1.48, -side * 0.18, 0.06, 0.05, 0.4, 0x3a4550)
