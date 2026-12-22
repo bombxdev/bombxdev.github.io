@@ -105,7 +105,11 @@ const WIDTHS = REAL
   : FULL
   ? { major: [1.0, 0.75], mid: [0.72, 0.52], minor: [0.42, 0.3] }
   : { major: S < 1 ? [1.7, 1.2] : [2.55, 1.78], mid: S < 1 ? [1.7, 1.2] : [2.55, 1.78], minor: [1.15, 0.8] }
-const roadW = (i) => WIDTHS[town.roadClass?.[i] || 'major']
+// one carriageway of a divided road (roadOneway 2) is about half as wide as the whole road
+const roadW = (i) => {
+  const w = WIDTHS[town.roadClass?.[i] || 'major']
+  return REAL && town.roadOneway?.[i] === 2 ? [w[0] * 0.55, w[1] * 0.52] : w
+}
 const riverW = (i) => {
   const w = town.riverWidths?.[i] ?? 4.85
   return REAL ? [w + 0.12, w + 0.06, w] : FULL ? [w + 0.3, w + 0.15, w] : [w + (S < 1 ? 0.75 : 1.25), w + (S < 1 ? 0.35 : 0.6), w]
@@ -392,10 +396,13 @@ for (const [ri, road] of roads.entries()) {
   strip(road, kerb, 0.127 * LV, REAL ? 0xd9cdb5 : 0xe6cd9f)
   strip(road, asphalt, (minor ? 0.144 : cls === 'mid' ? 0.147 : 0.15) * LV, minor ? 0x837a70 : 0x726960)
   const DK = REAL ? 0.3 : S < 1 ? 0.6 : 1
+  // centre line (lane line on one-way carriageways), left out inside junctions so crossings stay clean
+  const one = REAL && town.roadOneway?.[ri]
   if (!minor)
     for (let n = 0.7 * DK; n < road.length - 0.4 * DK; n += 1.4 * DK) {
       const [x, z, a] = road.at(n)
-      frame(x, z, a, hillAt(x, z), DK)(0, (0.155 * LV) / DK, 0, 0.54, 0.009, 0.047, 0xffebc2)
+      if (REAL && nearOther(x, z, ri, 0.04)) continue
+      frame(x, z, a, hillAt(x, z), DK)(0, (0.155 * LV) / DK, 0, 0.54, 0.009, one ? 0.03 : 0.047, one ? 0xf4f1ea : 0xffebc2)
     }
   for (let n = 0.25; n < road.length; n += 0.5) {
     const [x, z, a] = road.at(n)
@@ -1111,15 +1118,18 @@ if (REAL && town.buildings?.length) {
   const pos = new Float32Array(nv * 3),
     col = new Uint8Array(nv * 3),
     wb = new Float32Array(nv),
+    wk = new Uint8Array(nv),
     idx = new Uint32Array(ni)
   // wb: the building's ground level on wall vertices (windows are drawn from there), NO_WIN on roofs and sign bands
   const NO_WIN = -1000
-  let wbase = NO_WIN
+  let wbase = NO_WIN,
+    wkind = 0
   let v = 0,
     f = 0
   const put = (x, y, z, c) => {
     pos.set([x, y, z], v * 3)
     wb[v] = wbase
+    wk[v] = wkind
     col[v * 3] = c.r * 255
     col[v * 3 + 1] = c.g * 255
     col[v * 3 + 2] = c.b * 255
@@ -1168,6 +1178,8 @@ if (REAL && town.buildings?.length) {
     const wall = st.walls[Math.floor(hash * st.walls.length)],
       roofC = st.roofs[Math.floor(((hash * 7919) % 1) * st.roofs.length)]
     wbase = base
+    // 1: shophouse (shop fronts and awnings on the ground floor), 0: everything else
+    wkind = b[0] === 1 ? 1 : 0
     const bot = pts.map(([x, z]) => put(x, base, z, shade.copy(wall).multiplyScalar(0.86)))
     const ring = (lo, hi, c0, c1) => {
       const a = lo === bot ? bot : pts.map(([x, z]) => put(x, lo, z, c0)),
@@ -1188,6 +1200,11 @@ if (REAL && town.buildings?.length) {
     } else ring(bot, top, null, wall)
     wbase = NO_WIN
     const rf = pts.map(([x, z]) => put(x, top, z, roofC))
+    if (REAL && (b[0] === 1 || b[0] === 2) && !(st.hip && n === 4) && (x1 - x0) * (z1 - z0) > 0.004 && hash > 0.3) {
+      const tx = cx + ((hash * 13) % 1 - 0.5) * (x1 - x0) * 0.4,
+        tz = cz + ((hash * 29) % 1 - 0.5) * (z1 - z0) * 0.4
+      frame(tx, tz, 0, top, 1)(0, 0.024, 0, 0.03, 0.036, 0.03, hash > 0.62 ? 0x2f6fa8 : 0xc9cdd1, disc)
+    }
     const len = (a, b) => hypot(pts[a][0] - pts[b][0], pts[a][1] - pts[b][1])
     if (st.hip && n === 4 && (x1 - x0) * (z1 - z0) < 0.5 && b[1] < 140) {
       // hipped roof: a ridge along the long side, the typical Thai house and temple roof
@@ -1217,6 +1234,7 @@ if (REAL && town.buildings?.length) {
   geo.setAttribute('position', new T.BufferAttribute(pos.subarray(0, v * 3), 3))
   geo.setAttribute('color', new T.BufferAttribute(col.subarray(0, v * 3), 3, true))
   geo.setAttribute('wb', new T.BufferAttribute(wb.subarray(0, v), 1))
+  geo.setAttribute('wk', new T.BufferAttribute(wk.subarray(0, v), 1))
   geo.setIndex(new T.BufferAttribute(idx.subarray(0, f), 1))
   geo.computeBoundingSphere()
   const mat = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: T.DoubleSide })
@@ -1227,10 +1245,10 @@ if (REAL && town.buildings?.length) {
     sh.uniforms.uFloor = { value: 3.3 / MPU }
     sh.uniforms.uBay = { value: 3.2 / MPU }
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float wb;\nvarying float vWb;\nvarying vec3 vWP;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvWb = wb;\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+      .replace('#include <common>', '#include <common>\nattribute float wb, wk;\nvarying float vWb, vWk;\nvarying vec3 vWP;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWb = wb;\nvWk = wk;\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;')
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uDusk, uFloor, uBay;\nvarying float vWb;\nvarying vec3 vWP;')
+      .replace('#include <common>', '#include <common>\nuniform float uDusk, uFloor, uBay;\nvarying float vWb, vWk;\nvarying vec3 vWP;')
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
@@ -1245,8 +1263,22 @@ if (REAL && town.buildings?.length) {
             float id = fract(sin(dot(vec3(floor(u), floor(fl), floor(vWb * 97.0)), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
             float lit = step(0.45, id) * win;
             float shadeW = mix(0.29, win, aa);
-            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.42 + vec3(0.05, 0.08, 0.11), shadeW * 0.75);
-            totalEmissiveRadiance += uDusk * vec3(1.0, 0.72, 0.36) * mix(0.16, lit * 1.1, aa);
+            if (vWk > 0.5 && fl < 1.0) {
+              // shophouse ground floor: a roller-shutter shop front under a coloured awning, one per 4 m bay
+              float bay = floor(u * 0.8);
+              float h1 = fract(sin(bay * 91.7 + floor(vWb * 131.0)) * 43758.5453);
+              vec3 aw = h1 < 0.2 ? vec3(0.78, 0.2, 0.16) : h1 < 0.4 ? vec3(0.13, 0.52, 0.4) : h1 < 0.6 ? vec3(0.16, 0.4, 0.66) : h1 < 0.8 ? vec3(0.93, 0.62, 0.15) : vec3(0.92, 0.9, 0.84);
+              float stripe = step(0.5, fract(u * 4.0));
+              aw = mix(aw, vec3(0.96, 0.94, 0.9), stripe * step(0.5, h1) * 0.55);
+              vec3 front = mix(vec3(0.34, 0.3, 0.27), vec3(0.62, 0.6, 0.56), step(0.5, fract(u * 0.8 * 18.0)) * 0.35);
+              float isAw = step(0.7, fv) * step(fv, 0.9);
+              vec3 c = mix(front, aw, isAw);
+              diffuseColor.rgb = mix(diffuseColor.rgb, c, aa * step(fv, 0.9));
+              totalEmissiveRadiance += uDusk * vec3(1.0, 0.78, 0.45) * step(0.6, h1) * step(fv, 0.7) * aa * 0.9;
+            } else {
+              diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.42 + vec3(0.05, 0.08, 0.11), shadeW * 0.75);
+              totalEmissiveRadiance += uDusk * vec3(1.0, 0.72, 0.36) * mix(0.16, lit * 1.1, aa);
+            }
           }
         }`,
       )
@@ -1307,12 +1339,19 @@ const signalPoles = []
     const phase = Math.abs(cos(a - cl.a0)) > 0.707 ? 0 : 1
     const x = sx + sin(a) * (kerb + 0.03),
       z = sz + cos(a) * (kerb + 0.03)
-    const pole = { x, z, a, phase, cl, y: hillAt(x, z), reach: kerb * 0.7 }
+    // a Thai signal: a 6.5 m pole with a mast arm, a black three-lamp head on a yellow backboard over the lane
+    // and a second head on the pole. Heads are drawn about twice real size so they read on the board.
+    const pole = { x, z, a, phase, cl, y: hillAt(x, z), reach: kerb * 0.7, heads: [] }
     signalPoles.push(pole)
     const b = frame(x, z, a, pole.y)
-    b(0, 0.07, 0, 0.012, 0.14, 0.012, 0x3a4550)
-    b(0, 0.14, -pole.reach / 2, 0.01, 0.01, pole.reach, 0x3a4550)
-    b(0, 0.125, -pole.reach, 0.018, 0.05, 0.016, 0x22262b)
+    b(0, 0.085, 0, 0.012, 0.17, 0.012, 0x59616b)
+    b(0, 0.165, -pole.reach / 2, 0.007, 0.007, pole.reach, 0x59616b)
+    for (const [w, yc] of [[-pole.reach, 0.13], [-0.016, 0.1]]) {
+      b(0, yc, w, 0.004, 0.074, 0.03, 0xf2c230)
+      b(0, yc, w, 0.016, 0.062, 0.021, 0x1b1d20)
+      if (w !== -0.016) b(0, yc + 0.022, w, 0.004, 0.012, 0.006, 0x59616b)
+      pole.heads.push([w, yc])
+    }
   }
 }
 
