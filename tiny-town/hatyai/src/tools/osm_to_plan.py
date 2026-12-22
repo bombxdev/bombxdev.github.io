@@ -430,6 +430,12 @@ def main():
     # model size: board units per model unit (clock tower ~20 m, Buddha statue 19.9 m on its base,
     # reclining Buddha hall ~50 m, roundabout island ~30 m, stadium track ~170 m)
     MODEL_SCALE = {'clocktower': 0.05, 'buddha': 0.1, 'reclining': 0.14, 'fountain': 0.095, 'floating': 0.16, 'stadium': 0.43}
+    # landmarks are places to visit; other modelled buildings are labelled under their place category
+    NOT_SIGHTS = {'police': 'gov', 'hospital': 'hospital', 'school': 'school', 'university': 'school', 'bus': 'transit',
+                  'station': 'transit', 'mall': 'mall', 'central': 'mall', 'stadium': 'gov'}
+    for l in plan['landmarks']:
+        if l['kind'] in NOT_SIGHTS:
+            l['cat'] = NOT_SIGHTS[l['kind']]
     for l in plan['landmarks']:
         if l['kind'] in MODEL_SCALE and not l.get('inset'):
             l['scale'] = MODEL_SCALE[l['kind']]
