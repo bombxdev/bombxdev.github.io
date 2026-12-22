@@ -1,7 +1,8 @@
 # dem_grid.py out.json : SRTM elevation (AWS Terrain Tiles, Terrarium PNG) sampled on the board grid, in metres
 import json, math, os, sys, urllib.request
 from PIL import Image
-ORIGIN = (100.4905, 7.0180); U = 24.0; SIZE = (212, 164); Z = 13; STEP = 1.0
+from board import ORIGIN, SIZE, UNITS_PER_KM as U
+Z = 13; STEP = 1.0
 kx = 111.320 * math.cos(math.radians(ORIGIN[1])) * U; kz = 110.574 * U
 n = 2 ** Z
 CACHE = os.environ.get('DEM_CACHE', '/tmp/dem-tiles')

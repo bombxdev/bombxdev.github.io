@@ -5,7 +5,7 @@ hatyai-places.json is a compact copy of three Overpass answers (see QUERIES). Ma
 """
 import json, math, sys
 
-B = '6.980,100.445,7.052,100.535'
+from board import B
 QUERIES = {
     'buildings': f'[out:json][timeout:300];(way["building"]({B});relation["building"]({B}););out geom tags;',
     'pois': f'[out:json][timeout:180];(node["highway"="traffic_signals"]({B});'
@@ -17,7 +17,7 @@ QUERIES = {
              f'nwr["railway"="station"]({B});nwr["landuse"="religious"]({B});nwr["office"="government"]({B}););out geom tags;',
 }
 KEEP = ('building', 'building:levels', 'height', 'name', 'name:th', 'amenity', 'shop', 'religion', 'leisure', 'brand',
-        'highway', 'office', 'tourism', 'railway', 'landuse', 'cuisine', 'layer')
+        'highway', 'office', 'tourism', 'railway', 'landuse', 'cuisine', 'layer', 'aeroway')
 
 def _geom(e):
     if e['type'] == 'way' and e.get('geometry'):
@@ -78,17 +78,17 @@ class Region:
 
 # building styles: index = style code used in the plan (walls/roofs are picked per building)
 STYLES = [
-    {'name': 'บ้านพักอาศัย', 'walls': ['#fff1d6', '#f3c79b', '#b9dccf', '#f7e3c7', '#e9a77d', '#d8e3ea'], 'roofs': ['#b8432a', '#d4622f', '#8e3b2c', '#3d6f86', '#5c6b73', '#c24a2a'], 'hip': True},
-    {'name': 'ตึกแถว/อาคารพาณิชย์', 'walls': ['#f4efe4', '#efe3cf', '#e2ddd3', '#f6e6c8', '#dfe7ea', '#f2d6b8', '#e9eef0', '#f1d9cf', '#e3e8d6', '#f7edc9'], 'roofs': ['#bdb7ab', '#a9a49a', '#c9c3b8', '#9aa3aa', '#b8ada0']},
-    {'name': 'อาคารสูง/คอนโด/โรงแรม', 'walls': ['#f6f3ec', '#e8e2d4', '#dfe7ea', '#cfdbe3'], 'roofs': ['#b8bcc0', '#a9adb2']},
+    {'name': 'บ้านพักอาศัย', 'walls': ['#f6dfb0', '#f0b98a', '#a9d3c2', '#f2d29b', '#e39a6f', '#c9dbe6', '#f3c4b4', '#d9e6b0'], 'roofs': ['#b8432a', '#d4622f', '#8e3b2c', '#3d6f86', '#5c6b73', '#c24a2a'], 'hip': True},
+    {'name': 'ตึกแถว/อาคารพาณิชย์', 'walls': ['#ecd9b4', '#e8c9a0', '#d9d2c4', '#f0d48e', '#c6d8de', '#ebbf9c', '#d5dfd2', '#e6c2b8', '#cfdcb6', '#f1dfae', '#bfcfd8', '#e2b88f'], 'roofs': ['#8f8a80', '#7f7b73', '#9a948a', '#78818a', '#8c8177']},
+    {'name': 'อาคารสูง/คอนโด/โรงแรม', 'walls': ['#e9e1cf', '#d9cdb5', '#c9d8de', '#b9cbd6'], 'roofs': ['#8a8f94', '#7d8388']},
     {'name': 'สถานศึกษา', 'walls': ['#f6ecd6', '#f3efe6'], 'roofs': ['#3b5f8a', '#2f5d8a', '#b8432a'], 'hip': True},
     {'name': 'วัด', 'walls': ['#fff1cd', '#f8e7c0'], 'roofs': ['#cb3d1e', '#d4622f', '#17815d'], 'hip': True},
     {'name': 'มัสยิด', 'walls': ['#f7f7f2', '#eef3ea'], 'roofs': ['#1f7a4d', '#2f8f5f']},
     {'name': 'ศาลเจ้า/โบสถ์', 'walls': ['#c8382c', '#f2d38a'], 'roofs': ['#d4622f', '#e3a23a'], 'hip': True},
     {'name': 'โรงพยาบาล', 'walls': ['#f7f7f4', '#eef4f4'], 'roofs': ['#2a8c8c', '#5fa9a9']},
-    {'name': 'โรงงาน/โกดัง', 'walls': ['#d9d4ca', '#c9cdd1', '#e6dfcf'], 'roofs': ['#7d8a96', '#5f7d95', '#9aa3ab']},
+    {'name': 'โรงงาน/โกดัง', 'walls': ['#cfc8ba', '#b9bfc5', '#d8ccb4'], 'roofs': ['#6f7d8a', '#5f7d95', '#8a949c', '#4f7a8c']},
     {'name': 'หลังคาโล่ง', 'walls': ['#a9a59c'], 'roofs': ['#5f7d95', '#3d6f86']},
-    {'name': 'ห้าง/อาคารพาณิชย์ใหญ่', 'walls': ['#ece7de', '#f4f1ea'], 'roofs': ['#c9c3b8']},
+    {'name': 'ห้าง/อาคารพาณิชย์ใหญ่', 'walls': ['#e3d8c4', '#dccfb9'], 'roofs': ['#9a948a']},
     {'name': 'สถานที่ราชการ', 'walls': ['#f1e3c4'], 'roofs': ['#7a3b2a', '#8e3b2c'], 'hip': True},
     {'name': 'สถานีรถไฟชุมทางหาดใหญ่', 'walls': ['#fbe9c8'], 'roofs': ['#b5452b'], 'hip': True},
     {'name': 'ตลาด', 'walls': ['#f3e2c0'], 'roofs': ['#2f7f6f', '#3d8c6f']},
@@ -96,8 +96,9 @@ STYLES = [
     {'name': 'ลีการ์เด้นส์ พลาซ่า', 'walls': ['#f6f3ec'], 'roofs': ['#b8bcc0'], 'band': '#c8102e'},
     {'name': 'สถานีขนส่ง', 'walls': ['#f2ead8'], 'roofs': ['#3d6f86']},
     {'name': 'สถานีตำรวจ', 'walls': ['#f1e3c4'], 'roofs': ['#7a3b2a'], 'hip': True},
+    {'name': 'อาคารผู้โดยสาร ท่าอากาศยานหาดใหญ่', 'walls': ['#eef2f4'], 'roofs': ['#8fb3c9'], 'band': '#2f5d8a'},
 ]
-S_HOUSE, S_SHOP, S_TALL, S_EDU, S_TEMPLE, S_MOSQUE, S_SHRINE, S_HOSP, S_IND, S_ROOF, S_MALL, S_GOV, S_STATION, S_MARKET, S_CENTRAL, S_LEE, S_BUS, S_POLICE = range(18)
+S_HOUSE, S_SHOP, S_TALL, S_EDU, S_TEMPLE, S_MOSQUE, S_SHRINE, S_HOSP, S_IND, S_ROOF, S_MALL, S_GOV, S_STATION, S_MARKET, S_CENTRAL, S_LEE, S_BUS, S_POLICE, S_TERMINAL = range(19)
 LEVEL_M = 3.3
 
 def classify(t, ar_m2, ring_dist, poly_n):
@@ -128,9 +129,12 @@ def classify(t, ar_m2, ring_dist, poly_n):
         style = S_GOV
     elif b == 'train_station':
         style = S_STATION
+    if t.get('aeroway') == 'terminal':
+        style = S_TERMINAL
+        b = 'terminal'
     elif b == 'yes':
         # untagged: small detached footprints away from the centre are houses
-        if ring_dist > 1 and ar_m2 < 260 and poly_n <= 5:
+        if ring_dist > 0 and ar_m2 < (400 if ring_dist > 1 else 220) and poly_n <= 6:
             style = S_HOUSE
         elif ar_m2 > 3000:
             style = S_IND if ring_dist > 0 else S_MALL
@@ -163,6 +167,8 @@ def classify(t, ar_m2, ring_dist, poly_n):
         return style, 8
     if style == S_MALL:
         return style, 14
+    if style == S_TERMINAL:
+        return style, 16
     if ar_m2 < 35:
         return style, 3.2
     return style, [4, 3, 2][ring_dist] * LEVEL_M + 0.6 if ar_m2 < 900 else 3 * LEVEL_M

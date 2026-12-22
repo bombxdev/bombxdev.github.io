@@ -456,6 +456,58 @@ for (const l of town.landmarks)
       fly(up, takeoff, (time + 13) % period)
     })
   }
+// no airport on the board: airliners pass over the town now and then on the way to or from Hat Yai airport
+// (about 12 km south-west), at true size and a few hundred metres up
+if (REAL && !town.landmarks.some((l) => l.kind === 'airport')) {
+  const beacon = new T.MeshBasicMaterial({ color: 0xff3b30 })
+  const routes = [
+    // arrival: in from the north-east, descending towards the airport in the south-west
+    { from: [W * 0.62, -D * 0.6, 26], to: [-W * 0.62, D * 0.62, 9], tail: 0xc8382c, offset: 0 },
+    // departure: out of the south-west, climbing away to the north
+    { from: [-W * 0.6, D * 0.5, 7], to: [W * 0.1, -D * 0.68, 30], tail: 0x1e84a6, offset: 40 },
+  ]
+  const period = 80,
+    pass = 38
+  for (const r of routes) {
+    const p = plane(r.tail)
+    p.scale.setScalar(0.42)
+    const strobe = new T.Mesh(cube, beacon)
+    strobe.scale.set(0.12, 0.12, 0.12)
+    strobe.position.set(0, 0.7, 0)
+    p.add(strobe)
+    const [x0, z0, y0] = r.from,
+      [x1, z1, y1] = r.to
+    p.rotation.y = atan2(-(z1 - z0), x1 - x0)
+    movers.push((time) => {
+      const f = ((time + r.offset) % period) / pass
+      p.visible = f <= 1
+      if (!p.visible) return
+      p.position.set(mix(x0, x1, f), mix(y0, y1, f), mix(z0, z1, f))
+      p.rotation.z = Math.sign(y1 - y0) * 0.06
+      strobe.visible = dusk && time % 1.2 < 0.15
+    })
+  }
+}
+// street lamps glow at dusk (soft points, kept a fixed size on the ground as the camera zooms)
+const glowTex = (() => {
+  const c = document.createElement('canvas')
+  c.width = c.height = 64
+  const g = c.getContext('2d'),
+    r = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+  r.addColorStop(0, 'rgba(255,240,200,1)')
+  r.addColorStop(0.25, 'rgba(255,200,110,0.55)')
+  r.addColorStop(1, 'rgba(255,170,60,0)')
+  g.fillStyle = r
+  g.fillRect(0, 0, 64, 64)
+  return new T.CanvasTexture(c)
+})()
+const glowGeo = new T.BufferGeometry()
+glowGeo.setAttribute('position', new T.Float32BufferAttribute(lampGlows, 3))
+const glowMat = new T.PointsMaterial({ map: glowTex, size: 8, sizeAttenuation: false, transparent: true, depthWrite: false, blending: T.AdditiveBlending })
+const glows = new T.Points(glowGeo, glowMat)
+glows.visible = false
+glows.frustumCulled = false
+scene.add(glows)
 // cable car cabins
 for (const c of cables) {
   const cabins = [0, 1, 2].map(() =>
@@ -707,6 +759,8 @@ function light(on) {
   sun.intensity = on ? 0.63 : 2.25
   glass.emissive.set(on ? 0xffad44 : 0)
   lamp.emissive.set(on ? 0xffd27a : 0)
+  windowGlow.value = on ? 1 : 0
+  glows.visible = on
 }
 function pause(on) {
   paused = on
@@ -792,6 +846,8 @@ function updateCamera() {
   const width = max(spanX * 1.1, spanY * aspect * 1.34) / zoom
   const height = width / aspect
   units = width / innerWidth
+  // a lamp's pool of light is about 14 m across, never smaller than a few pixels
+  glowMat.size = clamp((14 / MPU / units) * renderer.getPixelRatio(), 3, 60)
   Object.assign(camera, { left: -width / 2, right: width / 2, top: height / 2, bottom: -height / 2 })
   const y = REAL ? hillAt(clamp(x, -W / 2, W / 2), clamp(z, -D / 2, D / 2)) * clamp((zoom - 1) / 6, 0, 1) : 1.2 + min(1, (zoom - 1) * 0.46)
   camera.position.set(x + 180 * b * s, y + 180 * a, z + 180 * b * c)
@@ -834,9 +890,9 @@ function zoomAt(ratio, cx = innerWidth / 2, cy = innerHeight / 2) {
   keep()
 }
 let fly = null
-function flyTo(x, z, zoom, ms = 1100) {
+function flyTo(x, z, zoom, ms = 1100, elevation = view.elevation) {
   setTour(false)
-  fly = { from: { ...view }, to: { x, z, zoom: clamp(zoom, 0.5, MAXZOOM) }, t0: performance.now(), ms }
+  fly = { from: { ...view }, to: { x, z, zoom: clamp(zoom, 0.5, MAXZOOM), elevation }, t0: performance.now(), ms }
 }
 function flying(now) {
   if (!fly) return
@@ -845,6 +901,7 @@ function flying(now) {
   const { from, to } = fly
   view.x = mix(from.x, to.x, e)
   view.z = mix(from.z, to.z, e)
+  view.elevation = mix(from.elevation, to.elevation, e)
   // zoom out a little mid-way on long hops, like a map fly-over
   const dist = hypot(to.x - from.x, to.z - from.z),
     dip = clamp(dist / 40, 0, 1) * sin(PI * e)
@@ -872,6 +929,8 @@ canvas.onlostpointercapture = (e) => {
   points.delete(e.pointerId)
   grab = null
 }
+// one-finger / left drag: 'orbit' turns and tilts the camera (as in the first version), 'pan' slides the map
+let dragMode = localStorage.getItem('tinyTownDrag') === 'pan' ? 'pan' : 'orbit'
 canvas.oncontextmenu = (e) => e.preventDefault()
 function zoomSmooth(ratio, cx, cy) {
   updateCamera()
@@ -901,7 +960,7 @@ canvas.onpointermove = (e) => {
     view.yaw -= turn
     // two fingers moving up or down together tilt the view
     if (Math.abs(after.d - before.d) < 2 && Math.abs(turn) < 0.01 && Math.abs(after.my - before.my) > Math.abs(after.mx - before.mx))
-      view.elevation = clamp(view.elevation + (after.my - before.my) * 0.004, 0.21, 1.53)
+      view.elevation = clamp(view.elevation + (after.my - before.my) * 0.004, 0.12, 1.53)
     else {
       updateCamera()
       const p0 = groundAt(before.mx, before.my),
@@ -915,10 +974,16 @@ canvas.onpointermove = (e) => {
     return
   }
   points.set(e.pointerId, { x: e.clientX, y: e.clientY })
-  if (e.buttons === 2 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
+  const alt = e.buttons === 2 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey
+  if ((dragMode === 'orbit') !== alt) {
     view.yaw -= dx * 0.007
-    view.elevation = clamp(view.elevation + dy * 0.005, 0.21, 1.53)
+    view.elevation = clamp(view.elevation + dy * 0.005, 0.12, 1.53)
+    grab = null
     return
+  }
+  if (!grab) {
+    updateCamera()
+    grab = groundAt(last.x, last.y)
   }
   updateCamera()
   const p = groundAt(e.clientX, e.clientY)
@@ -939,10 +1004,33 @@ labelLayer.addEventListener('wheel', (e) => canvas.onwheel(e), { passive: false 
 const ui = document.createElement('div')
 ui.id = 'mapui'
 ui.innerHTML =
-  '<button id="zin" title="ซูมเข้า (+)">+</button><button id="zout" title="ซูมออก (−)">−</button><button id="north" title="หันทิศเหนือขึ้น">N</button><button id="layersbtn" title="เลือกป้ายที่แสดง">ป้าย</button>'
+  '<button id="zin" title="ซูมเข้า (+)">+</button><button id="zout" title="ซูมออก (−)">−</button><button id="north" title="หันทิศเหนือขึ้น">N</button><button id="tilt" title="เปลี่ยนมุมกล้อง: มองจากด้านบน / มุมเฉียง / มุมข้าง">มุม</button><button id="dragmode"></button><button id="layersbtn" title="เลือกป้ายที่แสดง">ป้าย</button>'
 document.body.append(ui)
 $('#zin').onclick = () => zoomSmooth(2, innerWidth / 2, innerHeight / 2)
 $('#zout').onclick = () => zoomSmooth(0.5, innerWidth / 2, innerHeight / 2)
+const TILTS = [
+  [1.25, 'มองจากด้านบน'],
+  [0.62, 'มุมเฉียง'],
+  [0.26, 'มุมข้าง'],
+]
+$('#tilt').onclick = () => {
+  const i = TILTS.findIndex(([e]) => e < view.elevation - 0.05)
+  const [e, name] = TILTS[i < 0 ? 0 : i]
+  fly = { from: { ...view }, to: { x: view.x, z: view.z, zoom: view.zoom, elevation: e }, t0: performance.now(), ms: 700 }
+  $('#tilt').title = name + ' (กดอีกครั้งเพื่อเปลี่ยน)'
+}
+function syncDrag() {
+  const b = $('#dragmode')
+  b.textContent = dragMode === 'orbit' ? '⟲' : '✥'
+  b.title = dragMode === 'orbit' ? 'ลากตอนนี้ = หมุนกล้อง (คลิกขวา/Shift+ลาก = เลื่อน) · กดเพื่อเปลี่ยนเป็นลากเลื่อนแผนที่' : 'ลากตอนนี้ = เลื่อนแผนที่ (คลิกขวา/Shift+ลาก = หมุน) · กดเพื่อเปลี่ยนเป็นลากหมุนกล้อง'
+  b.setAttribute('aria-pressed', String(dragMode === 'orbit'))
+  localStorage.setItem('tinyTownDrag', dragMode)
+}
+$('#dragmode').onclick = () => {
+  dragMode = dragMode === 'orbit' ? 'pan' : 'orbit'
+  syncDrag()
+}
+syncDrag()
 $('#north').onclick = () => {
   fly = null
   view.yaw = 0

@@ -12,20 +12,16 @@ Road names are Thai: see road_names.py and road-names-th.json.
 Map data © OpenStreetMap contributors, ODbL (openstreetmap.org/copyright).
 
 Every road, canal, railway and landmark is placed with the same projection: UNITS_PER_KM board
-units per kilometre, centred on ORIGIN. Only the airport (about 12 km south-west) is drawn as a
-labelled inset because it lies far outside the board. Terrain uses true vertical scale.
+units per kilometre, centred on ORIGIN (see board.py). Terrain uses true vertical scale.
 """
 import json, math, sys
 from road_names import th_name
 
-BBOX = (6.980, 100.445, 7.052, 100.535)  # south, west, north, east for the query
-ORIGIN = (100.4905, 7.0180)  # lon, lat of the board centre
-UNITS_PER_KM = 24.0
-SIZE = (212, 164)  # board width (x, east) and depth (z, south) in units
+from board import BBOX, ORIGIN, UNITS_PER_KM, SIZE
 
 QUERY = (
     '[out:json][timeout:180];('
-    'way["highway"~"^(motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|unclassified|residential|living_street)$"]({b});'
+    'way["highway"~"^(motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|unclassified|residential|living_street|service|road|track)$"]({b});'
     'way["railway"="rail"]({b});'
     'way["waterway"]({b});'
     'way["natural"="water"]({b});relation["natural"="water"]({b});'
@@ -38,7 +34,10 @@ QUERY = (
 ROAD_CLASS = {
     'motorway': 'major', 'trunk': 'major', 'primary': 'major', 'secondary': 'major',
     'tertiary': 'mid', 'unclassified': 'mid', 'residential': 'minor', 'living_street': 'minor',
+    'service': 'minor', 'road': 'minor', 'track': 'minor',
 }
+# service lanes and farm tracks are kept only when both ends meet another road (a real through link)
+CONNECTOR_ONLY = {'service', 'road', 'track'}
 # waterway type -> water width in board units when OSM gives no width tag
 WATER_WIDTH = {'river': 1.0, 'canal': 0.55, 'stream': 0.3, 'drain': 0.25}
 M_PER_UNIT = 1000 / UNITS_PER_KM
@@ -203,6 +202,9 @@ def merge_carriageways(ws, gap=0.9):
     return kept
 
 def tidy(pts, tol):
+    if len(pts) > 3 and pts[0] == pts[-1]:  # closed loop (roundabout): simplify as a ring, keep it closed
+        ring = tidy_ring(pts, tol)
+        return ring + [ring[0]] if len(ring) >= 3 else pts
     pts = rdp(pts, tol)
     res = []
     for p in pts:
@@ -225,13 +227,26 @@ def main():
     ways = [e for e in els if e['type'] == 'way' and 'geometry' in e]
 
     # roads: every OSM road of the listed classes, grouped by name and class
+    nkey = lambda q: (round(q['lon'], 7), round(q['lat'], 7))
+    main_nodes = set()
+    for w in ways:
+        t = w.get('tags', {})
+        h = t.get('highway', '').replace('_link', '')
+        if h in ROAD_CLASS and h not in CONNECTOR_ONLY:
+            main_nodes.update(nkey(q) for q in w['geometry'])
+    def through(w):
+        t = w['tags']
+        if t.get('service') not in (None, 'alley') or t.get('access') in ('private', 'no') or t.get('area') == 'yes':
+            return False
+        g = w['geometry']
+        return len(g) >= 2 and nkey(g[0]) in main_nodes and nkey(g[-1]) in main_nodes
     groups = {}
     TH_OF = {}
     long_bridges = []
     for w in ways:
         t = w.get('tags', {})
         h = t.get('highway', '').replace('_link', '')
-        if h not in ROAD_CLASS:
+        if h not in ROAD_CLASS or (h in CONNECTOR_ONLY and not through(w)):
             continue
         cls = ROAD_CLASS[h]
         name = t.get('name', '')
@@ -249,10 +264,10 @@ def main():
     roads, road_class, road_names = [], [], []
     for (name, cls), ws in sorted(groups.items(), key=lambda kv: (order[kv[0][1]], kv[0][0])):
         if cls != 'minor':
-            ws = merge_carriageways(ws, 1.3 if cls == 'major' else 0.7)
+            ws = merge_carriageways(ws, 0.3)
         for ch in chains(ws):
-            for piece in clip(tidy(ch, 0.08)):
-                if len(piece) >= 2 and length(piece) > (1.0 if cls != 'minor' else 0.5):
+            for piece in clip(tidy(ch, 0.03)):
+                if len(piece) >= 2 and length(piece) > 0.12:
                     roads.append(piece)
                     road_class.append(cls)
                     road_names.append('' if name.startswith('#') else th_name(name, TH_OF.get(name)) or '')
@@ -347,7 +362,7 @@ def main():
     plan = {
         'title': 'หาดใหญ่ เมืองจิ๋ว',
         'subtitle': 'HAT YAI  /  SONGKHLA  /  THAILAND',
-        'credit': 'ถนน คลอง แหล่งน้ำ ทางรถไฟ อาคาร ไฟจราจร และสถานที่ ตามจริงจาก © OpenStreetMap contributors (openstreetmap.org/copyright) · ความสูงภูเขาจาก SRTM · สเกลเดียวทั้งผัง ~1:42,000 · ความสูงอาคารที่ OSM ไม่ระบุเป็นค่าประมาณ · สนามบินเป็นภาพแทรกนอกสเกล · รถ คน เรือเป็นภาพจำลอง',
+        'credit': 'ถนน คลอง แหล่งน้ำ ทางรถไฟ อาคาร ไฟจราจร และสถานที่ ตามจริงจาก © OpenStreetMap contributors (openstreetmap.org/copyright) · ความสูงภูเขาจาก SRTM · สเกลเดียวทั้งผัง ~1:42,000 · ความสูงอาคารที่ OSM ไม่ระบุเป็นค่าประมาณ · รถ คน เรือเป็นภาพจำลอง',
         'scale': {'unitsPerKm': UNITS_PER_KM, 'origin': list(ORIGIN), 'source': 'OpenStreetMap (ODbL)'},
         'seed': 90,
         'size': list(SIZE),
@@ -386,7 +401,6 @@ def main():
             {'kind': 'university', 'name': 'มหาวิทยาลัยสงขลานครินทร์', 'caption': 'ม.อ. วิทยาเขตหาดใหญ่ ริมอ่างเก็บน้ำ', 'at': P(100.49727, 7.00925)},
             {'kind': 'buddha', 'name': 'พระพุทธมงคลมหาราช', 'caption': 'บนเขาในสวนสาธารณะเทศบาลนครหาดใหญ่ มีกระเช้าลอยฟ้า', 'at': P(100.51089, 7.04132), 'cable': P(100.5040, 7.0428)},
             {'kind': 'floating', 'name': 'ตลาดน้ำคลองแห', 'caption': 'ริมคลองแห ทางเหนือของเมือง', 'at': P(100.4738, 7.04617)},
-            {'kind': 'airport', 'name': 'ท่าอากาศยานหาดใหญ่ (ภาพแทรก)', 'caption': 'ภาพแทรกย่อส่วนนอกสเกล: สนามบินจริงอยู่ห่างตัวเมืองไปทางตะวันตกเฉียงใต้ราว 12 กม.', 'at': [-92, 73], 'yaw': 7, 'inset': True, 'scale': 0.55},
         ],
     }
     # v5: real building footprints, places, traffic lights; landmark models at real size
