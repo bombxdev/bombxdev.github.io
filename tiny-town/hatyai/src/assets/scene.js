@@ -339,7 +339,13 @@ function meshAt(x, z) {
 const ribbonPos = [],
   ribbonCol = [],
   ribbonIdx = []
-function ribbon(route, width, height, color) {
+// right: the half width on the right of the way's direction (a divided carriageway keeps its kerb on the
+// left, the outer side for left-hand traffic, so the median between the two carriageways stays open)
+function ribbon(route, width, height, color, right = width / 2) {
+  const left = width / 2,
+    // a round end or join is a circle that spans both edges
+    rr = (left + right) / 2,
+    shift = (right - left) / 2
   const parts = route.parts
   if (!parts.length) return
   const pts = [[parts[0].x, parts[0].z]]
@@ -360,6 +366,18 @@ function ribbon(route, width, height, color) {
   // every layer of a road (kerb, asphalt) gets the same level cross-section per centre point, so the
   // layers keep their order on slopes instead of the wider kerb poking through the asphalt
   const lv = pts.map(([x, z]) => roadBase(x, z))
+  const fan = (x, z, y) => {
+    const c0 = ribbonPos.length / 3
+    ribbonPos.push(x, y, z)
+    ribbonCol.push(col.r, col.g, col.b)
+    for (let t = 0; t <= 16; t++) {
+      const an = (t / 16) * 2 * PI
+      ribbonPos.push(x + cos(an) * rr, y, z + sin(an) * rr)
+      ribbonCol.push(col.r, col.g, col.b)
+      if (t) ribbonIdx.push(c0, c0 + t + 1, c0 + t)
+    }
+  }
+  const joins = []
   for (let i = 0; i < pts.length; i++) {
     const a = nrm[i - 1] || (closed ? nrm.at(-1) : nrm[0]),
       b = nrm[i] || (closed ? nrm[0] : nrm.at(-1))
@@ -368,10 +386,14 @@ function ribbon(route, width, height, color) {
     const ml = hypot(mx, mz) || 1
     mx /= ml
     mz /= ml
-    const k = width / 2 / max(0.4, mx * b[0] + mz * b[1])
+    // short mitres only: a sharp bend gets a round join instead of a long spike past the asphalt
+    const d = mx * b[0] + mz * b[1],
+      k = 1 / max(0.9, d)
+    if (d < 0.985) joins.push(i)
     for (const sd of [-1, 1]) {
-      const x = pts[i][0] + sd * mx * k,
-        z = pts[i][1] + sd * mz * k
+      const h = sd > 0 ? right : left,
+        x = pts[i][0] + sd * mx * k * h,
+        z = pts[i][1] + sd * mz * k * h
       ribbonPos.push(x, lv[i] + height, z)
       ribbonCol.push(col.r, col.g, col.b)
     }
@@ -380,23 +402,14 @@ function ribbon(route, width, height, color) {
       ribbonIdx.push(v - 2, v, v - 1, v - 1, v, v + 1)
     }
   }
-  if (closed) return
-  // round ends so a road meets the road it joins without a square notch
-  for (const [[x, z], l] of [
-    [pts[0], lv[0]],
-    [pts.at(-1), lv.at(-1)],
-  ]) {
-    const c0 = ribbonPos.length / 3,
-      y = l + height - 0.0005
-    ribbonPos.push(x, y, z)
-    ribbonCol.push(col.r, col.g, col.b)
-    for (let t = 0; t <= 12; t++) {
-      const an = (t / 12) * 2 * PI
-      ribbonPos.push(x + (cos(an) * width) / 2, y, z + (sin(an) * width) / 2)
-      ribbonCol.push(col.r, col.g, col.b)
-      if (t) ribbonIdx.push(c0, c0 + t + 1, c0 + t)
-    }
+  // round joins at bends, and round ends so a road meets the road it joins without a square notch
+  const centre = (i) => {
+    const n = nrm[Math.min(i, nrm.length - 1)]
+    return [pts[i][0] + n[0] * shift, pts[i][1] + n[1] * shift]
   }
+  for (const i of joins) if (i > 0 && i < pts.length - 1) fan(...centre(i), lv[i] + height - 0.0005)
+  if (closed) return
+  for (const i of [0, pts.length - 1]) fan(...centre(i), lv[i] + height - 0.0005)
 }
 // the level a road sits on at a centre point: the highest terrain within reach of its widest edge, plus a
 // clearance that fades in smoothly (no step at the foot of a hill), 0 on the flat board
@@ -422,8 +435,8 @@ function flushRibbons() {
   scene.add(mesh)
   ribbonPos.length = ribbonCol.length = ribbonIdx.length = 0
 }
-function strip(route, width, height, color) {
-  if (REAL) return ribbon(route, width, height, color)
+function strip(route, width, height, color, right) {
+  if (REAL) return ribbon(route, width, height, color, right)
   for (const { x, z, l, a, c, s, start } of route.parts) {
     const line = frame(x, z, a)
     const hs = [0, 0.5, 1].map((f) => hillAt(x + c * l * f, z - s * l * f))
@@ -501,7 +514,9 @@ for (const [ri, road] of roads.entries()) {
   const [kerb, asphalt] = roadW(ri),
     cls = town.roadClass?.[ri] || 'major',
     minor = cls === 'minor'
-  strip(road, kerb, 0.127 * LV, REAL ? 0xd9cdb5 : 0xe6cd9f)
+  // a divided carriageway keeps its kerb on the outer (left) side only, so the median between the two
+  // carriageways and the islands at roundabout entries stay green
+  strip(road, kerb, 0.127 * LV, REAL ? 0xd9cdb5 : 0xe6cd9f, REAL && town.roadOneway?.[ri] === 2 ? asphalt / 2 : undefined)
   strip(road, asphalt, (minor ? 0.144 : cls === 'mid' ? 0.147 : 0.15) * LV, minor ? 0x837a70 : 0x726960)
   const DK = REAL ? 0.3 : S < 1 ? 0.6 : 1
   // centre line (lane line on one-way carriageways), left out inside junctions so crossings stay clean

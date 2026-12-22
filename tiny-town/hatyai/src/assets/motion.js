@@ -652,6 +652,7 @@ placeLabels_((p) => IMPORTANT.has(p.cat))
 // road names: every named piece, repeated along long roads; minor streets only when close
 const roadZoom = (i) => ({ major: 2.2, mid: 5, minor: 11 })[town.roadClass?.[i] || 'major']
 const named = (town.roadNames || []).map((n, i) => [n, i]).filter(([n]) => n)
+const roadSeen = new Map()
 const roadLabel = (i) => {
   const r = roads[i],
     name = town.roadNames[i]
@@ -661,6 +662,11 @@ const roadLabel = (i) => {
   if (r.length < 1.2) return
   for (let k = 0; k < count; k++) {
     const [x, z] = r.at((r.length * (k + 0.5)) / count)
+    // the two carriageways of a divided road (and pieces of one road) share one name label nearby
+    const seen = roadSeen.get(name) || []
+    if (seen.some(([px, pz]) => hypot(px - x, pz - z) < every * 0.6)) continue
+    seen.push([x, z])
+    roadSeen.set(name, seen)
     addLabel(name, x, hillAt(x, z) + 0.03, z, true, { cat: 'road', minZoom: roadZoom(i) * (k ? 1.6 : 1), zoomTo: 30 })
   }
 }
@@ -1119,8 +1125,8 @@ input.onkeydown = (e) => {
     results.innerHTML = ''
   }
 }
-// tilt-shift: the top and bottom of the picture go soft, like a macro photo of a model (?sharp turns it off)
-const tilt = !params.has('sharp') && !params.has('top')
+// tilt-shift: the top and bottom of the picture go soft, like a macro photo of a model (off unless ?tilt)
+const tilt = params.has('tilt') && !params.has('top')
 const shiftRT = [0, 1].map((i) => {
   return new T.WebGLRenderTarget(2, 2, { samples: i ? 0 : 4, type: T.HalfFloatType })
 })
