@@ -133,23 +133,23 @@ footer {
   border-top-color: #fffdf3e8;
 }
 .pin.minor {
-  font-weight: 600;
-  font-size: 10px;
-  color: #fff;
-  background: #193c39b0;
+  /* road and canal names: map-style text with a light halo, no dark box */
+  font-weight: 700;
+  font-size: 10.5px;
+  color: #2c3a38;
+  background: none;
   box-shadow: none;
-  padding: 1px 6px;
+  padding: 1px 4px;
+  text-shadow: 0 0 2px #fffdf3, 0 0 2px #fffdf3, 0 0 3px #fffdf3, 0 0 4px #fffdf3cc;
+}
+.pin.minor.water {
+  color: #0d6f80;
+  font-style: italic;
 }
 .pin.minor::after {
   display: none;
 }
-.dusk .pin:not(.minor) {
-  background: #233150e8;
-  color: #ffe2a8;
-}
-.dusk .pin:not(.minor)::after {
-  border-top-color: #233150e8;
-}
+/* labels keep their light look at dusk too (no dark boxes over the town) */
 .dusk main,
 .dusk nav,
 .dusk #stop {

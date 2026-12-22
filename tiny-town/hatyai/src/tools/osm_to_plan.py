@@ -188,19 +188,6 @@ def seg_dist(p, a, b):
 def line_dist(p, line):
     return min(seg_dist(p, line[i - 1], line[i]) for i in range(1, len(line)))
 
-def merge_carriageways(ws, gap=0.9):
-    """Drop one side of a dual carriageway: at this scale both sides share one strip."""
-    pl = lambda w: [proj(q['lon'], q['lat']) for q in w['geometry']]
-    ws = sorted(ws, key=lambda w: -length(pl(w)))
-    kept = []
-    for w in ws:
-        pts = pl(w)
-        if w.get('tags', {}).get('oneway') == 'yes' and kept and len(pts) >= 2:
-            if all(any(line_dist(q, pl(k)) < gap for k in kept if len(k['geometry']) >= 2) for q in pts):
-                continue
-        kept.append(w)
-    return kept
-
 def tidy(pts, tol):
     if len(pts) > 3 and pts[0] == pts[-1]:  # closed loop (roundabout): simplify as a ring, keep it closed
         ring = tidy_ring(pts, tol)
@@ -228,18 +215,36 @@ def main():
 
     # roads: every OSM road of the listed classes, grouped by name and class
     nkey = lambda q: (round(q['lon'], 7), round(q['lat'], 7))
-    main_nodes = set()
+    main_nodes, end_count = set(), {}
     for w in ways:
         t = w.get('tags', {})
         h = t.get('highway', '').replace('_link', '')
         if h in ROAD_CLASS and h not in CONNECTOR_ONLY:
             main_nodes.update(nkey(q) for q in w['geometry'])
+            for q in (w['geometry'][0], w['geometry'][-1]):
+                end_count[nkey(q)] = end_count.get(nkey(q), 0) + 1
+    # ends of roads that stop dead in the road network: a lane or track leaving from there carries the road on
+    dead_ends = {k for k, c in end_count.items() if c == 1}
     def through(w):
         t = w['tags']
         if t.get('service') not in (None, 'alley') or t.get('access') in ('private', 'no') or t.get('area') == 'yes':
             return False
         g = w['geometry']
-        return len(g) >= 2 and nkey(g[0]) in main_nodes and nkey(g[-1]) in main_nodes
+        if len(g) < 2:
+            return False
+        a, b = nkey(g[0]), nkey(g[-1])
+        return (a in main_nodes and b in main_nodes) or a in dead_ends or b in dead_ends
+    # lanes that continue a kept lane are kept too (a few rounds)
+    for _ in range(3):
+        for w in ways:
+            t = w.get('tags', {})
+            if t.get('highway') in CONNECTOR_ONLY and through(w):
+                g = w['geometry']
+                for q in (g[0], g[-1]):
+                    k = nkey(q)
+                    if k not in main_nodes:
+                        dead_ends.add(k)
+                main_nodes.update(nkey(q) for q in g)
     groups = {}
     TH_OF = {}
     long_bridges = []
@@ -254,23 +259,35 @@ def main():
             TH_OF[name] = t['name:th']
         if 'คู่ขนาน' in name:  # frontage roads beside a highway are narrow service roads
             cls = 'minor'
-        groups.setdefault((name or '#' + cls, cls), []).append(w)
+        groups.setdefault((name or '#' + cls, cls, t.get('oneway') == 'yes'), []).append(w)
         if t.get('bridge') and t.get('layer', '0') not in ('0', '-1') and cls != 'minor':
             pts = [proj(p['lon'], p['lat']) for p in w['geometry']]
             if length(pts) > 4 and not any(nm == name and math.hypot(pa[0] - pts[-1][0], pa[1] - pts[-1][1]) < 1.5 for nm, pa, _ in long_bridges):
                 long_bridges.append((name, pts[0], pts[-1]))
 
+    # a one-way way with an opposite one-way of the same road close beside it is one carriageway of a divided
+    # road: both carriageways are drawn, each at its own (narrower) width, so they meet the roads they join
+    pl = lambda w: [proj(q['lon'], q['lat']) for q in w['geometry']]
+    def divided(w, group):
+        pts = pl(w)
+        mid = pts[len(pts) // 2]
+        return any(o is not w and len(o['geometry']) >= 2 and line_dist(mid, pl(o)) < 1.3 for o in group)
     order = {'major': 0, 'mid': 1, 'minor': 2}
-    roads, road_class, road_names = [], [], []
-    for (name, cls), ws in sorted(groups.items(), key=lambda kv: (order[kv[0][1]], kv[0][0])):
-        if cls != 'minor':
-            ws = merge_carriageways(ws, 0.3)
-        for ch in chains(ws):
-            for piece in clip(tidy(ch, 0.03)):
-                if len(piece) >= 2 and length(piece) > 0.12:
-                    roads.append(piece)
-                    road_class.append(cls)
-                    road_names.append('' if name.startswith('#') else th_name(name, TH_OF.get(name)) or '')
+    roads, road_class, road_names, road_oneway = [], [], [], []
+    for (name, cls, oneway), ws in sorted(groups.items(), key=lambda kv: (order[kv[0][1]], kv[0][0], kv[0][2])):
+        sets = [ws]
+        if oneway and cls != 'minor':
+            dual = [w for w in ws if divided(w, ws)]
+            sets = [dual, [w for w in ws if not any(w is d for d in dual)]]
+        for k, part in enumerate(sets):
+            for ch in chains(part):
+                for piece in clip(tidy(ch, 0.03)):
+                    if len(piece) >= 2 and length(piece) > 0.12:
+                        roads.append(piece)
+                        road_class.append(cls)
+                        road_names.append('' if name.startswith('#') else th_name(name, TH_OF.get(name)) or '')
+                        # 2 = one carriageway of a divided road, 1 = one-way street
+                        road_oneway.append(2 if oneway and len(sets) == 2 and k == 0 else 1 if oneway else 0)
 
     # waterways: rivers, canals and streams as lines, width from the OSM width tag when present
     rgroups = {}
@@ -375,6 +392,7 @@ def main():
         'roads': roads,
         'roadClass': road_class,
         'roadNames': road_names,
+        'roadOneway': road_oneway,
         'overpasses': overpasses,
         'noCrossing': [{'name': 'อุโมงค์กัลยาณมิตร', 'at': P(100.4656, 7.0172)}],
         'rivers': rivers,

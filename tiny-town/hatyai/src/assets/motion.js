@@ -128,12 +128,12 @@ for (const cl of junctions)
   }
 // cars keep their place in a lane, queue behind each other and stop at red lights
 const lanes = []
-function lane(ri, road, side) {
+function lane(ri, road, side, dir = side) {
   const L = road.length,
     total = min(12, Math.floor(L / 3)),
     asphalt = roadW(ri)[1],
     up = lift[ri]
-  const stops = (stopsOf.get(ri) || []).map((s) => ({ ...s, d: side > 0 ? s.n - 0.22 : L - s.n - 0.22 })).sort((p, q) => p.d - q.d)
+  const stops = (stopsOf.get(ri) || []).map((s) => ({ ...s, d: dir > 0 ? s.n - 0.22 : L - s.n - 0.22 })).sort((p, q) => p.d - q.d)
   const cars = []
   for (let i = 0; i < total; i++) {
     const c = pick(paint),
@@ -142,7 +142,7 @@ function lane(ri, road, side) {
     car.o.scale.setScalar(CS)
     cars.push({ car, d: L - ((i + random() * 0.5) * L) / total, v: 0.42 + random() * 0.12 })
   }
-  return { ri, road, side, L, cars, stops, asphalt, up }
+  return { ri, road, side, dir, L, cars, stops, asphalt, up }
 }
 const GAP = 0.24
 function driveLanes(time, dt) {
@@ -163,28 +163,31 @@ function driveLanes(time, dt) {
     })
     for (const c of cars) if (c.d > L) c.d -= L
     for (const c of cars) {
-      const m = ln.side > 0 ? c.d : L - c.d
+      const m = ln.dir > 0 ? c.d : L - c.d
       const [x, z, a] = ln.road.at(clamp(m, 0, L), ln.side * ln.asphalt * 0.25)
       c.car.o.position.set(x, 0.151 * LV + ln.up(m) + hillAt(x, z), z)
-      c.car.o.rotation.y = a + (ln.side === 1 ? 0 : PI)
+      c.car.o.rotation.y = a + (ln.dir === 1 ? 0 : PI)
       c.car.visible = !hidden(x, z) && c.d > 0.05 && c.d < L - 0.05
     }
   }
 }
 // signal lamps: red, amber, green per pole, lit by the junction's phase
-const lampMesh = new T.InstancedMesh(cube, new T.MeshBasicMaterial(), max(1, signalPoles.length * 3))
-lampMesh.count = signalPoles.length * 3
+const lampDisc = new T.CylinderGeometry(0.5, 0.5, 1, 16)
+const lampMesh = new T.InstancedMesh(lampDisc, new T.MeshBasicMaterial(), max(1, signalPoles.length * 6))
+lampMesh.count = signalPoles.length * 6
 const LAMPS = [[0xff3b2f, 0x3a1512], [0xffc21a, 0x3a2e10], [0x2fe06a, 0x10301a]]
+// round lamps (red on top) that show through both faces of each head
 signalPoles.forEach((p, i) => {
-  for (let k = 0; k < 3; k++) {
-    const y = p.y + 0.142 - k * 0.017
-    tmp.position.set(p.x + sin(p.a) * -p.reach, y, p.z + cos(p.a) * -p.reach)
-    tmp.rotation.set(0, p.a, 0)
-    tmp.scale.set(0.022, 0.014, 0.012)
-    tmp.updateMatrix()
-    lampMesh.setMatrixAt(i * 3 + k, tmp.matrix)
-    lampMesh.setColorAt(i * 3 + k, new T.Color(LAMPS[k][1]))
-  }
+  p.heads.forEach(([w, yc], h) => {
+    for (let k = 0; k < 3; k++) {
+      tmp.position.set(p.x + sin(p.a) * w, p.y + yc + 0.019 - k * 0.019, p.z + cos(p.a) * w)
+      tmp.rotation.set(0, p.a, PI / 2)
+      tmp.scale.set(0.015, 0.019, 0.015)
+      tmp.updateMatrix()
+      lampMesh.setMatrixAt(i * 6 + h * 3 + k, tmp.matrix)
+      lampMesh.setColorAt(i * 6 + h * 3 + k, new T.Color(LAMPS[k][1]))
+    }
+  })
 })
 scene.add(lampMesh)
 const lampColor = new T.Color()
@@ -195,7 +198,7 @@ function paintLights(time) {
   lastLight = tick
   signalPoles.forEach((p, i) => {
     const on = { R: 0, Y: 1, G: 2 }[lightOf(p.cl, p.phase, time)]
-    for (let k = 0; k < 3; k++) lampMesh.setColorAt(i * 3 + k, lampColor.set(LAMPS[k][k === on ? 0 : 1]))
+    for (let h = 0; h < 2; h++) for (let k = 0; k < 3; k++) lampMesh.setColorAt(i * 6 + h * 3 + k, lampColor.set(LAMPS[k][k === on ? 0 : 1]))
   })
   if (lampMesh.instanceColor) lampMesh.instanceColor.needsUpdate = true
 }
@@ -232,7 +235,9 @@ for (const [ri, road] of roads.entries()) {
   }
   if (road.length < 10 || !busy(ri)) continue
   if (REAL) {
-    for (const side of [-1, 1]) lanes.push(lane(ri, road, side))
+    // OSM one-way ways run in their drawing direction: both lanes go the same way
+    const one = town.roadOneway?.[ri]
+    for (const side of [-1, 1]) lanes.push(lane(ri, road, side, one ? 1 : side))
     continue
   }
   for (const side of [-1, 1]) {
@@ -598,7 +603,7 @@ function addLabel(text, x, y, z, minor, o = {}) {
   const el = document.createElement('div')
   el.style.display = 'none'
   const cat = o.cat || (minor ? 'road' : 'landmark')
-  el.className = 'pin' + (minor ? ' minor' : '') + (o.icon ? ' poi' : '')
+  el.className = 'pin' + (minor ? ' minor' : '') + (o.icon ? ' poi' : '') + (cat === 'water' ? ' water' : '')
   if (o.icon) {
     const i = document.createElement('i')
     i.textContent = o.icon
@@ -799,7 +804,7 @@ const info = [
   ...stops,
   { name: town.mainStreet?.name || (town.roadNames || [])[0] || 'ถนนสายหลัก', caption: 'รถ สองแถว ไฟจราจร และคนเดินบนถนนสายหลัก' },
 ]
-const STOP = 6
+const STOP = REAL ? 7 : 6
 let shown = -1
 function showStop(i) {
   if (i === shown) return
@@ -825,12 +830,16 @@ function flight(t) {
   view.x = mix(targets[i][0], targets[j][0], s)
   view.z = mix(targets[i][1], targets[j][1], s)
   const wide = homeAngle()
+  // at true scale the camera circles each place slowly, the way the first version panned around the town
+  const orbit = REAL ? -0.26 + 0.075 * t : -0.26
   view.yaw =
-    mix(i ? -0.26 : wide, j ? -0.26 : wide, s) +
-    0.19 * sin((t * 2 * PI) / (targets.length * STOP)) * (i && j ? 1 : i ? 1 - s : s)
-  view.elevation = mix(i ? 0.52 : 0.72, j ? 0.52 : 0.72, s)
-  const close = REAL ? 26 : clamp(max(W, D) / (innerWidth < innerHeight ? 20 : 16), 1.7, S < 1 ? 14 : 6)
-  view.zoom = Math.exp(mix(i ? Math.log(close) : 0, j ? Math.log(close) : 0, s))
+    mix(i ? orbit : wide, j ? orbit : wide, s) +
+    (REAL ? 0 : 0.19 * sin((t * 2 * PI) / (targets.length * STOP)) * (i && j ? 1 : i ? 1 - s : s))
+  const low = REAL ? 0.46 : 0.52
+  view.elevation = mix(i ? low : 0.72, j ? low : 0.72, s)
+  const close = REAL ? (innerWidth < innerHeight ? 48 : 62) : clamp(max(W, D) / (innerWidth < innerHeight ? 20 : 16), 1.7, S < 1 ? 14 : 6)
+  const hop = REAL && i && j ? clamp(hypot(targets[j][0] - targets[i][0], targets[j][1] - targets[i][1]) / 25, 0, 1) * 1.7 * sin(PI * s) : 0
+  view.zoom = Math.exp(mix(i ? Math.log(close) : 0, j ? Math.log(close) : 0, s) - hop)
 }
 // ---- camera ----
 let units = 1
@@ -1110,6 +1119,56 @@ input.onkeydown = (e) => {
     results.innerHTML = ''
   }
 }
+// tilt-shift: the top and bottom of the picture go soft, like a macro photo of a model (?sharp turns it off)
+const tilt = !params.has('sharp') && !params.has('top')
+const shiftRT = [0, 1].map((i) => {
+  return new T.WebGLRenderTarget(2, 2, { samples: i ? 0 : 4, type: T.HalfFloatType })
+})
+const blurMat = new T.ShaderMaterial({
+  uniforms: { map: { value: null }, dir: { value: new T.Vector2() }, amount: { value: 0 }, encode: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: `uniform sampler2D map; uniform vec2 dir; uniform float amount, encode; varying vec2 vUv;
+    void main() {
+      float r = amount * smoothstep(0.16, 0.5, abs(vUv.y - 0.47));
+      vec4 c = texture2D(map, vUv) * 0.2270270270;
+      c += (texture2D(map, vUv + dir * r * 1.3846153846) + texture2D(map, vUv - dir * r * 1.3846153846)) * 0.3162162162;
+      c += (texture2D(map, vUv + dir * r * 3.2307692308) + texture2D(map, vUv - dir * r * 3.2307692308)) * 0.0702702703;
+      // the scene is blurred in linear light; the last pass writes sRGB to the screen
+      if (encode > 0.5) {
+        vec3 l = c.a > 0.0 ? c.rgb / c.a : c.rgb;
+        l = mix(l * 12.92, 1.055 * pow(l, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, l));
+        c.rgb = l * c.a;
+      }
+      gl_FragColor = c;
+    }`,
+  depthTest: false,
+  depthWrite: false,
+  blending: T.NoBlending,
+})
+const blurScene = new T.Scene(),
+  blurCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+blurScene.add(new T.Mesh(new T.PlaneGeometry(2, 2), blurMat))
+function present() {
+  // strongest on oblique views, none looking straight down
+  const k = tilt ? clamp((1.25 - view.elevation) / 0.55, 0, 1) * clamp((view.zoom - 1.5) / 3, 0.35, 1) : 0
+  if (k < 0.05) return renderer.render(scene, camera)
+  const size = renderer.getDrawingBufferSize(new T.Vector2())
+  for (const rt of shiftRT) if (rt.width !== size.x || rt.height !== size.y) rt.setSize(size.x, size.y)
+  renderer.setRenderTarget(shiftRT[0])
+  renderer.render(scene, camera)
+  const px = 2.4 * k * renderer.getPixelRatio()
+  blurMat.uniforms.amount.value = px
+  blurMat.uniforms.map.value = shiftRT[0].texture
+  blurMat.uniforms.encode.value = 0
+  blurMat.uniforms.dir.value.set(1 / size.x, 0)
+  renderer.setRenderTarget(shiftRT[1])
+  renderer.render(blurScene, blurCam)
+  blurMat.uniforms.map.value = shiftRT[1].texture
+  blurMat.uniforms.dir.value.set(0, 1 / size.y)
+  blurMat.uniforms.encode.value = 1
+  renderer.setRenderTarget(null)
+  renderer.render(blurScene, blurCam)
+}
 function resize() {
   if (view.zoom === 1 && !tour) view.yaw = homeAngle()
   renderer.setPixelRatio(min(2, devicePixelRatio))
@@ -1125,7 +1184,7 @@ function draw(t) {
   updateCamera()
   for (const move of movers) move(t)
   flushFleets()
-  renderer.render(scene, camera)
+  present()
   placeLabels()
 }
 function animate(ms) {
