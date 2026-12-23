@@ -1355,6 +1355,128 @@ function insidePoly(points, x, z) {
 }
 // building outlines, kept for the drive mode to bump into
 const footprints = []
+// ---- buildings are real OSM outlines, the streets are drawn wider than life (so that the over-sized cars
+// fit): an outline that runs out over a drawn street is cut back to the kerb, and what is left of it on
+// either side stays (a long row of shophouses that a soi runs into is cut in two)
+function clipHalf(poly, nx, nz, d) {
+  // the part of poly with nx*x + nz*z >= d (Sutherland-Hodgman, one line)
+  const out = [],
+    fresh = []
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i],
+      b = poly[(i + 1) % poly.length],
+      da = nx * a[0] + nz * a[1] - d,
+      db = nx * b[0] + nz * b[1] - d
+    if (da >= 0) {
+      out.push(a)
+      fresh.push(false)
+    }
+    if (da >= 0 !== db >= 0) {
+      const t = da / (da - db)
+      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])
+      fresh.push(true)
+    }
+  }
+  if (out.length < 3) return []
+  // a concave outline cut across two of its wings comes out joined by edges running outside it along the
+  // cut: split it there into separate pieces
+  const n = out.length,
+    bridges = []
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n
+    if (fresh[i] && fresh[j] && !insidePoly(poly, (out[i][0] + out[j][0]) / 2, (out[i][1] + out[j][1]) / 2)) bridges.push(i)
+  }
+  if (!bridges.length) return [out]
+  const rings = []
+  bridges.forEach((b, k) => {
+    const to = bridges[(k + 1) % bridges.length],
+      ring = []
+    for (let i = (b + 1) % n; ; i = (i + 1) % n) {
+      ring.push(out[i])
+      if (i === to) break
+    }
+    if (ring.length >= 3) rings.push(ring)
+  })
+  return rings
+}
+function polyArea(poly) {
+  let a = 0
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) a += poly[j][0] * poly[i][1] - poly[i][0] * poly[j][1]
+  return Math.abs(a) / 2
+}
+function polyPerimeter(poly) {
+  let l = 0
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) l += hypot(poly[i][0] - poly[j][0], poly[i][1] - poly[j][1])
+  return l
+}
+// poly minus the strip of a street segment (its kerb-to-kerb width plus a little, the ends grown by the
+// half width so the corners of a bend are covered too): the parts beside it and beyond its ends
+function cutStreet(poly, p, margin) {
+  const w = p.hw + margin,
+    e = p.hw,
+    V0 = p.x * p.s + p.z * p.c,
+    U0 = p.x * p.c - p.z * p.s
+  const keep = (list, nx, nz, d) => list.flatMap((q) => clipHalf(q, nx, nz, d))
+  const band = keep(keep([poly], -p.s, -p.c, -w - V0), p.s, p.c, -w + V0)
+  return [
+    ...keep([poly], p.s, p.c, w + V0),
+    ...keep([poly], -p.s, -p.c, w - V0),
+    ...keep(band, -p.c, p.s, e - U0),
+    ...keep(band, p.c, -p.s, p.l + e + U0),
+  ]
+}
+function overStreet(poly, p, margin) {
+  const w = p.hw + margin,
+    e = p.hw,
+    V0 = p.x * p.s + p.z * p.c,
+    U0 = p.x * p.c - p.z * p.s
+  let q = [poly]
+  for (const [nx, nz, d] of [
+    [-p.s, -p.c, -w - V0],
+    [p.s, p.c, -w + V0],
+    [p.c, -p.s, -e + U0],
+    [-p.c, p.s, -p.l - e - U0],
+  ])
+    q = q.flatMap((r) => clipHalf(r, nx, nz, d))
+  return q.reduce((a, r) => a + polyArea(r), 0) > 2e-5
+}
+function clearOfStreets(pts) {
+  const elevated = new Set((town.overpasses || []).map((o) => o.road)),
+    grid = gridOf(streets)
+  let x0 = Infinity,
+    x1 = -Infinity,
+    z0 = Infinity,
+    z1 = -Infinity
+  for (const [x, z] of pts) [x0, x1, z0, z1] = [min(x0, x), max(x1, x), min(z0, z), max(z1, z)]
+  const cx = (x0 + x1) / 2,
+    cz = (z0 + z1) / 2,
+    rad = hypot(x1 - x0, z1 - z0) / 2,
+    seen = new Set()
+  let pieces = [pts]
+  for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++)
+    for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++)
+      for (const p of grid.get(cellKey(i, j)) || []) {
+        if (seen.has(p) || elevated.has(p.ri)) continue
+        seen.add(p)
+        const dx = cx - p.x,
+          dz = cz - p.z,
+          u = clamp(dx * p.c - dz * p.s, 0, p.l)
+        if (hypot(dx - p.c * u, dz + p.s * u) > p.hw + rad + 0.01) continue
+        const next = []
+        for (const q of pieces) {
+          if (!overStreet(q, p, 0.008)) next.push(q)
+          else next.push(...cutStreet(q, p, 0.008))
+          if (next.length > 12) return pieces
+        }
+        pieces = next
+      }
+  if (pieces.length === 1 && pieces[0] === pts) return pieces
+  // what is left must still look like a building: no slivers or crumbs
+  return pieces.filter((q) => {
+    const a = polyArea(q)
+    return a > 0.0006 && a / polyPerimeter(q) > 0.011
+  })
+}
 if (REAL && town.buildings?.length) {
   const styles = (town.buildingStyles || []).map((st) => ({
     ...st,
@@ -1362,10 +1484,24 @@ if (REAL && town.buildings?.length) {
     roofs: (st.roofs || ['#999999']).map((c) => new T.Color(c)),
   }))
   const HS = town.buildingHeightScale || 1
+  // outlines, cut back from the streets
+  const blds = []
+  let trimmed = 0,
+    dropped = 0
+  town.buildings.forEach((b, k) => {
+    const pts = [[b[2] / 100, b[3] / 100]]
+    for (let i = 4; i < b.length; i += 2) {
+      const [px, pz] = pts.at(-1)
+      pts.push([px + b[i] / 100, pz + b[i + 1] / 100])
+    }
+    const pieces = clearOfStreets(pts)
+    if (pieces.length !== 1 || pieces[0] !== pts) pieces.length ? trimmed++ : dropped++
+    for (const q of pieces) blds.push({ b, k, pts: q })
+  })
   let nv = 0,
     ni = 0
-  for (const b of town.buildings) {
-    const n = (b.length - 2) / 2
+  for (const { pts } of blds) {
+    const n = pts.length
     nv += 5 * n + 6
     ni += 12 * n + 3 * n + 12
   }
@@ -1398,14 +1534,9 @@ if (REAL && town.buildings?.length) {
     idx[f++] = c
   }
   const shade = new T.Color()
-  town.buildings.forEach((b, k) => {
+  blds.forEach(({ b, k, pts }) => {
     const st = styles[b[0]] || styles[1],
       h = ((b[1] / 10) * HS) / MPU
-    const pts = [[b[2] / 100, b[3] / 100]]
-    for (let i = 4; i < b.length; i += 2) {
-      const [px, pz] = pts.at(-1)
-      pts.push([px + b[i] / 100, pz + b[i + 1] / 100])
-    }
     footprints.push(pts)
     const n = pts.length
     let cx = 0,
@@ -1553,7 +1684,7 @@ if (REAL && town.buildings?.length) {
   const mesh = new T.Mesh(geo, mat)
   mesh.castShadow = mesh.receiveShadow = true
   scene.add(mesh)
-  window.tinyTownBuildings = { count: town.buildings.length, vertices: v, triangles: f / 3 }
+  window.tinyTownBuildings = { count: town.buildings.length, pieces: blds.length, trimmed, dropped, vertices: v, triangles: f / 3 }
 }
 // a footprint landmark's label sits on its tallest building
 for (const l of town.landmarks)
@@ -1589,34 +1720,113 @@ function inGround(x, z) {
 // traffic lights at their OSM nodes: a pole at the kerb with a three-lamp head over the road
 const signalPoles = []
 {
+  // OSM marks a signalled junction with one node, or with one per approach and per carriageway: the nodes
+  // within ~50 m are one junction. Each road arm that brings traffic into it gets exactly one pole, on the
+  // left kerb (traffic keeps left in Thailand) just short of the crossing, its heads facing that traffic only.
+  // (Before, every node got a pole beside it, which put doubles side by side and poles out in the roadway.)
+  const busyRoad = (ri) => town.roadClass?.[ri] !== 'minor'
   const clusters = []
   for (const [sx, sz] of town.signals || []) {
-    const near0 = gridOf(streets).get(cellKey(Math.floor(sx / CELL), Math.floor(sz / CELL))) || []
+    if (!near(sx, sz, streets, 0.6)) continue
+    let cl = clusters.find((c) => hypot(c.sx / c.n - sx, c.sz / c.n - sz) < 1.2)
+    if (!cl) clusters.push((cl = { sx: 0, sz: 0, n: 0, shift: random() * 16 }))
+    cl.sx += sx
+    cl.sz += sz
+    cl.n++
+  }
+  const inStreet = (x, z) => near(x, z, streets, 0.02)
+  for (const cl of clusters) {
+    let cx = cl.sx / cl.n,
+      cz = cl.sz / cl.n
+    const through = []
+    for (const [ri, road] of roads.entries()) if (busyRoad(ri) && road.length > 0.5 && closest(cx, cz, road.parts)[2] < 0.45) through.push(ri)
+    if (!through.length) continue
+    // the junction itself: where two of the roads cross, nearest the nodes' middle
     let best = null
-    for (const p of near0) {
-      const u = clamp((sx - p.x) * p.c - (sz - p.z) * p.s, 0, p.l)
-      const d = hypot(sx - p.x - p.c * u, sz - p.z + p.s * u)
-      if (!best || d < best.d) best = { d, p }
+    for (const ri of through)
+      for (const rj of through) {
+        if (rj <= ri) continue
+        for (const p of roads[ri].parts)
+          for (const q of roads[rj].parts) {
+            const den = p.c * -q.s - -p.s * q.c
+            if (Math.abs(den) < 0.2) continue
+            const dx = q.x - p.x,
+              dz = q.z - p.z,
+              t = (dx * -q.s - dz * q.c) / den,
+              u = (dx * -p.s - dz * p.c) / den
+            if (t < -0.05 || t > p.l + 0.05 || u < -0.05 || u > q.l + 0.05) continue
+            const x = p.x + p.c * t,
+              z = p.z - p.s * t,
+              d = hypot(x - cx, z - cz)
+            if (d < 0.7 && (!best || d < best.d)) best = { x, z, d }
+          }
+      }
+    if (best) [cx, cz] = [best.x, best.z]
+    else [cx, cz] = closest(cx, cz, roads[through[0]].parts)
+    Object.assign(cl, { x: cx, z: cz })
+    // every way traffic can come in
+    const arms = []
+    for (const ri of through) {
+      const road = roads[ri],
+        L = road.length,
+        n0 = nearest(road, [cx, cz]),
+        oneWay = !!town.roadOneway?.[ri]
+      if (n0 > 0.3) arms.push({ ri, road, n0, dir: 1, h: road.at(max(0, n0 - 0.25))[2] })
+      if (n0 < L - 0.3 && !oneWay) arms.push({ ri, road, n0, dir: -1, h: road.at(min(L, n0 + 0.25))[2] + PI })
     }
-    if (!best || best.d > 0.6) continue
-    const a = best.p.a,
-      kerb = roadW(best.p.ri)[0] / 2
-    let cl = clusters.find((c) => hypot(c.x - sx, c.z - sz) < 1.2)
-    if (!cl) clusters.push((cl = { x: sx, z: sz, a0: a, shift: random() * 16 }))
-    const phase = Math.abs(cos(a - cl.a0)) > 0.707 ? 0 : 1
-    const x = sx + sin(a) * (kerb + 0.03),
-      z = sz + cos(a) * (kerb + 0.03)
-    // a Thai signal: a 6.5 m pole with a mast arm, a black three-lamp head on a yellow backboard over the lane
-    // and a second head on the pole. Heads are drawn about twice real size so they read on the board.
-    const pole = { x, z, a, phase, cl, y: hillAt(x, z), reach: kerb * 0.7, heads: [] }
-    signalPoles.push(pole)
-    const b = frame(x, z, a, pole.y)
-    b(0, 0.085, 0, 0.012, 0.17, 0.012, 0x59616b)
-    b(0, 0.165, -pole.reach / 2, 0.007, 0.007, pole.reach, 0x59616b)
-    for (const [w, yc] of [[-pole.reach, 0.13], [-0.016, 0.1]]) {
-      b(0, yc, w, 0.004, 0.074, 0.03, 0xf2c230)
-      b(0, yc, w, 0.016, 0.062, 0.021, 0x1b1d20)
-      if (w !== -0.016) b(0, yc + 0.022, w, 0.004, 0.012, 0.006, 0x59616b)
+    cl.a0 = arms[0]?.h ?? 0
+    const placed = []
+    for (const arm of arms) {
+      const [kerbW, asphalt] = roadW(arm.ri),
+        oneWay = !!town.roadOneway?.[arm.ri]
+      // stop short of the widest road crossing this one (or of a crosswalk, at a signal mid-street)
+      let cross = 0.1
+      for (const rj of through) {
+        if (rj === arm.ri) continue
+        const q = closest(cx, cz, roads[rj].parts)
+        const [, , aj] = roads[rj].at(nearest(roads[rj], [q[0], q[1]]))
+        if (Math.abs(sin(aj - arm.h)) > 0.5) cross = max(cross, roadW(rj)[0] / 2)
+      }
+      const L = arm.road.length,
+        lx = -sin(arm.h),
+        lz = -cos(arm.h)
+      let pos = null
+      for (let back = cross + 0.07; back < cross + 0.6 && !pos; back += 0.06) {
+        const m = clamp(arm.n0 - arm.dir * back, 0, L),
+          [x, z] = arm.road.at(m),
+          px = x + lx * (kerbW / 2 + 0.035),
+          pz = z + lz * (kerbW / 2 + 0.035)
+        if (!inStreet(px, pz)) pos = [px, pz]
+      }
+      if (!pos) continue
+      // a second carriageway or the next piece of the same road: one pole per way in
+      if (placed.some((q) => Math.abs(sin((q.h - arm.h) / 2)) < 0.26 && hypot(q.x - pos[0], q.z - pos[1]) < 0.5)) continue
+      const [x, z] = pos,
+        a = arm.h + PI
+      const pole = {
+        x,
+        z,
+        a,
+        h: arm.h,
+        phase: Math.abs(cos(arm.h - cl.a0)) > 0.707 ? 0 : 1,
+        cl,
+        y: hillAt(x, z),
+        // the mast arm reaches out over the lanes coming in (all of them on a one-way road)
+        reach: min(0.3, kerbW / 2 + 0.035 - (oneWay ? 0 : asphalt * 0.25)),
+        heads: [],
+      }
+      placed.push(pole)
+      signalPoles.push(pole)
+      // a Thai signal: a 6.5 m pole with a mast arm and one black three-lamp head on a yellow backboard over
+      // the lanes, so a driver sees one light per way in. Drawn about twice real size to read on the board.
+      const b = frame(x, z, a, pole.y)
+      b(0, 0.085, 0, 0.012, 0.17, 0.012, 0x59616b)
+      b(0, 0.165, -pole.reach / 2, 0.007, 0.007, pole.reach, 0x59616b)
+      const w = -pole.reach,
+        yc = 0.13
+      b(-0.002, yc, w, 0.004, 0.074, 0.03, 0xf2c230)
+      b(0.006, yc, w, 0.016, 0.062, 0.021, 0x1b1d20)
+      b(0, yc + 0.022, w, 0.004, 0.012, 0.006, 0x59616b)
       pole.heads.push([w, yc])
     }
   }
