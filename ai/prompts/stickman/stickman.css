@@ -121,3 +121,9 @@ body.has-taskbar .toast { bottom: 50px; font-size: 14px; display: flex; gap: 10p
 }
 .setup .titlebar { flex: none; }
 .setup-body { overscroll-behavior: contain; }
+/* ---- example pictures (by the original author) ---- */
+.ex { margin: 0 0 16px; }
+.ex a:has(img) { display: block; }
+.ex img { display: block; width: 100%; height: auto; background: #000; box-shadow: var(--sunken); padding: 2px; }
+.ex.small { max-width: 420px; }
+.ex figcaption { font-size: 13.5px; line-height: 1.6; margin-top: 4px; }
