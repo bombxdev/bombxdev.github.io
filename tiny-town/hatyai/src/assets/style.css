@@ -507,9 +507,10 @@ main {
   color: #193c39;
 }
 
-/* drive mode */
+/* drive mode: a game-style HUD over a full-screen view */
 #drivehud {
   display: none;
+  font-family: system-ui, sans-serif;
 }
 .driving #drivehud {
   display: block;
@@ -517,58 +518,169 @@ main {
 .driving #mapui,
 .driving #search,
 .driving #layers,
-.driving main .hint,
+.driving main,
+.driving nav,
+.driving footer,
+.driving #labels .pin.minor,
 .driving #stop {
   display: none !important;
+}
+/* speed haze at the edges */
+.driving::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 55%, #0d0b0866 100%);
+  opacity: calc(0.35 + var(--rush, 0) * 0.65);
+}
+#radar {
+  position: fixed;
+  z-index: 3;
+  inset: auto auto 22px 22px;
+  cursor: default;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  box-shadow: 0 8px 26px #0006;
 }
 #drivehud .speed {
   position: fixed;
   z-index: 3;
-  right: 18px;
-  bottom: 96px;
-  min-width: 96px;
-  padding: 8px 14px;
-  border-radius: 16px;
-  background: #fffdf3f2;
-  box-shadow: 0 6px 20px #36261233;
-  text-align: center;
-  color: #193c39;
-  font-family: system-ui, sans-serif;
+  right: 26px;
+  bottom: 26px;
+  min-width: 132px;
+  text-align: right;
+  color: #fff;
+  text-shadow: 0 2px 6px #000a, 0 0 2px #000;
 }
 #drivehud .speed b {
   display: block;
-  font-size: 34px;
-  line-height: 1;
+  font: 800 58px/1 system-ui, sans-serif;
+  font-style: italic;
   font-variant-numeric: tabular-nums;
 }
 #drivehud .speed small {
-  font-size: 11px;
+  color: #fff;
+  letter-spacing: 0.5px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+#drivehud .speed i {
+  position: absolute;
+  left: -46px;
+  bottom: 22px;
+  min-width: 34px;
+  padding: 4px 6px;
+  border: 2px solid #fff;
+  border-radius: 8px;
+  font: 800 18px system-ui, sans-serif;
+  text-align: center;
+  background: #0006;
+}
+#drivehud .rpm {
+  display: block;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 3px;
+  background: #0006;
+  overflow: hidden;
+}
+#drivehud .rpm span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #6fe08a, #ffd34d 70%, #ff5533);
+}
+#drivehud .rpm span.red {
+  background: #ff3b2f;
+}
+#drivehud .place {
+  position: fixed;
+  z-index: 3;
+  right: 26px;
+  bottom: 128px;
+  max-width: 46vw;
+  text-align: right;
+  color: #fff;
+  text-shadow: 0 2px 6px #000c, 0 0 2px #000;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.5s, transform 0.5s;
+}
+#drivehud .place.show {
+  opacity: 1;
+  transform: none;
+}
+#drivehud .place b {
+  display: block;
+  font: italic 800 26px/1.15 system-ui, sans-serif;
+}
+#drivehud .place small {
+  color: #fff;
+  letter-spacing: 0;
+  font-size: 15px;
   font-weight: 700;
+}
+#drivehud .top {
+  position: fixed;
+  z-index: 3;
+  right: 18px;
+  top: 14px;
+  display: flex;
+  gap: 8px;
+}
+#drivehud .top button {
+  min-width: 42px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: #101713b3;
+  color: #fff;
+  font: 700 15px system-ui, sans-serif;
+  box-shadow: 0 4px 14px #0004;
 }
 #drivehud .keys {
   position: fixed;
   z-index: 3;
-  left: 50%;
+  left: 18px;
   top: 14px;
-  transform: translateX(-50%);
-  padding: 7px 14px;
+  max-width: min(560px, 60vw);
+  padding: 10px 14px;
   border-radius: 12px;
-  background: #fffdf3e6;
-  font: 700 12px system-ui, sans-serif;
-  color: #193c39;
-  white-space: nowrap;
+  background: #101713cc;
+  color: #f3efe4;
+  font: 600 12.5px/1.7 system-ui, sans-serif;
+  opacity: 0;
+  transition: opacity 0.6s;
+  pointer-events: none;
 }
-#driveexit {
+#drivehud .keys.show {
+  opacity: 1;
+}
+#drivehud .keys b {
+  color: #ffd34d;
+}
+#drivehud .tip {
   position: fixed;
   z-index: 3;
-  right: 18px;
-  top: 14px;
-  padding: 8px 12px;
+  left: 50%;
+  top: 16%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
   border-radius: 12px;
-  background: #fffdf3f2;
-  box-shadow: 0 4px 14px #36261222;
-  font: 700 13px system-ui, sans-serif;
-  color: #193c39;
+  background: #101713cc;
+  color: #fff;
+  font: 700 15px system-ui, sans-serif;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+}
+#drivehud .tip.show {
+  opacity: 1;
 }
 #drivehud .pads {
   display: none;
@@ -577,14 +689,58 @@ main {
   #drivehud .keys {
     display: none;
   }
+  #radar {
+    inset: 12px auto auto 12px;
+    width: 116px;
+    height: 116px;
+  }
+  #drivehud .speed {
+    right: 50%;
+    transform: translateX(50%);
+    bottom: 104px;
+    min-width: 0;
+    text-align: center;
+  }
+  #drivehud .speed b {
+    font-size: 40px;
+  }
+  #drivehud .speed i {
+    left: auto;
+    right: -48px;
+    bottom: 14px;
+    font-size: 14px;
+  }
+  #drivehud .place {
+    right: 12px;
+    top: 64px;
+    bottom: auto;
+    max-width: 60vw;
+  }
+  #drivehud .place b {
+    font-size: 18px;
+  }
+  #drivehud .place small {
+    font-size: 12px;
+  }
+  #drivehud .top {
+    right: 10px;
+    top: 10px;
+    gap: 6px;
+  }
+  #drivehud .top button {
+    min-width: 38px;
+    height: 38px;
+    padding: 0 9px;
+  }
   #drivehud .pads {
     position: fixed;
     z-index: 3;
-    left: 12px;
-    right: 12px;
-    bottom: 92px;
+    left: 10px;
+    right: 10px;
+    bottom: 16px;
     display: flex;
-    gap: 10px;
+    align-items: flex-end;
+    gap: 8px;
     pointer-events: none;
   }
   #drivehud .pads span {
@@ -592,25 +748,22 @@ main {
   }
   #drivehud .pads button {
     pointer-events: auto;
-    width: 64px;
-    height: 64px;
+    width: 66px;
+    height: 66px;
     border-radius: 18px;
-    background: #fffdf3e6;
-    box-shadow: 0 4px 14px #36261233;
+    background: #101713b3;
+    box-shadow: 0 4px 14px #0004;
     font: 800 16px system-ui, sans-serif;
-    color: #193c39;
+    color: #fff;
     touch-action: none;
   }
+  #drivehud .pads button.small {
+    width: 54px;
+    height: 44px;
+    font-size: 11px;
+  }
   #drivehud .pads button[data-k='up'] {
-    background: #14685f;
-    color: #fff;
-  }
-  #drivehud .speed {
-    bottom: 170px;
-  }
-}
-@media (max-width: 760px) {
-  .driving main {
-    display: none;
+    height: 88px;
+    background: #14685fe6;
   }
 }

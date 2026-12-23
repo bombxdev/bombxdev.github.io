@@ -38,6 +38,38 @@ const standard = new T.MeshLambertMaterial({ flatShading: true })
 const glass = new T.MeshLambertMaterial({ color: 0x244857 })
 const lamp = new T.MeshLambertMaterial({ color: 0xfff4d6 })
 const special = { glass, lamp }
+// close-up texture for flat colours (grass, asphalt): soft blotches a few metres across and a fine grain.
+// It fades out as the view zooms out, so the whole-town view stays clean; it shows when driving close up
+function detail(mat, amount) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vDtl;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvDtl = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vDtl;
+        float dHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float dNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(dHash(i), dHash(i + vec2(1.0, 0.0)), f.x), mix(dHash(i + vec2(0.0, 1.0)), dHash(i + vec2(1.0, 1.0)), f.x), f.y);
+        }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        {
+          vec2 q = mod(vDtl.xz, 512.0);
+          float fw = fwidth(vDtl.x) + fwidth(vDtl.z);
+          float big = dNoise(q * 9.0) * 0.6 + dNoise(q * 23.0) * 0.4, fine = dNoise(q * 90.0);
+          float k1 = 1.0 - smoothstep(0.02, 0.06, fw), k2 = 1.0 - smoothstep(0.004, 0.012, fw);
+          diffuseColor.rgb *= 1.0 + ((big - 0.5) * k1 + (fine - 0.5) * k2 * 0.6) * ${amount.toFixed(3)};
+        }`,
+      )
+  }
+  return mat
+}
 // dusk strength for building windows (set by the light switch)
 const windowGlow = { value: 0 }
 // street-lamp heads, drawn as soft glows at dusk
@@ -66,7 +98,14 @@ function frame(x = 0, z = 0, a = 0, y = 0, k = 1) {
 const box = frame()
 box(0, -1, 0, W, 1.55, D, 0xb48152)
 box(0, -1.79, 0, W - 0.3, 0.17, D - 0.3, 0x654b42)
-box(0, -0.125, 0, W, 0.25, D, 0x9eb66b)
+{
+  // the board's grass top (its own mesh, for the close-up texture)
+  const top = new T.Mesh(cube, detail(new T.MeshLambertMaterial({ color: 0x9eb66b, flatShading: true }), 0.22))
+  top.position.y = -0.125
+  top.scale.set(W, 0.25, D)
+  top.receiveShadow = true
+  scene.add(top)
+}
 const floor = new T.Mesh(new T.PlaneGeometry(400, 400), new T.ShadowMaterial({ opacity: 0.22 }))
 floor.rotation.x = -PI / 2
 floor.position.y = -1.9
@@ -197,7 +236,7 @@ if (TR) {
   }
   geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   geo.computeVertexNormals()
-  const mesh = new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true, flatShading: true }))
+  const mesh = new T.Mesh(geo, detail(new T.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 0.22))
   mesh.castShadow = mesh.receiveShadow = true
   scene.add(mesh)
   // soil walls close the board edge under the hills
@@ -438,7 +477,7 @@ function flushRibbons() {
     geo.computeVertexNormals()
     // drawn after the ground and buildings, without writing depth: still hidden behind anything that stands
     // in front of it, while a higher layer always covers a lower one
-    const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, depthWrite: false })
+    const mat = detail(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, depthWrite: false }), 0.12)
     const mesh = new T.Mesh(geo, mat)
     mesh.renderOrder = 1 + k
     mesh.receiveShadow = true
@@ -1327,24 +1366,27 @@ if (REAL && town.buildings?.length) {
     ni = 0
   for (const b of town.buildings) {
     const n = (b.length - 2) / 2
-    nv += 5 * n + 2
+    nv += 5 * n + 6
     ni += 12 * n + 3 * n + 12
   }
   const pos = new Float32Array(nv * 3),
     col = new Uint8Array(nv * 3),
     wb = new Float32Array(nv),
     wk = new Uint8Array(nv),
+    wu = new Float32Array(nv),
     idx = new Uint32Array(ni)
   // wb: the building's ground level on wall vertices (windows are drawn from there), NO_WIN on roofs and sign bands
   const NO_WIN = -1000
   let wbase = NO_WIN,
-    wkind = 0
+    wkind = 0,
+    wuv = 0
   let v = 0,
     f = 0
   const put = (x, y, z, c) => {
     pos.set([x, y, z], v * 3)
     wb[v] = wbase
     wk[v] = wkind
+    wu[v] = wuv
     col[v * 3] = c.r * 255
     col[v * 3 + 1] = c.g * 255
     col[v * 3 + 2] = c.b * 255
@@ -1389,6 +1431,8 @@ if (REAL && town.buildings?.length) {
           occ[j * occW + i] = 1
     const base = g0 - 0.01,
       top = hillAt(cx, cz) + h
+    // roof height, for the drive camera (it is pulled in front of a building rather than into it)
+    pts.top = top
     buildingTops.push([cx, cz, top])
     const hash = (Math.imul(k + 1, 2654435761) >>> 0) / 4294967296
     const wall = st.walls[Math.floor(hash * st.walls.length)],
@@ -1396,14 +1440,20 @@ if (REAL && town.buildings?.length) {
     wbase = base
     // 1: shophouse (shop fronts and awnings on the ground floor), 0: everything else
     wkind = b[0] === 1 ? 1 : 0
-    const bot = pts.map(([x, z]) => put(x, base, z, shade.copy(wall).multiplyScalar(0.86)))
+    // walls: the ring of corners closed by repeating the first one, each corner carrying its distance along
+    // the walls (wu), so window bays are laid out from the vertices (exact, no per-pixel guessing of the wall
+    // direction, which wobbled into speckles up close) and run on round the corners
+    const around = [...pts, pts[0]],
+      dist = [0]
+    for (let i = 1; i <= n; i++) dist.push(dist[i - 1] + hypot(around[i][0] - around[i - 1][0], around[i][1] - around[i - 1][1]))
+    const corners = (y, c) => around.map(([x, z], i) => ((wuv = dist[i]), put(x, y, z, c)))
+    const bot = corners(base, shade.copy(wall).multiplyScalar(0.86))
     const ring = (lo, hi, c0, c1) => {
-      const a = lo === bot ? bot : pts.map(([x, z]) => put(x, lo, z, c0)),
-        b2 = pts.map(([x, z]) => put(x, hi, z, c1))
+      const a = lo === bot ? bot : corners(lo, c0),
+        b2 = corners(hi, c1)
       for (let i = 0; i < n; i++) {
-        const j = (i + 1) % n
-        tri(a[i], a[j], b2[j])
-        tri(a[i], b2[j], b2[i])
+        tri(a[i], a[i + 1], b2[i + 1])
+        tri(a[i], b2[i + 1], b2[i])
       }
     }
     if (st.band) {
@@ -1451,6 +1501,7 @@ if (REAL && town.buildings?.length) {
   geo.setAttribute('color', new T.BufferAttribute(col.subarray(0, v * 3), 3, true))
   geo.setAttribute('wb', new T.BufferAttribute(wb.subarray(0, v), 1))
   geo.setAttribute('wk', new T.BufferAttribute(wk.subarray(0, v), 1))
+  geo.setAttribute('wu', new T.BufferAttribute(wu.subarray(0, v), 1))
   geo.setIndex(new T.BufferAttribute(idx.subarray(0, f), 1))
   geo.computeBoundingSphere()
   const mat = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: T.DoubleSide })
@@ -1461,18 +1512,17 @@ if (REAL && town.buildings?.length) {
     sh.uniforms.uFloor = { value: 3.3 / MPU }
     sh.uniforms.uBay = { value: 3.2 / MPU }
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float wb, wk;\nvarying float vWb, vWk;\nvarying vec3 vWP;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvWb = wb;\nvWk = wk;\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+      .replace('#include <common>', '#include <common>\nattribute float wb, wk;\nattribute float wu;\nvarying float vWb, vWk, vWu;\nvarying vec3 vWP;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWb = wb;\nvWk = wk;\nvWu = wu;\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;')
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uDusk, uFloor, uBay;\nvarying float vWb, vWk;\nvarying vec3 vWP;')
+      .replace('#include <common>', '#include <common>\nuniform float uDusk, uFloor, uBay;\nvarying float vWb, vWk, vWu;\nvarying vec3 vWP;')
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         if (vWb > -100.0) {
           vec3 wn = normalize(cross(dFdx(vWP), dFdy(vWP)));
           if (abs(wn.y) < 0.5) {
-            vec2 tg = normalize(vec2(-wn.z, wn.x));
-            float u = dot(vWP.xz, tg) / uBay, fl = (vWP.y - vWb) / uFloor;
+            float u = vWu / uBay, fl = (vWP.y - vWb) / uFloor;
             float fu = fract(u), fv = fract(fl);
             float win = step(0.2, fu) * step(fu, 0.8) * step(0.36, fv) * step(fv, 0.84);
             float aa = 1.0 - smoothstep(0.3, 0.7, max(fwidth(u), fwidth(fl)));
@@ -1484,9 +1534,10 @@ if (REAL && town.buildings?.length) {
               float bay = floor(u * 0.8);
               float h1 = fract(sin(bay * 91.7 + floor(vWb * 131.0)) * 43758.5453);
               vec3 aw = h1 < 0.2 ? vec3(0.78, 0.2, 0.16) : h1 < 0.4 ? vec3(0.13, 0.52, 0.4) : h1 < 0.6 ? vec3(0.16, 0.4, 0.66) : h1 < 0.8 ? vec3(0.93, 0.62, 0.15) : vec3(0.92, 0.9, 0.84);
-              float stripe = step(0.5, fract(u * 4.0));
+              float stripe = step(0.5, fract(u * 4.0)) * (1.0 - smoothstep(0.25, 0.6, fwidth(u * 4.0))) + 0.5 * smoothstep(0.25, 0.6, fwidth(u * 4.0));
               aw = mix(aw, vec3(0.96, 0.94, 0.9), stripe * step(0.5, h1) * 0.55);
-              vec3 front = mix(vec3(0.34, 0.3, 0.27), vec3(0.62, 0.6, 0.56), step(0.5, fract(u * 0.8 * 18.0)) * 0.35);
+              float slat = mix(step(0.5, fract(u * 14.4)), 0.5, smoothstep(0.25, 0.6, fwidth(u * 14.4)));
+              vec3 front = mix(vec3(0.34, 0.3, 0.27), vec3(0.62, 0.6, 0.56), slat * 0.35);
               float isAw = step(0.7, fv) * step(fv, 0.9);
               vec3 c = mix(front, aw, isAw);
               diffuseColor.rgb = mix(diffuseColor.rgb, c, aa * step(fv, 0.9));

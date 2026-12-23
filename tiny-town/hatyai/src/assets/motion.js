@@ -1,5 +1,6 @@
-// drive mode state (set up at the end of this file)
-let drive = null
+// drive mode state (set up at the end of this file); yieldTo(car): traffic waits behind you
+let drive = null,
+  yieldTo = null
 const movers = []
 function model(parts) {
   const obj = new T.Group()
@@ -194,6 +195,7 @@ function driveLanes(time, dt) {
       }
       const lead = i ? cars[i - 1].d : cars.length > 1 ? cars.at(-1).d + L : Infinity
       target = min(target, max(c.d, lead - GAP))
+      if (yieldTo?.(c)) target = c.d
       c.d = target
     })
     for (const c of cars) if (c.d > L) c.d -= L
@@ -1406,27 +1408,76 @@ requestAnimationFrame(animate)
   }
 }
 
-// ---- drive mode: a car of your own, third-person chase camera, simple arcade physics ----
-// W/↑ throttle, S/↓ brake then reverse, A/D or ←/→ steer, Space handbrake, Esc to leave.
-// 1 unit = MPU metres; speeds below are in units per second (0.4 u/s is about 60 km/h)
-const chase = new T.PerspectiveCamera(58, innerWidth / innerHeight, 0.004, 26)
-// haze on the horizon while driving: softer distance, and less to draw
-const driveFog = new T.Fog(0xf3ead6, 7, 25)
+// ---- drive mode, game style: your own car (and you, on foot), chase camera, radar, engine sound ----
+// Car: W/↑ throttle, S/↓ brake then reverse, A D or ←/→ steer, Space handbrake (slides the tail), F get out.
+// On foot: W A S D walk where the camera looks, Shift runs, F gets back in when you are by the car.
+// Camera: drag to look around (it swings back behind you), wheel or V for the distance, C looks back.
+// 1 unit = MPU metres (about 42 m): speeds are in units per second, 1 u/s = 150 km/h
+const chase = new T.PerspectiveCamera(60, innerWidth / innerHeight, 0.004, 26)
+// sky while driving: a gradient dome with drifting clouds, a sun by day and a glow and stars at dusk
+const skyDome = new T.Mesh(
+  new T.SphereGeometry(20, 32, 16),
+  new T.ShaderMaterial({
+    side: T.BackSide,
+    depthWrite: false,
+    depthTest: false,
+    fog: false,
+    uniforms: {
+      uTop: { value: new T.Color() },
+      uHorizon: { value: new T.Color() },
+      uGlow: { value: new T.Color() },
+      uSun: { value: sun.position.clone().normalize() },
+      uDisc: { value: 1 },
+      uNight: { value: 0 },
+      uTime: { value: 0 },
+    },
+    vertexShader: `varying vec3 vDir;
+      void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform vec3 uTop, uHorizon, uGlow, uSun; uniform float uDisc, uNight, uTime;
+      varying vec3 vDir;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+      float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = p * 2.03 + 17.0; a *= 0.5; } return s; }
+      void main() {
+        vec3 d = normalize(vDir);
+        float h = clamp(d.y, 0.0, 1.0);
+        vec3 col = mix(uHorizon, uTop, pow(h, 0.5));
+        float sd = max(dot(d, uSun), 0.0);
+        vec2 hz = normalize(d.xz + 1e-5), sz = normalize(uSun.xz + 1e-5);
+        float az = max(dot(hz, sz), 0.0);
+        col += uGlow * pow(az, 3.0) * pow(1.0 - h, 6.0) * uNight * 0.9;
+        col += uGlow * (pow(sd, 900.0) * 3.0 + pow(sd, 18.0) * 0.22) * uDisc;
+        if (d.y > 0.0) {
+          vec2 uv = d.xz / (d.y + 0.12) * 1.6 + vec2(uTime * 0.012, uTime * 0.004);
+          float c = smoothstep(0.52, 0.82, fbm(uv)) * smoothstep(0.0, 0.18, d.y);
+          vec3 cc = mix(vec3(1.0, 0.99, 0.97), uHorizon, 0.3);
+          cc = mix(cc, uHorizon * 0.6 + uGlow * 0.3 * az * az, uNight);
+          col = mix(col, cc, c * 0.9);
+          float star = step(0.9985, hash(floor(d.xz / (d.y + 0.3) * 160.0)));
+          col += vec3(star) * uNight * (1.0 - c) * smoothstep(0.1, 0.4, d.y) * 0.8;
+        }
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  }),
+)
+skyDome.renderOrder = -10
+skyDome.frustumCulled = false
+skyDome.visible = false
+scene.add(skyDome)
+// headlights: one spot light, in the scene from the start (adding a light later recompiles every material)
+const headLamp = new T.SpotLight(0xfff0d0, 0, 3.2, 0.5, 0.55, 1)
+scene.add(headLamp, headLamp.target)
 {
   const keys = new Set()
-  const KEYMAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hand' }
-  addEventListener('keydown', (e) => {
-    if (!drive || e.target.closest?.('input')) return
-    if (e.code === 'Escape') return leave()
-    const k = KEYMAP[e.code]
-    if (k) {
-      keys.add(k)
-      e.preventDefault()
-    }
-  })
-  addEventListener('keyup', (e) => KEYMAP[e.code] && keys.delete(KEYMAP[e.code]))
-  addEventListener('blur', () => keys.clear())
-  // building outlines in a coarse grid for bumping into
+  const KEYMAP = {
+    KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
+    Space: 'hand', ShiftLeft: 'run', ShiftRight: 'run', KeyC: 'back', KeyH: 'horn',
+  }
+  // ---- the world as obstacles: building outlines (and their roof height) in a coarse grid, canals, the board edge
   const GRID = 2,
     cellsB = new Map()
   for (const pts of footprints) {
@@ -1434,7 +1485,7 @@ const driveFog = new T.Fog(0xf3ead6, 7, 25)
     for (const [x, z] of pts) {
       x0 = min(x0, x); x1 = max(x1, x); z0 = min(z0, z); z1 = max(z1, z)
     }
-    const fp = { pts, x0, x1, z0, z1 }
+    const fp = { pts, x0, x1, z0, z1, top: pts.top ?? 0 }
     for (let i = Math.floor(x0 / GRID); i <= Math.floor(x1 / GRID); i++)
       for (let j = Math.floor(z0 / GRID); j <= Math.floor(z1 / GRID); j++) {
         const key = i + ',' + j
@@ -1442,8 +1493,8 @@ const driveFog = new T.Fog(0xf3ead6, 7, 25)
         cellsB.get(key).push(fp)
       }
   }
-  const inBuilding = (x, z) =>
-    (cellsB.get(Math.floor(x / GRID) + ',' + Math.floor(z / GRID)) || []).some(({ pts, x0, x1, z0, z1 }) => {
+  const buildingAt = (x, z) =>
+    (cellsB.get(Math.floor(x / GRID) + ',' + Math.floor(z / GRID)) || []).find(({ pts, x0, x1, z0, z1 }) => {
       if (x < x0 || x > x1 || z < z0 || z > z1) return false
       let inside = false
       for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
@@ -1453,146 +1504,1282 @@ const driveFog = new T.Fog(0xf3ead6, 7, 25)
       return inside
     })
   const onRoad = (x, z) => near(x, z, streets, 0.01)
+  const wet = (x, z) => near(x, z, water, -0.02) && !onRoad(x, z)
+  const outside = (x, z) => Math.abs(x) > W / 2 - 0.1 || Math.abs(z) > D / 2 - 0.1
+  const solid = (x, z, canals = true) => outside(x, z) || !!buildingAt(x, z) || (canals && wet(x, z))
+  // which way is out: the average direction to the free points around a blocked one
+  function normalAt(x, z) {
+    let nx = 0,
+      nz = 0
+    for (let k = 0; k < 12; k++) {
+      const a = (k * PI) / 6,
+        c = cos(a),
+        s = sin(a)
+      if (solid(x + c * 0.03, z + s * 0.03)) {
+        nx -= c
+        nz -= s
+      }
+    }
+    const l = hypot(nx, nz)
+    return l > 0.01 ? [nx / l, nz / l] : null
+  }
+  // ground under a point: the road surface on a road, otherwise the terrain (the flat board is at 0)
+  const groundY = (x, z, road = onRoad(x, z)) => (road ? roadY(x, z) + 0.15 * LV : max(0, meshAt(x, z)))
+
+  // ---- your car: a proper model with turning wheels, brake, reverse and head lights ----
+  const ride = (() => {
+    const root = new T.Group(),
+      body = new T.Group()
+    root.add(body)
+    const paintM = new T.MeshPhongMaterial({ color: 0xd42a20, shininess: 90, specular: 0x666666 }),
+      glassM = new T.MeshPhongMaterial({ color: 0x172531, shininess: 140, specular: 0x9aaabb }),
+      darkM = new T.MeshLambertMaterial({ color: 0x1c1d21 }),
+      chromeM = new T.MeshPhongMaterial({ color: 0x9aa1a8, shininess: 80, specular: 0x888888 }),
+      headM = new T.MeshBasicMaterial({ color: 0xfff6dc }),
+      tailM = new T.MeshBasicMaterial({ color: 0x4a0b0b }),
+      revM = new T.MeshBasicMaterial({ color: 0x777777 }),
+      plateM = new T.MeshLambertMaterial({ color: 0xf4f1e6 })
+    const add = (parent, geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) => {
+      const m = new T.Mesh(geo, mat)
+      m.position.set(x, y, z)
+      m.scale.set(sx, sy, sz)
+      m.castShadow = m.receiveShadow = true
+      parent.add(m)
+      return m
+    }
+    // body: a side profile (sloped bonnet and boot) pushed out across the width, edges rounded
+    const side = new T.Shape()
+    side.moveTo(-0.5, 0.09)
+    for (const [x, y] of [[0.5, 0.09], [0.52, 0.17], [0.49, 0.25], [0.2, 0.29], [-0.3, 0.3], [-0.49, 0.27], [-0.52, 0.16]]) side.lineTo(x, y)
+    side.closePath()
+    const bodyGeo = new T.ExtrudeGeometry(side, { depth: 0.44, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2, curveSegments: 1 })
+    bodyGeo.translate(0, 0, -0.22)
+    add(body, bodyGeo, paintM, 0, 0, 0)
+    const cab = new T.Shape()
+    cab.moveTo(-0.36, 0.28)
+    for (const [x, y] of [[0.17, 0.28], [0.02, 0.43], [-0.3, 0.43]]) cab.lineTo(x, y)
+    cab.closePath()
+    const cabGeo = new T.ExtrudeGeometry(cab, { depth: 0.4, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.012, bevelSegments: 1, curveSegments: 1 })
+    cabGeo.translate(0, 0, -0.2)
+    add(body, cabGeo, glassM, 0, 0, 0)
+    add(body, cube, paintM, -0.14, 0.44, 0, 0.32, 0.024, 0.41)
+    for (const s of [-1, 1]) {
+      add(body, cube, paintM, -0.08, 0.36, s * 0.207, 0.035, 0.15, 0.01)
+      add(body, cube, paintM, 0.11, 0.31, s * 0.25, 0.05, 0.035, 0.04)
+      add(body, cube, headM, 0.512, 0.205, s * 0.15, 0.025, 0.045, 0.1)
+      add(body, cube, tailM, -0.512, 0.215, s * 0.16, 0.025, 0.05, 0.09)
+      add(body, cube, revM, -0.515, 0.215, s * 0.08, 0.02, 0.035, 0.04)
+    }
+    add(body, cube, darkM, 0.522, 0.135, 0, 0.012, 0.05, 0.2)
+    add(body, cube, plateM, -0.527, 0.15, 0, 0.006, 0.045, 0.12)
+    add(body, cube, darkM, 0, 0.1, 0, 0.98, 0.03, 0.42)
+    const tyreGeo = new T.CylinderGeometry(0.1, 0.1, 0.075, 18).rotateX(PI / 2),
+      rimGeo = new T.CylinderGeometry(0.062, 0.062, 0.079, 10).rotateX(PI / 2)
+    const wheels = [[0.32, 1], [0.32, -1], [-0.33, 1], [-0.33, -1]].map(([x, s]) => {
+      const pivot = new T.Group(),
+        spin = new T.Group()
+      pivot.position.set(x, 0.1, s * 0.232)
+      pivot.add(spin)
+      root.add(pivot)
+      add(spin, tyreGeo, darkM, 0, 0, 0)
+      add(spin, rimGeo, chromeM, 0, 0, s * 0.002)
+      add(spin, cube, darkM, 0, 0, s * 0.006, 0.1, 0.014, 0.08)
+      add(spin, cube, darkM, 0, 0, s * 0.006, 0.014, 0.1, 0.08)
+      return { pivot, spin, front: x > 0 }
+    })
+    root.scale.setScalar(CS)
+    root.visible = false
+    scene.add(root)
+    return { root, body, wheels, paintM, tailM, revM, headM }
+  })()
+  // ---- you, on foot: a blocky person whose arms and legs swing as they walk ----
+  const me = (() => {
+    const root = new T.Group()
+    const mat = (color) => new T.MeshLambertMaterial({ color })
+    const skin = mat(0xd9a27c),
+      shirt = mat(0x2f7fb8),
+      pants = mat(0x2d3646),
+      hair = mat(0x1d1612),
+      shoes = mat(0x202020)
+    const part = (parent, mtl, x, y, z, w, h, d) => {
+      const m = new T.Mesh(cube, mtl)
+      m.position.set(x, y, z)
+      m.scale.set(w, h, d)
+      m.castShadow = true
+      parent.add(m)
+      return m
+    }
+    const limb = (y, z) => {
+      const g = new T.Group()
+      g.position.set(0, y, z)
+      root.add(g)
+      return g
+    }
+    const legs = [-1, 1].map((s) => {
+      const g = limb(0.27, s * 0.048)
+      part(g, pants, 0, -0.12, 0, 0.075, 0.25, 0.075)
+      part(g, shoes, 0.018, -0.255, 0, 0.11, 0.035, 0.08)
+      return g
+    })
+    const arms = [-1, 1].map((s) => {
+      const g = limb(0.49, s * 0.128)
+      part(g, shirt, 0, -0.06, 0, 0.06, 0.12, 0.06)
+      part(g, skin, 0, -0.17, 0, 0.05, 0.11, 0.05)
+      return g
+    })
+    part(root, shirt, 0, 0.39, 0, 0.13, 0.24, 0.2)
+    part(root, skin, 0, 0.53, 0, 0.05, 0.04, 0.05)
+    part(root, skin, 0, 0.6, 0, 0.12, 0.13, 0.12)
+    part(root, hair, -0.008, 0.675, 0, 0.135, 0.035, 0.13)
+    part(root, hair, -0.05, 0.63, 0, 0.04, 0.08, 0.13)
+    root.scale.setScalar(0.072)
+    root.visible = false
+    scene.add(root)
+    return { root, legs, arms }
+  })()
+
+  // ---- skid marks: a ring of dark quads laid behind the rear wheels while they slide ----
+  const SKIDS = 600
+  const skidPos = new Float32Array(SKIDS * 4 * 3),
+    skidIdx = []
+  for (let i = 0; i < SKIDS; i++) skidIdx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3)
+  const skidGeo = new T.BufferGeometry()
+  skidGeo.setAttribute('position', new T.BufferAttribute(skidPos, 3))
+  skidGeo.setIndex(skidIdx)
+  const skids = new T.Mesh(
+    skidGeo,
+    new T.MeshBasicMaterial({ color: 0x15130f, transparent: true, opacity: 0.38, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }),
+  )
+  skids.frustumCulled = false
+  skids.renderOrder = 40
+  scene.add(skids)
+  let skidAt = 0
+  const lastMark = [null, null]
+  function skidMark(k, x, y, z, h) {
+    const w = 0.006,
+      sx = sin(h) * w,
+      sz = cos(h) * w
+    const prev = lastMark[k]
+    lastMark[k] = [x, y, z]
+    if (!prev || hypot(prev[0] - x, prev[2] - z) > 0.08) return
+    const o = skidAt * 12
+    skidPos.set([prev[0] - sx, prev[1], prev[2] - sz, prev[0] + sx, prev[1], prev[2] + sz, x - sx, y, z - sz, x + sx, y, z + sz], o)
+    skidAt = (skidAt + 1) % SKIDS
+    skidGeo.attributes.position.needsUpdate = true
+  }
+
+  // ---- sound: an engine that revs through the gears, tyre squeal, wind, bumps and a horn (Web Audio) ----
+  let audio = null,
+    muted = localStorage.getItem('tinyTownMute') === '1'
+  function startAudio() {
+    if (audio) return audio.ctx.resume()
+    const AC = window.AudioContext || window.webkitAudioContext
+    if (!AC) return
+    const ctx = new AC()
+    const master = ctx.createGain()
+    master.gain.value = muted ? 0 : 0.55
+    master.connect(ctx.destination)
+    const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
+    const nd = noise.getChannelData(0)
+    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1
+    const loop = () => {
+      const s = ctx.createBufferSource()
+      s.buffer = noise
+      s.loop = true
+      s.start()
+      return s
+    }
+    const gain = (to, v = 0) => {
+      const g = ctx.createGain()
+      g.gain.value = v
+      g.connect(to)
+      return g
+    }
+    const filter = (type, f, q = 1) => {
+      const b = ctx.createBiquadFilter()
+      b.type = type
+      b.frequency.value = f
+      b.Q.value = q
+      return b
+    }
+    const osc = (type, f) => {
+      const o = ctx.createOscillator()
+      o.type = type
+      o.frequency.value = f
+      o.start()
+      return o
+    }
+    const engGain = gain(master),
+      engLow = filter('lowpass', 600, 3)
+    engLow.connect(engGain)
+    const e1 = osc('sawtooth', 30),
+      e2 = osc('sawtooth', 60),
+      e3 = osc('triangle', 15)
+    const g2 = gain(engLow, 0.45),
+      g1 = gain(engLow, 0.8),
+      g3 = gain(engLow, 0.9)
+    e1.connect(g1)
+    e2.connect(g2)
+    e3.connect(g3)
+    const tyreGain = gain(master),
+      tyreBand = filter('bandpass', 1700, 7)
+    loop().connect(tyreBand)
+    tyreBand.connect(tyreGain)
+    const windGain = gain(master),
+      windLow = filter('lowpass', 420, 0.7)
+    loop().connect(windLow)
+    windLow.connect(windGain)
+    const hornGain = gain(master),
+      hornLow = filter('lowpass', 1800)
+    hornLow.connect(hornGain)
+    osc('square', 392).connect(hornLow)
+    osc('square', 494).connect(hornLow)
+    audio = { ctx, master, e1, e2, e3, engGain, engLow, tyreGain, windGain, hornGain, noise }
+  }
+  function sound(rpm, load, slip, speed, horn, running) {
+    if (!audio) return
+    const { ctx, e1, e2, e3, engGain, engLow, tyreGain, windGain, hornGain } = audio,
+      t = ctx.currentTime
+    const f = rpm / 30
+    e1.frequency.setTargetAtTime(f, t, 0.03)
+    e2.frequency.setTargetAtTime(f * 2.01, t, 0.03)
+    e3.frequency.setTargetAtTime(f * 0.5, t, 0.03)
+    engLow.frequency.setTargetAtTime(250 + load * 1100 + rpm * 0.12, t, 0.05)
+    engGain.gain.setTargetAtTime(running ? 0.1 + load * 0.12 : 0, t, 0.06)
+    tyreGain.gain.setTargetAtTime(clamp((slip - 0.05) * 1.6, 0, 0.32), t, 0.04)
+    windGain.gain.setTargetAtTime(min(0.25, speed * speed * 0.22), t, 0.2)
+    hornGain.gain.setTargetAtTime(horn ? 0.11 : 0, t, 0.015)
+  }
+  function bump(strength) {
+    if (!audio || strength < 0.02) return
+    const { ctx, master, noise } = audio,
+      t = ctx.currentTime
+    const s = ctx.createBufferSource()
+    s.buffer = noise
+    const low = ctx.createBiquadFilter()
+    low.type = 'lowpass'
+    low.frequency.value = 500 + strength * 1500
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(min(0.9, strength * 2.2), t)
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.35)
+    s.connect(low)
+    low.connect(g)
+    g.connect(master)
+    s.start(t, Math.random())
+    s.stop(t + 0.4)
+  }
+  function setMute(on) {
+    muted = on
+    localStorage.setItem('tinyTownMute', on ? '1' : '0')
+    if (audio) audio.master.gain.value = on ? 0 : 0.55
+    $('#drivemute').textContent = on ? '🔇' : '🔊'
+  }
+
+  // ---- only what is near you is drawn while driving: big static meshes are cut into tiles once, and
+  // every few seconds the tiles within sight are copied into a draw list (the far plane ends the view anyway)
+  const TILE = 4,
+    SIGHT = 31
+  let culled = null
+  function prepareCulling() {
+    const dynamic = new Set([...fleets.flatMap((f) => f.meshes), lampMesh])
+    const list = []
+    scene.traverse((m) => {
+      if (!m.isMesh || dynamic.has(m) || m === skids || m.parent !== scene) return
+      if (m.isInstancedMesh) {
+        if (m.count < 2000) return
+        const arr = m.instanceMatrix.array,
+          tiles = new Map(),
+          always = []
+        const r0 = (m.geometry.boundingSphere || (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere)).radius
+        for (let i = 0; i < m.count; i++) {
+          const o = i * 16
+          const sc = max(hypot(arr[o], arr[o + 1], arr[o + 2]), hypot(arr[o + 4], arr[o + 5], arr[o + 6]), hypot(arr[o + 8], arr[o + 9], arr[o + 10]))
+          if (sc * r0 > TILE) {
+            always.push(i)
+            continue
+          }
+          const k = cellKey(Math.floor(arr[o + 12] / TILE), Math.floor(arr[o + 14] / TILE))
+          if (!tiles.has(k)) tiles.set(k, [])
+          tiles.get(k).push(i)
+        }
+        const near = {
+          matrix: new T.InstancedBufferAttribute(new Float32Array(arr.length), 16),
+          color: m.instanceColor && new T.InstancedBufferAttribute(new Float32Array(m.instanceColor.array.length), 3),
+        }
+        list.push({ m, inst: true, tiles, always, near, full: { matrix: m.instanceMatrix, color: m.instanceColor, count: m.count } })
+      } else if (m.geometry.index && m.geometry.index.count > 60000) {
+        const geo = m.geometry,
+          idx = geo.index.array,
+          pos = geo.attributes.position.array
+        const tiles = new Map(),
+          always = []
+        for (let t = 0; t < idx.length; t += 3) {
+          const a = idx[t] * 3,
+            b = idx[t + 1] * 3,
+            c = idx[t + 2] * 3
+          const span = max(Math.abs(pos[a] - pos[b]), Math.abs(pos[a] - pos[c]), Math.abs(pos[a + 2] - pos[b + 2]), Math.abs(pos[a + 2] - pos[c + 2]))
+          if (span > TILE) {
+            always.push(t)
+            continue
+          }
+          const k = cellKey(Math.floor((pos[a] + pos[b] + pos[c]) / 3 / TILE), Math.floor((pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3 / TILE))
+          if (!tiles.has(k)) tiles.set(k, [])
+          tiles.get(k).push(t)
+        }
+        // each tile's triangles laid out together, so a tile is one copy
+        const order = new idx.constructor(idx.length),
+          spans = new Map()
+        let n = 0
+        for (const t of always) order.set(idx.subarray(t, t + 3), (n += 3) - 3)
+        const head = n
+        for (const [k, ts] of tiles) {
+          const s = n
+          for (const t of ts) order.set(idx.subarray(t, t + 3), (n += 3) - 3)
+          spans.set(k, [s, n - s])
+        }
+        list.push({ m, inst: false, order, head, spans, near: new T.BufferAttribute(new idx.constructor(idx.length), 1), full: { index: geo.index, range: { ...geo.drawRange } } })
+      }
+    })
+    culled = { list, at: null }
+  }
+  function cullAround(x, z) {
+    if (!culled) prepareCulling()
+    culled.at = [x, z]
+    const i0 = Math.floor((x - SIGHT) / TILE),
+      i1 = Math.floor((x + SIGHT) / TILE),
+      j0 = Math.floor((z - SIGHT) / TILE),
+      j1 = Math.floor((z + SIGHT) / TILE)
+    const keys = []
+    for (let i = i0; i <= i1; i++)
+      for (let j = j0; j <= j1; j++) if (hypot((i + 0.5) * TILE - x, (j + 0.5) * TILE - z) < SIGHT + TILE) keys.push(cellKey(i, j))
+    for (const e of culled.list) {
+      if (e.inst) {
+        const { m, tiles, always, near, full } = e,
+          src = full.matrix.array,
+          dst = near.matrix.array,
+          csrc = full.color?.array,
+          cdst = near.color?.array
+        let n = 0
+        const put = (i) => {
+          dst.set(src.subarray(i * 16, i * 16 + 16), n * 16)
+          if (cdst) cdst.set(csrc.subarray(i * 3, i * 3 + 3), n * 3)
+          n++
+        }
+        always.forEach(put)
+        for (const k of keys) tiles.get(k)?.forEach(put)
+        m.instanceMatrix = near.matrix
+        m.instanceColor = near.color || null
+        near.matrix.clearUpdateRanges()
+        near.matrix.addUpdateRange(0, n * 16)
+        near.matrix.needsUpdate = true
+        if (near.color) {
+          near.color.clearUpdateRanges()
+          near.color.addUpdateRange(0, n * 3)
+          near.color.needsUpdate = true
+        }
+        m.count = n
+      } else {
+        const { m, order, head, spans, near } = e,
+          dst = near.array
+        dst.set(order.subarray(0, head))
+        let n = head
+        for (const k of keys) {
+          const s = spans.get(k)
+          if (!s) continue
+          dst.set(order.subarray(s[0], s[0] + s[1]), n)
+          n += s[1]
+        }
+        near.clearUpdateRanges()
+        near.addUpdateRange(0, n)
+        near.needsUpdate = true
+        m.geometry.setIndex(near)
+        m.geometry.setDrawRange(0, n)
+      }
+    }
+  }
+  function uncull() {
+    if (!culled?.at) return
+    for (const e of culled.list) {
+      if (e.inst) {
+        e.m.instanceMatrix = e.full.matrix
+        e.m.instanceColor = e.full.color
+        e.m.count = e.full.count
+      } else {
+        e.m.geometry.setIndex(e.full.index)
+        e.m.geometry.setDrawRange(e.full.range.start, e.full.range.count)
+      }
+    }
+    culled.at = null
+  }
+
+  // ---- HUD: radar, speedometer with gear and rev bar, street name, buttons, touch controls ----
   const hud = document.createElement('div')
   hud.id = 'drivehud'
-  hud.innerHTML =
-    '<div class="speed"><b>0</b><small>กม./ชม.</small></div><div class="keys">W/↑ เร่ง · S/↓ เบรก/ถอย · A D เลี้ยว · Space เบรกมือ · Esc ออก</div><button id="driveexit">ออกจากโหมดขับ</button>' +
-    '<div class="pads"><button data-k="left">◀</button><button data-k="right">▶</button><span></span><button data-k="down">เบรก</button><button data-k="up">เร่ง</button></div>'
+  hud.innerHTML = `<canvas id="radar" width="400" height="400"></canvas>
+    <div class="place"><b></b><small></small></div>
+    <div class="speed"><b>0</b><small>กม./ชม.</small><i>1</i><span class="rpm"><span></span></span></div>
+    <div class="top"><button id="drivesky" title="กลางวัน/แสงเย็น (N)">🌙</button><button id="drivemute" title="เสียง (M)">🔊</button><button id="drivecam" title="ระยะกล้อง (V)">🎥</button><button id="driveexit" title="ออกจากโหมดขับ (Esc)">ออก</button></div>
+    <div class="keys"><b>รถ</b> W/↑ เร่ง · S/↓ เบรก/ถอย · A D เลี้ยว · Space เบรกมือ (ดริฟต์) · H แตร · F ลงรถ<br><b>เดิน</b> W A S D · Shift วิ่ง · F ขึ้นรถ · <b>กล้อง</b> ลากเมาส์มองรอบ · ล้อเมาส์/V ระยะ · C มองหลัง · R ตั้งรถ</div>
+    <div class="tip"></div>
+    <div class="pads"><button data-k="left">◀</button><button data-k="right">▶</button><span></span><button data-k="hand" class="small">เบรกมือ</button><button data-a="door" class="small">ลง/ขึ้นรถ</button><button data-k="down">เบรก</button><button data-k="up">เร่ง</button></div>`
   document.body.append(hud)
-  const speedEl = hud.querySelector('.speed b')
-  // touch pedals and steering for phones
-  for (const btn of hud.querySelectorAll('[data-k]')) {
-    const k = btn.dataset.k
-    btn.onpointerdown = (e) => {
+  const speedEl = hud.querySelector('.speed b'),
+    gearEl = hud.querySelector('.speed i'),
+    rpmEl = hud.querySelector('.rpm span'),
+    placeEl = hud.querySelector('.place'),
+    tipEl = hud.querySelector('.tip'),
+    keysEl = hud.querySelector('.keys'),
+    radar = hud.querySelector('#radar'),
+    rctx = radar.getContext('2d')
+  for (const b of hud.querySelectorAll('[data-k]')) {
+    const k = b.dataset.k
+    b.onpointerdown = (e) => {
       keys.add(k)
-      btn.setPointerCapture(e.pointerId)
+      b.setPointerCapture(e.pointerId)
     }
-    btn.onpointerup = btn.onpointercancel = () => keys.delete(k)
+    b.onpointerup = b.onpointercancel = () => keys.delete(k)
   }
+  hud.querySelector('[data-a="door"]').onclick = () => door()
   $('#driveexit').onclick = () => leave()
+  $('#drivemute').onclick = () => setMute(!muted)
+  $('#drivecam').onclick = () => cycleCam()
+  $('#drivesky').onclick = () => light(!dusk)
+  setMute(muted)
   const btn = document.createElement('button')
   btn.id = 'drive'
   btn.title = 'ขับรถชมเมือง (มุมมองบุคคลที่ 3)'
   btn.textContent = 'ขับรถ'
-  $('nav').insertBefore(btn, $('#pause'))
+  // the car, its speeds and the camera are sized in real metres: offered on a true-scale town only
+  if (REAL) $('nav').insertBefore(btn, $('#pause'))
   btn.onclick = () => (drive ? leave() : enter())
 
-  function enter() {
-    if (tour) setTour(false)
-    fly = null
-    // start on the busy road nearest the middle of the screen, heading along it
+  // radar: roads, canals and buildings around you, turned so that up is where the camera looks
+  const RG = 1.5,
+    rgrid = new Map()
+  const rcell = (i, j) => {
+    const k = cellKey(i, j)
+    if (!rgrid.has(k)) rgrid.set(k, { segs: [], fps: [] })
+    return rgrid.get(k)
+  }
+  for (const [kind, list] of [[0, streets], [1, water]])
+    for (const p of list) {
+      const x1 = p.x + p.l * p.c,
+        z1 = p.z - p.l * p.s
+      for (let i = Math.floor(min(p.x, x1) / RG); i <= Math.floor(max(p.x, x1) / RG); i++)
+        for (let j = Math.floor(min(p.z, z1) / RG); j <= Math.floor(max(p.z, z1) / RG); j++) rcell(i, j).segs.push([kind, p])
+    }
+  for (const list of cellsB.values()) for (const fp of list) rcell(Math.floor((fp.x0 + fp.x1) / 2 / RG), Math.floor((fp.z0 + fp.z1) / 2 / RG)).fps.push(fp)
+  const blips = town.landmarks.filter((l) => !l.inset).map((l) => ({ x: l.at[0], z: l.at[1], c: l.cat && l.cat !== 'landmark' ? '#7fb2e5' : '#ffcf4a' }))
+  function drawRadar(px, pz, camYaw, heading, speed) {
+    const S = radar.width,
+      R = S / 2,
+      range = 3.4 + min(1, Math.abs(speed)) * 2.6,
+      k = (R - 6) / range,
+      rot = camYaw - PI / 2
+    rctx.setTransform(1, 0, 0, 1, 0, 0)
+    rctx.clearRect(0, 0, S, S)
+    rctx.save()
+    rctx.beginPath()
+    rctx.arc(R, R, R - 4, 0, 2 * PI)
+    rctx.clip()
+    rctx.fillStyle = dusk ? '#1d2a2b' : '#4d6a4c'
+    rctx.fillRect(0, 0, S, S)
+    rctx.translate(R, R)
+    rctx.rotate(rot)
+    rctx.scale(k, k)
+    rctx.translate(-px, -pz)
+    const seen = new Set(),
+      fps = [],
+      byWidth = new Map()
+    const n = Math.ceil(range * 1.45 / RG)
+    const ci = Math.floor(px / RG),
+      cj = Math.floor(pz / RG)
+    for (let i = ci - n; i <= ci + n; i++)
+      for (let j = cj - n; j <= cj + n; j++) {
+        const c = rgrid.get(cellKey(i, j))
+        if (!c) continue
+        fps.push(...c.fps)
+        for (const s of c.segs) {
+          if (seen.has(s[1])) continue
+          seen.add(s[1])
+          const key = s[0] + ':' + s[1].hw.toFixed(3)
+          if (!byWidth.has(key)) byWidth.set(key, [])
+          byWidth.get(key).push(s[1])
+        }
+      }
+    rctx.fillStyle = dusk ? '#334043' : '#6d7f6a'
+    rctx.beginPath()
+    for (const { pts } of fps) {
+      rctx.moveTo(pts[0][0], pts[0][1])
+      for (let i = 1; i < pts.length; i++) rctx.lineTo(pts[i][0], pts[i][1])
+      rctx.closePath()
+    }
+    rctx.fill()
+    rctx.lineCap = 'round'
+    rctx.lineJoin = 'round'
+    for (const kind of ['1', '0'])
+      for (const [key, segs] of byWidth) {
+        if (key[0] !== kind) continue
+        const hw = +key.slice(2)
+        rctx.strokeStyle = kind === '1' ? '#3c9cc4' : dusk ? '#c9c2b0' : '#f1ede2'
+        rctx.lineWidth = max(hw * (kind === '1' ? 1.7 : 1.5), 2.2 / k)
+        rctx.beginPath()
+        for (const p of segs) {
+          rctx.moveTo(p.x, p.z)
+          rctx.lineTo(p.x + p.l * p.c, p.z - p.l * p.s)
+        }
+        rctx.stroke()
+      }
+    rctx.setTransform(1, 0, 0, 1, 0, 0)
+    // landmarks: a dot, held on the rim when it is beyond the radar's reach
+    const cr = cos(rot),
+      sr = sin(rot)
+    for (const b of blips) {
+      let u = ((b.x - px) * cr - (b.z - pz) * sr) * k,
+        v = ((b.x - px) * sr + (b.z - pz) * cr) * k
+      const d = hypot(u, v)
+      if (d > (R - 14) * 4) continue
+      if (d > R - 14) {
+        u *= (R - 14) / d
+        v *= (R - 14) / d
+      }
+      rctx.fillStyle = b.c
+      rctx.strokeStyle = '#1c2622'
+      rctx.lineWidth = 3
+      rctx.beginPath()
+      rctx.arc(R + u, R + v, 9, 0, 2 * PI)
+      rctx.fill()
+      rctx.stroke()
+    }
+    // north on the rim
+    const na = rot - PI / 2
+    rctx.font = '800 26px system-ui, sans-serif'
+    rctx.textAlign = 'center'
+    rctx.textBaseline = 'middle'
+    rctx.fillStyle = '#1c2622'
+    rctx.beginPath()
+    rctx.arc(R + cos(na) * (R - 24), R + sin(na) * (R - 24), 17, 0, 2 * PI)
+    rctx.fill()
+    rctx.fillStyle = '#fff'
+    rctx.fillText('N', R + cos(na) * (R - 24), R + sin(na) * (R - 24) + 1)
+    // you: an arrow pointing the way you face
+    const ya = -heading + rot
+    rctx.translate(R, R)
+    rctx.rotate(ya + PI / 2)
+    rctx.fillStyle = '#ffffff'
+    rctx.strokeStyle = '#1c2622'
+    rctx.lineWidth = 4
+    rctx.beginPath()
+    rctx.moveTo(0, -20)
+    rctx.lineTo(14, 16)
+    rctx.lineTo(0, 9)
+    rctx.lineTo(-14, 16)
+    rctx.closePath()
+    rctx.stroke()
+    rctx.fill()
+    rctx.restore()
+    rctx.setTransform(1, 0, 0, 1, 0, 0)
+    rctx.lineWidth = 8
+    rctx.strokeStyle = '#11181599'
+    rctx.beginPath()
+    rctx.arc(R, R, R - 5, 0, 2 * PI)
+    rctx.stroke()
+  }
+  // the street you are on and the nearest named place, shown when they change
+  const places = labels.filter((l) => !l.minor && l.cat !== 'road' && l.cat !== 'water')
+  let placeName = ''
+  function whereAmI(x, z) {
+    let best = 0.5,
+      ri = -1
+    for (const p of gridOf(streets).get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || []) {
+      const dx = x - p.x,
+        dz = z - p.z,
+        u = clamp(dx * p.c - dz * p.s, 0, p.l),
+        d = hypot(dx - p.c * u, dz + p.s * u) - p.hw
+      if (d < best && town.roadNames?.[p.ri]) [best, ri] = [d, p.ri]
+    }
+    let area = '',
+      bd = 3
+    for (const l of places) {
+      const d = hypot(l.at[0] - x, l.at[1] - z)
+      if (d < bd) [bd, area] = [d, l.name]
+    }
+    const street = ri >= 0 ? town.roadNames[ri] : ''
+    const name = street + '|' + area
+    if (name === placeName) return
+    placeName = name
+    placeEl.querySelector('b').textContent = street || area
+    placeEl.querySelector('small').textContent = street && area ? 'ใกล้ ' + area : ''
+    placeEl.classList.remove('show')
+    void placeEl.offsetWidth
+    if (street || area) placeEl.classList.add('show')
+  }
+
+  // ---- camera: chase behind the car (or you), looking where you go; drag to look around ----
+  const CAMS = [
+    [0.19, 0.05],
+    [0.29, 0.075],
+    [0.45, 0.13],
+  ]
+  let camMode = 1,
+    camZoom = 1
+  function cycleCam() {
+    camMode = (camMode + 1) % CAMS.length
+    camZoom = 1
+  }
+  const look = { yaw: 0, pitch: 0, at: 0, drag: null }
+  const capture = (type, fn) =>
+    canvas.addEventListener(
+      type,
+      (e) => {
+        if (!drive) return
+        e.stopImmediatePropagation()
+        fn(e)
+      },
+      { capture: true, passive: false },
+    )
+  capture('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId)
+    look.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
+  })
+  capture('pointermove', (e) => {
+    if (!look.drag || look.drag.id !== e.pointerId) return
+    look.yaw -= (e.clientX - look.drag.x) * 0.006
+    look.pitch = clamp(look.pitch + (e.clientY - look.drag.y) * 0.004, -0.35, 0.9)
+    look.drag.x = e.clientX
+    look.drag.y = e.clientY
+    look.at = performance.now()
+  })
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) capture(t, () => (look.drag = null))
+  capture('wheel', (e) => {
+    e.preventDefault()
+    camZoom = clamp(camZoom * Math.exp(e.deltaY * 0.001), 0.55, 2.2)
+  })
+  capture('dblclick', () => {})
+  capture('contextmenu', (e) => e.preventDefault())
+
+  // keys: held ones go in `keys`; while driving, the map's own shortcuts are switched off
+  addEventListener(
+    'keydown',
+    (e) => {
+      if (!drive || e.target.closest?.('input')) return
+      e.stopImmediatePropagation()
+      if (e.code === 'Escape') return leave()
+      if (e.repeat && !KEYMAP[e.code]) return
+      if (e.code === 'KeyF' || e.code === 'Enter') door()
+      else if (e.code === 'KeyV') cycleCam()
+      else if (e.code === 'KeyM') setMute(!muted)
+      else if (e.code === 'KeyN') light(!dusk)
+      else if (e.code === 'KeyR') reset()
+      else if (e.code === 'Slash' || e.key === '?') keysEl.classList.toggle('show')
+      const k = KEYMAP[e.code]
+      if (k) {
+        keys.add(k)
+        e.preventDefault()
+      }
+    },
+    true,
+  )
+  addEventListener('keyup', (e) => KEYMAP[e.code] && keys.delete(KEYMAP[e.code]))
+  addEventListener('blur', () => keys.clear())
+
+  // ---- physics: fixed small steps (smooth at any frame rate), drawn between the last two steps ----
+  const STEP = 1 / 120
+  const GEARS = [0.3, 0.5, 0.72, 0.95, 1.2], // each gear's top speed
+    PULL = [0.36, 0.27, 0.2, 0.15, 0.115], // and its pull at peak torque (u/s²)
+    BRAKE = 0.45,
+    REV_MAX = 0.24,
+    WB = 0.098, // wheelbase
+    HL = 0.078, // half length and half width of the car, for bumping into things
+    HW = 0.037,
+    G = 9.8 / MPU
+  const CORNERS = [[HL, HW], [HL, -HW], [-HL, HW], [-HL, -HW], [HL, 0], [-HL, 0], [0, HW], [0, -HW]]
+  function newCar(x, z, h) {
+    return { x, z, h, vx: 0, vz: 0, r: 0, steer: 0, gear: 0, shift: 0, rpm: 850, load: 0, slip: 0, y: groundY(x, z), road: true, spin: 0, pitch: 0, roll: 0, pv: 0, rv: 0, accel: 0, lat: 0, braking: false, prev: null }
+  }
+  let traffic = []
+  function nearTraffic(x, z) {
+    traffic = []
+    for (const ln of lanes)
+      for (const c of ln.cars) {
+        const o = c.car.o
+        if (c.car.visible && Math.abs(o.position.x - x) < 0.6 && Math.abs(o.position.z - z) < 0.6) traffic.push(o)
+      }
+  }
+  // the traffic waits behind you instead of driving through you
+  yieldTo = (c) => {
+    if (!drive) return false
+    const o = c.car.o,
+      a = o.rotation.y
+    return [drive.body, drive.walker].some((b) => {
+      if (!b) return false
+      const dx = b.x - o.position.x,
+        dz = b.z - o.position.z
+      const along = dx * cos(a) - dz * sin(a),
+        side = Math.abs(dx * sin(a) + dz * cos(a))
+      return along > 0 && along < 0.34 && side < 0.08
+    })
+  }
+  function carStep(c, dt) {
+    const up = keys.has('up') && drive.mode === 'car',
+      down = keys.has('down') && drive.mode === 'car',
+      hand = (keys.has('hand') && drive.mode === 'car') || drive.mode !== 'car'
+    let fx = cos(c.h),
+      fz = -sin(c.h),
+      lx = -sin(c.h),
+      lz = -cos(c.h)
+    let vF = c.vx * fx + c.vz * fz,
+      vL = c.vx * lx + c.vz * lz
+    // gearbox: change up near the red line, down when the revs fall; a short cut in drive while it shifts
+    const top = GEARS[c.gear],
+      frac = clamp(vF / top, 0, 1)
+    if (frac > 0.94 && c.gear < GEARS.length - 1 && up) {
+      c.gear++
+      c.shift = 0.16
+    } else if (c.gear > 0 && vF < GEARS[c.gear - 1] * 0.62) c.gear--
+    c.shift -= dt
+    const f = clamp(vF / GEARS[c.gear], 0, 1)
+    c.rpm += ((vF < -0.01 ? 900 + (-vF / REV_MAX) * 4000 : max(up ? 2300 * (1 - f) : 0, 850 + f * 6150)) - c.rpm) * min(1, dt * 12)
+    let a = 0
+    c.braking = false
+    if (up) {
+      if (vF < -0.02) {
+        a += BRAKE
+        c.braking = true
+      } else if (c.shift <= 0 && f < 1) a += PULL[c.gear] * (0.72 + 0.6 * f - 0.5 * f * f)
+    }
+    if (down) {
+      if (vF > 0.02) {
+        a -= BRAKE
+        c.braking = true
+      } else a -= 0.16 * max(0, 1 + vF / REV_MAX)
+    }
+    c.load += ((up && !c.braking ? 1 : down && vF <= 0.02 ? 0.6 : 0) - c.load) * min(1, dt * 8)
+    // up and down hill
+    const ahead = groundY(c.x + fx * 0.06, c.z + fz * 0.06, c.road),
+      behind = groundY(c.x - fx * 0.06, c.z - fz * 0.06, c.road)
+    a -= G * clamp((ahead - behind) / 0.12, -0.35, 0.35) * 0.7
+    // rolling resistance and air drag (much more on grass), the handbrake drags too
+    const roll = c.road ? 0.012 : 0.05,
+      drag = c.road ? 0.075 : 0.42
+    // the handbrake locks the rear wheels: a firm drag, lighter while you keep the power on (to hold a slide)
+    const resist = Math.sign(vF) * (roll + (hand ? (drive.mode !== 'car' ? 0.5 : up ? 0.05 : 0.14) : 0)) + drag * vF * Math.abs(vF)
+    let v = vF + (a - resist) * dt
+    if (vF !== 0 && Math.sign(v) !== Math.sign(vF) && (c.braking || (!up && !down))) v = 0
+    if (Math.abs(v) < 0.002 && !up && !down) v = 0
+    c.accel = (v - vF) / dt
+    vF = v
+    // steering: quick at low speed, less lock as you go faster, back to centre on its own
+    const want = drive.mode === 'car' ? (keys.has('left') ? 1 : 0) - (keys.has('right') ? 1 : 0) : 0,
+      lock = 0.62 / (1 + Math.abs(vF) * 1.8),
+      rate = want ? 2.6 : 4.5
+    c.steer += clamp(want * lock - c.steer, -rate * dt, rate * dt)
+    // turning: the bicycle model, capped by the grip of the tyres (pushes wide when too fast), more with the
+    // handbrake: the tail steps out and the car slides until the grip catches it again
+    let rT = (vF / WB) * Math.tan(c.steer)
+    const grip = c.road ? 0.62 : 0.42
+    if (Math.abs(rT * vF) > grip) rT = (Math.sign(rT) * grip) / Math.abs(vF)
+    const sliding = hand && Math.abs(vF) > 0.12 && drive.mode === 'car'
+    if (sliding) rT *= 1.7
+    c.r += (rT - c.r) * min(1, dt * (sliding ? 5 : 12))
+    const oldH = c.h
+    c.h += c.r * dt
+    const wx = fx * vF + lx * vL,
+      wz = fz * vF + lz * vL
+    fx = cos(c.h)
+    fz = -sin(c.h)
+    lx = -sin(c.h)
+    lz = -cos(c.h)
+    vF = wx * fx + wz * fz
+    vL = (wx * lx + wz * lz) * Math.exp(-(sliding ? 1.6 : c.road ? 12 : 7) * dt)
+    c.vx = fx * vF + lx * vL
+    c.vz = fz * vF + lz * vL
+    c.lat = vF * c.r
+    c.slip = Math.abs(vL) + (c.braking && Math.abs(vF) > 0.3 ? 0.09 : 0) + (sliding ? 0.06 : 0)
+    // move, unless a corner would end up in a building or a canal: then slide along it and bounce a little
+    const nx = c.x + c.vx * dt,
+      nz = c.z + c.vz * dt
+    let hit = null
+    for (const [u, w] of CORNERS) {
+      const px = nx + fx * u + lx * w,
+        pz = nz + fz * u + lz * w
+      const ox = c.x + cos(oldH) * u - sin(oldH) * w,
+        oz = c.z - sin(oldH) * u - cos(oldH) * w
+      if (solid(px, pz, u !== 0 || w === 0) && !solid(ox, oz)) {
+        hit = [px, pz, u]
+        break
+      }
+    }
+    if (hit) {
+      const n = normalAt(hit[0], hit[1]) || [-Math.sign(vF || 1) * fx, -Math.sign(vF || 1) * fz]
+      const vn = c.vx * n[0] + c.vz * n[1]
+      if (vn < 0) {
+        const tx = -n[1],
+          tz = n[0],
+          vt = (c.vx * tx + c.vz * tz) * 0.82
+        c.vx = tx * vt - n[0] * vn * 0.28
+        c.vz = tz * vt - n[1] * vn * 0.28
+        c.r += vn * hit[2] * 30 * Math.sign(fx * n[1] - fz * n[0])
+        impact(-vn)
+      }
+      c.h = oldH
+      c.r *= 0.4
+    } else {
+      c.x = nx
+      c.z = nz
+    }
+    // other cars: two circles each, pushed apart, you bounce off
+    for (const o of traffic) {
+      const a2 = o.rotation.y,
+        tfx = cos(a2),
+        tfz = -sin(a2)
+      for (const s of [-1, 1])
+        for (const t of [-1, 1]) {
+          const px = c.x + fx * s * 0.042,
+            pz = c.z + fz * s * 0.042,
+            qx = o.position.x + tfx * t * 0.045,
+            qz = o.position.z + tfz * t * 0.045
+          const dx = px - qx,
+            dz = pz - qz,
+            d = hypot(dx, dz)
+          if (d >= 0.072 || d < 1e-6) continue
+          const nx2 = dx / d,
+            nz2 = dz / d
+          c.x += nx2 * (0.072 - d)
+          c.z += nz2 * (0.072 - d)
+          const vn = c.vx * nx2 + c.vz * nz2
+          if (vn < 0) {
+            c.vx -= 1.35 * vn * nx2
+            c.vz -= 1.35 * vn * nz2
+            c.r += vn * s * 12
+            impact(-vn)
+          }
+        }
+    }
+    c.road = onRoad(c.x, c.z)
+    // wheels roll with the distance, the front ones turn with the steering
+    c.spin -= (vF * dt) / (0.1 * CS)
+    // body: squats when it pulls away, dives when it brakes, leans out of the turn (springs that settle)
+    const pT = clamp(-c.accel * 0.05, -0.05, 0.05),
+      rT2 = clamp(-c.lat * 0.06, -0.06, 0.06)
+    c.pv += ((pT - c.pitch) * 140 - c.pv * 14) * dt
+    c.rv += ((rT2 - c.roll) * 140 - c.rv * 14) * dt
+    c.pitch += c.pv * dt
+    c.roll += c.rv * dt
+  }
+  function footStep(p, dt, camYaw) {
+    const ix = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0),
+      iy = (keys.has('up') ? 1 : 0) - (keys.has('down') ? 1 : 0)
+    let mx = cos(camYaw) * iy + sin(camYaw) * ix,
+      mz = -sin(camYaw) * iy + cos(camYaw) * ix
+    const l = hypot(mx, mz)
+    const want = l > 0 ? (keys.has('run') ? 0.135 : 0.05) : 0
+    if (l > 0) {
+      mx /= l
+      mz /= l
+      let d = atan2(-mz, mx) - p.h
+      d = ((d + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI
+      p.h += clamp(d, -10 * dt, 10 * dt)
+    }
+    p.v += clamp(want - p.v, -0.8 * dt, 0.5 * dt)
+    const nx = p.x + cos(p.h) * p.v * dt,
+      nz = p.z - sin(p.h) * p.v * dt
+    // walk round buildings and along canal banks: try the full step, then each axis on its own
+    const free = (x, z) => !solid(x, z) || solid(p.x, p.z)
+    if (free(nx, nz)) [p.x, p.z] = [nx, nz]
+    else if (free(nx, p.z)) p.x = nx
+    else if (free(p.x, nz)) p.z = nz
+    else p.v = 0
+    // not through cars either
+    for (const o of [...traffic, ride.root]) {
+      if (!o.visible && o !== ride.root) continue
+      const a2 = o.rotation.y
+      for (const t of [-1, 1]) {
+        const qx = o.position.x + cos(a2) * t * 0.045,
+          qz = o.position.z - sin(a2) * t * 0.045,
+          dx = p.x - qx,
+          dz = p.z - qz,
+          d = hypot(dx, dz)
+        if (d < 0.05 && d > 1e-6) {
+          p.x += (dx / d) * (0.05 - d)
+          p.z += (dz / d) * (0.05 - d)
+        }
+      }
+    }
+    p.phase += p.v * dt * 95
+  }
+  let shake = 0
+  function impact(v) {
+    if (v < 0.03) return
+    shake = min(1, shake + v * 3)
+    bump(v)
+  }
+
+  // ---- getting in and out, starting and leaving ----
+  function door() {
+    const d = drive
+    if (!d) return
+    const c = d.body
+    if (d.mode === 'car') {
+      const sp = hypot(c.vx, c.vz)
+      if (sp > 0.08) return tip('ชะลอก่อนลงจากรถ', 1500)
+      // out on the driver's side (right, as in Thailand), or the other side if that is blocked
+      for (const s of [1, -1]) {
+        const x = c.x + sin(c.h) * 0.07 * s,
+          z = c.z + cos(c.h) * 0.07 * s
+        if (!solid(x, z)) {
+          d.mode = 'foot'
+          d.walker = { x, z, h: c.h, v: 0, phase: 0, prev: null }
+          me.root.visible = true
+          keys.delete('hand')
+          return tip('', 0)
+        }
+      }
+      return tip('ประตูติด ขยับรถก่อน', 1500)
+    }
+    const w = d.walker
+    if (hypot(w.x - c.x, w.z - c.z) < 0.16) {
+      d.mode = 'car'
+      d.walker = null
+      me.root.visible = false
+      look.yaw = 0
+      d.camYaw = c.h
+    } else tip('เดินไปใกล้รถแล้วกด F เพื่อขึ้นรถ', 1800)
+  }
+  function reset() {
+    const d = drive
+    if (!d || d.mode !== 'car') return
+    const s = spawnPoint(d.body.x, d.body.z)
+    if (!s) return
+    Object.assign(d.body, newCar(s.x, s.z, s.h))
+    d.camYaw = s.h
+  }
+  let tipTimer = 0
+  function tip(text, ms) {
+    tipEl.textContent = text
+    tipEl.classList.toggle('show', !!text)
+    clearTimeout(tipTimer)
+    if (ms) tipTimer = setTimeout(() => tipEl.classList.remove('show'), ms)
+  }
+  // the busy road nearest a point: on its left lane, heading along it
+  function spawnPoint(px, pz) {
     let best = null
     for (const [ri, road] of roads.entries()) {
       if (!busy(ri) || road.length < 2) continue
-      const n = nearest(road, [view.x, view.z]),
-        [x, z, a] = road.at(n)
-      const d = hypot(x - view.x, z - view.z)
-      if (!best || d < best.d) best = { d, x, z, a, ri }
+      let dd = Infinity
+      for (const p of road.parts) {
+        const dx = px - p.x,
+          dz = pz - p.z,
+          u = clamp(dx * p.c - dz * p.s, 0, p.l)
+        dd = min(dd, hypot(dx - p.c * u, dz + p.s * u))
+      }
+      if (!best || dd < best.d) best = { d: dd, ri }
     }
-    if (!best) return
-    const one = town.roadOneway?.[best.ri],
-      side = roadW(best.ri)[1] * (one ? 0 : 0.25)
-    const car = sedans.add({ 0: 0xd8342a, 2: 0xd8342a }) || songthaews.add()
-    if (!car) return
-    car.o.scale.setScalar(CS)
-    drive = {
-      car,
-      x: best.x + sin(best.a) * side,
-      z: best.z + cos(best.a) * side,
-      h: best.a,
-      v: 0,
-      steer: 0,
-      last: performance.now(),
-      cam: null,
-    }
-    scene.fog = dusk ? new T.Fog(0x2a2f45, 6, 25) : driveFog
+    if (!best) return null
+    const road = roads[best.ri],
+      [x, z, a] = road.at(nearest(road, [px, pz]))
+    const side = town.roadOneway?.[best.ri] ? 0 : roadW(best.ri)[1] * 0.25
+    return { x: x + sin(a) * side, z: z + cos(a) * side, h: a }
+  }
+  const saved = {}
+  function shadowSize(n) {
+    if (sun.shadow.mapSize.x === n) return
+    sun.shadow.map?.dispose()
+    sun.shadow.map = null
+    sun.shadow.mapSize.set(n, n)
+  }
+  let quality = null,
+    pinned = null
+  function enter() {
+    if (tour) setTour(false)
+    fly = null
+    const s = spawnPoint(view.x, view.z)
+    if (!s) return
+    pause(false)
+    startAudio()
+    drive = { mode: 'car', body: newCar(s.x, s.z, s.h), walker: null, camYaw: s.h, cam: null, fov: 60, acc: 0, last: performance.now(), dusk: null, frames: [], radarAt: 0, whereAt: 0 }
+    ride.root.visible = true
+    look.yaw = look.pitch = 0
+    // tight, sharp shadows that follow you
+    Object.assign(saved, {
+      sun: sun.position.clone(),
+      target: sun.target.position.clone(),
+      cam: { ...sun.shadow.camera },
+      bias: sun.shadow.bias,
+      normalBias: sun.shadow.normalBias,
+      ratio: renderer.getPixelRatio(),
+    })
+    if (!sun.target.parent) scene.add(sun.target)
+    // the shadow box is small now, so a quarter of the texels still gives sharper shadows than the map view
+    shadowSize(2048)
+    sun.shadow.bias = -0.0004
+    sun.shadow.normalBias = 0.0015
+    skyDome.visible = true
+    glowMat.sizeAttenuation = true
+    glowMat.needsUpdate = true
+    quality = pinned ?? min(1.5, devicePixelRatio)
+    renderer.setPixelRatio(quality)
+    cullAround(s.x, s.z)
     document.body.classList.add('driving')
+    keysEl.classList.add('show')
+    setTimeout(() => drive && keysEl.classList.remove('show'), 9000)
     pressed('drive', true)
     btn.textContent = 'เลิกขับ'
+    placeName = ''
     lastFrame = ''
   }
   function leave() {
     if (!drive) return
-    const { car, x, z, h } = drive
-    car.visible = false
-    car.o.position.set(0, -50, 0)
+    const { x, z } = drive.mode === 'car' ? drive.body : drive.walker,
+      yaw = drive.camYaw
     drive = null
     keys.clear()
+    ride.root.visible = me.root.visible = false
+    headLamp.intensity = 0
+    skyDome.visible = false
     scene.fog = null
+    sun.position.copy(saved.sun)
+    sun.target.position.copy(saved.target)
+    sun.target.updateMatrixWorld()
+    Object.assign(sun.shadow.camera, { left: saved.cam.left, right: saved.cam.right, top: saved.cam.top, bottom: saved.cam.bottom, near: saved.cam.near, far: saved.cam.far })
+    sun.shadow.camera.updateProjectionMatrix()
+    sun.shadow.bias = saved.bias
+    sun.shadow.normalBias = saved.normalBias
+    shadowSize(4096)
+    glowMat.sizeAttenuation = false
+    glowMat.needsUpdate = true
+    renderer.setPixelRatio(min(2, devicePixelRatio))
+    uncull()
+    audio?.ctx.suspend()
     document.body.classList.remove('driving')
+    tip('', 0)
     pressed('drive', false)
     btn.textContent = 'ขับรถ'
-    // back to the map, looking at where the car stopped, facing the same way
+    // back to the map, looking at where you stopped, facing the same way
     flyTo(x, z, max(view.zoom, 40))
-    view.yaw = PI / 2 - h
+    view.yaw = PI / 2 - yaw
     lastFrame = ''
   }
-  // per frame: throttle, brakes, drag and grip; the car turns like a bicycle (rate = speed / wheelbase * tan(steer))
-  window.tinyTown.drive = { keys, state: () => drive && { v: drive.v, h: drive.h, x: drive.x, z: drive.z, kmh: Math.abs(drive.v) * MPU * 3.6 } }
+  function atmosphere() {
+    const u = skyDome.material.uniforms
+    if (dusk) {
+      u.uTop.value.set(0x0b1230)
+      u.uHorizon.value.set(0x3b3554)
+      u.uGlow.value.set(0xff7a3d)
+      u.uDisc.value = 0
+      u.uNight.value = 1
+      scene.fog = new T.Fog(0x3b3554, 3.5, 22)
+    } else {
+      u.uTop.value.set(0x4b8fdc)
+      u.uHorizon.value.set(0xe6e1d3)
+      u.uGlow.value.set(0xfff1d2)
+      u.uDisc.value = 1
+      u.uNight.value = 0
+      scene.fog = new T.Fog(0xe6e1d3, 6, 25)
+    }
+    $('#drivesky').textContent = dusk ? '☀️' : '🌙'
+  }
+
+  // ---- per frame: physics steps, then the car, you, the camera, shadows, sky, sound and HUD ----
+  const lerpAngle = (a, b, t) => a + ((((b - a + PI) % (2 * PI)) + 2 * PI) % (2 * PI) - PI) * t
+  const v3 = new T.Vector3(),
+    camPos = new T.Vector3()
+  window.tinyTown.drive = {
+    keys,
+    door,
+    state: () =>
+      drive && {
+        mode: drive.mode,
+        v: drive.body.vx * cos(drive.body.h) - drive.body.vz * sin(drive.body.h),
+        h: drive.body.h,
+        x: drive.body.x,
+        z: drive.body.z,
+        gear: drive.body.gear + 1,
+        kmh: hypot(drive.body.vx, drive.body.vz) * MPU * 3.6,
+        road: drive.body.road,
+        traffic: Math.min(9, ...traffic.map((o) => hypot(o.position.x - drive.body.x, o.position.z - drive.body.z))),
+        slip: drive.body.slip,
+        walker: drive.walker && { x: drive.walker.x, z: drive.walker.z, v: drive.walker.v },
+        drawn: culled?.list.map((e) => (e.inst ? e.m.count : e.m.geometry.drawRange.count)),
+      },
+    probe: (x, z) => ({ building: !!buildingAt(x, z), wet: wet(x, z), road: onRoad(x, z), outside: outside(x, z) }),
+    quality: (r) => {
+      pinned = r
+      if (drive) renderer.setPixelRatio((quality = r))
+    },
+  }
   window.driveStep = function driveStep(step) {
     const d = drive,
       now = performance.now(),
-      dt = step ?? min(0.05, (now - d.last) / 1000)
+      frameDt = step ?? min(0.1, (now - d.last) / 1000)
     d.last = now
-    const road = onRoad(d.x, d.z)
-    const MAX = 0.75, // about 110 km/h
-      REV = 0.12,
-      ACCEL = 0.13, // gentle at first, about 90 km/h after 10 s or so
-      BRAKE = 0.42,
-      WHEELBASE = 0.06
-    let a = 0
-    if (keys.has('up')) a += d.v < 0 ? BRAKE : ACCEL * (1 - (max(0, d.v) / MAX) ** 2)
-    if (keys.has('down')) a -= d.v > 0.01 ? BRAKE : ACCEL * 0.6 * (1 + d.v / REV)
-    // rolling resistance (more on grass) and air drag slow the car when you let go
-    // grass: much more rolling resistance and drag, so the car slows down gradually off the road
-    const roll = road ? 0.012 : 0.06,
-      drag = (road ? 0.1 : 0.9) * d.v * Math.abs(d.v)
-    const resist = Math.sign(d.v) * (roll + (keys.has('hand') ? 0.5 : 0)) + drag
-    let v = d.v + (a - resist) * dt
-    if (Math.sign(v) !== Math.sign(d.v) && !keys.has('up') && !keys.has('down')) v = 0
-    if (Math.abs(v) < 0.002 && !a) v = 0
-    d.v = v
-    // steering: quick at low speed, gentler at high speed, centres itself when released
-    const want = (keys.has('left') ? 1 : 0) - (keys.has('right') ? 1 : 0),
-      lock = 0.55 / (1 + Math.abs(v) * 4)
-    d.steer += (want * lock - d.steer) * min(1, dt * 6)
-    d.h += (v / WHEELBASE) * Math.tan(d.steer) * dt
-    const nx = d.x + cos(d.h) * v * dt,
-      nz = d.z - sin(d.h) * v * dt
-    // bump into buildings and the board's edge: stop and bounce back a little
-    const fx = nx + cos(d.h) * 0.05 * Math.sign(v || 1),
-      fz = nz - sin(d.h) * 0.05 * Math.sign(v || 1)
-    // blocked only when moving into a building, so a car that ended up against a wall can always back out
-    const wet = (x, z) => near(x, z, water, -0.02) && !onRoad(x, z)
-    const hit = (inBuilding(fx, fz) && !inBuilding(d.x, d.z)) || (wet(fx, fz) && !wet(d.x, d.z))
-    if (hit || Math.abs(fx) > W / 2 - 0.1 || Math.abs(fz) > D / 2 - 0.1) d.v = -d.v * 0.25
-    else {
-      d.x = nx
-      d.z = nz
+    if (d.dusk !== dusk) {
+      d.dusk = dusk
+      atmosphere()
     }
-    const y = roadY(d.x, d.z) + 0.151 * LV,
-      ahead = roadY(d.x + cos(d.h) * 0.05, d.z - sin(d.h) * 0.05),
-      behind = roadY(d.x - cos(d.h) * 0.05, d.z + sin(d.h) * 0.05)
-    const o = d.car.o
-    o.position.set(d.x, y, d.z)
-    o.rotation.set(0, d.h, Math.atan2(ahead - behind, 0.1), 'YXZ')
-    d.car.visible = true
-    // chase camera: behind and above, swinging round smoothly, pulled back a little with speed
-    const back = 0.42 + Math.abs(v) * 0.15,
-      up = 0.15 + Math.abs(v) * 0.03
-    const tx = d.x - cos(d.h) * back,
-      tz = d.z + sin(d.h) * back,
-      ty = max(y + up, hillAt(tx, tz) + 0.05)
-    if (!d.cam) d.cam = new T.Vector3(tx, ty, tz)
-    d.cam.lerp(new T.Vector3(tx, ty, tz), min(1, dt * 4))
+    const c = d.body
+    if (!d.radarAt) nearTraffic(d.mode === 'foot' ? d.walker.x : c.x, d.mode === 'foot' ? d.walker.z : c.z)
+    d.acc += frameDt
+    let n = 0
+    while (d.acc >= STEP && n < 40) {
+      c.prev = [c.x, c.z, c.h]
+      if (d.walker) d.walker.prev = [d.walker.x, d.walker.z, d.walker.h]
+      carStep(c, STEP)
+      if (d.mode === 'foot') footStep(d.walker, STEP, d.camYaw)
+      d.acc -= STEP
+      n++
+    }
+    if (n === 40) d.acc = 0
+    const t = c.prev ? clamp(d.acc / STEP, 0, 1) : 1
+    const ip = (o) => (o.prev ? [mix(o.prev[0], o.x, t), mix(o.prev[1], o.z, t), lerpAngle(o.prev[2], o.h, t)] : [o.x, o.z, o.h])
+    const [x, z, h] = ip(c)
+    // the car on the ground, pitched along the slope, the body on its springs
+    const gy = groundY(x, z, c.road)
+    c.y += (gy - c.y) * min(1, frameDt * 14)
+    const fx = cos(h),
+      fz = -sin(h)
+    const slope = atan2(groundY(x + fx * 0.05, z + fz * 0.05, c.road) - groundY(x - fx * 0.05, z - fz * 0.05, c.road), 0.1)
+    const o = ride.root
+    o.position.set(x, c.y, z)
+    o.rotation.set(0, h, slope, 'YXZ')
+    ride.body.rotation.set(c.roll, 0, c.pitch)
+    for (const w of ride.wheels) {
+      w.spin.rotation.z = c.spin
+      w.pivot.rotation.y = w.front ? c.steer : 0
+    }
+    // brake lights, reversing lights, head lights at dusk
+    const back = c.vx * fx + c.vz * fz < -0.01 && keys.has('down')
+    ride.tailM.color.set(c.braking || (keys.has('down') && !back) ? 0xff2a1a : dusk ? 0x8a1410 : 0x4a0b0b)
+    ride.revM.color.set(back ? 0xffffff : 0x777777)
+    ride.headM.color.set(dusk ? 0xffffff : 0xfff6dc)
+    headLamp.intensity = dusk && d.mode === 'car' ? 1.6 : dusk ? 0.8 : 0
+    headLamp.position.set(x + fx * 0.08, c.y + 0.03, z + fz * 0.08)
+    headLamp.target.position.set(x + fx * 1.4, c.y - 0.05, z + fz * 1.4)
+    headLamp.target.updateMatrixWorld()
+    // skid marks under the rear wheels while they slide
+    if (c.slip > 0.07 && d.mode === 'car')
+      for (const [k, s] of [[0, 1], [1, -1]]) skidMark(k, x - fx * 0.05 + sin(h) * 0.035 * s, gy + 0.0008, z - fz * 0.05 + cos(h) * 0.035 * s, h)
+    else lastMark[0] = lastMark[1] = null
+    // you, walking
+    let px = x,
+      pz = z,
+      ph = h
+    if (d.mode === 'foot') {
+      const w = d.walker
+      ;[px, pz, ph] = ip(w)
+      me.root.position.set(px, groundY(px, pz), pz)
+      me.root.rotation.set(0, ph, 0)
+      const sw = sin(w.phase) * min(1, w.v / 0.05) * 0.7
+      me.legs[0].rotation.z = sw
+      me.legs[1].rotation.z = -sw
+      me.arms[0].rotation.z = -sw * 0.8
+      me.arms[1].rotation.z = sw * 0.8
+      me.root.position.y += Math.abs(cos(w.phase)) * min(1, w.v / 0.05) * 0.002
+      const close = hypot(w.x - c.x, w.z - c.z) < 0.16
+      if (close !== d.close) tip(close ? 'กด F เพื่อขึ้นรถ' : '', 0)
+      d.close = close
+    } else if (d.close) d.close = tip('', 0)
+    // camera: behind you, swinging round after the way you move; a drag looks around and drifts back
+    const speed = d.mode === 'car' ? hypot(c.vx, c.vz) : d.walker.v
+    const moving = d.mode === 'car' ? speed > 0.05 : speed > 0.01
+    let aim = ph
+    if (d.mode === 'car' && speed > 0.15 && c.vx * fx + c.vz * fz > 0) aim = lerpAngle(h, atan2(-c.vz, c.vx), 0.5)
+    if (d.mode === 'car' || moving) d.camYaw = lerpAngle(d.camYaw, aim, min(1, frameDt * (d.mode === 'car' ? 2.5 + speed * 3 : 1.6)))
+    if (!look.drag && performance.now() - look.at > 1500 && moving) {
+      look.yaw *= Math.exp(-frameDt * 2)
+      look.pitch *= Math.exp(-frameDt * 2)
+    }
+    const lookBack = keys.has('back') ? PI : 0
+    const yaw = d.camYaw + look.yaw + lookBack
+    const [back0, up0] = d.mode === 'car' ? CAMS[camMode] : [0.11, 0.032]
+    const dist = hypot(back0, up0) * camZoom * (d.mode === 'car' ? 1 + speed * 0.12 : 1),
+      pitch = clamp(atan2(up0, back0) + look.pitch, -0.1, 1.35)
+    const pivotY = (d.mode === 'car' ? c.y : groundY(px, pz)) + (d.mode === 'car' ? 0.045 : 0.04)
+    // pulled in when a building stands between you and the camera, kept above the ground
+    let reach = dist
+    for (let k = 1; k <= 10; k++) {
+      const r = (dist * k) / 10,
+        cx = px - cos(yaw) * cos(pitch) * r,
+        cz = pz + sin(yaw) * cos(pitch) * r,
+        cy = pivotY + sin(pitch) * r
+      const b = buildingAt(cx, cz)
+      if (b && cy < b.top + 0.01) {
+        reach = max(0.05, (dist * (k - 1)) / 10)
+        break
+      }
+    }
+    d.reach = d.reach == null ? reach : reach < d.reach ? reach : mix(d.reach, reach, min(1, frameDt * 2))
+    const cx = px - cos(yaw) * cos(pitch) * d.reach,
+      cz = pz + sin(yaw) * cos(pitch) * d.reach
+    let cy = pivotY + sin(pitch) * d.reach
+    cy = max(cy, max(0, meshAt(cx, cz)) + 0.012)
+    camPos.set(cx, cy, cz)
+    if (!d.cam) d.cam = camPos.clone()
+    d.cam.lerp(camPos, min(1, frameDt * 18))
+    shake *= Math.exp(-frameDt * 5)
+    const rumble = d.mode === 'car' && !c.road ? speed * 0.004 : 0
     chase.position.copy(d.cam)
-    chase.lookAt(d.x + cos(d.h) * 0.25, y + 0.035, d.z - sin(d.h) * 0.25)
+    chase.position.x += (Math.random() - 0.5) * (shake * 0.012 + rumble)
+    chase.position.y += (Math.random() - 0.5) * (shake * 0.012 + rumble)
+    v3.set(px + cos(yaw) * 0.08, pivotY + 0.008, pz - sin(yaw) * 0.08)
+    chase.lookAt(v3)
+    // wider on a tall (portrait) screen, and opening up with speed
+    const portrait = clamp((1 - innerWidth / innerHeight) * 26, 0, 16)
+    d.fov = mix(d.fov, 58 + portrait + (d.mode === 'car' ? min(1, speed / 1.1) * 16 : 0), min(1, frameDt * 3))
+    chase.fov = d.fov
     chase.aspect = innerWidth / innerHeight
     chase.updateProjectionMatrix()
     chase.updateMatrixWorld()
-    view.x = d.x
-    view.z = d.z
-    view.yaw = PI / 2 - d.h
-    speedEl.textContent = Math.round(Math.abs(v) * MPU * 3.6)
+    skyDome.position.copy(chase.position)
+    skyDome.material.uniforms.uTime.value = time
+    // the sun and its shadow follow you: a small box, so shadows close by are sharp (snapped to the
+    // shadow map's texels so they do not shimmer as you move)
+    const SB = 4.5,
+      sd = saved.sun.clone().normalize()
+    v3.set(px + cos(yaw) * 2, 0, pz - sin(yaw) * 2)
+    const right = new T.Vector3(0, 1, 0).cross(sd).normalize(),
+      upL = sd.clone().cross(right),
+      texel = (2 * SB) / sun.shadow.mapSize.x
+    const ru = Math.round(v3.dot(right) / texel) * texel,
+      rv = Math.round(v3.dot(upL) / texel) * texel,
+      rw = v3.dot(sd)
+    v3.copy(right).multiplyScalar(ru).addScaledVector(upL, rv).addScaledVector(sd, rw)
+    sun.target.position.copy(v3)
+    sun.position.copy(v3).addScaledVector(sd, 30)
+    sun.target.updateMatrixWorld()
+    Object.assign(sun.shadow.camera, { left: -SB, right: SB, top: SB, bottom: -SB, near: 1, far: 60 })
+    sun.shadow.camera.updateProjectionMatrix()
+    // lamp glows sized in metres now that the view is in perspective
+    glowMat.size = 0.2
+    // what is drawn: the tiles around you, refreshed as you move
+    if (culled?.at && hypot(culled.at[0] - px, culled.at[1] - pz) > 3) cullAround(px, pz)
+    // the map below follows you (for the labels and for when you leave)
+    view.x = px
+    view.z = pz
+    view.yaw = PI / 2 - yaw
+    // sound
+    sound(c.rpm, d.mode === 'car' ? c.load : 0, d.mode === 'car' ? c.slip : 0, speed, keys.has('horn'), d.mode === 'car')
+    // HUD
+    const kmh = Math.round(speed * MPU * 3.6)
+    speedEl.textContent = kmh
+    const reversing = c.vx * fx + c.vz * fz < -0.01
+    gearEl.textContent = d.mode !== 'car' ? (keys.has('run') ? 'วิ่ง' : 'เดิน') : reversing ? 'R' : kmh === 0 ? 'N' : String(c.gear + 1)
+    rpmEl.style.width = (d.mode === 'car' ? clamp((c.rpm - 600) / 6600, 0, 1) * 100 : 0) + '%'
+    rpmEl.classList.toggle('red', c.rpm > 6300)
+    document.body.style.setProperty('--rush', clamp((speed - 0.5) / 0.6, 0, 1).toFixed(2))
+    d.radarAt = (d.radarAt + 1) % 3
+    if (!d.radarAt) drawRadar(px, pz, yaw - lookBack, ph, speed)
+    if ((d.whereAt = (d.whereAt + 1) % 20) === 0) whereAmI(px, pz)
+    // keep it smooth: lower the resolution a little when frames take too long, raise it when there is room
+    if (!step && pinned == null) {
+      d.frames.push(frameDt)
+      if (d.frames.length >= 45) {
+        const avg = d.frames.reduce((s, v) => s + v, 0) / d.frames.length
+        d.frames.length = 0
+        const best = min(1.5, devicePixelRatio)
+        if (avg > 1 / 42 && quality > 0.75) renderer.setPixelRatio((quality = max(0.75, quality - 0.25)))
+        else if (avg < 1 / 57 && quality < best) renderer.setPixelRatio((quality = min(best, quality + 0.25)))
+      }
+    }
   }
 }
