@@ -1,6 +1,22 @@
-// drive mode state (set up at the end of this file); yieldTo(car): traffic waits behind you
+// drive mode state (set up at the end of this file); yieldTo(car): traffic waits behind you;
+// focus [x, z, r]: while driving, only what is within r of you is moved and drawn (the rest is past the
+// far end of the view anyway); frameMs: the time of the frame being drawn (from requestAnimationFrame)
 let drive = null,
-  yieldTo = null
+  yieldTo = null,
+  focus = null,
+  frameMs = 0
+const nearFocus = (b) => !focus || (b[0] - focus[2] < focus[0] && focus[0] < b[1] + focus[2] && b[2] - focus[2] < focus[1] && focus[1] < b[3] + focus[2])
+function boxOf(route) {
+  const b = [Infinity, -Infinity, Infinity, -Infinity]
+  for (const { x, z, l, c, s } of route.parts)
+    for (const [px, pz] of [[x, z], [x + l * c, z - l * s]]) {
+      b[0] = min(b[0], px)
+      b[1] = max(b[1], px)
+      b[2] = min(b[2], pz)
+      b[3] = max(b[3], pz)
+    }
+  return b
+}
 const movers = []
 function model(parts) {
   const obj = new T.Group()
@@ -31,9 +47,9 @@ function fleet(parts, capacity) {
   f.add = (colors = {}) => {
     const i = f.units.length
     if (i >= capacity) return null
-    const u = { o: new T.Object3D(), visible: true, swing: 0 }
+    const u = { o: new T.Object3D(), visible: true, swing: 0, colors: parts.map((p, j) => new T.Color(colors[j] ?? p[6])) }
     parts.forEach((p, j) => {
-      meshes[j].setColorAt(i, new T.Color(colors[j] ?? p[6]))
+      meshes[j].setColorAt(i, u.colors[j])
       meshes[j].instanceColor.needsUpdate = true
     })
     f.units.push(u)
@@ -49,20 +65,104 @@ const zero = new T.Matrix4().makeScale(0, 0, 0),
   q0 = new T.Quaternion(),
   qS = new T.Quaternion(),
   zAxis = new T.Vector3(0, 0, 1)
+// a person knocked over by your car, or diving out of its way: thrown along and down, lies a moment, gets
+// up and walks back onto its way (u.knock = { t0, x, y, z, vx, vz, a, lie, dive } set by the drive mode)
+function knockPose(u) {
+  const k = u.knock,
+    o = u.o,
+    e = time - k.t0
+  if (e < 0 || e > k.lie + 2.1) {
+    o.rotation.x = o.rotation.z = 0
+    return void delete u.knock
+  }
+  // where its own way has it now (the mover just put it there)
+  const rx = o.position.x,
+    rz = o.position.z,
+    ry = o.position.y
+  const slide = (1 - Math.exp(-4 * min(e, k.lie))) / 4,
+    x = k.x + k.vx * slide,
+    z = k.z + k.vz * slide,
+    PSc = o.scale.x
+  let tilt = 0,
+    px = x,
+    pz = z,
+    py = k.y,
+    a = k.a,
+    swing = 0
+  if (e < k.lie) {
+    // thrown: a hop, falling flat (backwards when hit, face first when diving), limbs flailing at first
+    const f = min(1, e / (k.dive ? 0.3 : 0.38))
+    tilt = (k.dive ? -1 : 1) * (PI / 2) * f * f * (3 - 2 * f)
+    py += Math.max(0, sin(PI * min(1, e / 0.42))) * k.hop + Math.abs(sin(tilt)) * 0.1 * PSc
+    swing = e < 0.5 ? sin(e * 40) * 0.9 : 0
+  } else if (e < k.lie + 0.6) {
+    // getting up
+    const f = 1 - (e - k.lie) / 0.6
+    tilt = (k.dive ? -1 : 1) * (PI / 2) * f * f
+    py += Math.abs(sin(tilt)) * 0.1 * PSc
+  } else {
+    // walking back
+    const f = min(1, (e - k.lie - 0.6) / 1.5),
+      g = f * f * (3 - 2 * f)
+    px = mix(x, rx, g)
+    pz = mix(z, rz, g)
+    py = mix(k.y, ry, g)
+    if (hypot(rx - x, rz - z) > 0.01) a = atan2(-(rz - z), rx - x)
+    swing = sin(time * 8) * 0.57
+  }
+  o.position.set(px, py, pz)
+  o.rotation.set(0, a, tilt)
+  u.swing = swing
+  u.visible = true
+}
+function placeUnit(f, u, i) {
+  if (u.knock) knockPose(u)
+  u.o.updateMatrix()
+  f.base.forEach(([pos, size], j) => {
+    const sw = f.parts[j][8]
+    if (sw) qS.setFromAxisAngle(zAxis, sw * u.swing)
+    mB.compose(pos, sw ? qS : q0, size)
+    mA.multiplyMatrices(u.o.matrix, mB)
+    f.meshes[j].setMatrixAt(i, mA)
+  })
+}
+const upload = (attr, n) => {
+  if (!attr) return
+  attr.clearUpdateRanges()
+  attr.addUpdateRange(0, n)
+  attr.needsUpdate = true
+}
 function flushFleets() {
   for (const f of fleets) {
-    f.units.forEach((u, i) => {
-      if (!u.visible) return f.meshes.forEach((m) => m.setMatrixAt(i, zero))
-      u.o.updateMatrix()
-      f.base.forEach(([pos, size], j) => {
-        const sw = f.parts[j][8]
-        if (sw) qS.setFromAxisAngle(zAxis, sw * u.swing)
-        mB.compose(pos, sw ? qS : q0, size)
-        mA.multiplyMatrices(u.o.matrix, mB)
-        f.meshes[j].setMatrixAt(i, mA)
-      })
-    })
-    for (const m of f.meshes) m.instanceMatrix.needsUpdate = true
+    if (focus) {
+      // driving: the units near you packed at the front (with their colours), the rest not drawn at all
+      const [x, z, r] = focus
+      let k = 0
+      for (const u of f.units) {
+        const p = u.o.position
+        if (!u.visible || Math.abs(p.x - x) > r || Math.abs(p.z - z) > r) continue
+        placeUnit(f, u, k)
+        f.meshes.forEach((m, j) => m.setColorAt(k, u.colors[j]))
+        k++
+      }
+      for (const m of f.meshes) {
+        m.count = k
+        upload(m.instanceMatrix, k * 16)
+        upload(m.instanceColor, k * 3)
+      }
+      f.packed = true
+      continue
+    }
+    if (f.packed) {
+      f.units.forEach((u, i) => f.meshes.forEach((m, j) => m.setColorAt(i, u.colors[j])))
+      for (const m of f.meshes) {
+        m.count = f.units.length
+        upload(m.instanceColor, f.units.length * 3)
+      }
+      f.packed = false
+    }
+    f.units.forEach((u, i) => (u.visible ? placeUnit(f, u, i) : f.meshes.forEach((m) => m.setMatrixAt(i, zero))))
+    for (const m of f.meshes) upload(m.instanceMatrix, f.units.length * 16)
   }
 }
 const walkerParts = [
@@ -199,6 +299,7 @@ function driveLanes(time, dt) {
       c.d = target
     })
     for (const c of cars) if (c.d > L) c.d -= L
+    if (focus && !nearFocus(ln.road.box || (ln.road.box = boxOf(ln.road)))) continue
     for (const c of cars) {
       const m = ln.dir > 0 ? c.d : L - c.d
       const [x, z, a] = ln.road.at(clamp(m, 0, L), ln.side * ln.asphalt * 0.25)
@@ -210,19 +311,19 @@ function driveLanes(time, dt) {
 }
 // signal lamps: red, amber, green per pole, lit by the junction's phase
 const lampDisc = new T.CylinderGeometry(0.5, 0.5, 1, 16)
-const lampMesh = new T.InstancedMesh(lampDisc, new T.MeshBasicMaterial(), max(1, signalPoles.length * 6))
-lampMesh.count = signalPoles.length * 6
+const lampMesh = new T.InstancedMesh(lampDisc, new T.MeshBasicMaterial(), max(1, signalPoles.length * 3))
+lampMesh.count = signalPoles.length * 3
 const LAMPS = [[0xff3b2f, 0x3a1512], [0xffc21a, 0x3a2e10], [0x2fe06a, 0x10301a]]
-// round lamps (red on top) that show through both faces of each head
+// round lamps (red on top) on the front of each head only, facing the traffic the pole is for
 signalPoles.forEach((p, i) => {
-  p.heads.forEach(([w, yc], h) => {
+  p.heads.forEach(([w, yc]) => {
     for (let k = 0; k < 3; k++) {
-      tmp.position.set(p.x + sin(p.a) * w, p.y + yc + 0.019 - k * 0.019, p.z + cos(p.a) * w)
+      tmp.position.set(p.x + cos(p.a) * 0.0155 + sin(p.a) * w, p.y + yc + 0.019 - k * 0.019, p.z - sin(p.a) * 0.0155 + cos(p.a) * w)
       tmp.rotation.set(0, p.a, PI / 2)
-      tmp.scale.set(0.015, 0.019, 0.015)
+      tmp.scale.set(0.015, 0.004, 0.015)
       tmp.updateMatrix()
-      lampMesh.setMatrixAt(i * 6 + h * 3 + k, tmp.matrix)
-      lampMesh.setColorAt(i * 6 + h * 3 + k, new T.Color(LAMPS[k][1]))
+      lampMesh.setMatrixAt(i * 3 + k, tmp.matrix)
+      lampMesh.setColorAt(i * 3 + k, new T.Color(LAMPS[k][1]))
     }
   })
 })
@@ -235,7 +336,7 @@ function paintLights(time) {
   lastLight = tick
   signalPoles.forEach((p, i) => {
     const on = { R: 0, Y: 1, G: 2 }[lightOf(p.cl, p.phase, time)]
-    for (let h = 0; h < 2; h++) for (let k = 0; k < 3; k++) lampMesh.setColorAt(i * 6 + h * 3 + k, lampColor.set(LAMPS[k][k === on ? 0 : 1]))
+    for (let k = 0; k < 3; k++) lampMesh.setColorAt(i * 3 + k, lampColor.set(LAMPS[k][k === on ? 0 : 1]))
   })
   if (lampMesh.instanceColor) lampMesh.instanceColor.needsUpdate = true
 }
@@ -247,6 +348,58 @@ movers.push((time) => {
   driveLanes(time, dt)
   paintLights(time)
 })
+// true scale: the stretches of a road's pavement (offset `off` from its middle) that people can walk without
+// stepping out into traffic. A main road's asphalt ends a stretch; a soi is crossed, but not walked along
+const paved = new Map()
+if (REAL)
+  for (const p of streets) {
+    const r = roadW(p.ri)[1] / 2,
+      x1 = p.x + p.l * p.c,
+      z1 = p.z - p.l * p.s
+    for (let i = Math.floor(min(p.x, x1) - r); i <= Math.floor(max(p.x, x1) + r); i++)
+      for (let j = Math.floor(min(p.z, z1) - r); j <= Math.floor(max(p.z, z1) + r); j++) {
+        const k = cellKey(i, j)
+        if (!paved.has(k)) paved.set(k, [])
+        paved.get(k).push(p)
+      }
+  }
+// 0: off the asphalt, 1: on a soi's, 2: on a main road's
+function asphaltAt(x, z) {
+  let on = 0
+  for (const p of paved.get(cellKey(Math.floor(x), Math.floor(z))) || []) {
+    const main = busy(p.ri) ? 2 : 1
+    if (main <= on) continue
+    const dx = x - p.x,
+      dz = z - p.z,
+      u = clamp(dx * p.c - dz * p.s, 0, p.l)
+    if (hypot(dx - p.c * u, dz + p.s * u) < roadW(p.ri)[1] / 2 + 0.006) on = main
+  }
+  return on
+}
+function pavements(road, off) {
+  const STEP = 0.06,
+    runs = []
+  let from = null,
+    soi = null
+  const close = (to) => {
+    if (from !== null && to - from > 0.5) runs.push([from + 0.03, to - 0.03])
+    from = soi = null
+  }
+  for (let n = 0; n <= road.length; n += STEP) {
+    const [x, z] = road.at(n, off),
+      on = asphaltAt(x, z)
+    if (on === 2) close(soi ?? n)
+    else if (on === 1) {
+      soi ??= n
+      if (from !== null && n - soi > 0.36) close(soi)
+    } else {
+      if (from === null) from = n
+      soi = null
+    }
+  }
+  close(soi ?? road.length)
+  return runs
+}
 for (const [ri, road] of roads.entries()) {
   if (S >= 1 && ri >= 14) break
   const up = lift[ri],
@@ -256,25 +409,50 @@ for (const [ri, road] of roads.entries()) {
     S < 1
       ? min(busy(ri) ? 10 : FULL ? 1 : 3, Math.floor(road.length / (busy(ri) ? 6 : FULL ? 14 : 10)))
       : min(12, Math.floor(road.length / 5))
-  for (let i = 0; i < count; i++) {
+  const box = (road.box = boxOf(road))
+  if (REAL) {
+    // people stroll up and down their stretch at a real walking pace (a little brisk). On one carriageway of
+    // a divided road the inner side is the median: they keep to the outer pavement, on the left
+    const off = (kerb + asphalt) / 4,
+      sides = (town.roadOneway?.[ri] === 2 ? [-1] : [-1, 1]).flatMap((side) => (count ? pavements(road, side * off).map((run) => [side, ...run]) : [])),
+      total = sides.reduce((l, [, a, b]) => l + b - a, 0)
+    for (let i = 0; i < count && total; i++) {
+      let at = ((i + 0.5) / count) * total
+      const [side, a0, b0] = sides.find(([, a, b]) => (at -= b - a) <= 0) || sides.at(-1),
+        len = b0 - a0,
+        obj = person(),
+        speed = 0.036 + random() * 0.022,
+        start = clamp(len + at, 0, len) + (i % 2 ? len : 0)
+      movers.push(Object.assign((time) => {
+        const m = (start + time * speed) % (2 * len),
+          n = a0 + (m < len ? m : 2 * len - m),
+          [x, z, a] = road.at(n, side * off)
+        obj.o.position.set(x, 0.13 * LV + up(n) + hillAt(x, z) + 0.016 * PS * Math.abs(sin(time * 5 + i)), z)
+        obj.o.rotation.set(0, a + (m < len ? 0 : PI), 0)
+        obj.swing = sin(time * 5 + i) * 0.5
+        obj.visible = !hidden(x, z)
+      }, { box }))
+    }
+  } else for (let i = 0; i < count; i++) {
     const obj = person(),
       side = i % 2 ? 1 : -1,
       speed = (0.43 + random() * 0.22) * (S < 1 ? 0.7 : 1)
-    movers.push((time) => {
+    movers.push(Object.assign((time) => {
       const q = (i / count + (time * speed) / road.length) % 1
       const n = (side === 1 ? q : 1 - q) * road.length
-      const [x, z, a] = road.at(n, side * (kerb / 2 - (REAL ? 0.03 : 0.12 * (S < 1 ? 1 : 2.1))))
+      const [x, z, a] = road.at(n, side * (kerb / 2 - 0.12 * (S < 1 ? 1 : 2.1)))
       obj.o.position.set(x, 0.13 * LV + up(n) + hillAt(x, z) + 0.016 * PS * Math.abs(sin(time * 8 + i)), z)
       obj.o.rotation.y = a + (side === 1 ? 0 : PI)
       obj.swing = sin(time * 8 + i) * 0.57
       obj.visible = !hidden(x, z)
-    })
+    }, { box }))
   }
   if (road.length < 10 || !busy(ri)) continue
   if (REAL) {
     // OSM one-way ways run in their drawing direction: both lanes go the same way
     const one = town.roadOneway?.[ri]
-    for (const side of [-1, 1]) lanes.push(lane(ri, road, side, one ? 1 : side))
+    // two-way: traffic keeps left (Thailand), so the lane on the right of the drawing direction runs backwards
+    for (const side of [-1, 1]) lanes.push(lane(ri, road, side, one ? 1 : -side))
     continue
   }
   for (const side of [-1, 1]) {
@@ -616,7 +794,7 @@ for (const l of town.landmarks) {
       const [x, z] = pos(time),
         [x1, z1] = pos(time + 0.05)
       const y = (l._y || 0) + (l.kind === 'station' ? 0.44 * k : l.kind === 'floating' ? 0.29 * k : l.inset ? 0.06 : REAL ? 0.01 : 0.094)
-      obj.o.position.set(x, y + 0.016 * Math.abs(sin(time * 8 + i)), z)
+      obj.o.position.set(x, y + 0.016 * (REAL ? PS : 1) * Math.abs(sin(time * 8 + i)), z)
       heading(obj.o, x, z, x1, z1)
       const moving = hypot(x1 - x, z1 - z) > 0.002
       obj.swing = moving ? sin(time * 8 + i) * 0.57 : 0
@@ -1247,8 +1425,8 @@ function draw(t) {
   lastFrame = state
   updateCamera()
   if (drive) driveStep()
-  needle.setAttribute('transform', `rotate(${(view.yaw * 180) / PI})`)
-  for (const move of movers) move(t)
+  else needle.setAttribute('transform', `rotate(${(view.yaw * 180) / PI})`)
+  for (const move of movers) if (!move.box || nearFocus(move.box)) move(t)
   flushFleets()
   present()
   placeLabels()
@@ -1256,6 +1434,7 @@ function draw(t) {
 function animate(ms) {
   const dt = previous ? min(0.075, (ms - previous) / 1000) : 0
   previous = ms
+  frameMs = ms
   if (!paused) time += dt
   flying(performance.now())
   draw(time)
@@ -1775,141 +1954,93 @@ scene.add(headLamp, headLamp.target)
     $('#drivemute').textContent = on ? '🔇' : '🔊'
   }
 
-  // ---- only what is near you is drawn while driving: big static meshes are cut into tiles once, and
-  // every few seconds the tiles within sight are copied into a draw list (the far plane ends the view anyway)
-  const TILE = 4,
-    SIGHT = 31
-  let culled = null
-  function prepareCulling() {
+  // ---- only what is near you is drawn while driving: the big static meshes (buildings, roads, trees, ...)
+  // are split once into tiles with their own bounds. The renderer then skips every tile that is off screen,
+  // beyond the far end of the view or outside the sun's shadow box, each frame, with nothing to copy or
+  // upload as you drive (the earlier version re-copied the nearby part every few seconds: a hitch each time)
+  const TILE = 10
+  let tiles = null
+  function buildTiles() {
     const dynamic = new Set([...fleets.flatMap((f) => f.meshes), lampMesh])
-    const list = []
+    const big = []
     scene.traverse((m) => {
       if (!m.isMesh || dynamic.has(m) || m === skids || m.parent !== scene) return
+      if (m.rotation.x || m.rotation.y || m.rotation.z || m.scale.x !== 1 || m.scale.y !== 1 || m.scale.z !== 1) return
+      if (m.isInstancedMesh ? m.count >= 2000 : m.geometry.index && m.geometry.index.count > 60000) big.push(m)
+    })
+    const parts = [],
+      still = new T.Group()
+    const twin = (m, t) => {
+      t.position.copy(m.position)
+      t.castShadow = m.castShadow
+      t.receiveShadow = m.receiveShadow
+      t.renderOrder = m.renderOrder
+      still.add(t)
+      parts.push(t)
+    }
+    for (const m of big) {
+      const ox = m.position.x,
+        oz = m.position.z,
+        groups = new Map()
+      const group = (k) => groups.get(k) || (groups.set(k, []), groups.get(k))
       if (m.isInstancedMesh) {
-        if (m.count < 2000) return
         const arr = m.instanceMatrix.array,
-          tiles = new Map(),
-          always = []
-        const r0 = (m.geometry.boundingSphere || (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere)).radius
+          col = m.instanceColor?.array
+        m.geometry.boundingSphere || m.geometry.computeBoundingSphere()
+        const r0 = m.geometry.boundingSphere.radius
         for (let i = 0; i < m.count; i++) {
           const o = i * 16
           const sc = max(hypot(arr[o], arr[o + 1], arr[o + 2]), hypot(arr[o + 4], arr[o + 5], arr[o + 6]), hypot(arr[o + 8], arr[o + 9], arr[o + 10]))
-          if (sc * r0 > TILE) {
-            always.push(i)
-            continue
-          }
-          const k = cellKey(Math.floor(arr[o + 12] / TILE), Math.floor(arr[o + 14] / TILE))
-          if (!tiles.has(k)) tiles.set(k, [])
-          tiles.get(k).push(i)
+          group(sc * r0 > TILE ? 'all' : cellKey(Math.floor((arr[o + 12] + ox) / TILE), Math.floor((arr[o + 14] + oz) / TILE))).push(i)
         }
-        const near = {
-          matrix: new T.InstancedBufferAttribute(new Float32Array(arr.length), 16),
-          color: m.instanceColor && new T.InstancedBufferAttribute(new Float32Array(m.instanceColor.array.length), 3),
+        for (const list of groups.values()) {
+          const t = new T.InstancedMesh(m.geometry, m.material, list.length)
+          list.forEach((i, n) => {
+            t.instanceMatrix.array.set(arr.subarray(i * 16, i * 16 + 16), n * 16)
+            if (col) t.setColorAt(n, new T.Color().fromArray(col, i * 3))
+          })
+          t.computeBoundingSphere()
+          twin(m, t)
         }
-        list.push({ m, inst: true, tiles, always, near, full: { matrix: m.instanceMatrix, color: m.instanceColor, count: m.count } })
-      } else if (m.geometry.index && m.geometry.index.count > 60000) {
+      } else {
         const geo = m.geometry,
           idx = geo.index.array,
           pos = geo.attributes.position.array
-        const tiles = new Map(),
-          always = []
         for (let t = 0; t < idx.length; t += 3) {
           const a = idx[t] * 3,
             b = idx[t + 1] * 3,
             c = idx[t + 2] * 3
           const span = max(Math.abs(pos[a] - pos[b]), Math.abs(pos[a] - pos[c]), Math.abs(pos[a + 2] - pos[b + 2]), Math.abs(pos[a + 2] - pos[c + 2]))
-          if (span > TILE) {
-            always.push(t)
-            continue
-          }
-          const k = cellKey(Math.floor((pos[a] + pos[b] + pos[c]) / 3 / TILE), Math.floor((pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3 / TILE))
-          if (!tiles.has(k)) tiles.set(k, [])
-          tiles.get(k).push(t)
+          group(span > TILE ? 'all' : cellKey(Math.floor((pos[a] + pos[b] + pos[c]) / 3 / TILE), Math.floor((pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3 / TILE))).push(t)
         }
-        // each tile's triangles laid out together, so a tile is one copy
-        const order = new idx.constructor(idx.length),
-          spans = new Map()
-        let n = 0
-        for (const t of always) order.set(idx.subarray(t, t + 3), (n += 3) - 3)
-        const head = n
-        for (const [k, ts] of tiles) {
-          const s = n
-          for (const t of ts) order.set(idx.subarray(t, t + 3), (n += 3) - 3)
-          spans.set(k, [s, n - s])
+        for (const list of groups.values()) {
+          const sub = new idx.constructor(list.length * 3),
+            box = new T.Box3()
+          list.forEach((t, n) => {
+            sub.set(idx.subarray(t, t + 3), n * 3)
+            for (let k = 0; k < 3; k++) box.expandByPoint(v3.fromArray(pos, idx[t + k] * 3))
+          })
+          const g = new T.BufferGeometry()
+          // the vertex buffers are shared with the whole mesh (uploaded once); only the triangle list is its own
+          for (const [name, attr] of Object.entries(geo.attributes)) g.setAttribute(name, attr)
+          g.setIndex(new T.BufferAttribute(sub, 1))
+          g.boundingBox = box
+          g.boundingSphere = box.getBoundingSphere(new T.Sphere())
+          twin(m, new T.Mesh(g, m.material))
         }
-        list.push({ m, inst: false, order, head, spans, near: new T.BufferAttribute(new idx.constructor(idx.length), 1), full: { index: geo.index, range: { ...geo.drawRange } } })
-      }
-    })
-    culled = { list, at: null }
-  }
-  function cullAround(x, z) {
-    if (!culled) prepareCulling()
-    culled.at = [x, z]
-    const i0 = Math.floor((x - SIGHT) / TILE),
-      i1 = Math.floor((x + SIGHT) / TILE),
-      j0 = Math.floor((z - SIGHT) / TILE),
-      j1 = Math.floor((z + SIGHT) / TILE)
-    const keys = []
-    for (let i = i0; i <= i1; i++)
-      for (let j = j0; j <= j1; j++) if (hypot((i + 0.5) * TILE - x, (j + 0.5) * TILE - z) < SIGHT + TILE) keys.push(cellKey(i, j))
-    for (const e of culled.list) {
-      if (e.inst) {
-        const { m, tiles, always, near, full } = e,
-          src = full.matrix.array,
-          dst = near.matrix.array,
-          csrc = full.color?.array,
-          cdst = near.color?.array
-        let n = 0
-        const put = (i) => {
-          dst.set(src.subarray(i * 16, i * 16 + 16), n * 16)
-          if (cdst) cdst.set(csrc.subarray(i * 3, i * 3 + 3), n * 3)
-          n++
-        }
-        always.forEach(put)
-        for (const k of keys) tiles.get(k)?.forEach(put)
-        m.instanceMatrix = near.matrix
-        m.instanceColor = near.color || null
-        near.matrix.clearUpdateRanges()
-        near.matrix.addUpdateRange(0, n * 16)
-        near.matrix.needsUpdate = true
-        if (near.color) {
-          near.color.clearUpdateRanges()
-          near.color.addUpdateRange(0, n * 3)
-          near.color.needsUpdate = true
-        }
-        m.count = n
-      } else {
-        const { m, order, head, spans, near } = e,
-          dst = near.array
-        dst.set(order.subarray(0, head))
-        let n = head
-        for (const k of keys) {
-          const s = spans.get(k)
-          if (!s) continue
-          dst.set(order.subarray(s[0], s[0] + s[1]), n)
-          n += s[1]
-        }
-        near.clearUpdateRanges()
-        near.addUpdateRange(0, n)
-        near.needsUpdate = true
-        m.geometry.setIndex(near)
-        m.geometry.setDrawRange(0, n)
       }
     }
+    // they never move: placed once, then left out of the per-frame matrix updates
+    scene.add(still)
+    still.updateMatrixWorld(true)
+    still.matrixWorldAutoUpdate = false
+    tiles = { big, parts, still }
   }
-  function uncull() {
-    if (!culled?.at) return
-    for (const e of culled.list) {
-      if (e.inst) {
-        e.m.instanceMatrix = e.full.matrix
-        e.m.instanceColor = e.full.color
-        e.m.count = e.full.count
-      } else {
-        e.m.geometry.setIndex(e.full.index)
-        e.m.geometry.setDrawRange(e.full.range.start, e.full.range.count)
-      }
-    }
-    culled.at = null
+  function useTiles(on) {
+    if (on && !tiles) buildTiles()
+    if (!tiles) return
+    for (const m of tiles.big) m.visible = !on
+    tiles.still.visible = on
   }
 
   // ---- HUD: radar, speedometer with gear and rev bar, street name, buttons, touch controls ----
@@ -1921,11 +2052,13 @@ scene.add(headLamp, headLamp.target)
     <div class="top"><button id="drivesky" title="กลางวัน/แสงเย็น (N)">🌙</button><button id="drivemute" title="เสียง (M)">🔊</button><button id="drivecam" title="ระยะกล้อง (V)">🎥</button><button id="driveexit" title="ออกจากโหมดขับ (Esc)">ออก</button></div>
     <div class="keys"><b>รถ</b> W/↑ เร่ง · S/↓ เบรก/ถอย · A D เลี้ยว · Space เบรกมือ (ดริฟต์) · H แตร · F ลงรถ<br><b>เดิน</b> W A S D · Shift วิ่ง · F ขึ้นรถ · <b>กล้อง</b> ลากเมาส์มองรอบ · ล้อเมาส์/V ระยะ · C มองหลัง · R ตั้งรถ</div>
     <div class="tip"></div>
+    <div class="rush"></div>
     <div class="pads"><button data-k="left">◀</button><button data-k="right">▶</button><span></span><button data-k="hand" class="small">เบรกมือ</button><button data-a="door" class="small">ลง/ขึ้นรถ</button><button data-k="down">เบรก</button><button data-k="up">เร่ง</button></div>`
   document.body.append(hud)
   const speedEl = hud.querySelector('.speed b'),
     gearEl = hud.querySelector('.speed i'),
     rpmEl = hud.querySelector('.rpm span'),
+    rushEl = hud.querySelector('.rush'),
     placeEl = hud.querySelector('.place'),
     tipEl = hud.querySelector('.tip'),
     keysEl = hud.querySelector('.keys'),
@@ -1970,12 +2103,77 @@ scene.add(headLamp, headLamp.target)
     }
   for (const list of cellsB.values()) for (const fp of list) rcell(Math.floor((fp.x0 + fp.x1) / 2 / RG), Math.floor((fp.z0 + fp.z1) / 2 / RG)).fps.push(fp)
   const blips = town.landmarks.filter((l) => !l.inset).map((l) => ({ x: l.at[0], z: l.at[1], c: l.cat && l.cat !== 'landmark' ? '#7fb2e5' : '#ffcf4a' }))
+  // the roads, canals and buildings are drawn once into cached tiles (4 units, 192 px), at most two new
+  // tiles a frame, then each frame only turns and places the tiles: cheap at any density of buildings
+  const RT = 4,
+    RPX = 192,
+    rtiles = new Map()
+  let rbuilt = 0
+  function radarTile(i, j) {
+    const key = cellKey(i, j) + (dusk ? 'd' : '')
+    let t = rtiles.get(key)
+    if (t) {
+      rtiles.delete(key)
+      rtiles.set(key, t)
+      return t
+    }
+    if (rbuilt >= 2) return null
+    rbuilt++
+    t = document.createElement('canvas')
+    t.width = t.height = RPX
+    const g = t.getContext('2d'),
+      k = RPX / RT
+    g.setTransform(k, 0, 0, k, -i * RT * k, -j * RT * k)
+    const seen = new Set(),
+      fps = new Set(),
+      byWidth = new Map()
+    for (let a = Math.floor((i * RT - 2) / RG); a <= Math.floor(((i + 1) * RT + 2) / RG); a++)
+      for (let b = Math.floor((j * RT - 2) / RG); b <= Math.floor(((j + 1) * RT + 2) / RG); b++) {
+        const c = rgrid.get(cellKey(a, b))
+        if (!c) continue
+        c.fps.forEach((f) => fps.add(f))
+        for (const sg of c.segs) {
+          if (seen.has(sg[1])) continue
+          seen.add(sg[1])
+          const w = sg[0] + ':' + sg[1].hw.toFixed(3)
+          if (!byWidth.has(w)) byWidth.set(w, [])
+          byWidth.get(w).push(sg[1])
+        }
+      }
+    g.fillStyle = dusk ? '#334043' : '#6d7f6a'
+    g.beginPath()
+    for (const { pts } of fps) {
+      g.moveTo(pts[0][0], pts[0][1])
+      for (let n = 1; n < pts.length; n++) g.lineTo(pts[n][0], pts[n][1])
+      g.closePath()
+    }
+    g.fill()
+    g.lineCap = 'round'
+    g.lineJoin = 'round'
+    for (const kind of ['1', '0'])
+      for (const [w, segs] of byWidth) {
+        if (w[0] !== kind) continue
+        const hw = +w.slice(2)
+        g.strokeStyle = kind === '1' ? '#3c9cc4' : dusk ? '#c9c2b0' : '#f1ede2'
+        g.lineWidth = max(hw * (kind === '1' ? 1.7 : 1.5), 0.05)
+        g.beginPath()
+        for (const p of segs) {
+          g.moveTo(p.x, p.z)
+          g.lineTo(p.x + p.l * p.c, p.z - p.l * p.s)
+        }
+        g.stroke()
+      }
+    rtiles.set(key, t)
+    if (rtiles.size > 80) rtiles.delete(rtiles.keys().next().value)
+    return t
+  }
   function drawRadar(px, pz, camYaw, heading, speed) {
     const S = radar.width,
       R = S / 2,
       range = 3.4 + min(1, Math.abs(speed)) * 2.6,
       k = (R - 6) / range,
       rot = camYaw - PI / 2
+    rbuilt = 0
     rctx.setTransform(1, 0, 0, 1, 0, 0)
     rctx.clearRect(0, 0, S, S)
     rctx.save()
@@ -1988,47 +2186,11 @@ scene.add(headLamp, headLamp.target)
     rctx.rotate(rot)
     rctx.scale(k, k)
     rctx.translate(-px, -pz)
-    const seen = new Set(),
-      fps = [],
-      byWidth = new Map()
-    const n = Math.ceil(range * 1.45 / RG)
-    const ci = Math.floor(px / RG),
-      cj = Math.floor(pz / RG)
-    for (let i = ci - n; i <= ci + n; i++)
-      for (let j = cj - n; j <= cj + n; j++) {
-        const c = rgrid.get(cellKey(i, j))
-        if (!c) continue
-        fps.push(...c.fps)
-        for (const s of c.segs) {
-          if (seen.has(s[1])) continue
-          seen.add(s[1])
-          const key = s[0] + ':' + s[1].hw.toFixed(3)
-          if (!byWidth.has(key)) byWidth.set(key, [])
-          byWidth.get(key).push(s[1])
-        }
-      }
-    rctx.fillStyle = dusk ? '#334043' : '#6d7f6a'
-    rctx.beginPath()
-    for (const { pts } of fps) {
-      rctx.moveTo(pts[0][0], pts[0][1])
-      for (let i = 1; i < pts.length; i++) rctx.lineTo(pts[i][0], pts[i][1])
-      rctx.closePath()
-    }
-    rctx.fill()
-    rctx.lineCap = 'round'
-    rctx.lineJoin = 'round'
-    for (const kind of ['1', '0'])
-      for (const [key, segs] of byWidth) {
-        if (key[0] !== kind) continue
-        const hw = +key.slice(2)
-        rctx.strokeStyle = kind === '1' ? '#3c9cc4' : dusk ? '#c9c2b0' : '#f1ede2'
-        rctx.lineWidth = max(hw * (kind === '1' ? 1.7 : 1.5), 2.2 / k)
-        rctx.beginPath()
-        for (const p of segs) {
-          rctx.moveTo(p.x, p.z)
-          rctx.lineTo(p.x + p.l * p.c, p.z - p.l * p.s)
-        }
-        rctx.stroke()
+    const reach = range * 1.45
+    for (let i = Math.floor((px - reach) / RT); i <= Math.floor((px + reach) / RT); i++)
+      for (let j = Math.floor((pz - reach) / RT); j <= Math.floor((pz + reach) / RT); j++) {
+        const t = radarTile(i, j)
+        if (t) rctx.drawImage(t, i * RT, j * RT, RT, RT)
       }
     rctx.setTransform(1, 0, 0, 1, 0, 0)
     // landmarks: a dot, held on the rim when it is beyond the radar's reach
@@ -2205,6 +2367,64 @@ scene.add(headLamp, headLamp.target)
         const o = c.car.o
         if (c.car.visible && Math.abs(o.position.x - x) < 0.6 && Math.abs(o.position.z - z) < 0.6) traffic.push(o)
       }
+  }
+  // people on the pavements: knocked over when you run into them, and some dive out of the way when they
+  // see you coming at them (others freeze)
+  let people = []
+  function nearPeople(x, z) {
+    people = []
+    for (const f of [walkers, shoppers])
+      for (const u of f.units) {
+        const p = u.o.position
+        if (u.visible && Math.abs(p.x - x) < 0.7 && Math.abs(p.z - z) < 0.7) people.push(u)
+      }
+  }
+  function hitPeople(c) {
+    const sp = hypot(c.vx, c.vz)
+    if (sp < 0.02) return
+    const fx = cos(c.h),
+      fz = -sin(c.h)
+    for (const u of people) {
+      if (u.knock && !u.knock.dive) continue
+      const p = u.o.position,
+        dx = p.x - c.x,
+        dz = p.z - c.z,
+        along = dx * fx + dz * fz,
+        across = -dx * fz + dz * fx
+      if (Math.abs(along) > HL + 0.014 || Math.abs(across) > HW + 0.014) continue
+      // thrown along with the car and a little out to the side it was struck on
+      const side = Math.sign(across) || 1,
+        vx = c.vx * 0.9 - fz * side * sp * 0.35,
+        vz = c.vz * 0.9 + fx * side * sp * 0.35
+      u.knock = { t0: time, x: p.x, y: p.y, z: p.z, vx, vz, a: atan2(vz, -vx), lie: 2.6, hop: min(0.05, sp * 0.06), dive: false }
+      c.vx *= 0.92
+      c.vz *= 0.92
+      shake = min(1, shake + 0.25)
+      bump(min(0.3, 0.06 + sp * 0.2))
+    }
+  }
+  function dodge(c) {
+    const sp = hypot(c.vx, c.vz)
+    if (sp < 0.12) return
+    const ux = c.vx / sp,
+      uz = c.vz / sp
+    for (const u of people) {
+      if (u.knock || u.saw > time - 3) continue
+      const p = u.o.position,
+        dx = p.x - c.x,
+        dz = p.z - c.z,
+        ahead = dx * ux + dz * uz,
+        across = -dx * uz + dz * ux,
+        ttc = (ahead - HL) / sp
+      if (ahead < 0 || Math.abs(across) > HW + 0.03 || ttc > 0.9 || ttc < 0.12) continue
+      u.saw = time
+      if (Math.random() < 0.35) continue
+      // a dive to its own side of your path, face first
+      const side = across >= 0 ? 1 : -1,
+        vx = -uz * side * 0.26,
+        vz = ux * side * 0.26
+      u.knock = { t0: time, x: p.x, y: p.y, z: p.z, vx, vz, a: atan2(-vz, vx), lie: 1.2, hop: 0.012, dive: true }
+    }
   }
   // the traffic waits behind you instead of driving through you
   yieldTo = (c) => {
@@ -2479,7 +2699,8 @@ scene.add(headLamp, headLamp.target)
     const road = roads[best.ri],
       [x, z, a] = road.at(nearest(road, [px, pz]))
     const side = town.roadOneway?.[best.ri] ? 0 : roadW(best.ri)[1] * 0.25
-    return { x: x + sin(a) * side, z: z + cos(a) * side, h: a }
+    // in the left lane, as traffic keeps left
+    return { x: x - sin(a) * side, z: z - cos(a) * side, h: a }
   }
   const saved = {}
   function shadowSize(n) {
@@ -2497,17 +2718,37 @@ scene.add(headLamp, headLamp.target)
     if (!s) return
     pause(false)
     startAudio()
-    drive = { mode: 'car', body: newCar(s.x, s.z, s.h), walker: null, camYaw: s.h, cam: null, fov: 60, acc: 0, last: performance.now(), dusk: null, frames: [], radarAt: 0, whereAt: 0 }
+    drive = {
+      mode: 'car',
+      body: newCar(s.x, s.z, s.h),
+      walker: null,
+      camYaw: s.h,
+      camY: null,
+      reach: null,
+      slope: 0,
+      fov: 60,
+      acc: 0,
+      last: performance.now(),
+      dusk: null,
+      frame: 0,
+      perf: { frames: [], bad: new Set(), at: performance.now() },
+      shown: {},
+    }
+    focus = [s.x, s.z, 28]
     ride.root.visible = true
     look.yaw = look.pitch = 0
     // tight, sharp shadows that follow you
+    const sd = sun.position.clone().normalize(),
+      right = new T.Vector3(0, 1, 0).cross(sd).normalize()
     Object.assign(saved, {
       sun: sun.position.clone(),
       target: sun.target.position.clone(),
       cam: { ...sun.shadow.camera },
       bias: sun.shadow.bias,
       normalBias: sun.shadow.normalBias,
-      ratio: renderer.getPixelRatio(),
+      sd,
+      right,
+      upL: sd.clone().cross(right),
     })
     if (!sun.target.parent) scene.add(sun.target)
     // the shadow box is small now, so a quarter of the texels still gives sharper shadows than the map view
@@ -2519,7 +2760,12 @@ scene.add(headLamp, headLamp.target)
     glowMat.needsUpdate = true
     quality = pinned ?? min(1.5, devicePixelRatio)
     renderer.setPixelRatio(quality)
-    cullAround(s.x, s.z)
+    useTiles(true)
+    drive.dusk = dusk
+    atmosphere()
+    // the fog and the new objects need their shaders built: all of it now, at the click, instead of in
+    // the middle of the first seconds of driving
+    renderer.compile(scene, chase)
     document.body.classList.add('driving')
     keysEl.classList.add('show')
     setTimeout(() => drive && keysEl.classList.remove('show'), 9000)
@@ -2533,6 +2779,7 @@ scene.add(headLamp, headLamp.target)
     const { x, z } = drive.mode === 'car' ? drive.body : drive.walker,
       yaw = drive.camYaw
     drive = null
+    focus = null
     keys.clear()
     ride.root.visible = me.root.visible = false
     headLamp.intensity = 0
@@ -2549,7 +2796,7 @@ scene.add(headLamp, headLamp.target)
     glowMat.sizeAttenuation = false
     glowMat.needsUpdate = true
     renderer.setPixelRatio(min(2, devicePixelRatio))
-    uncull()
+    useTiles(false)
     audio?.ctx.suspend()
     document.body.classList.remove('driving')
     tip('', 0)
@@ -2600,48 +2847,66 @@ scene.add(headLamp, headLamp.target)
         traffic: Math.min(9, ...traffic.map((o) => hypot(o.position.x - drive.body.x, o.position.z - drive.body.z))),
         slip: drive.body.slip,
         walker: drive.walker && { x: drive.walker.x, z: drive.walker.z, v: drive.walker.v },
-        drawn: culled?.list.map((e) => (e.inst ? e.m.count : e.m.geometry.drawRange.count)),
+        tiles: tiles?.parts.length,
+        people: people.length,
+        knocked: [walkers, shoppers].reduce((n, f) => n + f.units.filter((u) => u.knock && !u.knock.dive).length, 0),
+        dived: [walkers, shoppers].reduce((n, f) => n + f.units.filter((u) => u.knock?.dive).length, 0),
       },
     probe: (x, z) => ({ building: !!buildingAt(x, z), wet: wet(x, z), road: onRoad(x, z), outside: outside(x, z) }),
+    near: () => people.map((u) => [u.o.position.x, u.o.position.z, u.o.rotation.y]),
+    place: (x, z, h) => {
+      if (!drive) return
+      Object.assign(drive.body, newCar(x, z, h))
+      drive.camYaw = h
+      drive.reach = drive.camY = null
+    },
     quality: (r) => {
       pinned = r
       if (drive) renderer.setPixelRatio((quality = r))
     },
   }
   window.driveStep = function driveStep(step) {
-    const d = drive,
-      now = performance.now(),
-      frameDt = step ?? min(0.1, (now - d.last) / 1000)
+    const d = drive
+    // the frame's own timestamp (the same for everything drawn in it), not the moment this code happens to
+    // run, which wobbles with the work done before it and shows as a jitter in the motion
+    const now = step ? performance.now() : frameMs || performance.now(),
+      frameDt = step ?? clamp((now - d.last) / 1000, 0, 0.1)
     d.last = now
+    // smoothing that behaves the same at any frame rate
+    const ease = (k) => 1 - Math.exp(-k * frameDt)
     if (d.dusk !== dusk) {
       d.dusk = dusk
       atmosphere()
     }
     const c = d.body
-    if (!d.radarAt) nearTraffic(d.mode === 'foot' ? d.walker.x : c.x, d.mode === 'foot' ? d.walker.z : c.z)
+    d.frame++
+    if (d.frame % 3 === 1) nearTraffic(d.mode === 'foot' ? d.walker.x : c.x, d.mode === 'foot' ? d.walker.z : c.z)
+    nearPeople(c.x, c.z)
     d.acc += frameDt
     let n = 0
     while (d.acc >= STEP && n < 40) {
       c.prev = [c.x, c.z, c.h]
       if (d.walker) d.walker.prev = [d.walker.x, d.walker.z, d.walker.h]
       carStep(c, STEP)
+      if (people.length) hitPeople(c)
       if (d.mode === 'foot') footStep(d.walker, STEP, d.camYaw)
       d.acc -= STEP
       n++
     }
     if (n === 40) d.acc = 0
+    if (people.length && d.mode === 'car') dodge(c)
     const t = c.prev ? clamp(d.acc / STEP, 0, 1) : 1
     const ip = (o) => (o.prev ? [mix(o.prev[0], o.x, t), mix(o.prev[1], o.z, t), lerpAngle(o.prev[2], o.h, t)] : [o.x, o.z, o.h])
     const [x, z, h] = ip(c)
-    // the car on the ground, pitched along the slope, the body on its springs
+    // the car on the ground, pitched along the slope (both eased: no snap at a kerb), the body on its springs
     const gy = groundY(x, z, c.road)
-    c.y += (gy - c.y) * min(1, frameDt * 14)
+    c.y += (gy - c.y) * ease(14)
     const fx = cos(h),
       fz = -sin(h)
-    const slope = atan2(groundY(x + fx * 0.05, z + fz * 0.05, c.road) - groundY(x - fx * 0.05, z - fz * 0.05, c.road), 0.1)
+    d.slope += (atan2(groundY(x + fx * 0.05, z + fz * 0.05, c.road) - groundY(x - fx * 0.05, z - fz * 0.05, c.road), 0.1) - d.slope) * ease(12)
     const o = ride.root
     o.position.set(x, c.y, z)
-    o.rotation.set(0, h, slope, 'YXZ')
+    o.rotation.set(0, h, d.slope, 'YXZ')
     ride.body.rotation.set(c.roll, 0, c.pitch)
     for (const w of ride.wheels) {
       w.spin.rotation.z = c.spin
@@ -2679,15 +2944,19 @@ scene.add(headLamp, headLamp.target)
       if (close !== d.close) tip(close ? 'กด F เพื่อขึ้นรถ' : '', 0)
       d.close = close
     } else if (d.close) d.close = tip('', 0)
-    // camera: behind you, swinging round after the way you move; a drag looks around and drifts back
+    focus[0] = px
+    focus[1] = pz
+    // camera: behind you, swinging round after the way you move; a drag looks around and drifts back.
+    // Placed straight from the smoothed angle and distance (no second chase of its own position, which lags
+    // by a different amount each frame and makes the car wobble on screen)
     const speed = d.mode === 'car' ? hypot(c.vx, c.vz) : d.walker.v
     const moving = d.mode === 'car' ? speed > 0.05 : speed > 0.01
     let aim = ph
     if (d.mode === 'car' && speed > 0.15 && c.vx * fx + c.vz * fz > 0) aim = lerpAngle(h, atan2(-c.vz, c.vx), 0.5)
-    if (d.mode === 'car' || moving) d.camYaw = lerpAngle(d.camYaw, aim, min(1, frameDt * (d.mode === 'car' ? 2.5 + speed * 3 : 1.6)))
+    if (d.mode === 'car' || moving) d.camYaw = lerpAngle(d.camYaw, aim, ease(d.mode === 'car' ? 2.5 + speed * 3 : 1.6))
     if (!look.drag && performance.now() - look.at > 1500 && moving) {
-      look.yaw *= Math.exp(-frameDt * 2)
-      look.pitch *= Math.exp(-frameDt * 2)
+      look.yaw *= 1 - ease(2)
+      look.pitch *= 1 - ease(2)
     }
     const lookBack = keys.has('back') ? PI : 0
     const yaw = d.camYaw + look.yaw + lookBack
@@ -2695,7 +2964,7 @@ scene.add(headLamp, headLamp.target)
     const dist = hypot(back0, up0) * camZoom * (d.mode === 'car' ? 1 + speed * 0.12 : 1),
       pitch = clamp(atan2(up0, back0) + look.pitch, -0.1, 1.35)
     const pivotY = (d.mode === 'car' ? c.y : groundY(px, pz)) + (d.mode === 'car' ? 0.045 : 0.04)
-    // pulled in when a building stands between you and the camera, kept above the ground
+    // pulled in (quickly, not in one jump) when a building stands between you and the camera
     let reach = dist
     for (let k = 1; k <= 10; k++) {
       const r = (dist * k) / 10,
@@ -2708,24 +2977,25 @@ scene.add(headLamp, headLamp.target)
         break
       }
     }
-    d.reach = d.reach == null ? reach : reach < d.reach ? reach : mix(d.reach, reach, min(1, frameDt * 2))
+    d.reach = d.reach == null ? reach : d.reach + (reach - d.reach) * ease(reach < d.reach ? 22 : 2.5)
     const cx = px - cos(yaw) * cos(pitch) * d.reach,
       cz = pz + sin(yaw) * cos(pitch) * d.reach
-    let cy = pivotY + sin(pitch) * d.reach
-    cy = max(cy, max(0, meshAt(cx, cz)) + 0.012)
-    camPos.set(cx, cy, cz)
-    if (!d.cam) d.cam = camPos.clone()
-    d.cam.lerp(camPos, min(1, frameDt * 18))
-    shake *= Math.exp(-frameDt * 5)
-    const rumble = d.mode === 'car' && !c.road ? speed * 0.004 : 0
-    chase.position.copy(d.cam)
-    chase.position.x += (Math.random() - 0.5) * (shake * 0.012 + rumble)
-    chase.position.y += (Math.random() - 0.5) * (shake * 0.012 + rumble)
+    const cy = max(pivotY + sin(pitch) * d.reach, max(0, meshAt(cx, cz)) + 0.012)
+    d.camY = d.camY == null ? cy : d.camY + (cy - d.camY) * ease(12)
+    // a knock on impact; a soft, smooth rumble on rough ground (not random per frame)
+    shake *= 1 - ease(5)
+    const rumble = d.mode === 'car' && !c.road ? min(speed, 1) * 0.0012 : 0,
+      tt = now / 1000
+    chase.position.set(
+      cx + (Math.random() - 0.5) * shake * 0.012,
+      d.camY + (Math.random() - 0.5) * shake * 0.012 + (sin(tt * 37) + sin(tt * 23.7)) * rumble,
+      cz,
+    )
     v3.set(px + cos(yaw) * 0.08, pivotY + 0.008, pz - sin(yaw) * 0.08)
     chase.lookAt(v3)
     // wider on a tall (portrait) screen, and opening up with speed
     const portrait = clamp((1 - innerWidth / innerHeight) * 26, 0, 16)
-    d.fov = mix(d.fov, 58 + portrait + (d.mode === 'car' ? min(1, speed / 1.1) * 16 : 0), min(1, frameDt * 3))
+    d.fov += (58 + portrait + (d.mode === 'car' ? min(1, speed / 1.1) * 16 : 0) - d.fov) * ease(3)
     chase.fov = d.fov
     chase.aspect = innerWidth / innerHeight
     chase.updateProjectionMatrix()
@@ -2735,11 +3005,9 @@ scene.add(headLamp, headLamp.target)
     // the sun and its shadow follow you: a small box, so shadows close by are sharp (snapped to the
     // shadow map's texels so they do not shimmer as you move)
     const SB = 4.5,
-      sd = saved.sun.clone().normalize()
-    v3.set(px + cos(yaw) * 2, 0, pz - sin(yaw) * 2)
-    const right = new T.Vector3(0, 1, 0).cross(sd).normalize(),
-      upL = sd.clone().cross(right),
+      { sd, right, upL } = saved,
       texel = (2 * SB) / sun.shadow.mapSize.x
+    v3.set(px + cos(yaw) * 2, 0, pz - sin(yaw) * 2)
     const ru = Math.round(v3.dot(right) / texel) * texel,
       rv = Math.round(v3.dot(upL) / texel) * texel,
       rw = v3.dot(sd)
@@ -2747,38 +3015,54 @@ scene.add(headLamp, headLamp.target)
     sun.target.position.copy(v3)
     sun.position.copy(v3).addScaledVector(sd, 30)
     sun.target.updateMatrixWorld()
-    Object.assign(sun.shadow.camera, { left: -SB, right: SB, top: SB, bottom: -SB, near: 1, far: 60 })
-    sun.shadow.camera.updateProjectionMatrix()
+    const sc = sun.shadow.camera
+    if (sc.right !== SB) {
+      Object.assign(sc, { left: -SB, right: SB, top: SB, bottom: -SB, near: 1, far: 60 })
+      sc.updateProjectionMatrix()
+    }
     // lamp glows sized in metres now that the view is in perspective
     glowMat.size = 0.2
-    // what is drawn: the tiles around you, refreshed as you move
-    if (culled?.at && hypot(culled.at[0] - px, culled.at[1] - pz) > 3) cullAround(px, pz)
     // the map below follows you (for the labels and for when you leave)
     view.x = px
     view.z = pz
     view.yaw = PI / 2 - yaw
     // sound
     sound(c.rpm, d.mode === 'car' ? c.load : 0, d.mode === 'car' ? c.slip : 0, speed, keys.has('horn'), d.mode === 'car')
-    // HUD
-    const kmh = Math.round(speed * MPU * 3.6)
-    speedEl.textContent = kmh
-    const reversing = c.vx * fx + c.vz * fz < -0.01
-    gearEl.textContent = d.mode !== 'car' ? (keys.has('run') ? 'วิ่ง' : 'เดิน') : reversing ? 'R' : kmh === 0 ? 'N' : String(c.gear + 1)
-    rpmEl.style.width = (d.mode === 'car' ? clamp((c.rpm - 600) / 6600, 0, 1) * 100 : 0) + '%'
-    rpmEl.classList.toggle('red', c.rpm > 6300)
-    document.body.style.setProperty('--rush', clamp((speed - 0.5) / 0.6, 0, 1).toFixed(2))
-    d.radarAt = (d.radarAt + 1) % 3
-    if (!d.radarAt) drawRadar(px, pz, yaw - lookBack, ph, speed)
-    if ((d.whereAt = (d.whereAt + 1) % 20) === 0) whereAmI(px, pz)
-    // keep it smooth: lower the resolution a little when frames take too long, raise it when there is room
+    // HUD: written only when a value changes (each write makes the page redo its styles)
+    const kmh = Math.round(speed * MPU * 3.6),
+      reversing = c.vx * fx + c.vz * fz < -0.01,
+      gear = d.mode !== 'car' ? (keys.has('run') ? 'วิ่ง' : 'เดิน') : reversing ? 'R' : kmh === 0 ? 'N' : String(c.gear + 1),
+      rpm = d.mode === 'car' ? Math.round(clamp((c.rpm - 600) / 6600, 0, 1) * 50) / 50 : 0,
+      rush = Math.round(clamp((speed - 0.5) / 0.6, 0, 1) * 20) / 20
+    const shown = d.shown
+    if (shown.kmh !== kmh) speedEl.textContent = shown.kmh = kmh
+    if (shown.gear !== gear) gearEl.textContent = shown.gear = gear
+    if (shown.rpm !== rpm) {
+      rpmEl.style.transform = `scaleX(${(shown.rpm = rpm)})`
+      rpmEl.classList.toggle('red', rpm > 0.86)
+    }
+    if (shown.rush !== rush) rushEl.style.opacity = 0.35 + (shown.rush = rush) * 0.65
+    drawRadar(px, pz, yaw - lookBack, ph, speed)
+    if (d.frame % 20 === 0) whereAmI(px, pz)
+    // keep it smooth: lower the resolution a step when frames are slow for a while (the median of a second,
+    // so one odd hitch does not count), and try a step up only after a long smooth stretch and never back
+    // to a level that was already too slow, so it does not see-saw (each change also costs a frame)
     if (!step && pinned == null) {
-      d.frames.push(frameDt)
-      if (d.frames.length >= 45) {
-        const avg = d.frames.reduce((s, v) => s + v, 0) / d.frames.length
-        d.frames.length = 0
-        const best = min(1.5, devicePixelRatio)
-        if (avg > 1 / 42 && quality > 0.75) renderer.setPixelRatio((quality = max(0.75, quality - 0.25)))
-        else if (avg < 1 / 57 && quality < best) renderer.setPixelRatio((quality = min(best, quality + 0.25)))
+      const pf = d.perf
+      pf.frames.push(frameDt)
+      if (pf.frames.length >= 60) {
+        const med = pf.frames.sort((a, b) => a - b)[30]
+        pf.frames.length = 0
+        const best = min(1.5, devicePixelRatio),
+          since = now - pf.at
+        if (med > 1 / 45 && quality > 0.75 && since > 1500) {
+          pf.bad.add(quality)
+          renderer.setPixelRatio((quality = max(0.75, quality - 0.25)))
+          pf.at = now
+        } else if (med < 1 / 58 && quality < best && !pf.bad.has(quality + 0.25) && since > 6000) {
+          renderer.setPixelRatio((quality = min(best, quality + 0.25)))
+          pf.at = now
+        }
       }
     }
   }

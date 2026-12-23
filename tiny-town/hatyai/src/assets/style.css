@@ -525,15 +525,15 @@ main {
 .driving #stop {
   display: none !important;
 }
-/* speed haze at the edges */
-.driving::after {
-  content: '';
+/* speed haze at the edges (its own layer: changing it does not restyle the page) */
+#drivehud .rush {
   position: fixed;
   inset: 0;
   z-index: 1;
   pointer-events: none;
   background: radial-gradient(ellipse at center, transparent 55%, #0d0b0866 100%);
-  opacity: calc(0.35 + var(--rush, 0) * 0.65);
+  opacity: 0.35;
+  will-change: opacity;
 }
 #radar {
   position: fixed;
@@ -591,7 +591,9 @@ main {
 #drivehud .rpm span {
   display: block;
   height: 100%;
-  width: 0;
+  width: 100%;
+  transform: scaleX(0);
+  transform-origin: left;
   background: linear-gradient(90deg, #6fe08a, #ffd34d 70%, #ff5533);
 }
 #drivehud .rpm span.red {
