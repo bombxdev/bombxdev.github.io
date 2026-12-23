@@ -58,9 +58,14 @@ export function layout(data) {
       fail(k + ' must be an array of objects placed on the board')
     extras[k] = v
   }
-  for (const o of extras.overpasses)
-    if (!Number.isInteger(o.road) || !roads[o.road] || !inside(o.from) || !inside(o.to))
-      fail('Each overpass needs road index, from and to on the board')
+  // where the bridge begins and ends: two points on the board (from, to), or two distances along its road (n)
+  const stretch = (o) => Array.isArray(o.n) && o.n.length === 2 && o.n.every((v) => Number.isFinite(v) && v >= 0) && o.n[0] < o.n[1]
+  for (const o of extras.overpasses) {
+    if (!Number.isInteger(o.road) || !roads[o.road] || !(stretch(o) || (inside(o.from) && inside(o.to))))
+      fail('Each overpass needs road index, and from and to on the board or n (two distances along the road)')
+    if (o.pair !== undefined && extras.overpasses.find((p) => p.road === o.pair)?.pair !== o.road)
+      fail('The two carriageways of a bridge must name each other as pair')
+  }
   if (input.cityRadius !== undefined && !Number.isFinite(input.cityRadius)) fail('cityRadius must be a number')
   if (input.detail !== undefined && !(input.detail >= 0.2 && input.detail <= 1)) fail('detail must be 0.2-1')
   if (input.cityCenter !== undefined && !inside(input.cityCenter)) fail('cityCenter must be on the board')
