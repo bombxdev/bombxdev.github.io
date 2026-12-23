@@ -262,7 +262,7 @@ def main():
         groups.setdefault((name or '#' + cls, cls, t.get('oneway') == 'yes'), []).append(w)
         if t.get('bridge') and t.get('layer', '0') not in ('0', '-1') and cls != 'minor':
             pts = [proj(p['lon'], p['lat']) for p in w['geometry']]
-            if length(pts) > 4 and not any(nm == name and math.hypot(pa[0] - pts[-1][0], pa[1] - pts[-1][1]) < 1.5 for nm, pa, _ in long_bridges):
+            if length(pts) > 4:
                 long_bridges.append((name, pts[0], pts[-1]))
 
     # a one-way way with an opposite one-way of the same road close beside it is one carriageway of a divided
@@ -339,25 +339,67 @@ def main():
             if len(piece) >= 2 and length(piece) > 12:
                 rails.append(piece)
 
-    # elevated road spans: long road bridges that cross the railway
+    # elevated road spans: long road bridges that cross the railway, each carriageway on its own. OSM's bridge way
+    # is the structure itself; the ramp runs on along the road at both ends (BANK), but it has to be back on the
+    # ground by the next junction at street level
+    BANK, RAMP, HEIGHT = 1.0, 4.0, 0.22
     def crosses(p1, p2, p3, p4):
         d = lambda a, b, c: (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
         return d(p1, p2, p3) * d(p1, p2, p4) < 0 and d(p3, p4, p1) * d(p3, p4, p2) < 0
     def near_rail(a, b):
         return any(crosses(a, b, r[i - 1], r[i]) for r in rails for i in range(1, len(r)))
+    def along(q, r):
+        """(distance of q from the line r, how far along r that is)"""
+        best, s = (1e9, 0), 0
+        for (ax, az), (bx, bz) in zip(r, r[1:]):
+            l = math.hypot(bx - ax, bz - az)
+            if l:
+                u = max(0, min(l, ((q[0] - ax) * (bx - ax) + (q[1] - az) * (bz - az)) / l))
+                best = min(best, (math.hypot(q[0] - ax - (bx - ax) * u / l, q[1] - az - (bz - az) * u / l), s + u))
+            s += l
+        return best
+    def point(r, n):
+        for (ax, az), (bx, bz) in zip(r, r[1:]):
+            l = math.hypot(bx - ax, bz - az)
+            if n <= l:
+                return [ax + (bx - ax) * n / l, az + (bz - az) * n / l]
+            n -= l
+        return r[-1]
     overpasses = []
     for name, a, b in long_bridges:
         if not near_rail(a, b):
             continue
-        best = None
-        for i, r in enumerate(roads):
-            if road_names[i] != name:
+        d, i = min((along(a, r)[0] + along(b, r)[0], i) for i, r in enumerate(roads) if road_names[i] == name)
+        if d > 0.5 or any(o['road'] == i for o in overpasses):
+            continue
+        n0, n1 = sorted((along(a, roads[i])[1], along(b, roads[i])[1]))
+        mid = (n0 + n1) / 2
+        lo, hi = max(0.25, n0 - BANK), min(length(roads[i]) - 0.25, n1 + BANK)
+        for j, r in enumerate(roads):
+            for q in r if j != i else ():
+                d, n = along(q, roads[i])
+                if d < 0.04 and lo - 0.3 < n <= n0 + 0.1:
+                    lo = max(lo, n + 0.25)
+                if d < 0.04 and n1 - 0.1 <= n < hi + 0.3:
+                    hi = min(hi, n - 0.25)
+        overpasses.append({'road': i, 'n': [lo, hi], 'height': HEIGHT, 'ramp': RAMP,
+                           # half widths of the deck, left and right of the road's middle: about true to life (the
+                           # streets on the ground are drawn wider than that), so the streets beside the ramps stay open
+                           'half': [0.115, 0.1] if road_oneway[i] == 2 else [0.112, 0.112],
+                           'name': 'สะพานข้ามทางรถไฟ ' + th_name(name)})
+    # the two carriageways of one bridge share a deck: the same ramps, seen from either side
+    for o in overpasses:
+        for q in overpasses:
+            if q is o or q['name'] != o['name'] or 'pair' in o or 'pair' in q:
                 continue
-            d = line_dist(a, r) + line_dist(b, r)
-            if best is None or d < best[0]:
-                best = (d, i)
-        if best and best[0] < 3 and not any(o['road'] == best[1] for o in overpasses):
-            overpasses.append({'road': best[1], 'from': a, 'to': b, 'height': 0.22, 'name': 'สะพานข้ามทางรถไฟ ' + th_name(name)})
+            ends = sorted(along(point(roads[q['road']], n), roads[o['road']])[1] for n in q['n'])
+            o['n'] = [max(o['n'][0], ends[0]), min(o['n'][1], ends[1])]
+            q['n'] = sorted(along(point(roads[o['road']], n), roads[q['road']])[1] for n in o['n'])
+            o['pair'], q['pair'] = q['road'], o['road']
+            q['name'] = ''
+    for o in overpasses:
+        o['n'] = [round(v, 2) for v in o['n']]
+        print('overpass on road', o['road'], o['name'] or '(other carriageway)', 'from', o['n'][0], 'to', o['n'][1], 'of', round(length(roads[o['road']]), 1))
 
     # terrain: SRTM metres on a 1-unit grid, true vertical scale above the town floor
     dem = json.load(open(dem_src))
@@ -416,7 +458,7 @@ def main():
             {'kind': 'central', 'name': 'เซ็นทรัล หาดใหญ่', 'caption': 'ถนนกาญจนวณิชย์ ทางใต้ของเมือง', 'at': P(100.48349, 6.99189)},
             {'kind': 'chuechang', 'name': 'วัดฉื่อฉาง', 'caption': 'วัดจีนนิกาย ตึกขาวกรุกระเบื้องเซรามิก หลังคาแดงซ้อนชั้น ประตูเขียว ถนนศุภสารรังสรรค์', 'at': P(100.47212, 7.00868), 'yaw': 7.6},
             {'kind': 'reclining', 'name': 'วัดหาดใหญ่ใน', 'caption': 'พระพุทธหัตถมงคล (พระนอน) ฝั่งตะวันตกคลองอู่ตะเภา', 'at': P(100.4536, 7.00364)},
-            {'kind': 'stadium', 'name': 'สนามกีฬาจิระนคร', 'caption': 'เหนือวงเวียนน้ำพุ', 'at': P(100.47178, 7.02034)},
+            {'kind': 'stadium', 'name': 'สนามกีฬาจิระนคร', 'caption': 'เหนือวงเวียนน้ำพุ', 'at': P(100.471806, 7.020231), 'yaw': -83.5},
             {'kind': 'university', 'name': 'มหาวิทยาลัยสงขลานครินทร์', 'caption': 'ม.อ. วิทยาเขตหาดใหญ่ ริมอ่างเก็บน้ำ', 'at': P(100.49727, 7.00925)},
             {'kind': 'buddha', 'name': 'พระพุทธมงคลมหาราช', 'caption': 'บนเขาในสวนสาธารณะเทศบาลนครหาดใหญ่ มีกระเช้าลอยฟ้า', 'at': P(100.51089, 7.04132), 'cable': P(100.5040, 7.0428)},
             {'kind': 'floating', 'name': 'ตลาดน้ำคลองแห', 'caption': 'ริมคลองแห ทางเหนือของเมือง', 'at': P(100.4738, 7.04617)},
@@ -429,7 +471,7 @@ def main():
     fine = lambda lon, lat: [(lon - ORIGIN[0]) * kx, (ORIGIN[1] - lat) * kz]
     # model size: board units per model unit (clock tower ~20 m, Buddha statue 19.9 m on its base,
     # reclining Buddha hall ~50 m, roundabout island ~30 m, stadium track ~170 m)
-    MODEL_SCALE = {'clocktower': 0.05, 'buddha': 0.1, 'reclining': 0.14, 'fountain': 0.095, 'floating': 0.16, 'stadium': 0.43}
+    MODEL_SCALE = {'clocktower': 0.05, 'buddha': 0.1, 'reclining': 0.14, 'fountain': 0.095, 'floating': 0.16, 'stadium': 0.36}
     # landmarks are places to visit; other modelled buildings are labelled under their place category
     NOT_SIGHTS = {'police': 'gov', 'hospital': 'hospital', 'school': 'school', 'university': 'school', 'bus': 'transit',
                   'station': 'transit', 'mall': 'mall', 'central': 'mall', 'stadium': 'gov'}

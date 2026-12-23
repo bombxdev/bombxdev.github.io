@@ -44,6 +44,14 @@ async function main() {
       (await read('assets/scene.js')) +
       '\n' +
       (await read('assets/motion.js')) +
+      '\n' +
+      (await read('assets/traffic.js')) +
+      '\n' +
+      (await read('assets/pack.js')) +
+      '\n' +
+      (await read('assets/pacer.js')) +
+      '\n' +
+      (await read('assets/drive.js')) +
       '\n</script></body>'
   }
   await writeFile(output, result, { flag: 'wx' })
