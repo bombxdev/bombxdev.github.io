@@ -750,6 +750,20 @@ function addDent(u, x, y, z, dx, dy, dz, r, deep) {
   }
   dentTable.needsUpdate = true
 }
+// how far the metal under your feet has been trodden in, in units of the board (the shader below does the same sum)
+function troddenAt(u, x, z) {
+  if (!(u.dentRow >= 0)) return 0
+  const a = dentTable.image.data,
+    k = 1 / u.kind.scale
+  let deep = 0
+  for (let i = 0; i < u.dents; i++) {
+    const o = (u.dentRow * DENTS * 2 + i * 2) * 4
+    if (a[o + 5] > -0.9) continue // (only those from above)
+    const f = min(1, hypot(a[o] - x * k, a[o + 2] - z * k) / a[o + 3])
+    deep += a[o + 7] * (1 - f * f * (3 - 2 * f))
+  }
+  return deep * u.kind.scale
+}
 // ---- the one material of everything that moves ----
 const LAMP = { brake: 1, left: 2, right: 4, back: 8, dusk: 16, dead: 32 }
 const movingVertex = `

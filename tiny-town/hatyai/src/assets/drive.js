@@ -369,7 +369,7 @@ scene.add(headLamp, headLamp.target)
     <div class="place"><div class="street"><b></b><em></em></div><small></small><div class="next"><i>แยกหน้า</i><b></b><span></span></div></div>
     <div class="speed"><b>0</b><small>กม./ชม.</small><i>1</i><span class="rpm"><span></span></span></div>
     <div class="top"><button id="drivefull" title="เต็มจอ">${icon('full')}</button><button id="driveperf" title="ความลื่นของภาพ (P)">📶</button><button id="drivesky" title="กลางวัน/แสงเย็น (N)">🌙</button><button id="drivemute" title="เสียง (M)">🔊</button><button id="drivecam" title="ระยะกล้อง (V)">🎥</button><button id="driveexit" title="ออกจากโหมดขับ (Esc)">ออก</button></div>
-    <div class="keys"><b>รถ</b> W/↑ เร่ง · S/↓ เบรก/ถอย · A D เลี้ยว · Space เบรกมือ (ดริฟต์) · E แตร · R ซ่อม/ตั้งรถ<br><b>F</b> ลงรถ / ขึ้นรถ (คันไหนก็ได้ที่ยืนใกล้ ๆ)<br><b>เดิน</b> W A S D · Shift วิ่ง · Space กระโดด · E ต่อย · Q เตะ · R เรียกรถมาหา<br><b>กล้อง</b> คลิกแล้วเลื่อนเมาส์มองรอบ (Esc ปล่อยเมาส์) · ล้อเมาส์/V ระยะ · C มองหลัง · P ดูความลื่น</div>
+    <div class="keys"><b>รถ</b> W/↑ เร่ง · S/↓ เบรก/ถอย · A D เลี้ยว · Space เบรกมือ (ดริฟต์) · E แตร · R ซ่อม/ตั้งรถ<br><b>F</b> ลงรถ / ขึ้นรถ (คันไหนก็ได้ที่ยืนใกล้ ๆ)<br><b>เดิน</b> W A S D · Shift วิ่ง · Space กระโดด / ปีนขึ้นรถ · E ต่อย · Q เตะ (บนหลังคา: กระทืบ) · R เรียกรถมาหา<br><b>กล้อง</b> คลิกแล้วเลื่อนเมาส์มองรอบ (Esc ปล่อยเมาส์) · ล้อเมาส์/V ระยะ · C มองหลัง · P ดูความลื่น</div>
     <div class="perf"></div>
     <div class="tip"></div>
     <div class="rush"></div>
@@ -1263,7 +1263,7 @@ scene.add(headLamp, headLamp.target)
         u = dx * c - dz * s,
         w = dx * s + dz * c
       if (Math.abs(u) >= b.long || Math.abs(w) >= b.wide) continue
-      const top = b.g - p.y + topAt(b.unit.kind, u, w)
+      const top = b.g - p.y + topAt(b.unit.kind, u, w) - troddenAt(b.unit, u, w)
       if (top > p.air + STEP_ON) under.wall = b
       else if (!b.unit.kind.thin && top + (b.unit === mine ? 0.02 : 0) > best) {
         // (of two that touch you stay on the one you are on)
@@ -1643,7 +1643,13 @@ scene.add(headLamp, headLamp.target)
       me.lean *= 1 - min(1, dt * 8)
       return
     }
-    if (inAir(p) && !p.blow) {
+    if (p.blow?.name === 'stamp') {
+      // the knee comes up, and the foot down on the metal
+      const f = p.blow.t / p.blow.hit,
+        knee = f < 0.68 ? ease3(f / 0.68) : max(0, 1 - (f - 0.68) / 0.32)
+      me.swing = 0.62 * knee
+      me.lift = 1.25 * knee
+    } else if (inAir(p) && !p.blow) {
       me.swing += (0.55 - me.swing) * min(1, dt * 14)
       me.lift += (0.8 - me.lift) * min(1, dt * 14)
     } else {
@@ -1653,15 +1659,16 @@ scene.add(headLamp, headLamp.target)
     }
     // (into a punch you lean forward, from a kick back)
     const blow = p.blow
-    me.blow = blow ? blow.pose + min(0.999, blow.t / blow.long) : 0
-    me.pitch += ((blow ? (blow.t > blow.long * 0.7 ? 0 : blow.name === 'kick' ? 0.13 : -0.13) : -0.03 * (p.v / WALK > 0.3) - 0.17 * k) - me.pitch) * min(1, dt * (blow ? 16 : 8))
+    me.blow = blow?.pose ? blow.pose + min(0.999, blow.t / blow.long) : 0
+    me.pitch += ((blow?.pose ? (blow.t > blow.long * 0.7 ? 0 : blow.name === 'kick' ? 0.13 : -0.13) : -0.03 * (p.v / WALK > 0.3) - 0.17 * k) - me.pitch) * min(1, dt * (blow ? 16 : 8))
     me.lean += (clamp(-p.turn * p.v * 0.28, -0.16, 0.16) - me.lean) * min(1, dt * 7)
   }
   // ---- fists and feet: E / ต่อย, Q / เตะ. Whoever stands in front of you staggers, and falls at the third punch or the
   // first kick; metal gets a dent, a motorcycle goes over ----
   // long: how long it takes, hit: when it lands, reach: how far from you
-  const BLOWS = { punch: { long: 0.42, hit: 0.16, reach: 0.034 }, kick: { long: 0.62, hit: 0.24, reach: 0.041 } }
+  const BLOWS = { punch: { long: 0.42, hit: 0.16, reach: 0.034 }, kick: { long: 0.62, hit: 0.24, reach: 0.041 }, stamp: { long: 0.5, hit: 0.26, reach: 0 } }
   let fist = 2
+  const LEVEL = 0.042 // from a bonnet you still reach somebody in the street, from a roof you do not
   function fight(name) {
     const d = drive,
       p = d?.walker
@@ -1674,14 +1681,17 @@ scene.add(headLamp, headLamp.target)
       best = 0.062
     for (const u of people) {
       if (u.knock && !u.knock.reel) continue
-      const { x, z } = u.o.position,
+      const { x, y, z } = u.o.position,
         dx = x - p.x,
         dz = z - p.z,
         l = hypot(dx, dz) || 1,
         ahead = (dx * cos(p.h) - dz * sin(p.h)) / l
+      if (Math.abs(p.y + p.air - y) > LEVEL) continue
       if (ahead > 0.15 && l * (1.6 - 0.6 * ahead) < best) [at, best] = [u.o.position, l * (1.6 - 0.6 * ahead)]
     }
-    p.blow = { ...BLOWS[name], name, pose: name === 'kick' ? 3 : fist, t: 0, at, done: false, next: null }
+    // (on the roof of a car, with nobody in front of you, you stamp on it)
+    if (name === 'kick' && p.on && !at) name = 'stamp'
+    p.blow = { ...BLOWS[name], name, pose: name === 'kick' ? 3 : name === 'stamp' ? 0 : fist, t: 0, at, done: false, next: null }
     swish(name === 'kick' ? 0.5 : 0.35)
   }
   function striking(p, dt) {
@@ -1697,6 +1707,7 @@ scene.add(headLamp, headLamp.target)
   }
   // it lands: on people first, or else on what stands there. True: it hit something
   function land(p, { name, reach }) {
+    if (name === 'stamp') return stamp(p)
     const fx = cos(p.h),
       fz = -sin(p.h),
       kick = name === 'kick'
@@ -1708,6 +1719,7 @@ scene.add(headLamp, headLamp.target)
         dz = z - p.z,
         l = hypot(dx, dz) || 1
       if (l > reach || (dx * fx + dz * fz) / l < (kick ? 0.45 : 0.6)) continue
+      if (Math.abs(p.y + p.air - y) > LEVEL) continue
       hit = true
       u.hurt = time - (u.hurtAt || -9) < 5 ? (u.hurt || 0) + 1 : 1
       u.hurtAt = time
@@ -1733,12 +1745,16 @@ scene.add(headLamp, headLamp.target)
       const x = p.x + fx * r,
         z = p.z + fz * r
       for (const b of boxes) {
-        if (!b.unit.visible || Math.abs(b.g - p.y) > 0.07) continue
+        if (!b.unit.visible || Math.abs(b.g - p.y) > 0.07 || b.unit === p.on?.b.unit) continue
         const dx = x - b.x,
           dz = z - b.z,
           c = cos(b.h),
-          s = sin(b.h)
-        if (Math.abs(dx * c - dz * s) > b.long || Math.abs(dx * s + dz * c) > b.wide) continue
+          s = sin(b.h),
+          u = dx * c - dz * s,
+          w = dx * s + dz * c
+        if (Math.abs(u) > b.long || Math.abs(w) > b.wide) continue
+        // (your feet are above it)
+        if (p.air > 0.01 && b.g - p.y + topAt(b.unit.kind, u, w) < p.air + 0.006) continue
         batter(b, x, z, fx, fz, kick)
         return true
       }
@@ -1748,6 +1764,25 @@ scene.add(headLamp, headLamp.target)
       }
     }
     return false
+  }
+  // on the metal under your feet: it gives a little more every time
+  function stamp(p) {
+    if (!p.on) return false
+    const { b, u, w } = p.on,
+      { unit } = b,
+      k = 1 / unit.kind.scale,
+      deep = troddenAt(unit, u, w)
+    p.dip = 0.75
+    crunch(0.07)
+    knocking(0.2)
+    if (deep * k < 0.07) {
+      addDent(unit, u * k, (p.air + p.y - b.g + deep) * k, w * k, 0, -1, 0, 0.2, 0.03)
+      unit.damage = (unit.damage || 0) + 0.004
+    }
+    shatter(p.x, p.y + p.air + 0.003, p.z, 0.04, unit)
+    jolt(0.05, 0, 0)
+    startle(b)
+    return true
   }
   function batter(b, x, z, fx, fz, kick) {
     const { unit, q } = b,
@@ -1793,6 +1828,7 @@ scene.add(headLamp, headLamp.target)
   }
   // the vehicle within reach: { b: its body (or, in the traffic, its box, and q), far }
   function within(p) {
+    if (p.on) return { b: p.on.b, far: 0 }
     let best = null
     const look = (b, less = 0) => {
       if (!b.unit.visible || Math.abs(b.g - p.y) > 0.07) return
@@ -2002,6 +2038,12 @@ scene.add(headLamp, headLamp.target)
       if (a.q) a.q.halt = time + 0.3 // the driver sees you coming and stops
       // (a lever that was already pushed when you pressed the button does not count)
       if (a.t > 0.35 && (['up', 'down', 'left', 'right'].some((q) => keys.has(q)) || (stick.n !== a.push && hypot(stick.x, stick.y) > 0.4))) return void (d.act = p.auto = null)
+      if (p.on && hypot(live.vx, live.vz) > 0.03) {
+        // (on its roof you hold on until it has stopped)
+        p.auto = null
+        a.t = min(a.t, 0.4)
+        return
+      }
       // round the vehicle, not through it
       const c = cos(live.h), s = sin(live.h),
         dx = p.x - live.x, dz = p.z - live.z,
