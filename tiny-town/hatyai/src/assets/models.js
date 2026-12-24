@@ -488,6 +488,156 @@ const MODEL = {
   // a motorcycle with a cart bolted to its left side: what sells noodles and collects scrap all over town
   // (drawn around the middle of its width, not around the motorcycle)
   saleng: () => saleng(motorbike(sculpt(), { basket: true })).shift(0, 0, SALENG_SIDE).geometry(),
+  longtail: () => longtail(sculpt()).geometry(),
+  sampan: () => sampan(sculpt()).geometry(),
+}
+// ---- boats ---- (y 0 is the bottom of the hull, the water stands `draught` over it: see boats.js)
+// what is aboard, as bits (the parts hair .. bag): a roof, people, goods
+const ABOARD = { roof: 1, people: 2, goods: 4 }
+// the hull: rows from the stern to the bow, [x, keel, gunwale, half its width at the bottom and at the gunwale].
+// floor: how high the boards inside lie (over the water outside, or it would be seen standing in the boat)
+function planking(s, rows, floor, wood, inner, rim) {
+  const at = rows.map(([x, k, g, b, w]) => {
+    const t = min(0.05, w * 0.5),
+      f = min(max(k + 0.05, floor), g - 0.05),
+      q = (f - k) / (g - k)
+    return { x, p: [[k, 0], [k, b], [mix(k, g, 0.52), mix(b, w, 0.62)], [g, w], [g + 0.012, w - t], [f, max(0, mix(b, w, min(1, q * 1.15)) - t)], [f, 0]] }
+  })
+  s.loft(at, (i, j) => [[wood], [wood], [0xffffff, PAINT], [rim], [inner], [inner]][j], [false, false])
+  // (the board across the stern)
+  const { x, p } = at[0]
+  s.face([1, 2, 3].map((j) => [x, p[j][0], -p[j][1]]).concat([3, 2, 1].map((j) => [x, p[j][0], p[j][1]])), wood)
+}
+// somebody who sits on a bench at (x, y, z) and looks ahead (d: 1) or back (-1). hands: where the left and the right one
+// are; sole: how far below the bench the feet stand
+function sitter(s, x, y, z, { shirt = [0xffffff, TRIM], legs = 0x2b3a55, skin = 0xb98262, d = 1, hands = [[0.34, 0.1, -0.14], [0.34, 0.1, 0.14]], hat = 0, arms = true, sole = 0.32 } = {}) {
+  const P = (u, v, w) => [x + u * d, y + v, z + w * d],
+    hair = 0x1a1512,
+    // (on a low bench the knees come up and the feet go forward)
+    knee = 0.09 + max(0, 0.3 - sole) * 0.5,
+    foot = 0.4 + Math.sqrt(max(0, 0.38 ** 2 - (knee + sole - 0.05) ** 2))
+  s.loft(
+    [[-0.12, 0.13, 0.15], [-0.03, 0.16, 0.19], [0.06, 0.16, 0.19], [0.12, 0.12, 0.14]].map(([u, a, b]) => ({ x: x + u * d, p: [[y, a], [y + 0.26, a * 0.92], [y + 0.5, b], [y + 0.57, b * 0.5], [y + 0.58, 0]] })),
+    () => shirt,
+  )
+  both((e) => {
+    s.bar(P(0, 0.05, e * 0.09), P(0.4, knee, e * 0.12), 0.088, 0.066, legs)
+    s.bar(P(0.4, knee, e * 0.12), P(foot, 0.06 - sole, e * 0.12), 0.062, 0.045, legs)
+    s.box(x + (foot + 0.05) * d, y + 0.035 - sole, z + e * 0.12 * d, 0.24, 0.07, 0.09, 0x3a2a20)
+    if (!arms) return
+    const h = hands[e < 0 ? 0 : 1],
+      elbow = [mix(0, h[0], 0.42), mix(0.5, h[1], 0.5) - 0.07, mix(e * 0.2, h[2], 0.35) + e * 0.05]
+    s.bar(P(0, 0.5, e * 0.19), P(...elbow), 0.054, 0.044, ...shirt)
+    s.bar(P(...elbow), P(...h), 0.04, 0.034, skin)
+  })
+  s.bar(P(-0.01, 0.55, 0), P(0, 0.66, 0), 0.05, 0.048, skin)
+  s.ball(x + 0.01 * d, y + 0.76, z, 0.1, 0.12, 0.087, skin, 0, 8, 5)
+  s.ball(x - 0.012 * d, y + 0.79, z, 0.113, 0.112, 0.1, hair, 0, 8, 4, 0, 0.56)
+  // the wide hat of palm leaves that everybody wears who is out on the water all day
+  if (hat) s.bar([x, y + 0.79, z], [x, y + 0.98, z], 0.29, 0.03, hat, 0, 12)
+}
+// far ahead of the boat: the shader bends whoever rides a motorcycle at its bars, and leaves these people as they are
+const NO_BARS = [9, 1, 0]
+// a long-tail: a slender wooden hull, and on its stern a car's engine on a pivot with the propeller at the end of a long pole
+const TILLER = [-3.12, 0.72, 0]
+function longtail(s) {
+  const wood = 0x74492a,
+    inner = 0x9a6a40,
+    rim = 0xe8d9b0
+  s.glossy(0.25, () =>
+    planking(s, [
+      [-3.45, 0.1, 0.64, 0.28, 0.4], [-2.5, 0.02, 0.55, 0.37, 0.54], [-0.9, 0, 0.5, 0.43, 0.62], [0.9, 0.02, 0.52, 0.41, 0.6],
+      [2.1, 0.13, 0.64, 0.27, 0.45], [2.9, 0.37, 0.85, 0.13, 0.26], [3.4, 0.7, 1.05, 0.05, 0.12], [3.72, 1.02, 1.24, 0.012, 0.03],
+    ], 0.29, wood, inner, rim),
+  )
+  // benches, the deck at the stern, the ribbons at the bow that bring luck
+  for (const [x, w] of [[1.35, 1.0], [0.45, 1.12], [-0.45, 1.16]]) s.box(x, 0.43, 0, 0.26, 0.05, w, 0xb98a58)
+  s.box(-2.75, 0.46, 0, 1.2, 0.05, 0.78, 0xa87848)
+  ;[0xd83a3a, 0xf4d03a, 0x3a8f4a].forEach((c, i) => {
+    s.bar([3.3 - i * 0.03, 0.72 + i * 0.09, 0], [3.42 - i * 0.03, 1.08 + i * 0.04, 0], 0.1 - i * 0.008, 0.07, c, 0, 8, false)
+    s.box(3.48 - i * 0.05, 0.62 + i * 0.05, 0.05 - i * 0.05, 0.03, 0.42, 0.07, c, 0, [1, 0.7, 0.06])
+  })
+  // the engine, its exhaust, the pole behind it and the tiller before it
+  s.as(PART.bars, TILLER, () => {
+    s.bar([-3.12, 0.55, 0], [-3.12, 0.84, 0], 0.045, 0.045, 0x3a3d42, 0, 6)
+    s.glossy(0.4, () => s.box(-3.08, 1.0, 0, 0.62, 0.3, 0.36, 0x2f6f9f).box(-3.06, 1.19, 0, 0.44, 0.1, 0.24, 0xc9ced3))
+    s.bar([-2.94, 1.24, 0.02], [-2.94, 1.33, 0.02], 0.12, 0.12, 0x202226, 0, 9)
+    s.box(-2.72, 1.0, 0, 0.06, 0.34, 0.34, 0x8b9197)
+    s.bar([-3.1, 1.05, 0.2], [-3.55, 1.22, 0.27], 0.035, 0.045, CHROME, 0, 6)
+    s.bar([-3.36, 0.96, 0], [-6.15, 0.09, 0], 0.036, 0.028, 0x9aa0a6, 0, 6)
+    s.box(-5.6, 0.2, 0, 0.5, 0.22, 0.02, 0x8b9197)
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * 2 * PI
+      s.bar([-6.16, 0.09, 0], [-6.16, 0.09 + 0.16 * cos(a), 0.16 * sin(a)], 0.02, 0.05, 0xb08d3a, 0, 4)
+    }
+    s.bar([-2.8, 0.98, 0.1], [-1.86, 0.92, 0.27], 0.022, 0.022, 0x8b9197, 0, 5)
+    s.bar([-1.98, 0.93, 0.25], [-1.78, 0.915, 0.285], 0.032, 0.032, 0x1b1c20, 0, 6)
+  })
+  s.as(PART.rider, NO_BARS, () => sitter(s, -2.32, 0.5, 0, { shirt: [0xffffff, TRIM], legs: 0x3a3f4a, hands: [[0.36, 0.12, -0.13], [0.46, 0.42, 0.27]], sole: 0.2 }))
+  // a low roof of canvas on six poles: it has to pass under the bridges
+  s.as(PART.hair, [0, 0, 0], () => {
+    both((d) => {
+      for (const x of [-1.5, 0, 1.5]) s.bar([x, 0.5, d * 0.58], [x, 1.2, d * 0.58], 0.018, 0.018, 0xd8d5c8, 0, 4)
+      s.box(0, 1.14, d * 0.63, 3.3, 0.1, 0.015, 0xffffff, TRIM)
+    })
+    s.loft([-1.7, 0, 1.7].map((x) => ({ x, p: [[1.17, 0.64], [1.2, 0.64], [1.32, 0.36], [1.36, 0]] })), (i, j) => (j ? [0xffffff, TRIM] : [0xd9d2bf]))
+  })
+  // who travels along
+  s.as(PART.scarf, [0, 0, 0], () => {
+    sitter(s, 0.42, 0.46, -0.22, { shirt: [0xd98a2a], legs: 0x5a4a3a, sole: 0.16 })
+    sitter(s, 0.42, 0.46, 0.24, { shirt: [0xf1f1ee], legs: 0x23303f, sole: 0.16 })
+    sitter(s, -0.48, 0.46, 0.02, { shirt: [0x8a4a7f], legs: 0x2b2b33, sole: 0.16 })
+  })
+  // crates, sacks and a water jar
+  s.as(PART.bag, [0, 0, 0], () => {
+    s.box(1.72, 0.44, -0.08, 0.4, 0.3, 0.42, 0xb8864e).box(1.0, 0.44, 0.24, 0.36, 0.3, 0.34, 0x3f8f5f).box(-0.02, 0.4, 0, 0.54, 0.22, 0.66, 0xc09a62)
+    s.ball(0.0, 0.56, -0.14, 0.25, 0.11, 0.18, 0xe4ddc8, 0, 8, 5).ball(0.02, 0.56, 0.17, 0.23, 0.11, 0.16, 0xd9d0b6, 0, 8, 5)
+    for (let i = 0; i < 9; i++) s.ball(1.58 + (i % 3) * 0.14, 0.62, -0.21 + Math.floor(i / 3) * 0.13, 0.072, 0.072, 0.072, [0xe85324, 0xffae15, 0x8aa83a][i % 3], 0, 6, 4)
+  })
+  return s
+}
+// a small flat boat that is paddled from the stern
+const PADDLER = [-1.4, 0.98, 0]
+function sampan(s) {
+  s.glossy(0.12, () =>
+    planking(s, [
+      [-2.15, 0.3, 0.52, 0.12, 0.2], [-1.7, 0.1, 0.42, 0.24, 0.34], [-0.8, 0, 0.36, 0.3, 0.42], [0.7, 0, 0.36, 0.3, 0.42],
+      [1.6, 0.1, 0.42, 0.2, 0.31], [2.05, 0.27, 0.52, 0.08, 0.15], [2.25, 0.42, 0.58, 0.02, 0.04],
+    ], 0.18, 0x6d4a30, 0x8f6540, 0xb99a6a),
+  )
+  s.box(-1.62, 0.37, 0, 0.72, 0.04, 0.56, 0x9a7048).box(1.55, 0.36, 0, 0.6, 0.04, 0.5, 0x9a7048).box(0.1, 0.26, 0, 0.18, 0.04, 0.68, 0x9a7048)
+  // the paddle goes to and fro with the hands on it
+  s.as(PART.wheel, PADDLER, () => {
+    s.bar([-1.1, 1.12, 0.2], [-0.86, 0.3, 0.52], 0.017, 0.017, 0xc79a62, 0, 5)
+    s.box(-0.8, 0.09, 0.6, 0.03, 0.48, 0.17, 0xb5854d, 0, [1, 0.6, 0])
+  })
+  s.as(PART.rider, NO_BARS, () => sitter(s, -1.45, 0.41, 0, { hat: 0xd9b877, arms: false, legs: 0x4a3f3a, sole: 0.21 }))
+  s.as(PART.armR, PADDLER, () => {
+    const skin = 0xb98262,
+      shirt = [0xffffff, TRIM]
+    s.bar([-1.45, 0.91, 0.18], [-1.2, 0.78, 0.33], 0.05, 0.042, ...shirt).bar([-1.2, 0.78, 0.33], [-0.95, 0.63, 0.4], 0.038, 0.032, skin)
+    s.bar([-1.45, 0.91, -0.18], [-1.2, 0.9, -0.12], 0.05, 0.042, ...shirt).bar([-1.2, 0.9, -0.12], [-1.08, 1.05, 0.19], 0.038, 0.032, skin)
+  })
+  // a sunshade, a companion at the bow, and what is sold from boat to boat
+  s.as(PART.hair, [0, 0, 0], () => {
+    s.bar([0.35, 0.05, 0], [0.35, 1.28, 0], 0.016, 0.016, 0x8b9197, 0, 4)
+    for (let i = 0; i < 8; i++) {
+      const q = (k) => [0.35 + 0.78 * cos((k / 8) * 2 * PI), 1.08, 0.78 * sin((k / 8) * 2 * PI)]
+      s.face([[0.35, 1.3, 0], q(i + 1), q(i)], ...(i % 2 ? [0xf4f1e6] : [0xffffff, PAINT]))
+    }
+  })
+  s.as(PART.scarf, [0, 0, 0], () => sitter(s, 1.45, 0.4, 0, { shirt: [0xc86a8f], legs: 0x5a3a4a, d: -1, hat: 0xd9b877, sole: 0.2 }))
+  s.as(PART.bag, [0, 0, 0], () => {
+    s.bar([-0.35, 0.1, 0], [-0.35, 0.4, 0], 0.2, 0.25, 0xb8864e, 0, 9).bar([0.72, 0.1, 0], [0.72, 0.4, 0], 0.22, 0.27, 0xb8864e, 0, 9)
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 6) * 2 * PI,
+        r = i < 6 ? 0.14 : 0
+      s.ball(0.72 + r * cos(a), i < 6 ? 0.44 : 0.52, r * sin(a), 0.082, 0.075, 0.082, [0xe85324, 0xffae15, 0xabc747][i % 3], 0, 6, 4)
+      s.ball(-0.35 + r * cos(a), i < 6 ? 0.44 : 0.52, r * sin(a), 0.075, 0.07, 0.075, [0x5f9a3a, 0x7b3f8c, 0x8ab84a][i % 3], 0, 6, 4)
+    }
+    s.box(0.14, 0.4, 0, 0.28, 0.24, 0.36, 0x8b9197)
+  })
+  return s
 }
 // an underbone motorcycle (the "Wave" that half the town rides) and who is on it
 // where its bars turn: a point of the steering axis, which runs from there down to the front axle
@@ -727,6 +877,23 @@ const FAR = (() => {
       s.box(-0.1, 0.72, -0.72, 1.36, 0.6, 0.66, 0xc9ced3).box(-0.1, 1.1, -0.72, 1.1, 0.24, 0.5, ...T2).box(-0.2, 0.26, -1.14, 0.5, 0.5, 0.08, TYRE).box(-0.1, 1.88, -0.72, 1.76, 0.12, 1.0, ...T2, [0.98, 0.3, 0])
       return s.shift(0, 0, SALENG_SIDE)
     },
+    longtail: () => {
+      const s = sculpt()
+      s.box(-0.3, 0.27, 0, 6.2, 0.46, 0.98, ...W, [1.02, 1.2, 0]).box(3.05, 0.66, 0, 1.1, 0.56, 0.34, ...W, [0.9, 0.7, 0.24]).box(-0.3, 0.505, 0, 5.6, 0.02, 0.98, 0x8f6540)
+      s.box(-3.05, 0.95, 0, 0.6, 0.44, 0.36, 0x2f6f9f).bar([-3.3, 0.95, 0], [-6.1, 0.1, 0], 0.05, 0.04, 0x8b9197, 0, 4)
+      s.as(PART.rider, NO_BARS, () => s.box(-2.2, 0.88, 0, 0.4, 0.62, 0.4, ...T2).box(-2.25, 1.3, 0, 0.22, 0.24, 0.2, 0x3a2a20))
+      s.as(PART.hair, [0, 0, 0], () => s.box(0, 1.27, 0, 3.4, 0.14, 1.28, ...T2, [1, 0.5, 0]))
+      s.as(PART.scarf, [0, 0, 0], () => s.box(0.42, 0.78, 0, 0.3, 0.6, 0.8, 0xd98a2a).box(-0.48, 0.78, 0, 0.3, 0.6, 0.4, 0x8a4a7f))
+      return s.as(PART.bag, [0, 0, 0], () => s.box(0.5, 0.42, 0, 1.5, 0.4, 0.7, 0xc09a62))
+    },
+    sampan: () => {
+      const s = sculpt()
+      s.box(0, 0.2, 0, 3.7, 0.34, 0.66, 0x7a5434, 0, [1.12, 1.2, 0]).box(0, 0.375, 0, 3.4, 0.02, 0.62, 0x8f6540)
+      s.as(PART.rider, NO_BARS, () => s.box(-1.42, 0.7, 0, 0.36, 0.56, 0.38, ...T2).box(-1.45, 1.2, 0, 0.5, 0.2, 0.5, 0xd9b877, 0, [0.3, 0.3, 0]))
+      s.as(PART.hair, [0, 0, 0], () => s.box(0.35, 1.18, 0, 1.3, 0.22, 1.3, ...W, [0.2, 0.2, 0]))
+      s.as(PART.scarf, [0, 0, 0], () => s.box(1.2, 0.7, 0, 0.36, 0.56, 0.38, 0xc86a8f).box(1.2, 1.2, 0, 0.5, 0.2, 0.5, 0xd9b877, 0, [0.3, 0.3, 0]))
+      return s.as(PART.bag, [0, 0, 0], () => s.box(-0.35, 0.4, 0, 0.46, 0.24, 0.46, 0x6f9a3a).box(0.72, 0.4, 0, 0.5, 0.24, 0.5, 0xe8902a))
+    },
     person: () => {
       const s = sculpt(0.384)
       both((d) => s.as(d < 0 ? PART.legL : PART.legR, [0, 0.88, d * 0.09], () => s.box(0, 0.46, d * 0.09, 0.15, 0.9, 0.14, ...T2)))
@@ -830,7 +997,7 @@ const movingShape = `
   // a punch with the right (1) or the left fist (2), a kick (3): how far drawn back, how far out, and the other arm up;
   // climbing (4): how high the arms are raised
   int blow = int(max(-iB.y, 0.0));
-  // in the water: the crawl (5), treading water (6); on a ladder (7)
+  // in the water: the crawl (5), treading water (6); on a ladder (7); in a boat: at the tiller (8), with a paddle (9)
   bool grip = blow == 4;
   int wade = blow > 4 ? blow - 4 : 0;
   if (grip || wade > 0) blow = 0;
@@ -922,9 +1089,19 @@ const movingShape = `
           a = leg ? 0.5 + 0.42 * sin(w) * side : 0.95 + 0.2 * sin(w * 2.0);
           bend = leg ? -0.95 + 0.4 * cos(w) * side : 0.55;
           spread = leg ? 0.12 : 0.62 + 0.38 * cos(w * 2.0);
-        } else {
+        } else if (wade == 3) {
           a = leg ? 0.8 + 0.42 * sin(w) * side : 2.3 - 0.4 * sin(w) * side;
           bend = leg ? -1.35 - 0.4 * sin(w) * side : 0.55;
+        } else if (!leg && wade == 4) {
+          // at the tiller of a long-tail: the right hand on it, the left one on the knee
+          a = part == 12 ? 1.12 : 0.62;
+          bend = part == 12 ? 0.42 : 0.6;
+          spread = part == 12 ? 0.26 + (at - 0.5) * 1.1 : -0.06;
+        } else if (!leg && wade == 5) {
+          // both hands on the paddle, which dips in at the right
+          a = (part == 12 ? 0.72 : 1.25) + 0.42 * sin(w);
+          bend = part == 12 ? 0.45 : 0.75;
+          spread = part == 12 ? 0.25 : -0.5;
         }
       }
       if (blow > 0) {
@@ -953,7 +1130,8 @@ const movingShape = `
         swing(q.yz, o);
         swing(objectNormal.yz, o);
       }
-      P = aHub.xyz + q;
+      // (the arms of a paddler who is not there)
+      P = iB.w < -0.5 ? vec3(0.0) : aHub.xyz + q;
     }
     // a bag, a cap: only on those who have one
     if (part > 13 && part < 19 && (bits & (1 << (part - 14))) == 0) P = vec3(0.0);

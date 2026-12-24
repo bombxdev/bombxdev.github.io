@@ -590,7 +590,7 @@ function buildFences() {
 function fenceAt(x0, z0, x1, z1, r = 0, y = 0) {
   let best = null
   for (const f of fenceCells.get(cellKey(Math.floor(x1), Math.floor(z1))) || []) {
-    if (f.broken || y > f.p[1] + f.tall) continue
+    if (f.broken || y > f.p[1] + f.tall || y < f.p[1] - 0.03) continue
     const [ax, , az] = f.p,
       ex = f.q[0] - ax,
       ez = f.q[2] - az,

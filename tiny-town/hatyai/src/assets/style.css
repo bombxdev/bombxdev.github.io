@@ -1366,6 +1366,7 @@ main {
 #drivehud .acts {
   display: none;
 }
+#drivehud.boat .acts .car [data-k='hand'],
 #drivehud:not(.foot) .acts .foot,
 #drivehud.foot .acts .car {
   display: none;

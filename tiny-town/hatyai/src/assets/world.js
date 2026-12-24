@@ -150,13 +150,19 @@ function wallAt(ox, oz, px, pz, y = 0, up = false) {
   if (!n) push(-mx, -mz)
   return n || [0, 0]
 }
-// the surface under a point for something at height y: the bridge, the road, the terrain (the flat board is at 0), or the
-// bank and the bottom of a canal. Whoever is down there has the streets that cross it overhead
+// the piers at the water, by square (boats.js)
+const pierCells = new Map()
+// the surface under a point for something at height y: the bridge, the road, the terrain (the flat board is at 0), the
+// planks of a pier, or the bank and the bottom of a canal. Whoever is down there has the streets that cross it overhead
 function floorAt(x, z, road = onRoad(x, z), y = 0) {
   if (road && y > -0.02) return roadY(x, z) + 0.15 * LV
   if (dug.cells.has(cellKey(Math.floor(x), Math.floor(z)))) {
     const d = shoreAt(x, z)
-    if (d < 0 && (y <= -0.02 || !near(x, z, tracks, 0))) return bankAt(d, shore.stone)
+    if (d < 0 && (y <= -0.02 || !near(x, z, tracks, 0))) {
+      const { stone } = shore,
+        planks = pierAt(x, z)
+      return planks !== null && y > planks - 0.02 ? planks : bankAt(d, stone)
+    }
   }
   return max(0, meshAt(x, z))
 }

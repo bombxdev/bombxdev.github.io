@@ -467,7 +467,7 @@ scene.add(headLamp, headLamp.target)
     <div class="place"><div class="street"><b></b><em></em></div><small></small><div class="next"><i>แยกหน้า</i><b></b><span></span></div></div>
     <div class="speed"><b>0</b><small>กม./ชม.</small><i>1</i><span class="rpm"><span></span></span></div>
     <div class="top"><button id="drivefull" title="เต็มจอ">${icon('full')}</button><button id="driveperf" title="ความลื่นของภาพ (P)">📶</button><button id="drivesky" title="กลางวัน/แสงเย็น (N)">🌙</button><button id="drivemute" title="เสียง (M ปิด/เปิด)">🔊</button><button id="drivecam" title="ระยะกล้อง (V)">🎥</button><button id="driveexit" title="ออกจากโหมดขับ (Esc)">ออก</button></div>
-    <div class="keys"><b>รถ</b> W/↑ เร่ง · S/↓ เบรก/ถอย · A D เลี้ยว · Space เบรกมือ (ดริฟต์) · E แตร · R ซ่อม/ตั้งรถ<br><b>มอเตอร์ไซค์</b> บีบแตร (E) 3 ครั้งติดกัน = ท้าแข่งกับคนแถวนั้น<br><b>F</b> ลงรถ / ขึ้นรถ (คันไหนก็ได้ที่ยืนใกล้ ๆ)<br><b>เดิน</b> W A S D · Shift วิ่ง · Space กระโดด / ปีนขึ้นรถ · E ต่อย · Q เตะ (บนหลังคา: กระทืบ) · R เรียกรถมาหา<br><b>กล้อง</b> คลิกแล้วเลื่อนเมาส์มองรอบ (Esc ปล่อยเมาส์) · ล้อเมาส์/V ระยะ · C มองหลัง · P ดูความลื่น<br><b>T</b> หรือคลิกเรดาร์ เริ่มใหม่ที่อื่น / เปลี่ยนรถ</div>
+    <div class="keys"><b>รถ</b> W/↑ เร่ง · S/↓ เบรก/ถอย · A D เลี้ยว · Space เบรกมือ (ดริฟต์) · E แตร · R ซ่อม/ตั้งรถ<br><b>มอเตอร์ไซค์</b> บีบแตร (E) 3 ครั้งติดกัน = ท้าแข่งกับคนแถวนั้น<br><b>F</b> ลงรถ / ขึ้นรถ (คันไหนก็ได้ที่ยืนใกล้ ๆ)<br><b>เรือ</b> F ลงเรือ (ที่ท่าน้ำ ริมตลิ่ง หรือว่ายไปหา) / ขึ้นฝั่ง · W S A D ขับหรือพาย<br><b>เดิน</b> W A S D · Shift วิ่ง · Space กระโดด / ปีนขึ้นรถ · E ต่อย · Q เตะ (บนหลังคา: กระทืบ) · R เรียกรถมาหา<br><b>กล้อง</b> คลิกแล้วเลื่อนเมาส์มองรอบ (Esc ปล่อยเมาส์) · ล้อเมาส์/V ระยะ · C มองหลัง · P ดูความลื่น<br><b>T</b> หรือคลิกเรดาร์ เริ่มใหม่ที่อื่น / เปลี่ยนรถ</div>
     <div class="perf"></div>
     <div class="sounds"><label>เสียงทั้งหมด<input type="range" min="0" max="100" data-v="all"></label><label>เสียงเครื่องยนต์<input type="range" min="0" max="100" data-v="engine"></label><button type="button"></button></div>
     <div class="tip"></div>
@@ -493,7 +493,8 @@ scene.add(headLamp, headLamp.target)
   // on a phone there are no keys to name in the hints, but buttons
   const touch = matchMedia('(pointer: coarse)').matches,
     callEl = hud.querySelector('[data-a="reset"]'),
-    getEl = hud.querySelector('[data-a="car"]')
+    getEl = hud.querySelector('[data-a="car"]'),
+    doorEl = hud.querySelector('[data-a="door"]')
   // ---- the phone's controls, as in the racing games: a lever under the left thumb (it steers, and on foot you walk with
   // it: a little way out you walk, all the way out you run), the pedals under the right one, on foot jump, punch and kick
   const stick = { x: 0, y: 0, turn: 0, id: null, n: 0 } // x: to the right, y: up, together 1 at most; n counts the pushes
@@ -605,7 +606,7 @@ scene.add(headLamp, headLamp.target)
     }
     hud.addEventListener('contextmenu', (e) => e.preventDefault())
   }
-  hud.querySelector('[data-a="door"]').onclick = () => door()
+  doorEl.onclick = () => door()
   callEl.onclick = () => reset()
   // near a vehicle you get in; with none about you call your own
   getEl.onclick = () => (getEl.dataset.does === 'call' ? reset() : door())
@@ -1156,6 +1157,9 @@ scene.add(headLamp, headLamp.target)
     impact(hard, nx, nz)
   }
   function carStep(c, dt) {
+    // (it waits for you somewhere else)
+    if (!c.unit.visible) return
+    if (c.unit.kind.boat) return void sailing(c, dt)
     if (c.sea) {
       // in the water, or on the way there: nothing that you do with the wheel or the pedals makes a difference
       c.load = c.slip = c.accel = c.steer = 0
@@ -2116,7 +2120,7 @@ scene.add(headLamp, headLamp.target)
   // ---- F: getting in and out. You walk to the driver's door (on the right, as in Thailand), it opens, you sit
   // down, it shuts; and the other way round. Any vehicle will do: your own, one you have left somewhere, or one from
   // the traffic, whose driver then has to get out ----
-  const NAMES = { sedan: 'รถเก๋ง', pickup: 'รถกระบะ', van: 'รถตู้', songthaew: 'รถสองแถว', tuktuk: 'รถตุ๊กตุ๊ก', truck: 'รถบรรทุก', bike: 'มอเตอร์ไซค์', saleng: 'ซาเล้ง' }
+  const NAMES = { sedan: 'รถเก๋ง', pickup: 'รถกระบะ', van: 'รถตู้', songthaew: 'รถสองแถว', tuktuk: 'รถตุ๊กตุ๊ก', truck: 'รถบรรทุก', bike: 'มอเตอร์ไซค์', saleng: 'ซาเล้ง', longtail: 'เรือหางยาว', sampan: 'เรือพาย' }
   // a point of a vehicle (along, to the right) on the board
   const spot = (b, u, w) => [b.x + cos(b.h) * u + sin(b.h) * w, b.z - sin(b.h) * u + cos(b.h) * w]
   const saddle = (k) => (k.name === 'bike' ? 0 : (k.name === 'saleng' ? 0.4 : 0.38) * LEN)
@@ -2176,9 +2180,12 @@ scene.add(headLamp, headLamp.target)
       d.stop = d.body.sea ? true : !d.stop
       return
     }
-    if (me.knock || d.walker.swim || d.walker.rungs) return
+    if (me.knock || d.walker.rungs) return
     const w = d.walker,
-      it = within(w)
+      it = w.swim ? null : within(w),
+      boat = boatWithin(w)
+    if (boat && !(it && it.far < boat.far)) return getAboard(boat.b)
+    if (w.swim) return tip(touch ? 'ว่ายไปที่เรือ บันไดเหล็ก หรือตลิ่ง' : 'ว่ายไปที่เรือ (กด F ขึ้นเรือ) บันไดเหล็ก หรือตลิ่ง', 2200)
     if (!it) return tip(`เดินไปใกล้รถคันไหนก็ได้ แล้ว${touch ? 'แตะปุ่ม “ขึ้นรถ”' : 'กด F เพื่อขึ้นรถ'}`, 2200)
     const { b } = it,
       dx = w.x - b.x,
@@ -2271,6 +2278,7 @@ scene.add(headLamp, headLamp.target)
   }
   function leaveBehind(old) {
     const b = bodyOf(old.unit, old.x, old.z, old.h, old.g)
+    if (old.sea) b.sea = old.sea
     b.unit.keepDents = b.unit.brake = b.unit.back = false
     b.unit.rider = false
     b.down = old.down
@@ -2287,6 +2295,7 @@ scene.add(headLamp, headLamp.target)
       const i = stolen.findIndex(({ q, extra }) => extra && q.car === gone.unit)
       if (i >= 0) home(stolen.splice(i, 1)[0])
     }
+    return b
   }
   // whoever drove it: pulled out, stumbles aside, then runs
   const fled = []
@@ -2314,6 +2323,11 @@ scene.add(headLamp, headLamp.target)
     for (const f of fled) {
       const { u } = f
       if (!u.visible) continue
+      if (f.sea) {
+        if (hypot(f.x - focus[0], f.z - focus[1]) > 5) u.visible = f.sea = false
+        else if (swimAshore(f, dt)) Object.assign(f, { sea: false, t: time, v: 0, y: 0 })
+        continue
+      }
       // (out of sight as well: knockPose only gets to those in the picture)
       if (u.knock && time > u.knock.t0 + u.knock.lie + 0.6) delete u.knock
       if (u.knock) {
@@ -2346,6 +2360,212 @@ scene.add(headLamp, headLamp.target)
   }
   const ease3 = (f) => f * f * (3 - 2 * f),
     part01 = (f) => clamp(f, 0, 1)
+  // ---- boats (boats.js): a hop from the pier or the bank to the tiller, and ashore again ----
+  // whoever is in the water, or stands beside one, can get into it
+  const boatWithin = (p) => (p.on || p.air > 0.02 || p.climb ? null : boatNear(p, p.swim ? p.swim.y : p.y, !!p.swim)),
+    steering = () => drive.mode === 'car' && !!drive.body.unit.kind.boat
+  // where you sit in it (the place of your feet if you stood there)
+  const helm = (unit) => v3.set(unit.kind.seat[0], unit.kind.seat[1] - 0.0245, 0).applyEuler(unit.o.rotation).add(unit.o.position)
+  function getAboard(b) {
+    const d = drive,
+      w = d.walker,
+      { unit } = b,
+      crew = unit.rider
+    castOff(b)
+    if (crew) overboard(b)
+    unit.rider = false
+    // (what you came with waits ashore)
+    d.ashore = d.body.unit.visible ? leaveBehind(d.body) : null
+    d.body = Object.assign(newCar(unit, b.x, b.z, b.h, LEVEL - unit.kind.draught), { vx: b.vx || 0, vz: b.vz || 0, r: 0, phase: b.phase, rise: b.rise, bank: b.bank, stroke: b.stroke, home: b.home })
+    const wet = !!w.swim,
+      { x, y, z } = me.o.position
+    if (wet) splash(w.x, w.z, 0.1, 0.012)
+    Object.assign(w, { swim: null, blow: null, on: null, climb: null, air: 0, v: 0, prev: null })
+    d.act = { stage: 'hop', way: 'in', t: 0, long: wet ? 0.8 : 0.55, high: wet ? 0.012 : 0.014, from: [x, y, z], h: w.h, lie: me.o.rotation.z, wet }
+    puff('bandpass', 420, 0.1, 0.1)
+  }
+  // whose boat it was goes over the side
+  function overboard(b) {
+    let f = fled.find((r) => !r.u.visible)
+    if (!f) {
+      if (fled.length > 5) return
+      const u = walkers.add(0xffffff, 0x2b3a55)
+      if (!u) return
+      fled.push((f = { u }))
+    }
+    const side = [1, -1].map((s) => [s, shoreAt(...spot(b, b.unit.kind.seat[0], s * (b.wide + 0.02)))]).sort((p, q) => p[1] - q[1])[0][0],
+      [x, z] = spot(b, b.unit.kind.seat[0], side * (b.wide + 0.022))
+    f.u.paint.setHex(b.unit.trim)
+    f.u.wear = 0
+    f.u.visible = true
+    f.u.kind.age = 99
+    delete f.u.knock
+    f.u.swing = f.u.lift = f.u.pitch = f.u.lean = f.u.sit = 0
+    Object.assign(f, { x, z, h: b.h, v: 0, y: 0, t: time, turned: 0, sea: true, up: null, at: 0 })
+    swimAshore(f, 0)
+    splash(x, z, 0.3, 0.014)
+  }
+  // the best place to step onto from a boat: a pier, or else the bank. { x, y, z, pier } or null
+  function landing(b) {
+    const k = b.unit.kind
+    let best = null
+    for (const u of [k.seat[0], k.seat[0] * 0.5, 0, k.long * 0.45, k.long * 0.85])
+      for (const s of [1, -1])
+        for (const out of [0.012, 0.026, 0.04, 0.054, 0.07, 0.088]) {
+          const [x, z] = spot(b, u, s * (k.wide + out)),
+            pier = pierAt(x, z),
+            e = shoreAt(x, z),
+            stone = shore?.stone
+          if (outside(x, z)) continue
+          let cost = Math.abs(u - k.seat[0]) + out,
+            y = pier
+          if (pier === null) {
+            // (on top of a wall, or where an earth bank rises out of the water)
+            if (e > 0.3 || e < (stone ? 0.014 : -0.05) || solid(x, z, 1, 0) || deckAt(x, z)) continue
+            y = floorAt(x, z)
+            cost += (stone ? 0.12 : 0.03) + (fenceAt(b.x, b.z, x, z, 0.004) ? 0.05 : 0)
+          } else if (pier > -0.02) cost += 0.06
+          if (!best || cost < best.cost) best = { x, y, z, cost, pier: pier !== null }
+        }
+    return best
+  }
+  // F in a boat, and it lies still (or nearly)
+  function stepAshore() {
+    const d = drive,
+      c = d.body,
+      { unit } = c,
+      { x, y, z } = helm(unit),
+      to = landing(c)
+    d.stop = false
+    d.walker = newWalker(x, z, LEVEL, c.h)
+    d.moved = cut()
+    d.mode = 'foot'
+    // (at a pier it is tied up, elsewhere it drifts)
+    leaveAfloat(unit, c.x, c.z, c.h, c.vx, c.vz, c.r, to?.pier ? [c.x, c.z, c.h] : null, c.home)
+    d.body = waiting(x, z)
+    d.told = false
+    keys.delete('hand')
+    if (to) {
+      const up = to.y - y > 0.03
+      d.act = { stage: 'hop', way: 'out', t: 0, long: up ? 1 : 0.6, high: up ? 0.004 : 0.014, from: [x, y, z], h: c.h, to: [to.x, to.y, to.z], up }
+      puff('bandpass', 420, 0.1, 0.1)
+      return
+    }
+    // no land within reach: over the side
+    const side = shoreAt(...spot(c, unit.kind.seat[0], c.wide + 0.02)) < shoreAt(...spot(c, unit.kind.seat[0], -c.wide - 0.02)) ? 1 : -1,
+      [sx, sz] = spot(c, unit.kind.seat[0], side * (c.wide + 0.018))
+    d.walker = newWalker(sx, sz, LEVEL - HANG - 0.006, c.h)
+    dive(d.walker)
+    me.sit = me.blow = 0
+    splash(sx, sz, 0.25, 0.012)
+    tip(touch ? 'ว่ายน้ำอยู่ · แตะ “ลงเรือ” เพื่อขึ้นเรืออีกครั้ง' : 'ว่ายน้ำอยู่ · กด F ใกล้เรือเพื่อขึ้นเรืออีกครั้ง', 3500)
+  }
+  // the vehicle that you left on land is yours again (there may be none: R brings one)
+  function waiting(x, z) {
+    const d = drive,
+      b = d.ashore
+    d.ashore = null
+    if (b && loose.has(b) && b.unit.visible) {
+      loose.delete(b)
+      const i = strays.indexOf(b)
+      if (i >= 0) strays.splice(i, 1)
+      b.unit.keepDents = true
+      return Object.assign(newCar(b.unit, b.x, b.z, b.h, b.g), { vx: b.vx, vz: b.vz, down: b.down, fall: b.fall, lean: b.unit.lean }, b.sea ? { sea: b.sea } : null)
+    }
+    const unit = (own.sedan ??= OWN.sedan()),
+      left = strays.find((s) => s.unit === unit)
+    if (left) {
+      strays.splice(strays.indexOf(left), 1)
+      loose.delete(left)
+    }
+    unit.visible = false
+    return newCar(unit, x, z, 0, 0)
+  }
+  function hopping(a, dt) {
+    const d = drive,
+      p = d.walker,
+      { o } = me,
+      f = min(1, a.t / a.long),
+      g = ease3(f),
+      into = a.way === 'in',
+      to = into ? helm(d.body.unit).toArray() : a.to,
+      turn = into ? d.body.h : atan2(a.from[2] - a.to[2], a.to[0] - a.from[0])
+    // (up a wall: first the hands and the knees, then over)
+    const go = a.up ? ease3(clamp((f - 0.4) / 0.6, 0, 1)) : g,
+      rise = a.up ? ease3(min(1, f / 0.75)) : f
+    o.position.set(mix(a.from[0], to[0], go), mix(a.from[1], to[1], rise) + a.high * 4 * f * (1 - f), mix(a.from[2], to[2], go))
+    p.h = a.h + wrap(turn - a.h) * (into ? g : min(1, f * 2))
+    o.rotation.set(0, p.h, a.wet ? a.lie * (1 - min(1, f * 2.5)) : 0, 'YXZ')
+    me.sit = into ? ease3(clamp((f - 0.45) / 0.55, 0, 1)) : 1 - min(1, f * 3)
+    me.swing = 0.55 * sin(PI * f)
+    me.lift = 0.8 * sin(PI * f)
+    me.pitch = me.lean = 0
+    me.blow = a.up && f < 0.85 ? 4 + mix(0.75, 0.15, f / 0.85) : 0
+    ;[p.x, p.z] = [o.position.x, o.position.z]
+    p.prev = null
+    if (f < 1) return
+    d.act = null
+    me.swing = me.lift = me.blow = 0
+    knocking(0.08)
+    if (into) {
+      const { kind } = d.body.unit
+      d.moved = cut()
+      d.mode = 'car'
+      d.walker = null
+      d.camYaw += look.yaw
+      d.stop = false
+      d.body.bank = (d.body.bank || 0) + 0.1
+      look.yaw = look.pitch = 0
+      ring(o.position.x, o.position.z, 0.07, 1.8, 0.45)
+      tip(kind.paddle ? (touch ? 'แตะ “เร่ง” ค้างไว้เพื่อพาย · ซ้ายมือบังคับหัวเรือ' : 'กด W ค้างไว้เพื่อพาย · A D เลี้ยว · S พายถอย · F ขึ้นฝั่ง') : touch ? 'แตะ “เร่ง” · ซ้ายมือคุมหางเสือ · “ขึ้นฝั่ง” เมื่อจอดเทียบท่า' : 'W เร่งเครื่อง · A D คุมหางเสือ · S ถอย · F ขึ้นฝั่ง', 5000)
+      return
+    }
+    me.sit = 0
+    p.y = a.to[1]
+    p.air = 0
+    p.deck = null
+    grounded(p)
+  }
+  // you, sitting at the stern
+  function atHelm(c) {
+    const { unit } = c,
+      { paddle } = unit.kind
+    me.visible = true
+    me.o.position.copy(helm(unit))
+    me.o.rotation.copy(unit.o.rotation)
+    me.sit = 1
+    me.swing = me.lift = me.lean = 0
+    me.pitch = paddle ? -0.16 - 0.14 * (unit.roll / 0.42) : -0.05
+    me.blow = paddle ? 9.5 + 0.49 * (unit.roll / 0.42) : 8.5 + 0.45 * (unit.steer / 0.42)
+  }
+  // your hands on the tiller or the paddle, and what the boat runs into
+  function sailing(c, dt) {
+    const yours = drive.mode === 'car' && !drive.stop,
+      k = c.unit.kind,
+      was = c.stroke || 0,
+      v = c.vx * cos(c.h) - c.vz * sin(c.h)
+    // (F: the engine brings it to a stop)
+    const gas = yours ? (keys.has('up') ? 1 : 0) : drive.stop && v < -0.02 ? 1 : 0,
+      back = yours ? (keys.has('down') ? 1 : 0) : drive.stop && v > 0.02 ? 1 : 0,
+      turn = yours ? clamp((keys.has('left') ? 1 : 0) - (keys.has('right') ? 1 : 0) - stick.turn, -1, 1) : 0,
+      hard = boatStep(c, dt, gas, back, turn)
+    if (hard > 0.02 && time - (c.knock || -9) > 0.3) {
+      c.knock = time
+      jolt(hard * 1.4, c.vx, c.vz)
+      puff('lowpass', 210, min(0.8, hard * 4), 0.16)
+      puff('bandpass', 760, min(0.4, hard * 1.8), 0.09)
+      if (hard > 0.08) splash(c.x + cos(c.h) * c.long * 0.9, c.z - sin(c.h) * c.long * 0.9, min(0.3, hard), 0.014)
+      buzz(min(60, 10 + hard * 160))
+    }
+    if (!k.paddle || !c.pull) return
+    // the blade goes in: a soft gurgle, a ring, a few drops
+    if (Math.floor(was / (2 * PI)) !== Math.floor((c.stroke || 0) / (2 * PI))) {
+      const [x, z] = spot(c, k.seat[0] + 0.024, c.wide + 0.008)
+      ring(x, z, 0.03, 1.4, 0.4)
+      foam(x, z, 0.007, 0.9, 0.5)
+      puff('bandpass', 520 + Math.random() * 240, 0.12, 0.3, 0.09)
+    }
+  }
   // the steps of getting in and out, once per frame
   function acting(dt) {
     const d = drive,
@@ -2353,6 +2573,7 @@ scene.add(headLamp, headLamp.target)
       p = d.walker,
       o = me.o
     a.t += dt
+    if (a.stage === 'hop') return hopping(a, dt)
     if (a.q?.free) a.b = a.q.free
     const live = a.q && !a.q.free ? Object.assign(a.b, boxOfCar(a.q)) : a.b,
       k = live.unit.kind,
@@ -2509,6 +2730,13 @@ scene.add(headLamp, headLamp.target)
       s = spawnPoint(at.x, at.z, at.deck?.up || 0, car ? null : at)
     if (!s) return
     const { unit } = d.body
+    if (unit.kind.boat) {
+      // back to the middle of the canal, the way it points
+      const h = harbour(at.x, at.z, at.h, 0.35)
+      if (h) Object.assign(d.body, { x: h.x, z: h.z, h: h.h, vx: 0, vz: 0, r: 0, prev: null })
+      d.stop = false
+      return
+    }
     if (car && d.mode === 'foot') {
       d.moved = null
       d.mode = 'car'
@@ -2621,6 +2849,7 @@ scene.add(headLamp, headLamp.target)
       bike: () => bikes.add(0xc4201a, 0x2f7fb8),
       tuktuk: () => tuktuks.add(0x4aa9dc, 0xd9772c),
       songthaew: () => songthaews.add(0xf1f1ee, 0x2a5fa8),
+      longtail: () => longtails.add(0xc83824, 0xf1f1ee, 0),
     },
     own = {}
   let mine = null // the one you started with
@@ -2662,12 +2891,13 @@ scene.add(headLamp, headLamp.target)
   function enter(place = null, ride = 'sedan') {
     if (tour) setTour(false)
     fly = null
-    const s = place || spawnPoint(view.x, view.z)
     mine = (own[ride] ??= OWN[ride]()) || (own.sedan ??= OWN.sedan())
+    const boat = mine?.kind.boat,
+      s = boat ? harbour(...(place ? [place.x, place.z, place.h] : [view.x, view.z])) : place || spawnPoint(view.x, view.z)
     if (!s || !mine) return
     heal(mine)
     mine.visible = mine.keepDents = true
-    mount(mine)
+    boat ? (mine.rider = false) : mount(mine)
     pause(false)
     startAudio()
     if (!pack) packCity()
@@ -2752,7 +2982,8 @@ scene.add(headLamp, headLamp.target)
     react(time, 0)
     sendHome()
     calm()
-    for (const f of fled) f.u.visible = false
+    for (const f of fled) f.u.visible = f.sea = false
+    boatsHome()
     keys.clear()
     mine.visible = me.visible = false
     delete me.knock
@@ -2868,6 +3099,7 @@ scene.add(headLamp, headLamp.target)
         damage: drive.body.unit.damage,
         dents: drive.body.unit.dents,
         act: drive.act?.stage ?? null,
+        boat: !!drive.body.unit.kind.boat,
         sea: drive.body.sea && { y: drive.body.sea.y, in: drive.body.sea.in, full: drive.body.sea.full, p: drive.body.sea.p },
         loose: loose.size,
         lying: !!me.knock,
@@ -2966,7 +3198,7 @@ scene.add(headLamp, headLamp.target)
       for (const q of loose) keep(q)
       carStep(b, STEP)
       for (const q of loose) slide(q, STEP)
-      if (people.length) hitPeople(b)
+      if (people.length && b.unit.visible && !b.unit.kind.boat) hitPeople(b)
       if (d.mode === 'foot') footStep(d.walker, STEP, d.camYaw)
       if (typeof b.mine === 'number') fallOff(b)
       d.acc -= STEP
@@ -2984,25 +3216,34 @@ scene.add(headLamp, headLamp.target)
       if (d.stop || d.body.unit.kind.thin || sea.full > 0.86) swimOut()
     }
     // F was pressed on the way: it has come to a stop
-    if (d.stop && d.mode === 'car' && !d.body.sea && hypot(d.body.vx, d.body.vz) < 0.006) stepOut()
+    if (d.stop && d.mode === 'car' && !d.body.sea && hypot(d.body.vx, d.body.vz) < (steering() ? 0.035 : 0.006)) steering() ? stepAshore() : stepOut()
     if (d.act) acting(frameDt)
     const c = d.body,
       { unit } = c,
       spec = unit.kind,
       foot = d.mode === 'foot'
-    if (people.length && !foot) dodge(c)
+    if (people.length && !foot && !spec.boat) dodge(c)
     const t = c.prev ? clamp(d.acc / STEP, 0, 1) : 1
     const [x, z, h] = between(c, t)
     // the car on the road, pitched along the slope, the body on its springs
     const fx = cos(h),
       fz = -sin(h),
       half = spec.long * 0.62
-    if (c.sea) {
+    if (spec.boat) {
+      const v = c.vx * fx + c.vz * fz
+      afloat(c, x, z, h, v, frameDt)
+      wake(c, x, z, h, v, frameDt)
+      c.y = unit.o.position.y
+      if (spec.paddle) unit.roll = c.pull || Math.abs(sin(c.stroke || 0)) > 0.12 ? 0.42 * sin((c.stroke || 0) - 0.9) : unit.roll * (1 - ease(3))
+      else unit.steer = -0.42 * c.steer
+      d.slope = d.tilt = 0
+      if (!foot) atHelm(c)
+    } else if (c.sea) {
       drawSea(c, x, z, h, t, frameDt)
       c.y = unit.o.position.y
       d.slope = c.sea.p
       d.tilt = c.sea.q
-    } else {
+    } else if (unit.visible) {
       c.y = heightOf(c, x, z, ease(14))
       const over = hangs(x, z, h, c.g, spec.long, spec.wide)
       d.slope += ((over ? over[0] : atan2(groundY(x + fx * half, z + fz * half, c.g, c.road) - groundY(x - fx * half, z - fz * half, c.g, c.road), 2 * half)) - d.slope) * ease(over ? 7 : 16)
@@ -3019,7 +3260,7 @@ scene.add(headLamp, headLamp.target)
     unit.pitch = c.pitch
     // (the bars of a motorcycle turn far when it creeps, hardly at all when it leans into a bend at speed; and for a
     // moment the other way, which is what tips it over)
-    unit.steer = spec.thin ? c.steer * 0.7 + (spec.name === 'bike' && unit.rider ? clamp(c.rv * 0.035, -0.09, 0.09) : 0) : c.steer
+    if (!spec.boat) unit.steer = spec.thin ? c.steer * 0.7 + (spec.name === 'bike' && unit.rider ? clamp(c.rv * 0.035, -0.09, 0.09) : 0) : c.steer
     if (unit.door && !d.act) unit.door = max(0, unit.door - frameDt * 3.4)
     // brake lights, reversing lights, head lights at dusk
     const back = c.vx * fx + c.vz * fz < -0.01 && keys.has('down') && !foot
@@ -3069,13 +3310,23 @@ scene.add(headLamp, headLamp.target)
       d.eyes = d.eyes == null || Math.abs(d.eyes - py) > 0.2 ? py : d.eyes + (py - d.eyes) * ease(inAir(w) || w.climb ? 7 : 14)
       py = d.eyes
       if (d.frame % 8 === 0) {
-        const it = (d.it = d.act || me.knock || w.swim || w.rungs ? null : within(w)),
-          text = !it ? '' : it.b !== c ? (touch ? 'แตะปุ่ม “ขึ้นรถ” เพื่อขึ้น' : 'กด F ขึ้น') + NAMES[it.b.unit.kind.name] : unit.damage > 0.62 ? `รถพังหนัก · ${touch ? 'แตะ “เรียกรถ”' : 'กด R'} เรียกรถคันใหม่ หรือหาคันอื่น` : touch ? 'แตะปุ่ม “ขึ้นรถ” ได้เลย' : 'กด F เพื่อขึ้นรถ'
+        const busy_ = d.act || me.knock || w.rungs,
+          it = (d.it = busy_ || w.swim ? null : within(w)),
+          boat = (d.boat = busy_ ? null : boatWithin(w)),
+          afloat_ = boat && !(it && it.far < boat.far),
+          text = afloat_ ? (touch ? 'แตะ “ลงเรือ” เพื่อขับ' : `กด F ${w.swim ? 'ขึ้น' : 'ลง'}`) + NAMES[boat.b.unit.kind.name] : !it ? '' : it.b !== c ? (touch ? 'แตะปุ่ม “ขึ้นรถ” เพื่อขึ้น' : 'กด F ขึ้น') + NAMES[it.b.unit.kind.name] : unit.damage > 0.62 ? `รถพังหนัก · ${touch ? 'แตะ “เรียกรถ”' : 'กด R'} เรียกรถคันใหม่ หรือหาคันอื่น` : touch ? 'แตะปุ่ม “ขึ้นรถ” ได้เลย' : 'กด F เพื่อขึ้นรถ'
         if (text !== d.close) tip((d.close = text), 0)
       }
     } else {
       d.eyes = null
-      if (d.close) d.close = tip('', 0) || ''
+      if (spec.boat) {
+        // alongside a pier
+        c.gone = (c.gone || 0) + hypot(c.vx, c.vz) * frameDt
+        if (d.frame % 12 === 0 && c.gone > 0.4) {
+          const text = hypot(c.vx, c.vz) < 0.06 && landing(c)?.pier ? (touch ? 'ถึงท่าน้ำแล้ว · แตะ “ขึ้นฝั่ง”' : 'ถึงท่าน้ำแล้ว · กด F ขึ้นฝั่ง') : ''
+          if (text !== (d.close || '')) tip((d.close = text), 0)
+        }
+      } else if (d.close) d.close = tip('', 0) || ''
     }
     if (!foot && !c.sea && unit.damage > 0.62 && !d.told) {
       d.told = true
@@ -3087,10 +3338,10 @@ scene.add(headLamp, headLamp.target)
       if (foot) {
         const b = d.it?.b,
           own = b && (b === c || b.unit === unit),
-          does = d.act?.stage === 'go' ? 'stop' : b && !(own && unit.damage > 0.62) ? 'door' : unit.damage > 0.62 || hypot(d.walker.x - c.x, d.walker.z - c.z) > 0.8 ? 'call' : 'far'
+          does = d.act?.stage === 'go' ? 'stop' : d.boat && !(b && d.it.far < d.boat.far) ? 'boat' : b && !(own && unit.damage > 0.62) ? 'door' : unit.damage > 0.62 || hypot(d.walker.x - c.x, d.walker.z - c.z) > 0.8 ? 'call' : 'far'
         if (does !== getEl.dataset.does) {
           getEl.dataset.does = does
-          getEl.lastElementChild.textContent = { stop: 'ยกเลิก', call: 'เรียกรถ' }[does] || 'ขึ้นรถ'
+          getEl.lastElementChild.textContent = { stop: 'ยกเลิก', call: 'เรียกรถ', boat: 'ลงเรือ' }[does] || 'ขึ้นรถ'
           getEl.classList.toggle('near', does !== 'far')
         }
       }
@@ -3238,16 +3489,20 @@ scene.add(headLamp, headLamp.target)
     view.z = pz
     view.yaw = PI / 2 - yaw
     // sound
-    sound(c, foot, !foot && !d.act && !(c.sea && c.sea.in !== null), speed, d.horn && !c.sea)
+    sound(c, foot, !foot && !d.act && !(c.sea && c.sea.in !== null) && !spec.paddle, speed, d.horn && !c.sea)
     // HUD: written only when a value changes, and the numbers at most a dozen times a second (each write makes the
     // page redo part of its layout)
     const kmh = Math.round((foot && d.walker.on ? hypot(d.walker.on.vx, d.walker.on.vz) + speed : speed) * MPU * 3.6),
       reversing = c.vx * fx + c.vz * fz < -0.01,
-      gear = foot ? (swims ? 'ว่ายน้ำ' : speed > WALK * 1.25 ? 'วิ่ง' : 'เดิน') : c.sea ? 'ดับ' : reversing ? 'R' : kmh === 0 ? 'N' : String(c.gear + 1),
+      gear = foot ? (swims ? 'ว่ายน้ำ' : speed > WALK * 1.25 ? 'วิ่ง' : 'เดิน') : c.sea ? 'ดับ' : spec.paddle ? 'พาย' : reversing ? 'R' : kmh === 0 ? 'N' : spec.boat ? 'D' : String(c.gear + 1),
       rpm = foot ? 0 : Math.round(clamp((c.rpm - 600) / 6600, 0, 1) * 50) / 50,
       rush = Math.round(clamp((speed - 0.5) / 0.6, 0, 1) * 20) / 20
     const shown = d.shown
     if (shown.foot !== foot) hud.classList.toggle('foot', (shown.foot = foot))
+    if (shown.boat !== !!spec.boat) {
+      hud.classList.toggle('boat', (shown.boat = !!spec.boat))
+      doorEl.lastChild.textContent = spec.boat ? 'ขึ้นฝั่ง' : 'ลงรถ'
+    }
     if (shown.kmh !== kmh && (now - (shown.at || 0) > 75 || !kmh)) {
       speedEl.textContent = shown.kmh = kmh
       shown.at = now
@@ -3258,7 +3513,7 @@ scene.add(headLamp, headLamp.target)
       if (shown.red !== rpm > 0.86) rpmEl.classList.toggle('red', (shown.red = rpm > 0.86))
     }
     if (shown.rush !== rush) rushEl.style.opacity = 0.35 + (shown.rush = rush) * 0.65
-    if (pacer.level < 4 || d.frame % 2) drawRadar(px, pz, yaw - lookBack, ph, speed, foot ? c : null)
+    if (pacer.level < 4 || d.frame % 2) drawRadar(px, pz, yaw - lookBack, ph, speed, foot && unit.visible ? c : null)
     if (d.frame % 20 === 0) whereAmI(px, pz, high ? who.deck.sp : null)
     if (d.frame % 20 === 10) whatsNext(px, pz, foot ? d.camYaw : h)
     drawSigns()
