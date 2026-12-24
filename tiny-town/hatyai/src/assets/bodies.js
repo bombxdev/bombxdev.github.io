@@ -156,8 +156,10 @@ function rammed(b, post) {
 }
 // moved aside, unless there is a wall
 function shift(b, dx, dz) {
-  const l = hypot(dx, dz)
-  if (l < 1e-7 || solid(b.x + dx + (dx / l) * b.wide, b.z + dz + (dz / l) * b.wide, true, b.g, aloft(b))) return
+  const l = hypot(dx, dz),
+    x = b.x + dx + (dx / l) * b.wide,
+    z = b.z + dz + (dz / l) * b.wide
+  if (l < 1e-7 || b.sea || solid(x, z, 1, b.g, aloft(b)) || fenceAt(b.x, b.z, x, z, 0, b.g)) return
   b.x += dx
   b.z += dz
 }
@@ -198,7 +200,24 @@ function settle(b) {
   unit.lean = unit.pitch = unit.tip = unit.foot = 0
 }
 const CORNER = [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0]]
+// a railing in the way of a vehicle, from one place of its corner to the next: fast enough, and it breaks through
+// (null then: nothing in the way any more)
+const BREAK = 0.15 // (some 22 km/h, straight on)
+function railing(b, x0, z0, x1, z1) {
+  const hit = fenceAt(x0, z0, x1, z1, 0, b.g)
+  if (!hit) return null
+  const v = -(b.vx * hit.nx + b.vz * hit.nz)
+  if (v < BREAK || b.unit.kind.thin) return hit
+  breakFence(hit.f, b.vx, b.vz)
+  const less = 1 - 0.05 / v
+  b.vx *= less
+  b.vz *= less
+  dent(b, x0, z0, hit.nx, hit.nz, min(0.05, v * 0.09))
+  crunch(0.05 + v * 0.35)
+  return null
+}
 function slide(b, dt) {
+  if (b.sea) return plunge(b, dt)
   const sp = hypot(b.vx, b.vz)
   if (sp < 0.0015 && Math.abs(b.r) < 0.02) {
     b.vx = b.vz = b.r = 0
@@ -232,8 +251,9 @@ function slide(b, dt) {
   for (const [u, w] of CORNER) {
     const ox = c * u * b.long + s * w * b.wide,
       oz = -s * u * b.long + c * w * b.wide
-    if (!solid(nx + ox, nz + oz, true, b.g, up) || solid(b.x + ox, b.z + oz, true, b.g, up)) continue
-    const n = wallAt(b.x + ox, b.z + oz, nx + ox, nz + oz, b.g, up),
+    const rail = up ? null : railing(b, b.x + ox, b.z + oz, nx + ox, nz + oz)
+    if (!rail && (!solid(nx + ox, nz + oz, 1, b.g, up) || solid(b.x + ox, b.z + oz, 1, b.g, up))) continue
+    const n = rail ? [rail.nx, rail.nz] : wallAt(b.x + ox, b.z + oz, nx + ox, nz + oz, b.g, up),
       hard = strike(b, null, { nx: n[0], nz: n[1], px: b.x + ox, pz: b.z + oz })
     if (hard > 0.06) {
       dent(b, b.x + ox, b.z + oz, n[0], n[1], clamp((hard - 0.05) * 0.3, 0, 0.15))
@@ -247,7 +267,19 @@ function slide(b, dt) {
   const post = up ? null : stakeHit(b)
   if (post) crunch(rammed(b, post) * 0.6)
   b.deck = deckUnder(b.x, b.z, b.g)
+  // over the edge of a canal
+  if (!b.deck && openWater(b.x, b.z) > 0.004) return launch(b, b.slope, b.tilt)
   b.g = b.deck ? b.deck.y : floorAt(b.x, b.z)
+}
+// how a vehicle stands that has one end, or one side, out over the edge of a canal: [along, across], or null
+function hangs(x, z, h, g, long, wide) {
+  if (!dug.cells.has(cellKey(Math.floor(x), Math.floor(z))) || shoreAt(x, z) > long + 0.02) return null
+  const c = cos(h),
+    s = sin(h),
+    drop = (u, w) => groundY(x + c * u + s * w, z - s * u + c * w, g) < g - 0.03,
+    a = drop(long * 0.62, 0) ? -0.15 : drop(-long * 0.62, 0) ? 0.15 : 0,
+    q = drop(0, wide * 0.9) ? 0.16 : drop(0, -wide * 0.9) ? -0.16 : 0
+  return a || q ? [a, q] : null
 }
 // once per frame: how they lie, who gets up and drives on
 function drawLoose(dt, t = 1) {
@@ -258,9 +290,23 @@ function drawLoose(dt, t = 1) {
       z = prev ? mix(prev[1], b.z, t) : b.z,
       fx = cos(b.h) * 0.05,
       fz = -sin(b.h) * 0.05
+    if (b.sea) {
+      drawSea(b, x, z, prev ? prev[2] + (b.h - prev[2]) * t : b.h, t, dt)
+      unit.brake = false
+      if (unit.kind.name === 'bike') unit.lean += ((b.fall || 1) * 1.1 - unit.lean) * (1 - Math.exp(-2 * dt))
+      // (nobody looks any more: it is back on the road somewhere else. A racer is back at once)
+      if (c && (c.race ? b.sea.t > 2.6 : b.sea.air > 5 && !inSight(b.x, b.z))) {
+        mend(c)
+        if (!c.race) goOut(c, time)
+      }
+      continue
+    }
     o.position.set(x, b.g + 0.001 * LV, z)
-    if (b.rest < 0.5) b.slope = atan2(groundY(b.x + fx, b.z + fz, b.g) - groundY(b.x - fx, b.z - fz, b.g), 0.1)
-    if (b.rest < 0.5) b.tilt = tiltAt(b.x, b.z, b.h)[1]
+    if (b.rest < 0.5) {
+      const over = hangs(b.x, b.z, b.h, b.g, b.long, b.wide)
+      b.slope = over ? over[0] : atan2(groundY(b.x + fx, b.z + fz, b.g) - groundY(b.x - fx, b.z - fz, b.g), 0.1)
+      b.tilt = over ? over[1] : tiltAt(b.x, b.z, b.h)[1]
+    }
     o.rotation.set(b.tilt || 0, b.h, b.slope || 0)
     unit.brake = !!c
     // hazard lights
@@ -445,7 +491,7 @@ function shatter(x, y, z, hard, ...units) {
 // smoke out of a broken engine, blacker and thicker the worse it is
 function smoulder(u, dt) {
   const { damage, o, kind: k } = u
-  if (!(damage > 0.2) || !u.visible || Math.random() > dt * (damage > 0.42 ? 22 : 9)) return
+  if (!(damage > 0.2) || !u.visible || o.position.y < LEVEL - 0.02 || Math.random() > dt * (damage > 0.42 ? 22 : 9)) return
   const x = k.long * 0.72,
     a = o.rotation.y
   mote(o.position.x + cos(a) * x + either(0.008), o.position.y + 0.036, o.position.z - sin(a) * x + either(0.008), either(0.006) + 0.008, 0.03 + Math.random() * 0.014, either(0.006), 0.018 + Math.random() * 0.012, damage > 0.42 ? 0x2a2826 : 0xb9b7b2, 1.5 + Math.random(), 0, damage > 0.42 ? 0.42 : 0.24)
@@ -463,6 +509,11 @@ function drift(dt) {
     m.x += m.vx * dt
     m.y += m.vy * dt
     m.z += m.vz * dt
+    if (m.wet && m.y < m.floor && m.vy < 0) {
+      // (a drop is gone, now and then with a little ring)
+      if (Math.random() < 0.12) ring(m.x, m.z, 0.006 + Math.random() * 0.01, 0.8, 0.3)
+      continue
+    }
     if (m.fall && m.y < m.floor) {
       // chips hop once and lie still
       m.y = m.floor

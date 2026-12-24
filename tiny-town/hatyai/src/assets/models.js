@@ -830,8 +830,10 @@ const movingShape = `
   // a punch with the right (1) or the left fist (2), a kick (3): how far drawn back, how far out, and the other arm up;
   // climbing (4): how high the arms are raised
   int blow = int(max(-iB.y, 0.0));
+  // in the water: the crawl (5), treading water (6); on a ladder (7)
   bool grip = blow == 4;
-  if (grip) blow = 0;
+  int wade = blow > 4 ? blow - 4 : 0;
+  if (grip || wade > 0) blow = 0;
   float at = fract(max(-iB.y, 0.0)),
     back = blow == 0 ? 0.0 : smoothstep(0.0, 0.2, at) - smoothstep(0.26, 0.4, at),
     out_ = blow == 0 ? 0.0 : smoothstep(0.26, 0.4, at) - smoothstep(0.56, 0.98, at),
@@ -906,6 +908,25 @@ const movingShape = `
         bend = leg ? -max(0.0, lift) * 1.35 - 0.05 - iB.w * 1.45 : 0.16 + stride * 1.5 + iB.w * 0.3;
       a = a * (leg ? 1.0 : 0.8) + iB.w * (leg ? 1.5 : 0.85);
       if (grip && !leg) { a = at * 3.1416; bend = 0.3; }
+      float spread = 0.0;
+      if (wade > 0) {
+        float w = at * 6.2832;
+        if (wade == 1) {
+          // face down: one arm after the other goes round, the legs beat
+          float f = fract(at + (part == 12 ? 0.5 : 0.0)), kick = sin(w * 3.0) * side;
+          a = leg ? 0.2 * kick : 3.1416 * (1.0 - 2.0 * f);
+          bend = leg ? -0.14 - 0.12 * kick : f > 0.5 ? 1.25 * sin((f - 0.5) * 6.2832) : 0.2;
+          if (!leg) spread = 0.12;
+        } else if (wade == 2) {
+          // the hands go to and fro under the surface, the feet pedal
+          a = leg ? 0.5 + 0.42 * sin(w) * side : 0.95 + 0.2 * sin(w * 2.0);
+          bend = leg ? -0.95 + 0.4 * cos(w) * side : 0.55;
+          spread = leg ? 0.12 : 0.62 + 0.38 * cos(w * 2.0);
+        } else {
+          a = leg ? 0.8 + 0.42 * sin(w) * side : 2.3 - 0.4 * sin(w) * side;
+          bend = leg ? -1.35 - 0.4 * sin(w) * side : 0.55;
+        }
+      }
       if (blow > 0) {
         // the limb that strikes: drawn back, out, and home again; the others keep the balance
         float on = min(1.0, back + out_);
@@ -927,6 +948,11 @@ const movingShape = `
       }
       swing(q.xy, a);
       swing(objectNormal.xy, a);
+      if (spread != 0.0) {
+        float o = part == 10 || part == 12 ? -spread : spread;
+        swing(q.yz, o);
+        swing(objectNormal.yz, o);
+      }
       P = aHub.xyz + q;
     }
     // a bag, a cap: only on those who have one

@@ -243,6 +243,8 @@ function packCity() {
       before.call(m, sh, r)
       sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
       if (squared) sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb *= vColor.rgb;')
+      // (the piece of railing right in front of the camera would hide everything)
+      if (key === 'rail') sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (dot(vViewPosition, vViewPosition) < 0.0075) discard;')
       if (key === 'details') {
         sh.uniforms.uDusk = windowGlow
         sh.uniforms.uGrain = { value: grain }
@@ -348,7 +350,9 @@ function packCity() {
       return k * sheetAt.size * 6
     }),
     sheetGeo = geometry({ position: new T.BufferAttribute(sheetPos, 3) }, sheetIdx),
-    open = { stencilWrite: true, stencilWriteMask: 0, stencilRef: 3, stencilFunc: T.EqualStencilFunc },
+    // (everywhere but on the flat layers, which leave no depth: 1. The ground does, so what is left are the openings; and
+    // from a camera close above the water the ones that are too near to be drawn)
+    open = { stencilWrite: true, stencilWriteMask: 0, stencilRef: 1, stencilFunc: T.NotEqualStencilFunc },
     murk = stretches(sheetGeo, murkMaterial(open), 3.1),
     surface = stretches(sheetGeo, surfaceOfWater(open), 10)
   surface.receiveShadow = false
@@ -513,7 +517,7 @@ function packCity() {
   const rail = buildFences(),
     railIdx = new Uint32Array(rail.idx.length),
     railAt = byCell(rail.idx, rail.pos, railIdx, 0),
-    railing = (fenceSpot = stretches(geometry({ ...attributes(rail.pos, rail.col), position: new T.BufferAttribute(rail.pos, 3).setUsage(T.DynamicDrawUsage) }, railIdx), details.material, 0))
+    railing = (fenceSpot = stretches(geometry({ ...attributes(rail.pos, rail.col), position: new T.BufferAttribute(rail.pos, 3).setUsage(T.DynamicDrawUsage) }, railIdx), material({}, 'rail'), 0))
   railing.castShadow = true
 
   // what sticks out of the fronts (in the walls' own material), and the wires
@@ -547,14 +551,12 @@ function packCity() {
   function look(cam, sx, sz, reach, fine = 1) {
     m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
     pyramid.setFromProjectionMatrix(m4)
-    const { x, y: eye, z } = cam.position,
+    const { x, z } = cam.position,
       far = cam.far,
       cl = (v, n) => clamp(Math.floor(v / PACK), 0, n - 1)
     cells.length = 0
     for (const m of [houses, carpet, lower, hole, ridge, ground, details, parts, lines, channel, murk, surface, railing]) m.view.n = m.cast.n = 0
     waterClock.value = time
-    // (from below the level of the street the ground does not hide the water: only the walls do)
-    murk.material.stencilFunc = surface.material.stencilFunc = eye < 0 ? T.AlwaysStencilFunc : T.EqualStencilFunc
     lines.material.uniforms.uDot.value = 1 / renderer.domElement.height
     // things reach over the edge of their cell: look one cell further than the distance itself
     for (let j = cl(z - far + D / 2 - PACK, ROWS); j <= cl(z + far + D / 2 + PACK, ROWS); j++)

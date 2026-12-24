@@ -48,7 +48,7 @@ async function main() {
       '\nconst RIDE_PICS=' +
       JSON.stringify(rides) +
       '\n' +
-      (await Promise.all(['facade', 'surface', 'landmarks', 'scene', 'models', 'motion', 'ways', 'traffic', 'pack', 'pacer', 'world', 'water', 'signs', 'frontage', 'planting', 'bodies', 'climb', 'parked', 'strollers', 'engine', 'course', 'race', 'start', 'drive'].map((name) => read(`assets/${name}.js`)))).join('\n') +
+      (await Promise.all(['facade', 'surface', 'landmarks', 'scene', 'models', 'motion', 'ways', 'traffic', 'pack', 'pacer', 'world', 'water', 'signs', 'frontage', 'planting', 'bodies', 'waves', 'climb', 'parked', 'strollers', 'engine', 'course', 'race', 'start', 'drive'].map((name) => read(`assets/${name}.js`)))).join('\n') +
       '\n</script></body>'
   }
   await writeFile(output, result, { flag: 'wx' })

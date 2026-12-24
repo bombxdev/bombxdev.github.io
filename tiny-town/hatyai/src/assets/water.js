@@ -77,12 +77,30 @@ function traceShore() {
       }
       return v
     }
-  // (whole squares reach a hair over their edge, so that no seam shows)
-  const whole = (i, j, n) => {
-    const v = at.length / 2,
-      e = 0.0015
-    at.push(X(i) - e, Z(j) - e, X(i) - e, Z(j + n) + e, X(i + n) + e, Z(j + n) + e, X(i + n) + e, Z(j) - e)
-    tris.push(v, v + 1, v + 2, v, v + 2, v + 3)
+  // whole squares, kept by the row (and the size) they are in, and joined to strips at the end
+  const rows = new Map(),
+    whole = (i, j, n) => {
+      const k = n * 65536 + j
+      if (!rows.has(k)) rows.set(k, [])
+      rows.get(k).push(i)
+    }
+  const strips = () => {
+    const e = 0.0015, // (they reach a hair over their edge, so that no seam shows)
+      most = Math.round(PACK / h)
+    for (const [k, list] of rows) {
+      const n = Math.floor(k / 65536),
+        j = k % 65536
+      list.sort((a, b) => a - b)
+      for (let a = 0, b; a < list.length; a = b + 1) {
+        // (none longer than the squares the town is drawn in)
+        for (b = a; list[b + 1] === list[b] + n && list[b + 1] % most; ) b++
+        const v = at.length / 2,
+          x0 = X(list[a]) - e,
+          x1 = X(list[b] + n) + e
+        at.push(x0, Z(j) - e, x0, Z(j + n) + e, x1, Z(j + n) + e, x1, Z(j) - e)
+        tris.push(v, v + 1, v + 2, v, v + 2, v + 3)
+      }
+    }
   }
   const next = new Map(), // the shore: from which point of it to which (the water on the left, seen with z upwards)
     came = new Set()
@@ -155,6 +173,7 @@ function traceShore() {
     if (i < -W / 2 || i >= W / 2 || j < -D / 2 || j >= D / 2) continue
     visit((i + W / 2) * n, (j + D / 2) * n, n)
   }
+  strips()
   // the pieces joined to lines, thinned out where they run straight
   const lines = [],
     follow = (from) => {
@@ -210,8 +229,10 @@ function traceShore() {
 }
 // ---- walls, banks, copings, and the undersides of the streets that cross ----
 // (kinds of surface, in the fourth byte of the colour)
-const LAID = { wall: 255, coping: 200, earth: 120, under: 40 }
-let shores = [] // the shore lines, for those who look for a place at the water
+const LAID = { wall: 255, coping: 200, earth: 120, under: 40, iron: 20 }
+let shores = [], // the shore lines, for those who look for a place at the water
+  ladders = [] // the iron ladders on the walls: { x, z: at the wall, nx, nz: which way the water is }
+const ladderCells = new Map()
 function digOut() {
   const { hole, lines } = traceShore(),
     pos = [],
@@ -322,6 +343,48 @@ function digOut() {
       if (!q.none && (i < total - 1 || closed) && q.stone !== p.stone) {
         const face = [[0, 0.003], ...SLOPE.slice(1), [0, BED]].map(([d, y]) => vertex(q.x + q.ix * d, y, q.z + q.iz * d, CONCRETE, LAID.wall, n1 + d))
         for (let k = 2; k < face.length; k++) idx.push(face[0], face[k - 1], face[k])
+      }
+    }
+  }
+  // iron ladders on the walls, never far to swim to: where there is room to stand behind them
+  const IRON = [0.3, 0.17, 0.1]
+  const bar = (x, z, nx, nz, u0, u1, y0, y1, out) => {
+    const at = (u, y) => vertex(x - nz * u + nx * out, y, z + nx * u + nz * out, IRON, LAID.iron, 0)
+    quad(at(u0, y0), at(u1, y0), at(u1, y1), at(u0, y1))
+  }
+  ladders = []
+  for (const { row, closed } of shores) {
+    const m = row.length
+    let next = 0.25
+    for (let i = 0; i < (closed ? m : m - 1); i++) {
+      const p = row[i],
+        q = row[(i + 1) % m]
+      if (p.none || !p.stone) {
+        next = max(next, p.n + p.l + 0.1)
+        continue
+      }
+      for (; next < p.n + p.l; ) {
+        const f = clamp((next - p.n) / p.l, 0, 1),
+          x = mix(p.x, q.x, f),
+          z = mix(p.z, q.z, f),
+          { nx, nz } = p,
+          room = (d) => !solid(x - nx * d, z - nz * d, false) && !stakeNear(x - nx * d, z - nz * d, 0.012)
+        if (onRoad(x + nx * 0.02, z + nz * 0.02) || near(x + nx * 0.02, z + nz * 0.02, tracks, 0) || outside(x, z) || !room(0.012) || !room(0.034)) {
+          next += 0.1
+          continue
+        }
+        next += 0.85
+        ladders.push({ x, z, nx, nz })
+        const key = cellKey(Math.floor(x), Math.floor(z))
+        if (!ladderCells.has(key)) ladderCells.set(key, [])
+        ladderCells.get(key).push(ladders.at(-1))
+        for (const k of [-1, 1]) {
+          bar(x, z, nx, nz, k * 0.0072 - 0.0008, k * 0.0072 + 0.0008, -0.1, 0.016, 0.0046)
+          // (the rails bend back over the coping at the top)
+          const a = [0.0046, -0.012].map((o) => [-0.0008, 0.0008].map((e) => vertex(x - nz * (k * 0.0072 + e) + nx * o, o > 0 ? 0.016 : 0.0034, z + nx * (k * 0.0072 + e) + nz * o, IRON, LAID.iron, 0)))
+          quad(a[0][0], a[0][1], a[1][1], a[1][0])
+        }
+        for (let y = -0.094; y < 0.006; y += 0.0098) bar(x, z, nx, nz, -0.0068, 0.0068, y, y + 0.0014, 0.0052)
       }
     }
   }
@@ -566,4 +629,149 @@ function breakFence(f, vx, vz) {
   const [x, y, z] = f.p
   for (let k = 0; k < 7; k++)
     mote(mix(x, f.q[0], Math.random()), y + Math.random() * f.tall, mix(z, f.q[2], Math.random()), vx * (0.4 + Math.random() * 0.7) + either(0.06), 0.05 + Math.random() * 0.1, vz * (0.4 + Math.random() * 0.7) + either(0.06), -0.003 - Math.random() * 0.004, 0xb9b4a8, 1.6, 0.235, 1)
+}
+// ---- what the water means for whoever gets into it ----
+// open water at a point: how far it is to the shore (0: there is none, or a street or the railway lies over it).
+// y: the height of whoever asks; from down there a bridge is overhead
+function openWater(x, z, y = 0) {
+  const d = shoreAt(x, z)
+  return d < 0 && (y < -0.02 || (!onRoad(x, z) && !near(x, z, tracks, 0))) ? -d : 0
+}
+// away from the water, across its shore (for whoever has to stay in it, or gets out of it)
+function ashoreFrom(x, z) {
+  const e = 0.004,
+    dx = shoreAt(x + e, z) - shoreAt(x - e, z),
+    dz = shoreAt(x, z + e) - shoreAt(x, z - e),
+    l = hypot(dx, dz) || 1
+  return [dx / l, dz / l]
+}
+// the ladder nearest a point, not further than r
+function ladderNear(x, z, r) {
+  let best = null
+  for (let i = Math.floor(x - r); i <= Math.floor(x + r); i++)
+    for (let j = Math.floor(z - r); j <= Math.floor(z + r); j++)
+      for (const l of ladderCells.get(cellKey(i, j)) || []) {
+        const d = hypot(l.x - x, l.z - z)
+        if (d < (best ? best.d : r)) best = { l, d }
+      }
+  return best && best.l
+}
+// ---- a vehicle that goes into the water ----
+// It tips over the edge, falls, hits the surface, floats nose down for some seconds while it fills up, and goes to the
+// bottom. b.sea: { y: how high its wheels are, vy; p, vp: its pitch (nose up) and how fast that changes; q, vq: its roll;
+// t: since when, in: since when it is in the water; full: how much water is in it, 0 .. 1; still: it lies at the bottom }
+function launch(b, p = 0, q = 0) {
+  b.sea = { y: b.g, vy: 0, p, vp: 0, q, vq: 0, t: 0, in: null, full: 0, still: 0, prev: null, by: Math.random() < 0.5 ? 1 : -1, air: 0 }
+  b.deck = null
+  b.daze = 0
+}
+function plunge(b, dt) {
+  const s = b.sea,
+    { kind: k } = b.unit
+  if (s.still > 1.5) return
+  s.prev = [s.y, s.p, s.q]
+  s.t += dt
+  const high = k.high * LEN,
+    c = cos(b.h),
+    n = sin(b.h),
+    deep = s.y < -0.02 ? -1 : 0,
+    under = (u, w) => floorAt(b.x + c * u + n * w, b.z - n * u + c * w, undefined, deep),
+    ground = under(0, 0),
+    e = b.long * 0.62,
+    front = under(e, 0),
+    rear = under(-e, 0),
+    // how much of it is under water
+    share = clamp((LEVEL - s.y) / high, 0, 1)
+  if (share > 0 && s.in === null) {
+    s.in = s.t
+    b.unit.dead = true
+    b.unit.damage = max(b.unit.damage || 0, 0.9)
+    b.unit.signal = 0
+    const hard = clamp(-s.vy * 2.6 + hypot(b.vx, b.vz) * 1.4, 0.15, 1.3)
+    splash(b.x + c * b.long * 0.5, b.z - n * b.long * 0.5, hard, b.long)
+    if (b.c) b.c.wreck = true
+  }
+  if (share > 0) s.full = min(1, s.full + dt / (k.thin ? 0.5 : k.open ? 4 : 7.5))
+  // up and down
+  s.vy += (-0.42 + min(1, share / 0.44) * 0.42 * (share > 0.44 ? 1 + (share - 0.44) * 1.6 : 1) * (1 - 0.72 * s.full * s.full)) * dt
+  if (share > 0) s.vy *= Math.exp(-(3 + 3 * s.full) * dt)
+  s.y += s.vy * dt
+  // the nose goes down first: over the edge it tips by itself, in the water the engine pulls it down
+  const lies = s.y < ground + 0.004
+  if (share < 0.3 && lies) {
+    // down an earth bank on its wheels
+    s.vp += ((clamp(atan2(front - rear, 2 * e), -0.65, 0.65) - s.p) * 70 - s.vp * 14) * dt
+    s.vq += ((clamp(atan2(under(0, -b.wide) - under(0, b.wide), 2 * b.wide), -0.6, 0.6) - s.q) * 70 - s.vq * 14) * dt
+    const pull = -GRAVITY * 0.9 * sin(s.p) * dt,
+      over = GRAVITY * 0.7 * sin(s.q) * dt
+    b.vx += c * pull + n * over
+    b.vz += -n * pull + c * over
+  } else if (share < 0.3) {
+    if (front < s.y - 0.012 && rear > s.y - 0.008) s.vp -= 7 * dt
+    else if (rear < s.y - 0.012 && front > s.y - 0.008) s.vp += 7 * dt
+    if (under(0, b.wide) < s.y - 0.012 && under(0, -b.wide) > s.y - 0.008) s.vq += 5 * dt
+    else if (under(0, -b.wide) < s.y - 0.012 && under(0, b.wide) > s.y - 0.008) s.vq -= 5 * dt
+  }
+  if (share > 0) {
+    const toP = lies ? clamp(atan2(front - rear, 2 * e), -0.5, 0.5) : -0.16 - 0.34 * s.full + 0.02 * sin(s.t * 2.1),
+      toQ = lies ? 0.12 * s.by : 0.05 * sin(s.t * 1.7) + 0.16 * s.full * s.by
+    s.vp += ((toP - s.p) * 7 - s.vp * 3.2) * dt
+    s.vq += ((toQ - s.q) * 7 - s.vq * 3.2) * dt
+    const slow = Math.exp(-(1.3 + 2 * share) * dt)
+    b.vx *= slow
+    b.vz *= slow
+    b.r *= Math.exp(-1.6 * dt)
+    // (the stream takes it along a little: to the north)
+    if (!lies) b.vz -= 0.004 * dt
+  }
+  s.p = clamp(s.p + s.vp * dt, -1.15, 1.15)
+  s.q = clamp(s.q + s.vq * dt, -1, 1)
+  b.h += b.r * dt
+  b.x += b.vx * dt
+  b.z += b.vz * dt
+  // the walls keep it in
+  if (s.y < -0.012)
+    for (const [u, w] of CORNER) {
+      const x = b.x + cos(b.h) * u * b.long * cos(s.p) + sin(b.h) * w * b.wide,
+        z = b.z - sin(b.h) * u * b.long * cos(s.p) + cos(b.h) * w * b.wide,
+        d = shoreAt(x, z)
+      if (d < -0.002 || d > 0.5 || (d < 0 && bankAt(d, shore.stone) < s.y + 0.02)) continue
+      const [nx, nz] = ashoreFrom(x, z),
+        away = min(d + 0.004, 0.25 * dt + 0.0002),
+        v = b.vx * nx + b.vz * nz
+      b.x -= nx * away
+      b.z -= nz * away
+      if (v > 0) {
+        b.vx -= nx * v * 1.2
+        b.vz -= nz * v * 1.2
+        b.r *= 0.9
+        if (v > 0.06) crunch(v * 0.5)
+      }
+    }
+  const lie = floorAt(b.x, b.z, undefined, s.y < -0.02 ? -1 : 0) + (b.down ? 0.006 : 0)
+  if (s.y < lie) {
+    s.y = lie
+    s.vy = max(0, s.vy)
+    if (s.full === 1 && hypot(b.vx, b.vz) < 0.004) s.still += dt
+  }
+  b.g = s.y
+}
+// how it lies, and the bubbles that come up from it
+function drawSea(b, x, z, h, t, dt) {
+  const s = b.sea,
+    { o, kind: k } = b.unit,
+    [y, p, q] = s.prev ? [mix(s.prev[0], s.y, t), mix(s.prev[1], s.p, t), mix(s.prev[2], s.q, t)] : [s.y, s.p, s.q]
+  o.position.set(x, y, z)
+  o.rotation.set(q, h, p, 'YXZ')
+  if (s.in === null || s.air > 9) return
+  // air: thickest while it goes under, then less and less
+  const under = LEVEL - y > k.high * LEN
+  if (under) s.air += dt
+  if (Math.random() > dt * (under ? 16 / (1 + s.air * 0.9) : 5 + 8 * s.full)) return
+  const u = either(b.long * 0.8),
+    w = either(b.wide),
+    bx = x + cos(h) * u + sin(h) * w,
+    bz = z - sin(h) * u + cos(h) * w
+  Math.random() < 0.6 ? ring(bx, bz, 0.008 + Math.random() * 0.02, 1.1, 0.34) : foam(bx, bz, 0.012 + Math.random() * 0.016, 1.4, 0.5)
+  if (Math.random() < 0.5) spray(bx, bz, 0.03, 1)
 }
