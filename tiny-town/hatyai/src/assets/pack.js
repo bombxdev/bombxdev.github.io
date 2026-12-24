@@ -248,8 +248,9 @@ function packCity() {
         sh.uniforms.uGrain = { value: grain }
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDtl;').replace('#include <project_vertex>', '#include <project_vertex>\nvDtl = (modelMatrix * vec4(transformed, 1.0)).xyz;')
         sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform float uDusk;\nuniform sampler2D uGrain;\nvarying vec3 vDtl;')
-          .replace('#include <color_fragment>', `#include <color_fragment>\nif (vColor.a > 0.994 && vColor.a < 0.998) ${foliage('diffuseColor.rgb', 'vDtl', 'normalize(cross(dFdx(vDtl), dFdy(vDtl)))')}`)
+          .replace('#include <common>', `#include <common>\nuniform float uDusk;\nuniform sampler2D uGrain;\nvarying vec3 vDtl;${SUNK}`)
+          .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (vDtl.y < LEVEL_) normal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, sunk(vDtl.y)));'.replace('LEVEL_', LEVEL.toFixed(4)))
+          .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, ${MURK}, sunk(vDtl.y));\nif (vColor.a > 0.994 && vColor.a < 0.998) ${foliage('diffuseColor.rgb', 'vDtl', 'normalize(cross(dFdx(vDtl), dFdy(vDtl)))')}`)
           .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uDusk * (1.0 - vColor.a) * vec3(1.0, 0.58, 0.16);')
       }
     }
@@ -304,12 +305,53 @@ function packCity() {
     i0 += m.geometry.index.count
     packed.push(m)
   }
-  const mark = { stencilWrite: true, stencilRef: 1, stencilFunc: T.NotEqualStencilFunc }
-  const carpet = stretches(
-    geometry({ ...attributes(cPos, cCol), rd: new T.BufferAttribute(cRd, 4).onUpload(free) }, cIdx),
-    material({ side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2, stencilZPass: T.ReplaceStencilOp, ...mark }, 'carpet', surfaceMaterial().onBeforeCompile),
-    2,
-  )
+  // (the first bit of the stencil: this dot is taken; the second one: because the ground is open here, over a canal)
+  const mark = { stencilWrite: true, stencilRef: 1, stencilFuncMask: 1, stencilFunc: T.NotEqualStencilFunc },
+    cGeo = geometry({ ...attributes(cPos, cCol), rd: new T.BufferAttribute(cRd, 4).onUpload(free) }, cIdx),
+    cMat = material({ side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2, stencilZPass: T.ReplaceStencilOp, ...mark }, 'carpet', surfaceMaterial().onBeforeCompile),
+    // the streets and the railway run over the water, everything else that is flat ends at its bank
+    over = flats.filter((m) => m.userData.flat > 0.09 * LV).length,
+    carpet = stretches(cGeo, cMat, 2),
+    lower = stretches(cGeo, cMat, 2.2)
+  // the water that is dug out: walls and banks, the hole in the ground, and two level sheets for each square with water
+  const dig = digOut(),
+    digIdx = new Uint32Array(dig.idx.length),
+    digAt = byCell(dig.idx, dig.pos, digIdx, 0),
+    channel = stretches(
+      geometry({ ...attributes(dig.pos, dig.col), run: new T.BufferAttribute(dig.run, 1).onUpload(free) }, digIdx),
+      material({ side: T.DoubleSide }, 'channel', channelLook),
+      0,
+    ),
+    holeIdx = new Uint32Array(dig.hole.idx.length),
+    holeAt = byCell(dig.hole.idx, dig.hole.pos, holeIdx, 0),
+    hole = stretches(
+      geometry({ position: new T.BufferAttribute(dig.hole.pos, 3).onUpload(free) }, holeIdx),
+      new T.MeshBasicMaterial({ side: T.DoubleSide, colorWrite: false, depthWrite: false, stencilZPass: T.ReplaceStencilOp, ...mark, stencilRef: 3 }),
+      2.1,
+    )
+  channel.castShadow = true
+  const sheetAt = new Map([...dig.sheets].sort((a, b) => a - b).map((c, i) => [c, i * 6])),
+    sheetPos = new Float32Array(sheetAt.size * 24),
+    sheetIdx = new Uint32Array(sheetAt.size * 12),
+    wetSheets = [BED, LEVEL].map((y, k) => {
+      for (const [c, o] of sheetAt) {
+        const x = -W / 2 + (c % COLS) * PACK,
+          z = -D / 2 + Math.floor(c / COLS) * PACK,
+          x1 = min(W / 2, x + PACK),
+          z1 = min(D / 2, z + PACK),
+          v = (o / 6) * 4 + k * sheetAt.size * 4
+        sheetPos.set([x, y, z, x, y, z1, x1, y, z1, x1, y, z], v * 3)
+        sheetIdx.set([v, v + 1, v + 2, v, v + 2, v + 3], o + k * sheetAt.size * 6)
+        grow(c, x, y, z)
+        grow(c, x1, y, z1)
+      }
+      return k * sheetAt.size * 6
+    }),
+    sheetGeo = geometry({ position: new T.BufferAttribute(sheetPos, 3) }, sheetIdx),
+    open = { stencilWrite: true, stencilWriteMask: 0, stencilRef: 3, stencilFunc: T.EqualStencilFunc },
+    murk = stretches(sheetGeo, murkMaterial(open), 3.1),
+    surface = stretches(sheetGeo, surfaceOfWater(open), 10)
+  surface.receiveShadow = false
 
   // the ground: the hills' own triangles, and one flat square of grass per cell
   const hills = scene.children.find((m) => m.userData.hills),
@@ -350,8 +392,9 @@ function packCity() {
 
   // details: every box, tree and post baked at its place, big things first in each cell, so that a far cell can
   // leave out what would be smaller than a couple of pixels
-  const sources = scene.children.filter((m) => m.isInstancedMesh && !m.userData.moves)
-  packed.push(...sources, ...scene.children.filter((m) => m.userData.mapOnly))
+  const boxes = scene.children.filter((m) => m.isInstancedMesh && !m.userData.moves),
+    sources = boxes.filter((m) => m.geometry !== fenceBox)
+  packed.push(...boxes, ...scene.children.filter((m) => m.userData.mapOnly))
   faceCells.clear()
   for (const make of dressing) make()
   for (const [key, list] of batches) {
@@ -466,6 +509,13 @@ function packCity() {
   const details = stretches(geometry(attributes(dPos, dCol), dIdx), material({}, 'details'), 0)
   details.castShadow = true
 
+  // the railings at the water: a mesh of their own, some of it breaks
+  const rail = buildFences(),
+    railIdx = new Uint32Array(rail.idx.length),
+    railAt = byCell(rail.idx, rail.pos, railIdx, 0),
+    railing = (fenceSpot = stretches(geometry({ ...attributes(rail.pos, rail.col), position: new T.BufferAttribute(rail.pos, 3).setUsage(T.DynamicDrawUsage) }, railIdx), details.material, 0))
+  railing.castShadow = true
+
   // what sticks out of the fronts (in the walls' own material), and the wires
   const partIdx = new Uint32Array(hung.f),
     own = (a, n, norm) => new T.BufferAttribute(a, n, norm).onUpload(free),
@@ -497,11 +547,14 @@ function packCity() {
   function look(cam, sx, sz, reach, fine = 1) {
     m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
     pyramid.setFromProjectionMatrix(m4)
-    const { x, z } = cam.position,
+    const { x, y: eye, z } = cam.position,
       far = cam.far,
       cl = (v, n) => clamp(Math.floor(v / PACK), 0, n - 1)
     cells.length = 0
-    for (const m of [houses, carpet, ridge, ground, details, parts, lines]) m.view.n = m.cast.n = 0
+    for (const m of [houses, carpet, lower, hole, ridge, ground, details, parts, lines, channel, murk, surface, railing]) m.view.n = m.cast.n = 0
+    waterClock.value = time
+    // (from below the level of the street the ground does not hide the water: only the walls do)
+    murk.material.stencilFunc = surface.material.stencilFunc = eye < 0 ? T.AlwaysStencilFunc : T.EqualStencilFunc
     lines.material.uniforms.uDot.value = 1 / renderer.domElement.height
     // things reach over the edge of their cell: look one cell further than the distance itself
     for (let j = cl(z - far + D / 2 - PACK, ROWS); j <= cl(z + far + D / 2 + PACK, ROWS); j++)
@@ -519,6 +572,8 @@ function packCity() {
           push(details.cast, iAt[c * CLASSES], iAt[c * CLASSES + 2])
           if (box[o] < sx + 3.2 && box[o + 1] > sx - 3.2 && box[o + 4] < sz + 3.2 && box[o + 5] > sz - 3.2) push(parts.cast, partAt[c], partAt[c + 1])
           push(ground.cast, rise[c], rise[c + 1])
+          push(channel.cast, digAt[c], digAt[c + 1])
+          push(railing.cast, railAt[c], railAt[c + 1])
         }
         let inside = true
         for (const { normal: n, constant } of pyramid.planes)
@@ -531,7 +586,16 @@ function packCity() {
         cells.push(c)
       }
     // the flat layers do not hide each other: in the order they are stored, so that neighbours join up
-    for (const at of layers) for (const c of cells) push(carpet.view, at[c], at[c + 1])
+    layers.forEach((at, i) => {
+      for (const c of cells) push(i < over ? carpet.view : lower.view, at[c], at[c + 1])
+    })
+    for (const c of cells) {
+      push(hole.view, holeAt[c], holeAt[c + 1])
+      const o = sheetAt.get(c)
+      if (o === undefined) continue
+      push(murk.view, wetSheets[0] + o, wetSheets[0] + o + 6)
+      push(surface.view, wetSheets[1] + o, wetSheets[1] + o + 6)
+    }
     for (const c of cells) push(ridge.view, rise[c], rise[c + 1])
     for (const c of cells) push(ground.view, up.length + c * 6, up.length + c * 6 + 6)
     for (const c of cells) push(ground.view, rise[c], rise[c + 1])
@@ -539,6 +603,8 @@ function packCity() {
     for (const c of cells) {
       push(houses.view, hAt[c], hAt[c + 1])
       push(details.view, iAt[c * CLASSES], iAt[c * CLASSES + (dist[c] < 8 * fine ? 3 : dist[c] < 15 * fine ? 2 : 1)])
+      push(channel.view, digAt[c], digAt[c + 1])
+      if (dist[c] < 9 * fine) push(railing.view, railAt[c], railAt[c + 1])
       if (dist[c] < 7 * fine) push(parts.view, partAt[c], partAt[c + 1])
       if (dist[c] < 10 * fine) push(lines.view, lineAt[c], lineAt[c + 1])
     }
@@ -546,6 +612,7 @@ function packCity() {
     ridge.visible = ridge.view.n > 0
     parts.visible = parts.view.n > 0
     lines.visible = lines.view.n > 0
+    for (const m of [hole, murk, surface, channel, railing]) m.visible = m.view.n > 0
     return cells.length
   }
   pack = {
@@ -560,7 +627,7 @@ function packCity() {
       scene.remove(still)
       for (const m of still.children) m.geometry.dispose()
     },
-    meshes: { houses, details, carpet, ridge, ground, parts, lines },
+    meshes: { houses, details, carpet, lower, hole, ridge, ground, parts, lines, channel, murk, surface, railing },
     cells: () => cells.length,
   }
 }

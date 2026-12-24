@@ -978,31 +978,40 @@ function movingMaterial(o = {}) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uDents: { value: dentTable }, uTop: skyTint.top, uHaze: skyTint.haze, uFloorTint: skyTint.ground, uSunAt: skyTint.sun, uDay: skyTint.day, ...m.userData.uniforms })
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\n  attribute vec4 aCol;\n  varying vec3 vTint, vGlow;\n  varying float vShine, vHurt;\n  varying vec3 vAt;' + movingVertex)
+      .replace('#include <common>', '#include <common>\n  attribute vec4 aCol;\n  varying vec3 vTint, vGlow;\n  varying float vShine, vHurt, vHigh;\n  varying vec3 vAt;' + movingVertex)
       .replace('#include <beginnormal_vertex>', movingShape + movingPaint)
-      .replace('#include <begin_vertex>', 'vec3 transformed = P;')
+      .replace('#include <begin_vertex>', `vec3 transformed = P;
+        #ifdef USE_INSTANCING
+          vHigh = (instanceMatrix * vec4(P, 1.0)).y;
+        #else
+          vHigh = (modelMatrix * vec4(P, 1.0)).y;
+        #endif`)
       .replace('#include <color_vertex>', '')
     sh.fragmentShader = sh.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
         uniform vec3 uTop, uHaze, uFloorTint, uSunAt; uniform float uDay;
-        varying vec3 vTint, vGlow, vAt; varying float vShine, vHurt;`,
+        varying vec3 vTint, vGlow, vAt; varying float vShine, vHurt, vHigh;${SUNK}`,
       )
       .replace('#include <color_fragment>', `
         diffuseColor.rgb = vTint;
         // where the metal is bent the paint is scratched off
         float bare = smoothstep(0.25, 0.9, vHurt * (0.55 + 0.75 * fract(sin(dot(floor(vAt * 130.0), vec3(12.99, 78.23, 37.72))) * 4375.85)));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.155, 0.15), bare * 0.7);`)
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.155, 0.15), bare * 0.7);
+        // what is under water is lost in it (water.js)
+        float drowned = sunk(vHigh);
+        diffuseColor.rgb = mix(diffuseColor.rgb, ${MURK}, drowned);`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         // bent metal shows its creases
         if (vHurt > 0.02) {
           vec3 crease = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
           normal = normalize(mix(normal, crease, min(1.0, vHurt * 2.5)));
-        }`)
+        }
+        if (drowned > 0.0) normal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, drowned));`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow;')
       .replace('#include <opaque_fragment>', `
-        if (vShine > 0.02) {
+        if (vShine > 0.02 && drowned < 0.5) {
           // the sky, the haze over the horizon and the road, mirrored in paint and glass
           vec3 eye = normalize(vViewPosition), up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, ray = reflect(-eye, normal);
           float h = dot(ray, up), edge = 1.0 - max(dot(eye, normal), 0.0);

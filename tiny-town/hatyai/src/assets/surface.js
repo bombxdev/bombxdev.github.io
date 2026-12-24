@@ -5,8 +5,15 @@
 // on the graphics card: sharp from close up, and fading into the right grey far away. Nothing is drawn as a raised box.
 const KIND = { soi: 0, street: 1, oneway: 2, divided: 3, tar: 4, water: 5, pave: 6, gutter: 7, plain: 8, median: 9, zebra: 16 }
 const TONE = { asphalt: 0x74767a, tar: 0x7d7d7d, concrete: 0xa7a39a, pave: 0xb3aca0, gutter: 0x9f988a, water: 0x3f7f78, shallow: 0x5b8f80, bank: 0xb39f7c, coping: 0xb5ac99 }
-// how far the water of a canal lies below the street
+// how far the water of a canal lies below the street, where it is only painted (on the slopes)
 const DEEP = '0.028'
+// where it is really dug out (scene.js, water.js): the height of its surface and of its bottom, and what they see of a
+// thing under water: the deeper, the more of it is lost in the murk
+const LEVEL = -0.06,
+  BED = -0.13,
+  MURK = 'vec3(0.05, 0.066, 0.036)',
+  SUNK = `
+  float sunk(float y) { return 1.0 - exp(-62.0 * max(0.0, ${LEVEL.toFixed(4)} - y)); }`
 // how much of a dot of width w lies in what the pattern paints (so that thin lines fade instead of flickering)
 const COVER = `
   float band(float x, float a, float b, float w) { return clamp((min(x + w * 0.5, b) - max(x - w * 0.5, a)) / w, 0.0, 1.0); }
