@@ -33,47 +33,78 @@ function model(parts) {
   return obj
 }
 const paint = [0xffc437, 0xc83824, 0x1e84a6, 0xfff2d9, 0x178a68]
-// instanced fleets: every car, walker and boat shares one draw call per part
-const fleets = []
-function fleet(parts, capacity) {
-  const meshes = parts.map(([, , , , , , , shape = cube]) => {
-    const m = new T.InstancedMesh(shape, standard, capacity)
-    m.castShadow = true
-    m.frustumCulled = false
-    m.count = 0
-    scene.add(m)
-    return m
-  })
-  const base = parts.map(([x, y, z, w, h, d]) => [new T.Vector3(x, y, z), new T.Vector3(w, h, d)])
-  const f = { parts, meshes, base, units: [] }
-  f.add = (colors = {}) => {
-    const i = f.units.length
-    if (i >= capacity) return null
-    const u = { o: new T.Object3D(), visible: true, swing: 0, colors: parts.map((p, j) => new T.Color(colors[j] ?? p[6])) }
-    parts.forEach((p, j) => {
-      meshes[j].setColorAt(i, u.colors[j])
-      meshes[j].instanceColor.needsUpdate = true
-    })
-    f.units.push(u)
-    meshes.forEach((m) => (m.count = f.units.length))
+// ---- the kinds of things that move. Each has a plain model for the map and the distance, and a detailed one for
+// close up (models.js); every car and every person is one instance of its kind. A pool is a list of instances that
+// is written anew every frame: matrix, paint, a (wheel angle and steering, or the swing of the legs; pitch; lean),
+// b (lamps or clothes; dents; second colour; door, rider or sitting)
+const kinds = []
+const upload = (attr, n) => {
+  if (!attr) return
+  attr.clearUpdateRanges()
+  attr.addUpdateRange(0, n)
+  attr.needsUpdate = true
+}
+// (joined: all numbers of one thing side by side, so that a frame sends the whole list to the card in one go)
+const JOINED = 27
+function pool(geo, most, joined = false) {
+  const g = new T.BufferGeometry(),
+    data = joined && new T.InstancedInterleavedBuffer(new Float32Array(most * JOINED), JOINED).setUsage(T.DynamicDrawUsage),
+    list = (size, from) => (data ? new T.InterleavedBufferAttribute(data, size, from) : new T.InstancedBufferAttribute(new Float32Array(most * size), size).setUsage(T.DynamicDrawUsage))
+  g.setIndex(geo.index)
+  for (const key of ['position', 'normal', 'aCol', 'aHub']) g.setAttribute(key, geo.attributes[key])
+  g.setAttribute('iA', list(4, 16))
+  g.setAttribute('iB', list(4, 20))
+  g.boundingSphere = new T.Sphere()
+  const m = new T.InstancedMesh(g, moving, joined ? 1 : most)
+  m.instanceColor = list(3, 24)
+  if (data) m.instanceMatrix = list(16, 0)
+  else m.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  m.customDepthMaterial = movingShadow
+  m.castShadow = true
+  m.frustumCulled = false
+  m.count = 0
+  m.userData.moves = true
+  return { m, most, n: 0, data, at: m.instanceMatrix.array, col: m.instanceColor.array, a: g.attributes.iA.array, b: g.attributes.iB.array }
+}
+// far, near: how to build the two models. long, wide: half its size on the board; heavy: its mass, a saloon car is 1
+function kind(name, o) {
+  const k = { name, near: null, scale: 1, legs: false, long: 0, wide: 0, heavy: 1, roll: 0.05, ...o, units: [] }
+  k.plain = k.far()
+  k.map = pool(k.plain, k.most)
+  scene.add(k.map.m)
+  k.add = (color, trim = 0xffffff, wear = 0) => {
+    const i = k.units.length
+    if (i >= k.most) return null
+    const u = {
+      kind: k, o: new T.Object3D(), visible: true, paint: new T.Color(color), trim, wear,
+      roll: 0, steer: 0, pitch: 0, lean: 0, swing: 0, lift: 0, sit: 0, door: 0, rider: true,
+      brake: false, back: false, signal: 0, dentRow: -1, dents: 0, damage: 0,
+    }
+    u.o.scale.setScalar(k.scale)
+    k.units.push(u)
+    writeLooks(k.map, u, i)
+    k.map.b[i * 4] = wear
+    k.map.b[i * 4 + 1] = k.map.b[i * 4 + 3] = 0
+    k.map.m.geometry.attributes.iB.needsUpdate = k.map.m.instanceColor.needsUpdate = true
+    k.map.m.count = i + 1
     return u
   }
-  fleets.push(f)
-  return f
+  kinds.push(k)
+  return k
 }
-const zero = new T.Matrix4().makeScale(0, 0, 0),
-  mA = new T.Matrix4(),
-  mB = new T.Matrix4(),
-  q0 = new T.Quaternion(),
-  qS = new T.Quaternion(),
-  zAxis = new T.Vector3(0, 0, 1)
+function writeLooks(p, u, i) {
+  p.col[i * 3] = u.paint.r
+  p.col[i * 3 + 1] = u.paint.g
+  p.col[i * 3 + 2] = u.paint.b
+  p.b[i * 4 + 2] = u.trim
+}
 // a person knocked over by your car, or diving out of its way: thrown along and down, lies a moment, gets
 // up and walks back onto its way (u.knock = { t0, x, y, z, vx, vz, a, lie, dive } set by the drive mode)
 function knockPose(u) {
   const k = u.knock,
     o = u.o,
     e = time - k.t0
-  if (e < 0 || e > k.lie + 2.1) {
+  if (e < 0 || e > k.lie + (k.quick ? 0.6 : 2.1)) {
     o.rotation.x = o.rotation.z = 0
     return void delete u.knock
   }
@@ -115,78 +146,86 @@ function knockPose(u) {
   o.position.set(px, py, pz)
   o.rotation.set(0, a, tilt)
   u.swing = swing
+  u.lift = e < k.lie ? swing * 0.6 : cos(time * 8) * 0.57
   u.visible = true
 }
-function placeUnit(f, u, i) {
-  if (u.knock) knockPose(u)
-  u.o.updateMatrix()
-  f.base.forEach(([pos, size], j) => {
-    const sw = f.parts[j][8]
-    if (sw) qS.setFromAxisAngle(zAxis, sw * u.swing)
-    mB.compose(pos, sw ? qS : q0, size)
-    mA.multiplyMatrices(u.o.matrix, mB)
-    f.meshes[j].setMatrixAt(i, mA)
-  })
-}
-const upload = (attr, n) => {
-  if (!attr) return
-  attr.clearUpdateRanges()
-  attr.addUpdateRange(0, n)
-  attr.needsUpdate = true
-}
+// everything on the board, for the map; while driving only what is around you is drawn (pack.js)
 function flushFleets() {
   if (focus && crowd) return crowd.flush()
-  for (const f of fleets) {
-    f.units.forEach((u, i) => (u.visible ? placeUnit(f, u, i) : f.meshes.forEach((m) => m.setMatrixAt(i, zero))))
-    for (const m of f.meshes) upload(m.instanceMatrix, f.units.length * 16)
+  for (const { units, map, legs } of kinds) {
+    const { at, a, m } = map
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i],
+        o = i * 16
+      if (u.knock) knockPose(u)
+      if (u.visible) {
+        u.o.updateMatrix()
+        at.set(u.o.matrix.elements, o)
+      } else {
+        at.fill(0, o, o + 15)
+        at[o + 15] = 1
+      }
+      if (legs) {
+        a[i * 4] = u.swing
+        a[i * 4 + 1] = u.lift
+      }
+    }
+    upload(m.instanceMatrix, units.length * 16)
+    if (legs) upload(m.geometry.attributes.iA, units.length * 4)
   }
 }
-const walkerParts = [
-  [0, 0.32, 0, 0.16, 0.28, 0.18, 0xffffff],
-  [0, 0.53, 0, 0.18, 0.19, 0.19, 0xffbf92, leaf],
-  [0, 0.606, 0, 0.2, 0.12, 0.2, wood, leaf],
-  [0, 0.102, 0.056, 0.075, 0.213, 0.07, 0x284057, cube, 1],
-  [0, 0.102, -0.056, 0.075, 0.213, 0.07, 0x284057, cube, -1],
-]
-const walkers = fleet(walkerParts, 3000),
-  shoppers = fleet([...walkerParts, [0.02, 0.27, 0.15, 0.1, 0.13, 0.06, 0xffffff]], 400)
 // true scale: cars ~1.5x and people ~1.3x life size so they stay visible
 const PS = REAL ? 0.08 : S < 1 ? S * 1.15 : 1,
   CS = REAL ? 0.15 : S < 1 ? S * 1.1 : 1
+const walkers = kind('person', { far: FAR.person, near: anybody, most: 3500, scale: PS, legs: true, reach: 13, close: 170, away: 420 })
+// shirts and trousers as people wear them here: many whites and pale blues, school and office clothes, some bright ones
+const SHIRTS = [0xf4f3ee, 0xf4f3ee, 0xdfe6ea, 0xa9c8dc, 0x3f6f9f, 0x24344f, 0x22252b, 0x8c2f2a, 0xc9483a, 0xe0b04a, 0x5f8f6a, 0x7a5f8f, 0xd98fa3, 0x8a8f94],
+  TROUSERS = [0x26324a, 0x26324a, 0x1d1f24, 0x3c3f45, 0x5a4a3a, 0x8a7f6a, 0x37475f],
+  SCARVES = [0x2a2d33, 0x7a4f6a, 0xc9b8a4, 0x4a6f7f, 0x8c5a4a, 0xd8d2c6, 0x3f5a4a]
 function person(bag) {
-  const u = (bag ? shoppers : walkers).add({ 0: pick(paint) })
-  if (u) u.o.scale.setScalar(PS)
-  return u || { o: new T.Object3D(), visible: false, swing: 0 }
+  const woman = random() < 0.52,
+    scarf = woman && random() < 0.3,
+    wear = (scarf ? WEAR.scarf | WEAR.skirt : woman ? WEAR.hair | (random() < 0.35 ? WEAR.skirt : 0) : random() < 0.14 ? WEAR.cap : 0) | (bag ? WEAR.bag : 0)
+  return walkers.add(pick(SHIRTS), pick(scarf ? SCARVES : TROUSERS), wear) || { o: new T.Object3D(), visible: false, swing: 0 }
 }
-const TAIL = 0x5e1212
-const wheels = (x) => [-1, 1].flatMap((s) => [-1, 1].map((v) => [s * x, 0.105, v * 0.226, 0.205, 0.208, 0.09, 0x302e31]))
-const sedans = fleet(
-  [
-    [0, 0.2, 0, 1.02, 0.26, 0.49, 0xffffff],
-    [0, 0.385, 0, 0.63, 0.21, 0.45, 0x294658],
-    [0, 0.51, 0, 0.68, 0.07, 0.49, 0xffffff],
-    [0.506, 0.24, 0, 0.032, 0.09, 0.34, ivory],
-    ...wheels(0.33),
-    // tail lamps, left and right
-    [-0.51, 0.25, -0.17, 0.03, 0.07, 0.13, TAIL],
-    [-0.51, 0.25, 0.17, 0.03, 0.07, 0.13, TAIL],
-  ],
-  1700,
-)
-const songthaews = fleet(
-  [
-    [0, 0.21, 0, 1.12, 0.26, 0.5, 0x2f63b0],
-    [0.33, 0.42, 0, 0.42, 0.22, 0.46, 0x2f63b0],
-    [0.36, 0.43, 0, 0.3, 0.16, 0.47, 0x294658],
-    [-0.2, 0.47, 0, 0.72, 0.36, 0.48, 0xfff2d9],
-    [-0.2, 0.68, 0, 0.78, 0.06, 0.52, 0x2f63b0],
-    [0.566, 0.24, 0, 0.032, 0.09, 0.34, ivory],
-    ...wheels(0.35),
-    [-0.565, 0.24, -0.19, 0.03, 0.08, 0.1, TAIL],
-    [-0.565, 0.24, 0.19, 0.03, 0.08, 0.1, TAIL],
-  ],
-  720,
-)
+// ---- the vehicles. long, wide: half their size on the board; top: how fast you can drive one (u/s), pull: how hard it
+// pulls, axles: the wheelbase, roll: the radius of a wheel; seat: where its driver gets in (along, to the right)
+const LEN = 0.24 * CS // a metre of a vehicle, on the board
+const vehicle = (name, long, wide, o) => kind(name, { far: FAR[name], near: MODEL[name], scale: CS, long: long * LEN, wide: wide * LEN, close: 60, away: 160, car: true, ...o, axles: o.axles * LEN, roll: o.roll * LEN, seat: o.seat.map((v) => v * LEN) })
+// tone: how high its engine sings
+const sedans = vehicle('sedan', 2.24, 0.88, { most: 1100, top: 1.2, pull: 1, axles: 2.64, roll: 0.31, seat: [0.1, 1.35], high: 1.47 }),
+  pickups = vehicle('pickup', 2.6, 0.94, { tone: 0.86, most: 850, heavy: 1.5, top: 1.1, pull: 0.92, axles: 3.12, roll: 0.38, seat: [0.35, 1.42], high: 1.78 }),
+  vans = vehicle('van', 2.6, 0.95, { tone: 0.8, most: 260, heavy: 1.9, top: 1, pull: 0.8, axles: 3, roll: 0.33, seat: [1.1, 1.45], high: 2.23 }),
+  songthaews = vehicle('songthaew', 2.42, 0.89, { tone: 0.86, most: 480, heavy: 1.5, top: 0.85, pull: 0.72, axles: 2.92, roll: 0.34, seat: [0.5, 1.4], high: 2.12, open: true }),
+  tuktuks = vehicle('tuktuk', 1.65, 0.68, { tone: 1.3, most: 420, heavy: 0.7, top: 0.58, pull: 0.62, axles: 1.93, roll: 0.27, seat: [0.75, 1.2], high: 1.8, open: true }),
+  trucks = vehicle('truck', 3.12, 1.1, { tone: 0.62, most: 130, heavy: 4, top: 0.72, pull: 0.45, axles: 4.1, roll: 0.42, seat: [2.3, 1.6], high: 2.75 }),
+  bikes = vehicle('bike', 0.92, 0.34, { tone: 1.9, most: 1900, heavy: 0.2, top: 0.95, pull: 1.1, axles: 1.24, roll: 0.29, seat: [-0.15, 0.62], high: 1.75, thin: true, close: 130, away: 260 }),
+  salengs = vehicle('saleng', 0.94, 0.78, { tone: 1.65, most: 330, heavy: 0.38, top: 0.36, pull: 0.45, axles: 1.24, roll: 0.29, seat: [-0.15, 1.05], high: 1.98, thin: true, close: 30, away: 60 })
+// the paint of cars as you meet them on Thai roads: white, silver, grey and black first of all
+const CARS = [0xf1f1ee, 0xf1f1ee, 0xf1f1ee, 0xe6e4dc, 0xb9bdc1, 0xb9bdc1, 0xa9adb1, 0x7c8186, 0x55595e, 0x17191c, 0x17191c, 0x24272c, 0x8c1f1d, 0xb3261e, 0x1f3f77, 0x2b5f8f, 0x8a7a62, 0x4a3b30],
+  // body and canopy of the songthaews and tuk-tuks, cab and box of the lorries
+  SONGS = [[0xf1f1ee, 0x2f7f58], [0xf1f1ee, 0x2a5fa8], [0x6b1a1f, 0x1c1d21], [0x6b1a1f, 0x1c1d21], [0x9b1f22, 0x1f2024], [0x24437c, 0x24437c], [0x2f7f58, 0x2f7f58]],
+  TUKS = [[0x4aa9dc, 0xd9772c], [0x4aa9dc, 0xe9e6dc], [0x4aa9dc, 0x2f86c0], [0x3f9fd4, 0x26282c], [0x55b4e2, 0xd9772c], [0xc23a2e, 0x26282c]],
+  LORRIES = [[0xf1f1ee, 0xe4e4e0], [0x2b5f9f, 0xe4e4e0], [0xf1f1ee, 0x3a6ea8], [0x3f8f5f, 0xd9d4c4], [0xc9483a, 0xe4e4e0]],
+  BIKES = [0xb3261e, 0xb3261e, 0x1f3f77, 0x2b5f8f, 0x17191c, 0x17191c, 0xf1f1ee, 0x55595e, 0xd98a2a, 0x2f7f6a, 0xc86a8f],
+  AWNINGS = [0xc83824, 0x2a5fa8, 0x2f7f58, 0xe0a52a, 0x2f86c0]
+// a car for the traffic, one of them now and then a songthaew, a tuk-tuk or a lorry
+function newRide(rnd = random) {
+  const r = rnd(),
+    one = (list) => list[Math.floor(rnd() * list.length)]
+  if (r < 0.37) return sedans.add(one(CARS))
+  if (r < 0.64) return pickups.add(one(CARS))
+  if (r < 0.7) return vans.add(rnd() < 0.7 ? 0xf1f1ee : 0xb9bdc1)
+  if (r < 0.83) return songthaews.add(...one(SONGS))
+  if (r < 0.95) return tuktuks.add(...one(TUKS))
+  if (r < 0.98) return trucks.add(...one(LORRIES))
+  return sedans.add(0xb3261e)
+}
+// and for the left edge of the road: motorcycles, and a saleng with its cart among them
+function newBike(rnd = random) {
+  const one = (list) => list[Math.floor(rnd() * list.length)]
+  return rnd() < 0.13 ? salengs.add(one(BIKES), one(AWNINGS)) : bikes.add(one(BIKES), one(SHIRTS))
+}
 // places where traffic is hidden: the fountain island and out-of-scale insets
 const hideAt = town.landmarks
   .filter((l) => l.kind === 'fountain' || l.inset)
@@ -252,43 +291,52 @@ const lanes = [],
   SLAM = 0.55
 // most drivers like it steady, one in four is in a hurry (and overtakes)
 function driver(ln, car, d) {
-  car.o.scale.setScalar(CS)
   car.o.rotation.order = 'YXZ'
-  const hurry = Math.random() < 0.25,
-    v = hurry ? 0.57 + Math.random() * 0.11 : 0.41 + Math.random() * 0.12
-  return { ln, car, d, s: ln ? ln.home(d) : 0, v: min(v, 0.5), turn: 0, way: 0, pace: v, hurry, goal: 0, near: false, acc: 0, hit: 0, side: 0, spin: 0, cross: 0, pass: 0 }
+  const { long, wide, name } = car.kind,
+    hurry = Math.random() < (name === 'bike' ? 0.7 : 0.25),
+    v =
+      name === 'saleng' ? 0.17 + Math.random() * 0.06
+      : name === 'tuktuk' || name === 'truck' ? 0.36 + Math.random() * 0.08
+      : hurry ? 0.57 + Math.random() * 0.11
+      : 0.41 + Math.random() * 0.12
+  return { ln, car, long, wide, d, s: ln ? ln.home(d, wide) : 0, v: min(v, 0.5), turn: 0, way: 0, pace: v, hurry, goal: 0, near: false, acc: 0, hit: 0, cross: 0, pass: 0, free: null }
 }
-function lane(ri, road, side, dir = side) {
+// thin: the strip along the left edge of the road, where motorcycles and salengs ride
+function lane(ri, road, side, dir = side, thin = false) {
   const L = road.length,
-    total = L < 10 ? 0 : min(12, Math.floor(L / 3)),
+    total = L < 10 ? 0 : min(thin ? 9 : 12, Math.floor(L / (thin ? 4 : 3))),
     asphalt = roadW(ri)[1],
     up = lift[ri],
     deck = deckOf.get(ri)
   const stops = (stopsOf.get(ri) || [])
-    .map((s) => ({ ...s, d: dir > 0 ? s.n - s.back : L - s.n - s.ahead }))
+    // (motorcycles wait in front of the cars)
+    .map((s) => ({ ...s, d: (dir > 0 ? s.n - s.back : L - s.n - s.ahead) + (thin ? 0.05 : 0) }))
     .filter((s) => s.d > 0.05)
     .sort((p, q) => p.d - q.d)
-  const ln = { ri, road, side, dir, L, cars: [], stops, asphalt, up }
-  // the middle of this lane, and how far left and right a car's own middle can go and stay on the asphalt
-  ln.home = (d) => dir * laneOf[ri](side, dir > 0 ? d : L - d)
-  ln.room = (d) => {
+  // clear: how far a motorcycle keeps from the kerb; more where others are parked there (parked.js)
+  const ln = { ri, road, side, dir, L, cars: [], stops, asphalt, up, thin, clear: 0.007 }
+  // the middle of this lane, and how far left and right the middle of a car this wide can go and stay on the asphalt
+  ln.home = (d, wide = 0.012) => {
+    const n = dir > 0 ? d : L - d
+    if (!thin) return dir * laneOf[ri](side, n)
+    const on = deck && n > deck.n0 && n < deck.n1
+    return wide + (on ? 0.007 - (dir > 0 ? deck.left(n) : deck.right(n)) : ln.clear - asphalt / 2)
+  }
+  ln.room = (d, wide = 0.034) => {
     const n = dir > 0 ? d : L - d,
       on = deck && n > deck.n0 && n < deck.n1,
       left = on ? deck.left(n) : asphalt / 2,
       right = on ? deck.right(n) : asphalt / 2,
       inner = laneOf[ri](1, n),
       // where the other carriageway comes close, the inner lane is as far as it goes
-      a = 0.041 - left,
-      b = max(town.roadOneway?.[ri] === 2 && inner < asphalt / 4 - 1e-4 ? inner : right - 0.041, a)
+      a = wide + 0.004 - left,
+      b = max(town.roadOneway?.[ri] === 2 && inner < asphalt / 4 - 1e-4 ? inner : right - wide - 0.004, a)
     // third: 1 where it can put two wheels on the kerb if it must, 0 between the walls of a bridge
     return dir > 0 ? [a, b, on ? 0 : 1] : [-b, -a, on ? 0 : 1]
   }
   for (let i = 0; i < total; i++) {
-    const c = pick(paint),
-      car = random() < 0.3 ? songthaews.add() : sedans.add({ 0: c, 2: c })
-    if (!car) continue
-    ln.cars.push(driver(ln, car, L - ((i + random() * 0.5) * L) / total))
-    random()
+    const car = thin ? newBike() : newRide()
+    if (car) ln.cars.push(driver(ln, car, L - ((i + random() * (thin ? 0.8 : 0.5)) * L) / total))
   }
   return ln
 }
@@ -333,6 +381,7 @@ function steer(c, dt) {
   c.turn += clamp(want - c.turn, -k, k)
 }
 function driveLanes(time, dt) {
+  dtDrive = dt
   react?.(time, dt)
   for (const ln of lanes) {
     const { cars, L, road, dir } = ln
@@ -347,15 +396,13 @@ function driveLanes(time, dt) {
       const c = cars[i]
       if (c.hop === time) continue // came from another piece of street in this very frame
       c.stuck = c.v < 0.01 ? (c.stuck || 0) + dt : 0
-      if (c.hit > time) {
-        // knocked by your car: it slides and turns until the tyres grip, then stands a moment
-        const e = Math.exp(-3.2 * dt)
-        c.v *= e
-        c.side *= e
-        c.spin *= Math.exp(-4.5 * dt)
-        c.d += c.v * dt
-        c.s = clamp(c.s + c.side * dt, -roadW(ln.ri)[0] / 2, roadW(ln.ri)[0] / 2)
-        c.turn = clamp(c.turn + c.spin * dt, -1.5, 1.5)
+      if (c.free) {
+        // knocked out of its lane: it slides and spins on its own (bodies.js), here only where that puts it on the road
+        const [n, off] = locate(road, c.free.x, c.free.z)
+        c.d = clamp(dir > 0 ? n : L - n, 0.051, L - 0.051)
+        c.s = dir * off
+        c.turn = road.at(n)[2] + (dir > 0 ? 0 : PI) - c.free.h
+        c.v = 0
         continue
       }
       let acc = c.acc
@@ -364,7 +411,7 @@ function driveLanes(time, dt) {
         acc = follow(c.v, c.pace, lead ? lead.d + (i ? 0 : L) - c.d - CARLEN : Infinity, lead?.v)
         const red = redAhead(c, time)
         if (red < 2) acc = min(acc, follow(c.v, c.pace, red + 0.045))
-        c.goal = ln.home(c.d)
+        c.goal = ln.home(c.d, c.wide)
         c.swerve = c.reverse = c.twist = false
         c.signal = 0
       }
@@ -385,10 +432,10 @@ function driveLanes(time, dt) {
           continue
         }
         if (c.d > L) {
-          if (focus && blockedAt(road.at(dir > 0 ? 0.1 : L - 0.1, dir * ln.home(0.1)))) c.d = L
+          if (focus && blockedAt(road.at(dir > 0 ? 0.1 : L - 0.1, dir * ln.home(0.1, c.wide)))) c.d = L
           else {
             c.d -= L
-            c.s = ln.home(c.d)
+            c.s = ln.home(c.d, c.wide)
             c.turn = 0
           }
         }
@@ -406,6 +453,9 @@ function placeCar(c) {
     { road, dir, L, up } = ln,
     o = car.o,
     m = clamp(dir > 0 ? d : L - d, 0, L)
+  car.brake = c.brake
+  car.signal = c.signal
+  if (c.free) return void (car.visible = true)
   if (focus && Math.abs(o.position.x - focus[0]) < 9 && Math.abs(o.position.z - focus[1]) < 9) {
     // close to you: set on its front and its back wheels, so it swings round a bend and tilts on a slope
     const f = clamp(m + dir * 0.05, 0, L),
@@ -420,6 +470,15 @@ function placeCar(c) {
       y0 = up(b) + roadY(x0 + sx, z0 + sz)
     o.position.set((x0 + x1) / 2 + sx, 0.151 * LV + (y0 + y1) / 2, (z0 + z1) / 2 + sz)
     o.rotation.set(0, c.way - c.turn, run > 0.02 ? atan2(y1 - y0, run) : 0)
+    // its wheels roll and steer, a motorcycle leans into the bend, a car rolls a little on its springs
+    const h = c.way - c.turn,
+      yaw = c.lastH === undefined || dtDrive <= 0 ? 0 : sin(h - c.lastH) / dtDrive,
+      ease = min(1, dtDrive * 7)
+    c.lastH = h
+    car.roll = (car.roll - (c.v * dtDrive) / car.kind.roll) % (2 * PI)
+    car.steer += (clamp((yaw * car.kind.axles) / max(0.06, c.v), -0.55, 0.55) - car.steer) * ease
+    car.lean += ((car.kind.name === 'bike' ? clamp(-yaw * c.v * 4.2, -0.6, 0.6) : car.kind.thin ? 0 : clamp(yaw * c.v * 0.14, -0.05, 0.05)) - car.lean) * ease
+    car.pitch += (clamp((c.acc || 0) * 0.05, -0.03, 0.03) - car.pitch) * ease
   } else {
     const [x, z, a] = road.at(m, dir * c.s)
     c.way = a + (dir === 1 ? 0 : PI)
@@ -427,13 +486,13 @@ function placeCar(c) {
     o.rotation.set(0, c.way - c.turn, 0)
   }
   car.visible = !hidden(o.position.x, o.position.z) && d > 0.05 && d < L - 0.05
-  car.brake = c.brake
-  car.signal = c.signal
 }
+let dtDrive = 0
 // signal lamps: red, amber, green per pole, lit by the junction's phase
 const lampDisc = new T.CylinderGeometry(0.5, 0.5, 1, 16)
 const lampMesh = new T.InstancedMesh(lampDisc, new T.MeshBasicMaterial(), max(1, signalPoles.length * 3))
 lampMesh.count = signalPoles.length * 3
+lampMesh.userData.moves = true
 const LAMPS = [[0xff3b2f, 0x3a1512], [0xffc21a, 0x3a2e10], [0x2fe06a, 0x10301a]]
 // round lamps (red on top) on the front of each head only, facing the traffic the pole is for
 signalPoles.forEach((p, i) => {
@@ -538,7 +597,8 @@ for (const [ri, road] of roads.entries()) {
   if (REAL) {
     // people stroll up and down their stretch at a real walking pace (a little brisk). On one carriageway of
     // a divided road the inner side is the median: they keep to the outer pavement, on the left
-    const off = (kerb + asphalt) / 4,
+    // (along the shops: clear of the lamp posts and of the motorcycles parked at the kerb)
+    const off = min((kerb + asphalt) / 4 + 0.013, kerb / 2 - 0.0105),
       sides = (town.roadOneway?.[ri] === 2 ? [-1] : [-1, 1]).flatMap((side) => (count ? pavements(road, side * off).map((run) => [side, ...run]) : [])),
       total = sides.reduce((l, [, a, b]) => l + b - a, 0)
     for (let i = 0; i < count && total; i++) {
@@ -555,6 +615,7 @@ for (const [ri, road] of roads.entries()) {
         obj.o.position.set(x, 0.13 * LV + up(n) + hillAt(x, z) + 0.016 * PS * Math.abs(sin(time * 5 + i)), z)
         obj.o.rotation.set(0, a + (m < len ? 0 : PI), 0)
         obj.swing = sin(time * 5 + i) * 0.5
+        obj.lift = cos(time * 5 + i) * 0.5
         obj.visible = !hidden(x, z)
       }, { box }))
     }
@@ -569,6 +630,7 @@ for (const [ri, road] of roads.entries()) {
       obj.o.position.set(x, 0.13 * LV + up(n) + hillAt(x, z) + 0.016 * PS * Math.abs(sin(time * 8 + i)), z)
       obj.o.rotation.y = a + (side === 1 ? 0 : PI)
       obj.swing = sin(time * 8 + i) * 0.57
+      obj.lift = cos(time * 8 + i) * 0.57
       obj.visible = !hidden(x, z)
     }, { box }))
   }
@@ -578,16 +640,15 @@ for (const [ri, road] of roads.entries()) {
     const one = town.roadOneway?.[ri]
     // two-way: traffic keeps left (Thailand), so the lane on the right of the drawing direction runs backwards
     for (const side of [-1, 1]) lanes.push(lane(ri, road, side, one ? 1 : -side))
+    for (const side of one ? [-1] : [-1, 1]) lanes.push(lane(ri, road, side, one ? 1 : -side, true))
     continue
   }
   for (const side of [-1, 1]) {
     const total = S < 1 ? min(14, Math.floor(road.length / 5)) : min(9, Math.floor(road.length / 4.6)),
       spacing = road.length / total
     for (let i = 0; i < total; i++) {
-      const c = pick(paint),
-        car = random() < 0.3 ? songthaews.add() : sedans.add({ 0: c, 2: c })
+      const car = newRide()
       if (!car) continue
-      car.o.scale.setScalar(CS)
       const speed = 2.05 * (S < 1 ? 0.75 : 1)
       movers.push((time) => {
         const distance = (time * speed + i * spacing) % road.length
@@ -607,27 +668,42 @@ if (REAL)
   for (const [ri, road] of roads.entries())
     if (busy(ri) && road.length < 10 && road.length > 0.05) {
       road.box ??= boxOf(road)
-      for (const side of [-1, 1]) lanes.push(lane(ri, road, side, town.roadOneway?.[ri] ? 1 : -side))
+      const one = town.roadOneway?.[ri]
+      for (const side of [-1, 1]) lanes.push(lane(ri, road, side, one ? 1 : -side))
+      for (const side of one ? [-1] : [-1, 1]) lanes.push(lane(ri, road, side, one ? 1 : -side, true))
     }
-const boats = fleet(
-  [
-    [0, 0.13, 0, 2.12, 0.24, 0.59, wood],
-    [0, 0.25, 0, 1.88, 0.1, 0.48, ivory],
-    [-0.24, 0.52, 0, 1.03, 0.49, 0.41, 0x277579],
-    [-0.24, 0.79, 0, 1.32, 0.12, 0.65, gold],
-    [0.62, 0.43, 0, 0.25, 0.28, 0.26, 0xe55b23],
-    [0.62, 0.63, 0, 0.21, 0.19, 0.21, 0xffcc97, leaf],
-    [-1.29, 0.019, 0.37, 0.97, 0.018, 0.066, 0xacebe1],
-    [-1.29, 0.019, -0.37, 0.97, 0.018, 0.066, 0xacebe1],
-  ],
-  80,
-)
+// the lanes that run the same way on the same piece of road, itself among them
+{
+  const by = new Map()
+  for (const ln of lanes) {
+    const key = ln.ri * 2 + (ln.dir > 0 ? 1 : 0)
+    if (!by.has(key)) by.set(key, [])
+    by.get(key).push(ln)
+    ln.mates = by.get(key)
+  }
+}
+const boats = kind('boat', {
+  most: 80,
+  close: 0,
+  away: 80,
+  far: () =>
+    fromBoxes([
+      [0, 0.13, 0, 2.12, 0.24, 0.59, wood],
+      [0, 0.25, 0, 1.88, 0.1, 0.48, ivory],
+      [-0.24, 0.52, 0, 1.03, 0.49, 0.41, 0x277579],
+      [-0.24, 0.79, 0, 1.32, 0.12, 0.65, 0xffffff],
+      [0.62, 0.43, 0, 0.25, 0.28, 0.26, 0xe55b23],
+      [0.62, 0.63, 0, 0.21, 0.19, 0.21, 0xffcc97, leaf],
+      [-1.29, 0.019, 0.37, 0.97, 0.018, 0.066, 0xacebe1],
+      [-1.29, 0.019, -0.37, 0.97, 0.018, 0.066, 0xacebe1],
+    ], [3]),
+})
 for (const [ri, river] of rivers.entries()) {
   if (S >= 1 ? ri >= 4 || river.length < 5 : river.length < 20) continue
   const w = riverW(ri)[2]
   for (const side of [-1, 1])
     for (let k = 0; k < (S < 1 ? max(1, Math.floor(river.length / 60)) : 1); k++) {
-      const boat = boats.add({ 3: side === 1 ? gold : 0xd44b32 })
+      const boat = boats.add(side === 1 ? gold : 0xd44b32)
       if (!boat) continue
       if (S < 1) boat.o.scale.setScalar(REAL ? clamp(w * 0.2, 0.08, 0.14) : clamp(w * 0.42, 0.4, 0.75))
       const off = S < 1 ? side * w * 0.22 : side * 0.98,
@@ -889,13 +965,13 @@ const crowds = {
   church: { n: 3, c: [0, 2.4], r: [2.1, 0.3], v: 0.2 },
   police: { n: 3, c: [-0.6, 1.9], r: [2.2, 0.3], v: 0.18 },
   clocktower: { n: 4, c: [0, 0], r: [1.75, 1.75], v: 0.22 },
-  reclining: { n: 5, c: [0, 2.6], r: [3.6, 0.25], v: 0.16 },
+  reclining: { n: 6, c: [0, 14], r: [19, 1.6], v: 0.05 },
   airport: { n: 6, c: [0, -7.25], r: [5.5, 0.2], v: 0.3 },
   hospital: { n: 6, c: [-1.2, 2.6], r: [2.6, 0.4], v: 0.2 },
   bus: { n: 8, c: [2.0, -1.6], r: [3.4, 0.4], v: 0.22 },
   central: { n: 8, c: [0, 3.0], r: [4.3, 0.3], v: 0.3 },
   university: { n: 7, c: [1.2, 1.3], r: [2.0, 1.0], v: 0.3 },
-  buddha: { n: 5, c: [0, 2.6], r: [2.6, 0.5], v: 0.15 },
+  buddha: { n: 8, c: [0, 22], r: [9, 3], v: 0.08 },
   floating: { n: 8, c: [0, 2.0], r: [4.0, 0.35], v: 0.25 },
   stadium: { n: 10, c: [0, 0], r: [3.2, 1.8], v: 0.8, small: true },
 }
@@ -932,6 +1008,7 @@ for (const l of town.landmarks) {
       heading(obj.o, x, z, x1, z1)
       const moving = hypot(x1 - x, z1 - z) > 0.002
       obj.swing = moving ? sin(time * 8 + i) * 0.57 : 0
+      obj.lift = moving ? cos(time * 8 + i) * 0.57 : 0
     })
   }
 }
@@ -942,8 +1019,8 @@ document.body.append(labelLayer)
 const labels = []
 const tall = {
   mall: 10.8, station: 5, school: 4.4, market: 3.8, temple: 6.8, church: 8, police: 4.2, clocktower: 10,
-  fountain: 2.6, reclining: 5.4, airport: 6.4, central: 4.2, university: 6.2, buddha: 6.4, floating: 3.4, stadium: 5,
-  hospital: 8.4, bus: 3, chuechang: 33,
+  fountain: 2.6, reclining: 23.5, airport: 6.4, central: 4.2, university: 6.2, buddha: 30.5, floating: 3.4, stadium: 5,
+  hospital: 8.4, bus: 3, chuechang: 29,
 }
 const cats = new Map((town.placeCategories || []).map((c) => [c.id, c]))
 const off = new Set(JSON.parse(localStorage.getItem('tinyTownOff') || '[]'))

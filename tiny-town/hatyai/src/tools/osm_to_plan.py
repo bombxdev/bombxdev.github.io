@@ -58,6 +58,30 @@ def proj(lon, lat):
     kz = 110.574 * UNITS_PER_KM
     return [round((lon - ORIGIN[0]) * kx, 2), round((ORIGIN[1] - lat) * kz, 2)]
 
+def level_town(metres, cols, rows, base, small=60):
+    """The radar that measured the heights saw the roofs of tall buildings: around ลีการ์เด้นส์ it made a hill of 16 m
+    that is not there. Raised ground that stands alone in the flat town and covers less than `small` cells goes."""
+    out, seen, gone = list(metres), set(), 0
+    for i in range(len(out)):
+        if out[i] <= base or i in seen:
+            continue
+        piece, todo = [], [i]
+        seen.add(i)
+        while todo:
+            q = todo.pop()
+            piece.append(q)
+            for a in range(max(0, q % cols - 1), min(cols, q % cols + 2)):
+                for b in range(max(0, q // cols - 1), min(rows, q // cols + 2)):
+                    n = b * cols + a
+                    if out[n] > base and n not in seen:
+                        seen.add(n)
+                        todo.append(n)
+        if len(piece) < small:
+            gone += len(piece)
+            for q in piece:
+                out[q] = base
+    return out, gone
+
 def rdp(pts, tol):
     if len(pts) < 3:
         return pts
@@ -408,6 +432,8 @@ def main():
         'metresPerUnit': round(M_PER_UNIT, 3), 'source': 'SRTM 30 m (AWS Terrain Tiles)',
         'metres': [int(round(v)) for row in dem['metres'] for v in row],
     }
+    terrain['metres'], gone = level_town(terrain['metres'], dem['cols'], dem['rows'], TERRAIN_BASE)
+    print(gone, 'points of false hills levelled')
     peaks = []
     for e in els:
         t = e.get('tags', {})
@@ -452,26 +478,26 @@ def main():
             {'kind': 'fountain', 'name': 'วงเวียนน้ำพุ', 'caption': 'วงเวียนบนถนนเพชรเกษม/นิพัทธ์สงเคราะห์', 'at': P(100.47140, 7.01400)},
             {'kind': 'hospital', 'name': 'โรงพยาบาลหาดใหญ่', 'caption': 'ถนนรัถการ ทางเหนือของวงเวียนน้ำพุ', 'at': P(100.46904, 7.01711)},
             {'kind': 'mall', 'name': 'ลีการ์เด้นส์ พลาซ่า', 'caption': 'ย่านนิพัทธ์อุทิศ ใจกลางเมือง', 'at': P(100.47163, 7.00588)},
-            {'kind': 'station', 'name': 'สถานีรถไฟชุมทางหาดใหญ่', 'caption': 'ชุมทางรถไฟสายใต้ ต้นถนนธรรมนูญวิถี', 'at': P(100.46765, 7.00397)},
+            {'kind': 'station', 'name': 'สถานีรถไฟชุมทางหาดใหญ่', 'caption': 'ชุมทางรถไฟสายใต้ สุดถนนธรรมนูญวิถี', 'at': P(100.46765, 7.00397)},
             {'kind': 'school', 'name': 'โรงเรียนแสงทองวิทยา', 'caption': 'ถนนธรรมนูญวิถี', 'at': P(100.47551, 7.00523), 'overMinor': True},
             {'kind': 'bus', 'name': 'สถานีขนส่งหาดใหญ่', 'caption': 'ถนนกาญจนวณิชย์ ใกล้เซ็นทรัล', 'at': P(100.48191, 6.99466)},
             {'kind': 'central', 'name': 'เซ็นทรัล หาดใหญ่', 'caption': 'ถนนกาญจนวณิชย์ ทางใต้ของเมือง', 'at': P(100.48349, 6.99189)},
-            {'kind': 'chuechang', 'name': 'วัดฉื่อฉาง', 'caption': 'วัดจีนนิกาย ตึกขาวกรุกระเบื้องเซรามิก หลังคาแดงซ้อนชั้น ประตูเขียว ถนนศุภสารรังสรรค์', 'at': P(100.47212, 7.00868), 'yaw': 7.6},
-            {'kind': 'reclining', 'name': 'วัดหาดใหญ่ใน', 'caption': 'พระพุทธหัตถมงคล (พระนอน) ฝั่งตะวันตกคลองอู่ตะเภา', 'at': P(100.4536, 7.00364)},
+            {'kind': 'chuechang', 'name': 'วัดฉื่อฉาง', 'caption': 'วัดจีนนิกาย ผนังขาวกรุกระเบื้อง ชายคาส้มงอนซ้อนชั้น ซุ้มประตูเขียว ถนนศุภสารรังสรรค์', 'at': P(100.47212, 7.00868), 'yaw': 7.6, 'front': 'ถนนศุภสารรังสรรค์'},
+            {'kind': 'reclining', 'name': 'วัดหาดใหญ่ใน', 'caption': 'พระพุทธหัตถมงคล พระนอนยาว 35 เมตร ฝั่งตะวันตกคลองอู่ตะเภา', 'at': P(100.4536, 7.00364), 'yaw': 108.1},
             {'kind': 'stadium', 'name': 'สนามกีฬาจิระนคร', 'caption': 'เหนือวงเวียนน้ำพุ', 'at': P(100.471806, 7.020231), 'yaw': -83.5},
             {'kind': 'university', 'name': 'มหาวิทยาลัยสงขลานครินทร์', 'caption': 'ม.อ. วิทยาเขตหาดใหญ่ ริมอ่างเก็บน้ำ', 'at': P(100.49727, 7.00925)},
-            {'kind': 'buddha', 'name': 'พระพุทธมงคลมหาราช', 'caption': 'บนเขาในสวนสาธารณะเทศบาลนครหาดใหญ่ มีกระเช้าลอยฟ้า', 'at': P(100.51089, 7.04132), 'cable': P(100.5040, 7.0428)},
+            {'kind': 'buddha', 'name': 'พระพุทธมงคลมหาราช', 'caption': 'พระยืนทองเหลือง สูง 19.90 เมตร บนเขาคอหงส์ มีกระเช้าลอยฟ้า', 'at': P(100.51089, 7.04132), 'yaw': -51.7, 'cable': P(100.5040, 7.0428)},
             {'kind': 'floating', 'name': 'ตลาดน้ำคลองแห', 'caption': 'ริมคลองแห ทางเหนือของเมือง', 'at': P(100.4738, 7.04617)},
         ],
     }
     # v5: real building footprints, places, traffic lights; landmark models at real size
-    import places as PL
+    import places as PL, shop_boards, street_signs
     kx = 111.320 * math.cos(math.radians(ORIGIN[1])) * UNITS_PER_KM
     kz = 110.574 * UNITS_PER_KM
     fine = lambda lon, lat: [(lon - ORIGIN[0]) * kx, (ORIGIN[1] - lat) * kz]
     # model size: board units per model unit (clock tower ~20 m, Buddha statue 19.9 m on its base,
     # reclining Buddha hall ~50 m, roundabout island ~30 m, stadium track ~170 m)
-    MODEL_SCALE = {'clocktower': 0.05, 'buddha': 0.1, 'reclining': 0.14, 'fountain': 0.095, 'floating': 0.16, 'stadium': 0.36}
+    MODEL_SCALE = {'clocktower': 0.05, 'buddha': 0.03, 'reclining': 0.024, 'fountain': 0.095, 'floating': 0.16, 'stadium': 0.36}
     # landmarks are places to visit; other modelled buildings are labelled under their place category
     NOT_SIGHTS = {'police': 'gov', 'hospital': 'hospital', 'school': 'school', 'university': 'school', 'bus': 'transit',
                   'station': 'transit', 'mall': 'mall', 'central': 'mall', 'stadium': 'gov'}
@@ -510,7 +536,15 @@ def main():
         'placeCategories': extra['categories'],
         'places': extra['places'],
     })
+    # heights that photographs show plainly (decimetres): the station's wings and its front block, and Central
+    for b in plan['buildings']:
+        if b[0] == PL.S_STATION:
+            b[1] = 150 if len(b) <= 10 else 105
+        elif b[0] == PL.S_CENTRAL:
+            b[1] = 240
     print(len(extra['buildings']), 'buildings', extra['stats'], len(extra['places']), 'places', len(extra['signals']), 'signals', len(extra['grounds']), 'grounds')
+    plan['roadEnglish'] = street_signs.english(road_names, {'elements': els})
+    plan['boards'] = shop_boards.boards(plan['size'])
     print('roads without a Thai name:', sum(1 for n in road_names if not n), 'of', len(road_names))
     with open(dst, 'w') as f:
         json.dump(plan, f, ensure_ascii=False, separators=(',', ':'))

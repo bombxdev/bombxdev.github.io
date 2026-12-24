@@ -103,13 +103,16 @@ export function layout(data) {
       fail('each place needs a name, an at on the board and a cat from placeCategories')
     const signals = input.signals ?? []
     if (!signals.every(inside)) fail('signals must be [x,z] points on the board')
+    // name boards of real shops: [name, kind, x, z]
+    const boards = input.boards ?? []
+    if (!boards.every((b) => typeof b[0] === 'string' && typeof b[1] === 'string' && inside([b[2], b[3]]))) fail('boards must be [name, kind, x, z]')
     const grounds = input.grounds ?? []
     if (!grounds.every((g) => Array.isArray(g.points) && g.points.length >= 3 && g.points.every(inside)))
       fail('each ground needs 3+ points on the board')
     if (input.buildingHeightScale !== undefined && !(input.buildingHeightScale > 0 && input.buildingHeightScale <= 5))
       fail('buildingHeightScale must be 0-5')
     Object.assign(real, {
-      realScale: true, buildings: B, buildingStyles: styles, placeCategories: cats, places, signals, grounds,
+      realScale: true, buildings: B, buildingStyles: styles, placeCategories: cats, places, signals, grounds, boards,
       buildingHeightScale: input.buildingHeightScale,
     })
   }
@@ -130,6 +133,7 @@ export function layout(data) {
     rivers,
     rails,
     roadNames: input.roadNames ?? [],
+    roadEnglish: input.roadEnglish ?? {},
     riverNames: input.riverNames ?? [],
     landmarks,
     seed,

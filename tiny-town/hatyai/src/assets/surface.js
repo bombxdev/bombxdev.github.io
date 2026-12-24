@@ -1,0 +1,261 @@
+// ---- roads, pavements, water and open ground, as they look from the driver's seat ----
+// Every dot of a road knows where on that road it lies (the attribute rd): x how far from the middle (+ right, - left),
+// y how far along, z how far it is to the nearest crossing (negative inside one), w what it is (KIND) plus half the
+// width of the asphalt. Lines, zebra crossings, painted kerbs, tyre marks, patches and joints are worked out from that
+// on the graphics card: sharp from close up, and fading into the right grey far away. Nothing is drawn as a raised box.
+const KIND = { soi: 0, street: 1, oneway: 2, divided: 3, tar: 4, water: 5, pave: 6, gutter: 7, plain: 8, median: 9, zebra: 16 }
+const TONE = { asphalt: 0x74767a, tar: 0x7d7d7d, concrete: 0xa7a39a, pave: 0xb3aca0, gutter: 0x9f988a, water: 0x3f7f78, shallow: 0x5b8f80, bank: 0xb39f7c, coping: 0xb5ac99 }
+// how far the water of a canal lies below the street
+const DEEP = '0.028'
+// how much of a dot of width w lies in what the pattern paints (so that thin lines fade instead of flickering)
+const COVER = `
+  float band(float x, float a, float b, float w) { return clamp((min(x + w * 0.5, b) - max(x - w * 0.5, a)) / w, 0.0, 1.0); }
+  float upTo(float x, float period, float on) { return floor(x / period) * on + min(fract(x / period) * period, on); }
+  float beat(float x, float period, float on, float w) { return clamp((upTo(x + w * 0.5, period, on) - upTo(x - w * 0.5, period, on)) / w, 0.0, 1.0); }
+  float toss(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`
+function surfaceMaterial(o = {}) {
+  const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, ...o })
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uGrain: { value: grain }, uTop: skyTint.top, uHaze: skyTint.haze })
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 rd;\nvarying vec4 vRoad;\nvarying vec3 vDtl;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvRoad = rd;\nvDtl = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec4 vRoad;\nvarying vec3 vDtl;\nuniform sampler2D uGrain;\nuniform vec3 uTop, uHaze;\nfloat mirror = 0.0;${COVER}`)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        {
+          float kind = floor(vRoad.w + 0.0005), wide = vRoad.w - kind;
+          bool zebra = kind > 15.5;
+          if (zebra) kind -= 16.0;
+          // the pavement of a divided road: on the right it is only the kerb of the median
+          bool median = kind > 8.5 && vRoad.x > 0.0;
+          if (kind > 8.5) kind = 6.0;
+          vec2 P = vDtl.xz;
+          float fw = fwidth(P.x) + fwidth(P.y), close = 1.0 - smoothstep(0.02, 0.07, fw), closer = 1.0 - smoothstep(0.004, 0.013, fw);
+          vec4 g1 = texture2D(uGrain, P * 0.140625), g2 = texture2D(uGrain, P * 0.7), g3 = texture2D(uGrain, P * 3.1);
+          float big = g1.r * 0.55 + g2.g * 0.45, fine = g3.b;
+          float x = vRoad.x, n = vRoad.y, gap = vRoad.z, side = abs(x);
+          float wx = max(fwidth(x), 1e-5), wn = max(fwidth(n), 1e-5), wg = max(fwidth(gap), 1e-5);
+          vec3 c = diffuseColor.rgb;
+          c *= 1.0 + (big - 0.5) * close * 0.34 + (fine - 0.5) * closer * 0.3;
+          if (kind < 4.5) {
+            // repairs: a darker rectangle here and there
+            vec2 slab = vec2(floor(n / 0.23), floor(x / max(wide, 0.05)));
+            float luck = toss(slab + 3.1), a0 = 0.05 + 0.1 * toss(slab + 7.7), b0 = 0.1 + 0.35 * toss(slab + 1.3);
+            float inX = fract(x / max(wide, 0.05)), inN = fract(n / 0.23) * 0.23;
+            float patchy = band(inN, a0 * 0.6, a0 * 0.6 + 0.1, wn) * band(inX, b0, b0 + 0.45, wx / max(wide, 0.05)) * step(luck, 0.13) * close;
+            c *= 1.0 - 0.17 * patchy;
+            // cracks
+            c *= 1.0 - 0.3 * closer * band(g2.r, 0.496, 0.504, max(fwidth(g2.r), 0.006)) * step(0.52, g1.g);
+          }
+          if (kind < 0.5) {
+            // a soi of concrete slabs
+            float joint = beat(n, 0.15, 0.0014, wn) + band(x, -0.0008, 0.0008, wx);
+            c *= 1.0 - 0.4 * min(joint, 1.0);
+          } else if (kind < 3.5) {
+            // the lanes: oil down the middle, polished where the wheels run
+            float lane = abs(side - wide * 0.5);
+            c *= 1.0 - close * (0.13 * exp(-lane * lane / 0.0001) - 0.05 * exp(-pow(lane - 0.024, 2.0) / 0.00005));
+            float white = 0.0, yellow = 0.0, mouth = zebra ? 0.125 : 0.02, open = band(gap, mouth, 1e3, wg);
+            float edge = band(side, wide - 0.0165, wide - 0.012, wx) * open;
+            if (kind > 2.5 && x > 0.0) yellow += edge; else white += edge;
+            float middle = band(x, -0.0023, 0.0023, wx) * open * mix(beat(n, 0.3, 0.1, wn), 1.0, step(gap, 0.4));
+            if (kind < 1.5) yellow += middle; else white += middle;
+            if (zebra) {
+              // the crossing for people, and the line where cars wait: only on the side they come from
+              white += band(gap, 0.014, 0.086, wg) * beat(x + 1.0, 0.036, 0.019, wx);
+              float ahead = -sign(dFdx(gap) * dFdx(n) + dFdy(gap) * dFdy(n));
+              float comes = kind < 1.5 ? step(x * ahead, 0.0) : step(0.0, ahead);
+              white += band(gap, 0.104, 0.114, wg) * comes * band(side, -1.0, wide - 0.012, wx);
+            }
+            float worn = 0.72 + 0.28 * smoothstep(0.3, 0.6, g2.b) - 0.35 * closer * step(0.6, fine);
+            c = mix(c, vec3(0.8, 0.8, 0.77), min(white, 1.0) * worn);
+            c = mix(c, vec3(0.78, 0.5, 0.06), min(yellow, 1.0) * worn);
+          } else if (kind > 5.5 && kind < 6.5) {
+            // the pavement: a kerb stone, painted red and white near a crossing, and tiles
+            float out_ = side - wide;
+            float line = beat(n, 0.0216, 0.0011, wn) + beat(side, 0.0216, 0.0011, wx);
+            c *= 1.0 - 0.3 * closer * min(line, 1.0);
+            c *= 1.0 + 0.12 * closer * (toss(floor(vec2(n, side) / 0.0216)) - 0.5);
+            float stripe = beat(n, 0.06, 0.03, wn), signal = 1.0 - smoothstep(0.38, 0.4, gap);
+            vec3 stone = mix(vec3(0.5, 0.49, 0.46), mix(vec3(0.76, 0.75, 0.72), vec3(0.56, 0.035, 0.03), stripe), signal);
+            if (median) stone = mix(vec3(0.045), vec3(0.74, 0.73, 0.7), beat(n, 0.048, 0.024, wn));
+            c = mix(c, stone * (0.86 + 0.28 * g2.g), band(out_, -0.02, median ? 0.0125 : 0.0062, wx));
+            c *= 1.0 - 0.35 * band(out_, 0.0062, 0.0074, wx);
+          } else if (kind > 4.5 && kind < 5.5) {
+            mirror = 1.0;
+            if (isOrthographic) c *= vec3(0.4, 1.4, 1.5);
+            else {
+              // For whoever stands beside it, it is murky and lies lower than the street: the look goes on below the
+              // surface drawn here, down to the water or to the wall of the canal, whichever it meets first
+              c = vec3(0.05, 0.064, 0.034) * (0.65 + 0.7 * g2.g);
+              vec2 q1 = dFdx(P), q2 = dFdy(P);
+              vec2 g = vec2(dFdx(x) * q2.y - dFdy(x) * q1.y, dFdy(x) * q1.x - dFdx(x) * q2.x) * sign(q1.x * q2.y - q1.y * q2.x);
+              if (wide > 0.0 && !zebra && dot(g, g) > 0.0) {
+                g = normalize(g);
+                bool stone = gap < 1.5;
+                vec3 V = vDtl - cameraPosition;
+                vec2 slide = V.xz / max(-V.y, 0.002);
+                float deep = ${DEEP}, run = dot(slide, g), s = run < 0.0 ? -1.0 : 1.0;
+                float down = (s * wide - x) / (run + s * (stone ? 0.02 : 1.6)), under = down / deep;
+                if (under < 1.0) {
+                  mirror = 0.0;
+                  float at = dot(P + slide * down, vec2(-g.y, g.x)), stain = textureLod(uGrain, vec2(at * 0.9, down * 4.0), 1.0).g;
+                  c = stone
+                    ? vec3(0.4, 0.375, 0.32) * (0.72 + 0.5 * stain) * (1.0 - 0.35 * step(fract(at / 0.12), 0.03) * close) * mix(1.0, 0.3, smoothstep(0.35, 0.95, under + (stain - 0.5) * 0.5))
+                    : mix(vec3(0.15, 0.17, 0.05), vec3(0.09, 0.07, 0.035), smoothstep(0.2, 0.8, under + (stain - 0.5) * 0.7)) * (0.7 + 0.6 * stain);
+                  c *= 0.85;
+                } else c *= 1.0 - 0.45 * smoothstep(1.6, 1.0, under);
+              }
+            }
+          }
+          diffuseColor.rgb = c;
+        }`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `if (mirror > 0.5) {
+          // water: the sky in small waves
+          vec3 eye = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition), up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+          float face = clamp(dot(eye, up) + (texture2D(uGrain, vDtl.xz * 2.3).g - 0.5) * 0.12, 0.0, 1.0), f = 0.04 + (isOrthographic ? 0.8 : 0.62) * pow(1.0 - face, 4.0);
+          outgoingLight = mix(outgoingLight, mix(uHaze, uTop, 0.35 + 0.4 * face) * (isOrthographic ? vec3(1.0) : vec3(0.7, 0.76, 0.7)), f);
+        }
+        #include <opaque_fragment>`,
+      )
+  }
+  mat.customProgramCacheKey = () => 'surface'
+  return mat
+}
+// open ground: grass, and concrete and trodden earth wherever the town is built up. How built up a place is comes
+// from a small map (cityMap), made of the outlines of streets and buildings
+const cityMap = { value: null }
+function groundMaterial(o = {}) {
+  const mat = new T.MeshLambertMaterial({ flatShading: true, ...o })
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uGrain: { value: grain }, uCity: cityMap, uBoard: { value: new T.Vector2(1 / W, 1 / D) } })
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vDtl;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvDtl = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vDtl;\nuniform sampler2D uGrain, uCity;\nuniform vec2 uBoard;')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        {
+          vec2 P = vDtl.xz;
+          float fw = fwidth(P.x) + fwidth(P.y), close = 1.0 - smoothstep(0.02, 0.07, fw), closer = 1.0 - smoothstep(0.004, 0.013, fw);
+          vec4 g1 = texture2D(uGrain, P * 0.140625), g2 = texture2D(uGrain, P * 0.6), g3 = texture2D(uGrain, P * 2.9);
+          float big = g1.r * 0.55 + g2.g * 0.45, fine = g3.b;
+          vec3 c = diffuseColor.rgb;
+          // grass: drier here, greener there
+          c = mix(c, c * vec3(1.16, 1.02, 0.72), smoothstep(0.45, 0.8, g1.g * 0.6 + g2.r * 0.4) * 0.7);
+          c *= 1.0 + (big - 0.5) * close * 0.4 + (fine - 0.5) * closer * 0.45;
+          float town = texture2D(uCity, P * uBoard + 0.5).r + (g1.b - 0.5) * 0.3 + (g2.a - 0.5) * 0.22 * close;
+          vec3 paved = mix(vec3(0.43, 0.405, 0.355), vec3(0.42, 0.34, 0.235), smoothstep(0.5, 0.75, g1.a * 0.6 + g2.b * 0.4));
+          paved *= 1.0 + (big - 0.5) * 0.3 * close + (fine - 0.5) * 0.4 * closer;
+          diffuseColor.rgb = mix(c, paved, smoothstep(0.42, 0.56, town));
+        }`,
+      )
+  }
+  mat.customProgramCacheKey = () => 'ground'
+  return mat
+}
+// how much of the neighbourhood of every spot (8 x 8 m) is street or building
+function drawCityMap() {
+  const S = 4,
+    w = Math.floor(plotW / S),
+    h = Math.floor(plotD / S)
+  let a = new Float32Array(w * h),
+    b = new Float32Array(w * h)
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      let n = 0
+      for (let q = 0; q < S; q++) for (let p = 0, at = (j * S + q) * plotW + i * S; p < S; p++) if (plot[at + p]) n++
+      a[j * w + i] = n / (S * S)
+    }
+  // smoothed with a window of 7 spots, twice each way
+  const R = 3
+  for (const [n, m, step, jump] of [[h, w, 1, w], [w, h, w, 1], [h, w, 1, w], [w, h, w, 1]]) {
+    for (let j = 0; j < n; j++) {
+      const o = j * jump
+      let sum = 0
+      for (let i = -R; i < m; i++) {
+        if (i + R < m) sum += a[o + (i + R) * step]
+        if (i - R - 1 >= 0) sum -= a[o + (i - R - 1) * step]
+        if (i >= 0) b[o + i * step] = sum / (2 * R + 1)
+      }
+    }
+    ;[a, b] = [b, a]
+  }
+  const t = new T.DataTexture(Uint8Array.from(a, (v) => clamp(v * 1.25, 0, 1) * 255), w, h, T.RedFormat)
+  t.magFilter = t.minFilter = T.LinearFilter
+  t.unpackAlignment = 1
+  t.needsUpdate = true
+  cityMap.value = t
+}
+// ---- where the busier streets cross each other ----
+// for every road the stretches [from, to, zebra] that lie inside a crossing: its lines stop there
+function findMouths() {
+  const cells = new Map(),
+    busy = (ri) => (town.roadClass?.[ri] || 'major') !== 'minor',
+    at = (x, z) => cellKey(Math.floor(x), Math.floor(z))
+  for (const p of streets) {
+    if (!busy(p.ri)) continue
+    const x1 = p.x + p.l * p.c,
+      z1 = p.z - p.l * p.s,
+      e = p.hw + 0.05
+    for (let i = Math.floor(min(p.x, x1) - e); i <= Math.floor(max(p.x, x1) + e); i++)
+      for (let j = Math.floor(min(p.z, z1) - e); j <= Math.floor(max(p.z, z1) + e); j++) {
+        const k = cellKey(i, j)
+        if (!cells.has(k)) cells.set(k, [])
+        cells.get(k).push(p)
+      }
+  }
+  return roads.map((road, ri) => {
+    if (!busy(ri)) return []
+    const inside = (n) => {
+      const [x, z, a] = road.at(n)
+      if (lift[ri](n) > CLEAR) return false
+      return (cells.get(at(x, z)) || []).some((p) => {
+        if (p.ri === ri || Math.abs(sin(p.a - a)) < 0.4) return false
+        const dx = x - p.x,
+          dz = z - p.z,
+          u = clamp(dx * p.c - dz * p.s, 0, p.l),
+          e = roadW(p.ri)[1] / 2 + 0.012
+        return (dx - p.c * u) ** 2 + (dz + p.s * u) ** 2 < e * e && !overhead(p, u)
+      })
+    }
+    const edge = (a, b) => {
+      // between a (one side) and b (the other): where it changes
+      const was = inside(a)
+      for (let i = 0; i < 6; i++) {
+        const m = (a + b) / 2
+        inside(m) === was ? (a = m) : (b = m)
+      }
+      return (a + b) / 2
+    }
+    const list = []
+    let from = inside(0) ? 0 : null
+    for (let n = 0; n < road.length; ) {
+      const next = min(road.length, n + 0.05),
+        now = inside(next)
+      if (now && from === null) from = edge(n, next)
+      if (!now && from !== null) {
+        list.push([from, edge(n, next)])
+        from = null
+      }
+      n = next
+    }
+    if (from !== null) list.push([from, road.length])
+    // two crossings with hardly any road between them (the two carriageways of a wide street) are one
+    const joined = []
+    for (const m of list) joined.length && m[0] - joined.at(-1)[1] < 0.22 ? (joined.at(-1)[1] = m[1]) : joined.push(m)
+    for (const m of joined) {
+      const [x, z] = road.at((m[0] + m[1]) / 2)
+      m.push((town.signals || []).some(([u, v]) => hypot(u - x, v - z) < 0.75))
+    }
+    return joined
+  })
+}

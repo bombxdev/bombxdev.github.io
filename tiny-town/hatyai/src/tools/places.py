@@ -78,25 +78,29 @@ class Region:
 
 # building styles: index = style code used in the plan (walls/roofs are picked per building)
 STYLES = [
-    {'name': 'บ้านพักอาศัย', 'walls': ['#f6dfb0', '#f0b98a', '#a9d3c2', '#f2d29b', '#e39a6f', '#c9dbe6', '#f3c4b4', '#d9e6b0'], 'roofs': ['#b8432a', '#d4622f', '#8e3b2c', '#3d6f86', '#5c6b73', '#c24a2a'], 'hip': True},
-    {'name': 'ตึกแถว/อาคารพาณิชย์', 'walls': ['#ecd9b4', '#e8c9a0', '#d9d2c4', '#f0d48e', '#c6d8de', '#ebbf9c', '#d5dfd2', '#e6c2b8', '#cfdcb6', '#f1dfae', '#bfcfd8', '#e2b88f'], 'roofs': ['#8f8a80', '#7f7b73', '#9a948a', '#78818a', '#8c8177']},
-    {'name': 'อาคารสูง/คอนโด/โรงแรม', 'walls': ['#e9e1cf', '#d9cdb5', '#c9d8de', '#b9cbd6'], 'roofs': ['#8a8f94', '#7d8388']},
-    {'name': 'สถานศึกษา', 'walls': ['#f6ecd6', '#f3efe6'], 'roofs': ['#3b5f8a', '#2f5d8a', '#b8432a'], 'hip': True},
-    {'name': 'วัด', 'walls': ['#fff1cd', '#f8e7c0'], 'roofs': ['#cb3d1e', '#d4622f', '#17815d'], 'hip': True},
-    {'name': 'มัสยิด', 'walls': ['#f7f7f2', '#eef3ea'], 'roofs': ['#1f7a4d', '#2f8f5f']},
-    {'name': 'ศาลเจ้า/โบสถ์', 'walls': ['#c8382c', '#f2d38a'], 'roofs': ['#d4622f', '#e3a23a'], 'hip': True},
-    {'name': 'โรงพยาบาล', 'walls': ['#f7f7f4', '#eef4f4'], 'roofs': ['#2a8c8c', '#5fa9a9']},
-    {'name': 'โรงงาน/โกดัง', 'walls': ['#cfc8ba', '#b9bfc5', '#d8ccb4'], 'roofs': ['#6f7d8a', '#5f7d95', '#8a949c', '#4f7a8c']},
-    {'name': 'หลังคาโล่ง', 'walls': ['#a9a59c'], 'roofs': ['#5f7d95', '#3d6f86']},
-    {'name': 'ห้าง/อาคารพาณิชย์ใหญ่', 'walls': ['#e3d8c4', '#dccfb9'], 'roofs': ['#9a948a']},
-    {'name': 'สถานที่ราชการ', 'walls': ['#f1e3c4'], 'roofs': ['#7a3b2a', '#8e3b2c'], 'hip': True},
-    {'name': 'สถานีรถไฟชุมทางหาดใหญ่', 'walls': ['#fbe9c8'], 'roofs': ['#b5452b'], 'hip': True},
-    {'name': 'ตลาด', 'walls': ['#f3e2c0'], 'roofs': ['#2f7f6f', '#3d8c6f']},
-    {'name': 'เซ็นทรัล หาดใหญ่', 'walls': ['#f4f1ea'], 'roofs': ['#d9d4ca'], 'band': '#d7262f'},
-    {'name': 'ลีการ์เด้นส์ พลาซ่า', 'walls': ['#f6f3ec'], 'roofs': ['#b8bcc0'], 'band': '#c8102e'},
-    {'name': 'สถานีขนส่ง', 'walls': ['#f2ead8'], 'roofs': ['#3d6f86']},
-    {'name': 'สถานีตำรวจ', 'walls': ['#f1e3c4'], 'roofs': ['#7a3b2a'], 'hip': True},
-    {'name': 'อาคารผู้โดยสาร ท่าอากาศยานหาดใหญ่', 'walls': ['#eef2f4'], 'roofs': ['#8fb3c9'], 'band': '#2f5d8a'},
+    # colours after photographs: whitewash, cream and bare concrete, many of them weathered, a few painted; roofs of
+    # grey fibre cement, terracotta, brown tiles and coloured sheet metal
+    {'name': 'บ้านพักอาศัย', 'walls': ['#ece4d0', '#e2d0a9', '#dfe3df', '#d8c6a4', '#e6c9ab', '#cbd9d5', '#f0ece0', '#d9b99c', '#cfd8be', '#c6d3dd'],
+     'roofs': ['#b1aba1', '#b3684f', '#9a948b', '#a25a45', '#c2c2bd', '#8a5342', '#6488a0', '#a8a196', '#739480', '#b08465'], 'hip': True},
+    {'name': 'ตึกแถว/อาคารพาณิชย์', 'walls': ['#e6dfcf', '#dbd4c5', '#e9e6de', '#d6cbb5', '#cdd5d5', '#e3cda6', '#c8d3c2', '#dabfae', '#bdcad2', '#e0d09a', '#cbbaa5', '#efebe1'],
+     'roofs': ['#bdb9af', '#aca79d', '#c8c4b9', '#a4a9aa', '#b6b0a4', '#9c978d', '#b59a80', '#94a7ae', '#c4c0b6', '#8b9f92']},
+    {'name': 'อาคารสูง/คอนโด/โรงแรม', 'walls': ['#e9e5da', '#d9d2c2', '#d3dbdd', '#c5cfd5'], 'roofs': ['#aeb1b2', '#a09f9b']},
+    {'name': 'สถานศึกษา', 'walls': ['#f0e8d4', '#efece4', '#e6dcc0'], 'roofs': ['#4d6f94', '#5a7590', '#a35a45', '#8d8780'], 'hip': True},
+    {'name': 'วัด', 'walls': ['#fbf6ea', '#f6eedb'], 'roofs': ['#b9502c', '#c56a34', '#2f7d5f'], 'hip': True},
+    {'name': 'มัสยิด', 'walls': ['#f7f7f2', '#eef3ea'], 'roofs': ['#2f7a55', '#468a68']},
+    {'name': 'ศาลเจ้า/โบสถ์', 'walls': ['#f3e7cf', '#efe6da'], 'roofs': ['#c56a34', '#d29a45'], 'hip': True},
+    {'name': 'โรงพยาบาล', 'walls': ['#f1f1ec', '#e9eeec'], 'roofs': ['#5f8f8e', '#8d9a9a']},
+    {'name': 'โรงงาน/โกดัง', 'walls': ['#cdcabf', '#b9bfc2', '#d3cbb8', '#9fb0b8'], 'roofs': ['#7b8790', '#6d8799', '#9aa1a5', '#5f8296', '#9c8f80']},
+    {'name': 'หลังคาโล่ง', 'walls': ['#a9a59c'], 'roofs': ['#6d8799', '#57788f']},
+    {'name': 'ห้าง/อาคารพาณิชย์ใหญ่', 'walls': ['#e3ded2', '#d6cfc0'], 'roofs': ['#9a968e']},
+    {'name': 'สถานที่ราชการ', 'walls': ['#ece2ca'], 'roofs': ['#7f4a39', '#8d5542'], 'hip': True},
+    {'name': 'สถานีรถไฟชุมทางหาดใหญ่', 'walls': ['#c3d3de'], 'roofs': ['#969d9f']},
+    {'name': 'ตลาด', 'walls': ['#e6dcc6'], 'roofs': ['#5a8478', '#7d8a86']},
+    {'name': 'เซ็นทรัล หาดใหญ่', 'walls': ['#cfd1d1'], 'roofs': ['#b4b5b2']},
+    {'name': 'ลีการ์เด้นส์ พลาซ่า', 'walls': ['#f3f3f0'], 'roofs': ['#b0b4b8']},
+    {'name': 'สถานีขนส่ง', 'walls': ['#ebe5d6'], 'roofs': ['#57788f']},
+    {'name': 'สถานีตำรวจ', 'walls': ['#ece2ca'], 'roofs': ['#7f4a39'], 'hip': True},
+    {'name': 'อาคารผู้โดยสาร ท่าอากาศยานหาดใหญ่', 'walls': ['#eef2f4'], 'roofs': ['#8fb3c9']},
 ]
 S_HOUSE, S_SHOP, S_TALL, S_EDU, S_TEMPLE, S_MOSQUE, S_SHRINE, S_HOSP, S_IND, S_ROOF, S_MALL, S_GOV, S_STATION, S_MARKET, S_CENTRAL, S_LEE, S_BUS, S_POLICE, S_TERMINAL = range(19)
 LEVEL_M = 3.3

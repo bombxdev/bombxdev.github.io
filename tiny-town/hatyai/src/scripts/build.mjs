@@ -41,17 +41,7 @@ async function main() {
       '"\nconst town=' +
       JSON.stringify(data).replaceAll('<', '\\u003c') +
       '\n' +
-      (await read('assets/scene.js')) +
-      '\n' +
-      (await read('assets/motion.js')) +
-      '\n' +
-      (await read('assets/traffic.js')) +
-      '\n' +
-      (await read('assets/pack.js')) +
-      '\n' +
-      (await read('assets/pacer.js')) +
-      '\n' +
-      (await read('assets/drive.js')) +
+      (await Promise.all(['facade', 'surface', 'landmarks', 'scene', 'models', 'motion', 'traffic', 'pack', 'pacer', 'world', 'signs', 'frontage', 'planting', 'bodies', 'parked', 'strollers', 'drive'].map((name) => read(`assets/${name}.js`)))).join('\n') +
       '\n</script></body>'
   }
   await writeFile(output, result, { flag: 'wx' })

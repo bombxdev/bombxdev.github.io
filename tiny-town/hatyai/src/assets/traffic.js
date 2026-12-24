@@ -3,20 +3,24 @@
 // when you are on foot. From that it picks how hard to brake or speed up (acc) and the line it wants to drive (goal,
 // to the right of the middle of the road as it sees it); driveLanes (motion.js) then drives it there.
 const REACH = 4.5,
-  HALF_LONG = CARLEN / 2,
-  HALF_WIDE = 0.038,
   SPACE = 0.013, // what they leave between themselves and what they pass: about half a metre
   TOP = 0.78, // the fastest they go, when overtaking
   HURRY = 1.4 // and how much harder they pull away then
 let awake = [], // the cars that are looking at you now
   lastHonk = 0
-// what of you stands or drives on the streets: { x, z, y, vx, vz, h, long, wide, car }
+// what of you stands or drives on the streets: { x, z, y, vx, vz, h, long, wide, car, id }. Vehicles that stand about
+// without a driver (you left them there) are to be driven round just the same
 function yourself() {
   const { body: b, walker: w } = drive,
-    out = [{ x: b.x, z: b.z, y: b.g, vx: b.vx, vz: b.vz, h: b.h, long: 0.078, wide: 0.037, car: true }]
-  if (w) out.push({ x: w.x, z: w.z, y: w.y, vx: cos(w.h) * w.v, vz: -sin(w.h) * w.v, h: w.h, long: 0.012, wide: 0.012, car: false })
+    out = [{ x: b.x, z: b.z, y: b.g, vx: b.vx, vz: b.vz, h: b.h, long: b.long, wide: b.wide, car: true, id: b }]
+  if (w) out.push({ x: w.x, z: w.z, y: w.y, vx: cos(w.h) * w.v, vz: -sin(w.h) * w.v, h: w.h, long: 0.012, wide: 0.012, car: false, id: w })
+  for (const f of strays) if (Math.abs(f.x - focus[0]) < REACH && Math.abs(f.z - focus[1]) < REACH) out.push({ x: f.x, z: f.z, y: f.g, vx: f.vx, vz: f.vz, h: f.h, long: f.long, wide: f.wide, car: true, id: f })
+  // (and a parked one that was pushed into the road)
+  for (const { hit, b } of parked) if (hit) out.push({ x: b.x, z: b.z, y: b.g, vx: b.vx, vz: b.vz, h: b.h, long: b.long, wide: b.wide, car: true, id: b })
   return out
 }
+// (set up in bodies.js: vehicles without a driver)
+const strays = []
 // the same thing as seen from a road: how far along, how far right of the middle, how it moves and how big it is.
 // A road goes on straight for a little beyond its ends: you can stand on the next piece of the same street
 function onto(road, ri, t) {
@@ -114,10 +118,10 @@ function gain(far, v, top) {
   return (-v + Math.sqrt(max(0, v * v + 2 * a * far))) / a
 }
 function think(c, cars, me, time, dt) {
-  const { ln } = c,
+  const { ln, long: HL, wide: HW } = c,
     { dir, L } = ln,
-    home = ln.home(c.d),
-    [lo, hi, kerb] = ln.room(c.d),
+    home = ln.home(c.d, HW),
+    [lo, hi, kerb] = ln.room(c.d, HW),
     oneWay = !!town.roadOneway?.[ln.ri]
   // everything else on this road, as seen from this car: how far ahead, how far to the right, its speed along my way
   const seen = []
@@ -133,21 +137,22 @@ function think(c, cars, me, time, dt) {
         side: same ? q.s : -q.s,
         v: (same ? q.v : -q.v) * (down ? 1 : cos(q.turn)),
         across: 0,
-        long: HALF_LONG,
-        wide: HALF_WIDE + 0.045 * Math.abs(sin(q.turn)),
+        long: q.long,
+        wide: q.wide + (q.long - q.wide) * Math.abs(sin(q.turn)),
         down,
       })
   }
   // and the first cars on the next piece of the street
   const next = L - c.d < 2 ? onward(c) : null
   if (next)
-    for (const q of next.cars)
-      if (q.d < 2 && q.car.visible) seen.push({ q, ahead: L - c.d + q.d, side: q.s, v: q.v * cos(q.turn), across: 0, long: HALF_LONG, wide: HALF_WIDE, down: q.hit > time })
+    for (const l of next.mates)
+      for (const q of l.cars)
+        if (q.d < 2 && q.car.visible) seen.push({ q, ahead: L - c.d + q.d, side: q.s, v: q.v * cos(q.turn), across: 0, long: q.long, wide: q.wide, down: q.hit > time })
   const yours = me.map((m) => ({ me: m, ahead: (dir > 0 ? m.n : L - m.n) - c.d, side: dir * m.off, v: dir * m.along, across: dir * m.across, long: m.long, wide: m.wide })),
     all = [...yours, ...seen]
   const red = redAhead(c, time),
     slow = 1 - min(1, c.v / 0.18),
-    apart = (k) => k.wide + HALF_WIDE + SPACE,
+    apart = (k) => k.wide + HW + SPACE,
     // where I will be sideways once I have gone `far` on, steering for a line
     lineAt = (goal, far) => {
       // (it takes a moment to turn in, unless the nose points that way already)
@@ -155,45 +160,45 @@ function think(c, cars, me, time, dt) {
       return c.s + clamp(goal - c.s, -most, most)
     },
     // is a line free of other cars, beside me and just in front and behind?
-    taken = (line, front = 0.32, back = 0.3) => seen.some((k) => Math.abs(k.side - line) < k.wide + HALF_WIDE && (k.v < -0.05 ? k.ahead > -0.2 && k.ahead < front + (c.v - k.v) * 1.1 : k.ahead > -back && k.ahead < front))
+    taken = (line, front = 0.32, back = 0.3) => seen.some((k) => Math.abs(k.side - line) < k.wide + HW && (k.v < -0.05 ? k.ahead > -0.2 && k.ahead < front + (c.v - k.v) * 1.1 : k.ahead > -back && k.ahead < front))
   let goal = home,
     pace = c.pace,
     urgent = false
   // ---- overtaking: whatever holds this car up (you, a car you have crashed into, or a slow one if this driver is in
   // a hurry), once it is worth it
-  const holds = (k) => (k.me ? k.v < c.pace * 0.92 : k.down || (c.hurry && k.v < c.pace * 0.86 && k.v > 0.08))
+  const holds = (k) => (k.me ? k.v < c.pace * 0.92 : k.down || ((c.hurry || k.q.pace < 0.3) && k.v < c.pace * 0.86 && k.v > 0.08))
   let block = null
   for (const k of all) if (k.ahead > 0 && k.ahead < 2.4 && k.v > -0.1 && Math.abs(k.side - home) < apart(k) - 0.008 && (!block || k.ahead < block.ahead)) block = k
   if (block && !holds(block)) block = null
   let passing = null
   if (c.pass) {
-    let k = all.find((k) => (c.passOf.t !== undefined ? k.me?.t.car === c.passOf.t : k.q === c.passOf.q))
-    if (!k || k.ahead < -(k.long + HALF_LONG + 0.06)) {
+    let k = all.find((k) => (c.passOf.t ? k.me?.t.id === c.passOf.t : k.q === c.passOf.q))
+    if (!k || k.ahead < -(k.long + HL + 0.06)) {
       // past it. If the next one stands right in front of it, on past that one too: there is no gap to come back to
-      k = Math.abs(c.s - home) < 0.04 ? null : inLine(all, home).find((q) => q.ahead > -(q.long + HALF_LONG + 0.06) && q.ahead < 0.75 && q.v < c.pace * 0.92)
-      if (k) c.passOf = k.me ? { t: k.me.t.car } : { q: k.q }
+      k = Math.abs(c.s - home) < 0.04 ? null : inLine(all, home).find((q) => q.ahead > -(q.long + HL + 0.06) && q.ahead < 0.75 && q.v < c.pace * 0.92)
+      if (k) c.passOf = k.me ? { t: k.me.t.id } : { q: k.q }
     }
     if (!k) c.pass = 0 // done: back to my own side
     else {
       goal = clamp(k.side + c.pass * apart(k), lo, hi)
       pace = clamp(k.v + 0.24, c.pace * 1.15, TOP)
-      const beside = k.ahead < k.long + HALF_LONG
+      const beside = k.ahead < k.long + HL
       // no room to get by any more, or it is faster now: give up. Held up before it had really pulled out: look again
-      if ((Math.abs(goal - k.side) < k.wide + HALF_WIDE + 0.002 && !beside) || k.v > pace - 0.04) c.pass = 0
+      if ((Math.abs(goal - k.side) < k.wide + HW + 0.002 && !beside) || k.v > pace - 0.04) c.pass = 0
       else if (!beside && c.v < 0.14 && Math.abs(c.s - home) < 0.035 && wayPast(c, k, seen, yours, lo, hi, red, oneWay) !== c.pass) c.pass = 0
       else passing = k
       if (!c.pass) goal = home
     }
     if (!c.pass) c.held = 0
   } else if (block && red > block.ahead + 0.7) {
-    const room = block.ahead - block.long - HALF_LONG
+    const room = block.ahead - block.long - HL
     if (room < 0.26 + max(c.v, c.pace * 0.6) * 1.5) c.held = (c.held || 0) + dt
     c.patience ??= 0.3 + Math.random() * 0.9
     if (c.held > c.patience) {
       const way = wayPast(c, block, seen, yours, lo, hi, red, oneWay)
       if (way) {
         c.pass = way
-        c.passOf = block.me ? { t: block.me.t.car } : { q: block.q }
+        c.passOf = block.me ? { t: block.me.t.id } : { q: block.q }
         c.held = 0
         c.patience = null
         passing = block
@@ -204,16 +209,16 @@ function think(c, cars, me, time, dt) {
   } else c.held = max(0, (c.held || 0) - dt)
   // ---- getting out of your way: you are coming at this car, from the front, from behind or from the side
   for (const k of yours) {
-    const room = Math.abs(k.ahead) - k.long - HALF_LONG,
+    const room = Math.abs(k.ahead) - k.long - HL,
       need = apart(k)
     // you are crossing my way, or coming in from the side: where, and who gets there first?
-    if (Math.abs(k.across) > 0.07 && Math.abs(k.side - c.s) > k.wide + HALF_WIDE) {
-      const wide = k.wide + HALF_WIDE,
+    if (Math.abs(k.across) > 0.07 && Math.abs(k.side - c.s) > k.wide + HW) {
+      const wide = k.wide + HW,
         far = k.side - c.s,
         t0 = (Math.abs(far) - wide) / Math.abs(k.across), // you reach my line
         t1 = (Math.abs(far) + wide) / Math.abs(k.across), // and have left it again
-        spot = k.ahead + k.v * t0 - k.long - HALF_LONG, // the near edge of the place, from my bumper
-        end = k.ahead + k.v * t1 + k.long + HALF_LONG
+        spot = k.ahead + k.v * t0 - k.long - HL, // the near edge of the place, from my bumper
+        end = k.ahead + k.v * t1 + k.long + HL
       if (far * k.across < 0 && t0 < 1.8 && spot > -0.06 && spot < c.v * (t1 + 0.35) && end > c.v * t0) {
         c.cross = time + 0.2
         c.crossAt = c.d + spot
@@ -222,7 +227,7 @@ function think(c, cars, me, time, dt) {
     }
     // beside each other and you drift towards it: it gives you room, as far as there is any
     if (room < 0.03) {
-      const gap = Math.abs(k.side - c.s) - k.wide - HALF_WIDE,
+      const gap = Math.abs(k.side - c.s) - k.wide - HW,
         away = k.side > c.s ? -1 : 1
       if (gap < 0.03 && k.across * away > 0.02 && !taken(c.s + away * 0.03, 0.2, 0.2)) {
         goal = clamp(c.s + away * 0.05, lo - 0.045 * kerb, oneWay ? hi + 0.02 * kerb : hi)
@@ -261,12 +266,12 @@ function think(c, cars, me, time, dt) {
         c.pass = 0
         passing = null
         urgent = true
-        pace = min(pace, Math.abs(there - c.s) > k.wide + HALF_WIDE - 0.02 || t > 0.7 ? 0.32 : 0.16)
+        pace = min(pace, Math.abs(there - c.s) > k.wide + HW - 0.02 || t > 0.7 ? 0.32 : 0.16)
         honk(c, time, 2.2)
       }
     } else {
       const closing = k.v - c.v,
-        horn = k.me.t.car && drive.horn
+        horn = k.me.t.id === drive.body && drive.horn
       if (closing < 0.1 || c.pass) continue
       const t = room / closing,
         there = k.side + clamp(k.across * t, -0.2, 0.2)
@@ -284,23 +289,23 @@ function think(c, cars, me, time, dt) {
   // ---- room for an oncoming car that is overtaking on my side
   if (!urgent)
     for (const k of seen)
-      if (k.against && k.ahead > 0 && k.ahead < 2 && Math.abs(k.side - goal) < k.wide + HALF_WIDE + 0.005) {
-        goal = max(lo - 0.02 * kerb, k.side - k.wide - HALF_WIDE - 0.007)
-        if (passing && c.pass > 0) goal = max(goal, passing.side + passing.wide + HALF_WIDE + 0.004)
+      if (k.against && k.ahead > 0 && k.ahead < 2 && Math.abs(k.side - goal) < k.wide + HW + 0.005) {
+        goal = max(lo - 0.02 * kerb, k.side - k.wide - HW - 0.007)
+        if (passing && c.pass > 0) goal = max(goal, passing.side + passing.wide + HW + 0.004)
       }
   // ---- a red light close ahead: no cutting in in front of somebody just to brake there
-  if (oneWay && !urgent && !c.pass && red < 0.9 && Math.abs(goal - c.s) > 0.012 && all.some((k) => k.ahead < 0 && k.ahead > -0.75 && k.v > 0.04 && Math.abs(k.side - goal) < k.wide + HALF_WIDE))
+  if (oneWay && !urgent && !c.pass && red < 0.9 && Math.abs(goal - c.s) > 0.012 && all.some((k) => k.ahead < 0 && k.ahead > -0.75 && k.v > 0.04 && Math.abs(k.side - goal) < k.wide + HW))
     goal = clamp(c.s, lo, hi)
   // ---- never sideways into somebody: wait until it has gone past, or fall back behind it
   if (Math.abs(goal - c.s) > 0.012) {
     const way = Math.sign(goal - c.s)
     for (const k of all) {
-      if ((k.side - c.s) * way <= 0 || Math.abs(k.side - c.s) - Math.abs(goal - c.s) > k.wide + HALF_WIDE - 0.004) continue
-      const both = k.long + HALF_LONG
+      if ((k.side - c.s) * way <= 0 || Math.abs(k.side - c.s) - Math.abs(goal - c.s) > k.wide + HW - 0.004) continue
+      const both = k.long + HL
       // (what is in line with it, in front or behind, is not in the way)
       if (Math.abs(k.ahead) > both && Math.abs(k.side - c.s) < 0.04) continue
       if (k.ahead > both + 0.03 + max(0, c.v - k.v) * 0.4 || k.ahead < -(both + 0.05 + max(0, k.v - c.v) * 0.8) || k === passing || (urgent && k.me && Math.abs(k.ahead) > both)) continue
-      goal = k.side - way * (k.wide + HALF_WIDE + 0.008)
+      goal = k.side - way * (k.wide + HW + 0.008)
       if ((goal - c.s) * way < 0) goal = c.s
       if (k.v > 0.02 && k.ahead > -0.06) pace = min(pace, max(0.05, k.v - 0.09))
     }
@@ -310,9 +315,9 @@ function think(c, cars, me, time, dt) {
     tight = false
   for (const k of all) {
     if (k.ahead <= 0) continue
-    const room = k.ahead - k.long - HALF_LONG
+    const room = k.ahead - k.long - HL
     if (room > 2.5 || room < -0.06) continue
-    const clear = k.wide + HALF_WIDE - 0.003
+    const clear = k.wide + HW - 0.003
     // will I still be in line with it when I get there?
     if (room > 0 ? Math.abs(k.side - lineAt(goal, room)) > clear : Math.abs(k.side - c.s) > clear - 0.006) continue
     // behind what it is about to pass it stops where it can still turn out, not right at the bumper
@@ -327,13 +332,15 @@ function think(c, cars, me, time, dt) {
   }
   if (red < 2.5) acc = min(acc, follow(c.v, pace, red + 0.045))
   if (c.cross > time) acc = min(acc, follow(c.v, pace, max(0.002, c.crossAt - c.d), 0, 0.05))
+  // you want to get in
+  if (c.halt > time) acc = -SLAM
   // stopped too close to turn out after all, and nobody is coming the other way: back off a little if there is room
   // behind, or else turn the nose out on the spot
   if (tight && !seen.some((k) => k.v < -0.02 && k.ahead > -0.2 && k.ahead < 1.2)) c.jam = (c.jam || 0) + dt
   else if (!c.reverse) c.jam = 0
   const stuck = !!passing && c.jam > 0.7
   c.reverse =
-    stuck && c.jam < 3 && passing.ahead - passing.long - HALF_LONG < 0.2 && !all.some((k) => k.ahead < 0 && k.ahead > -(k.long + HALF_LONG + 0.06) && Math.abs(k.side - c.s) < k.wide + HALF_WIDE)
+    stuck && c.jam < 3 && passing.ahead - passing.long - HL < 0.2 && !all.some((k) => k.ahead < 0 && k.ahead > -(k.long + HL + 0.06) && Math.abs(k.side - c.s) < k.wide + HW)
   // the same for one that has got past, but stands nose to nose with an oncoming car before it is back in its lane
   c.twist = (stuck && !c.reverse) || (!passing && c.stuck > 0.6 && Math.abs(c.s - home) > 0.02 && Math.abs(goal - c.s) > 0.004)
   if (c.reverse) {
@@ -343,7 +350,7 @@ function think(c, cars, me, time, dt) {
   // out of my own lane: how far on until I can be back in it. An oncoming car stops short of that
   c.toGo = 0
   if (Math.abs(c.s - home) > 0.04 || passing)
-    for (const k of inLine(all, home)) if (k.ahead > -(k.long + HALF_LONG) && k.ahead < max(1, c.toGo + 0.5)) c.toGo = k.ahead + k.long + HALF_LONG + 0.25
+    for (const k of inLine(all, home)) if (k.ahead > -(k.long + HL) && k.ahead < max(1, c.toGo + 0.5)) c.toGo = k.ahead + k.long + HL + 0.25
   c.acc = acc
   c.goal = goal
   c.swerve = urgent
@@ -354,13 +361,14 @@ const inLine = (list, line) => list.filter((q) => !q.against && Math.abs(q.side 
 // is there a way round what is in front? 1: on its right (the usual side here), -1: on its left, 0: not now
 function wayPast(c, k, seen, yours, lo, hi, red, oneWay) {
   const { L } = c.ln,
-    need = k.wide + HALF_WIDE + SPACE,
+    { long: HL, wide: HW } = c,
+    need = k.wide + HW + SPACE,
     pace = clamp(k.v + 0.24, c.pace * 1.15, TOP),
     others = [...seen, ...yours]
   // the end of what I have to get past: somebody right in front of it counts too
   let last = k.ahead + k.long
   for (const q of inLine(others, k.side)) if (q.ahead > k.ahead && q.ahead - q.long < last + 0.45 && q.v < k.v + 0.12) last = q.ahead + q.long
-  const stretch = last + HALF_LONG + 0.16, // how much further than it I have to get
+  const stretch = last + HL + 0.16, // how much further than it I have to get
     t = gain(stretch, c.v - k.v, pace - k.v) * (k.v < 0.05 ? 1.3 : 1),
     run = stretch + max(0, k.v) * t,
     end = onward(c) ? Infinity : L - 0.25
@@ -371,14 +379,14 @@ function wayPast(c, k, seen, yours, lo, hi, red, oneWay) {
     const line = k.side + side * need
     if (line < lo - 0.002 || line > hi + 0.002) continue
     // on a two-way street, past the middle is the oncoming side
-    const over = !oneWay && line + HALF_WIDE > 0.012
+    const over = !oneWay && line + HW > 0.012
     const taken = others.some((q) => {
       if (q === k) return false
-      const beside = q.wide + HALF_WIDE - Math.abs(q.side - line)
+      const beside = q.wide + HW - Math.abs(q.side - line)
       if (beside < 0) return false
       // an oncoming car can move over a little if it has the time
       if (q.v < -0.02) return q.ahead > -0.2 && q.ahead < run - q.v * t + 0.25 && (beside > 0.012 || q.ahead < 0.9)
-      if (q.ahead > 0) return q.ahead - q.long - HALF_LONG < 0.1 || (q.ahead < last + 0.6 && q.v < k.v + 0.1)
+      if (q.ahead > 0) return q.ahead - q.long - HL < 0.1 || (q.ahead < last + 0.6 && q.v < k.v + 0.1)
       return q.ahead > -0.24 || -q.ahead / max(0.01, q.v - c.v) < 1.4
     })
     if (taken) continue
@@ -405,7 +413,7 @@ function onward(c) {
       h = ln.dir > 0 ? a : a + PI
     const list = []
     for (const o of lanes) {
-      if (o.road === ln.road || o.L < 0.4) continue
+      if (o.road === ln.road || o.L < 0.4 || o.thin !== ln.thin) continue
       const [u, w, b] = o.road.at(o.dir > 0 ? 0 : o.L)
       if (hypot(u - x, w - z) > 0.3 || cos((o.dir > 0 ? b : b + PI) - h) < 0.75) continue
       // from my lane into the one that lies nearest
@@ -441,8 +449,10 @@ goOn = (c) => {
 // ---- more cars where you are: the roads are long and the town's cars few, so while you drive some extra ones fill
 // the gaps on the streets around you. They come and go out of your sight
 const EXTRAS = 56,
+  EXTRA_BIKES = 34,
   SPACING = 4.4 // about 180 m between cars in a lane
 const spare = [],
+  spareBikes = [],
   extras = new Set()
 let sinceFill = 9
 function fillStreets(dt) {
@@ -465,18 +475,18 @@ function fillStreets(dt) {
     return d > far * 0.86 || (d > 2.5 + room && (along < 0 || across > along * slope + 0.6))
   }
   if (!extras.size && !spare.length)
-    for (let i = 0; i < EXTRAS; i++) {
-      const c = paint[Math.floor(Math.random() * paint.length)],
-        car = Math.random() < 0.25 ? songthaews.add() : sedans.add({ 0: c, 2: c })
-      if (!car) break
+    for (let i = 0; i < EXTRAS + EXTRA_BIKES; i++) {
+      const thin = i >= EXTRAS,
+        car = thin ? newBike(Math.random) : newRide(Math.random)
+      if (!car) continue
       car.visible = false
-      spare.push(driver(null, car, 0))
+      ;(thin ? spareBikes : spare).push(driver(null, car, 0))
     }
   for (const c of extras) {
     const p = c.car.o.position
-    if (hypot(p.x - px, p.z - pz) > far + 2 || (c.stuck > 20 && unseen(p.x, p.z))) dismiss(c)
+    if (hypot(p.x - px, p.z - pz) > far + 2 || ((c.stuck > 20 || c.wreck) && unseen(p.x, p.z))) dismiss(c)
   }
-  if (!spare.length) return
+  if (!spare.length && !spareBikes.length) return
   // the streets nearest to you first
   const near = []
   for (const ln of lanes) {
@@ -487,6 +497,8 @@ function fillStreets(dt) {
   near.sort((p, q) => p[0] - q[0])
   let added = 0
   for (const [away, ln] of near) {
+    const stock = ln.thin ? spareBikes : spare
+    if (!stock.length) continue
     const reach = away < 1 ? far : 12,
       [n] = locate(ln.road, px, pz),
       here = ln.dir > 0 ? n : ln.L - n,
@@ -502,8 +514,9 @@ function fillStreets(dt) {
         if (at > from && at < to) {
           const [x, z] = ln.road.at(ln.dir > 0 ? at : ln.L - at)
           if (unseen(x, z) && !hidden(x, z) && !ln.stops.some((s) => Math.abs(s.d - at) < 0.8)) {
-            hire(ln, at)
-            if (!spare.length || ++added > 5) return
+            hire(ln, at, stock.pop())
+            if (++added > 6) return
+            if (!stock.length) break
           }
         }
       }
@@ -511,9 +524,8 @@ function fillStreets(dt) {
     }
   }
 }
-function hire(ln, d) {
-  const c = spare.pop()
-  Object.assign(c, { ln, d, s: ln.home(d), v: c.pace * 0.9, turn: 0, hit: 0, pass: 0, held: 0, near: false, stuck: 0, cross: 0 })
+function hire(ln, d, c) {
+  Object.assign(c, { ln, d, s: ln.home(d, c.wide), v: c.pace * 0.9, turn: 0, hit: 0, pass: 0, held: 0, near: false, stuck: 0, cross: 0, wreck: false, lastH: undefined })
   let i = ln.cars.findIndex((q) => q.d < d)
   if (i < 0) i = ln.cars.length
   ln.cars.splice(i, 0, c)
@@ -524,8 +536,11 @@ function dismiss(c) {
   c.ln.cars.splice(c.ln.cars.indexOf(c), 1)
   c.car.visible = false
   extras.delete(c)
-  spare.push(c)
+  mend?.(c)
+  ;(c.car.kind.thin ? spareBikes : spare).push(c)
 }
+// set in bodies.js: a car as good as new
+let mend = null
 // back to the map: only the town's own cars stay
 sendHome = () => {
   for (const c of [...extras]) dismiss(c)
