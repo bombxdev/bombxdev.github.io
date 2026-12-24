@@ -528,6 +528,240 @@ main {
   color: #193c39;
 }
 
+/* where to start, and what to drive (start.js): a map, the well-known places, the vehicles */
+#starts {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  display: none;
+  place-items: center;
+  background: #1a262485;
+  color: #193c39;
+}
+#starts.on {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+#starts .sheet {
+  display: grid;
+  grid-template: 'map head' auto 'map spots' minmax(0, 1fr) 'map rides' auto 'map off' auto / minmax(0, 1fr) 376px;
+  gap: 14px 18px;
+  width: min(1120px, 94vw);
+  height: min(680px, 92vh);
+  padding: 16px 18px 16px 16px;
+  border-radius: 24px;
+  background: #fffdf6;
+  box-shadow: 0 18px 60px #0007;
+}
+#starts header {
+  grid-area: head;
+  position: relative;
+  padding: 2px 44px 0 0;
+}
+#starts h2 {
+  margin: 0;
+  font: 800 24px/1.3 "Sarabun", "Leelawadee UI", "Thonburi", system-ui, sans-serif;
+}
+#starts header small {
+  color: #5a6f6b;
+  letter-spacing: 0;
+  font: 500 13px/1.4 system-ui, sans-serif;
+}
+#starts button {
+  touch-action: manipulation;
+}
+#starts button:focus-visible {
+  outline: 3px solid #14685f80;
+  outline-offset: 2px;
+}
+#starts .shut {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 50%;
+  background: #f3e9d3;
+  font: 700 15px/38px system-ui, sans-serif;
+}
+#starts .map {
+  grid-area: map;
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #e6ddc5;
+}
+#starts canvas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+#starts .zoom {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: grid;
+  gap: 6px;
+}
+#starts .zoom button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 12px;
+  background: #fffdf3f5;
+  box-shadow: 0 3px 10px #36261233;
+  font: 700 20px/40px system-ui, sans-serif;
+}
+#starts .spots {
+  grid-area: spots;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 8px;
+  overflow: auto;
+  margin: 0 -4px;
+  padding: 2px 4px;
+}
+#starts .spots button {
+  flex: none;
+  padding: 8px 13px;
+  border-radius: 99px;
+  background: #f4ead4;
+  font: 600 13.5px/1.35 "Sarabun", "Leelawadee UI", "Thonburi", system-ui, sans-serif;
+}
+#starts .spots button[aria-pressed='true'] {
+  background: #14685f;
+  color: #fff;
+}
+#starts .rides {
+  grid-area: rides;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+#starts .rides button {
+  padding: 7px 2px 6px;
+  border: 2px solid #ece2cc;
+  border-radius: 14px;
+  background: #fff;
+  font: 600 11.5px/1.3 "Sarabun", "Leelawadee UI", "Thonburi", system-ui, sans-serif;
+}
+#starts .rides img {
+  display: block;
+  width: 62px;
+  max-width: 100%;
+  margin: 0 auto 2px;
+  mix-blend-mode: multiply;
+}
+#starts .rides button[aria-checked='true'] {
+  border-color: #14685f;
+  background: #e4f1ea;
+}
+#starts .off {
+  grid-area: off;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+}
+#starts .off p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: 700 15.5px/1.35 "Sarabun", "Leelawadee UI", "Thonburi", system-ui, sans-serif;
+}
+#starts .off p b,
+#starts .off p span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#starts .off p span {
+  color: #5a6f6b;
+  font-weight: 500;
+  font-size: 13px;
+}
+#starts .start {
+  flex: none;
+  padding: 15px 30px;
+  border-radius: 16px;
+  background: #c0341d;
+  color: #fff;
+  font: 800 18px/1.2 "Sarabun", "Leelawadee UI", "Thonburi", system-ui, sans-serif;
+  box-shadow: 0 5px 16px #c0341d55;
+}
+#starts .start:hover {
+  background: #a92c17;
+}
+#starts.busy .sheet > :not(.off) {
+  opacity: 0.45;
+  pointer-events: none;
+}
+#starts.busy .start {
+  padding: 15px 18px;
+  background: #8d6a60;
+  box-shadow: none;
+}
+@media (max-width: 900px) and (min-height: 521px) {
+  /* a phone or a narrow window: the whole of it, one below the other */
+  #starts .sheet {
+    grid-template: 'head' auto 'map' minmax(0, 1fr) 'spots' auto 'rides' auto 'off' auto / minmax(0, 1fr);
+    gap: 10px;
+    width: 100%;
+    height: 100%;
+    padding: max(12px, env(safe-area-inset-top)) 12px max(14px, env(safe-area-inset-bottom));
+    border-radius: 0;
+  }
+  #starts h2 {
+    font-size: 21px;
+  }
+  #starts .spots {
+    flex-wrap: nowrap;
+    margin: 0 -12px;
+    padding: 2px 12px;
+    scrollbar-width: none;
+  }
+  #starts .spots button {
+    padding: 9px 14px;
+  }
+}
+@media (max-height: 520px) {
+  /* a phone on its side */
+  #starts .sheet {
+    grid-template-columns: minmax(0, 1fr) min(376px, 46vw);
+    gap: 8px 14px;
+    width: 100%;
+    height: 100%;
+    padding: 10px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    border-radius: 0;
+  }
+  #starts h2 {
+    font-size: 19px;
+  }
+  #starts .spots {
+    gap: 6px;
+  }
+  #starts .spots button {
+    padding: 7px 12px;
+    font-size: 13px;
+  }
+  #starts .rides button {
+    padding: 4px 2px;
+    font-size: 11px;
+  }
+  #starts .rides img {
+    width: 54px;
+  }
+  #starts .off {
+    min-height: 48px;
+  }
+  #starts .start {
+    padding: 12px 24px;
+    font-size: 17px;
+  }
+}
+
 /* drive mode: a game-style HUD over a full-screen view */
 #drivehud {
   display: none;
@@ -560,11 +794,41 @@ main {
   position: fixed;
   z-index: 3;
   inset: auto auto 22px 22px;
-  cursor: default;
+  cursor: pointer;
   width: 200px;
   height: 200px;
   border-radius: 50%;
   box-shadow: 0 8px 26px #0006;
+}
+/* on its rim: start anew somewhere else */
+#drivespot {
+  position: fixed;
+  z-index: 3;
+  left: 178px;
+  bottom: 172px;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 50%;
+  background: #c0341d;
+  box-shadow: 0 3px 10px #0007;
+}
+#drivespot:hover {
+  background: #a92c17;
+}
+#drivespot svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin: auto;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.racing #drivespot {
+  display: none;
 }
 #drivehud .speed {
   position: fixed;
@@ -757,6 +1021,12 @@ main {
 #drivehud .tip.show {
   opacity: 1;
 }
+@media (pointer: fine) {
+  /* (below the list of keys, while that is there) */
+  #drivehud .keys.show ~ .tip {
+    top: max(30%, 214px);
+  }
+}
 /* how smoothly it runs (📶 or P): numbers to read out when it does not */
 #drivehud .perf {
   display: none;
@@ -780,6 +1050,282 @@ main {
 /* the names that hang over the streets move every frame: each on its own layer, so moving one repaints nothing */
 .driving .pin {
   will-change: transform;
+}
+/* a motorcycle race (race.js): your place and time, the next bend, the countdown, the result, and the curtain */
+#race {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  color: #fff;
+  pointer-events: none;
+}
+#race .stand,
+#race .turn,
+#race .shout,
+#race .card {
+  position: absolute;
+  left: 50%;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.25s, visibility 0.25s;
+}
+#race .show {
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+#race .stand {
+  top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 8px 7px 16px;
+  border-radius: 15px;
+  background: #101713cc;
+  transform: translateX(-50%);
+}
+#race .rank b {
+  color: #ffd34d;
+  font: italic 800 34px/1 system-ui, sans-serif;
+}
+#race .rank span {
+  font: 700 16px/1 system-ui, sans-serif;
+}
+#race .nums {
+  min-width: 92px;
+}
+#race .nums b,
+#race .nums span {
+  display: block;
+  font: 800 18px/1.25 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+#race .nums span {
+  font-weight: 600;
+  font-size: 12.5px;
+}
+#race button {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: #ffffff26;
+  color: #fff;
+  font: 700 13px/1 system-ui, sans-serif;
+  pointer-events: auto;
+}
+#race .turn {
+  top: 82px;
+  width: 92px;
+  margin-left: -46px;
+  text-align: center;
+  text-shadow: 0 2px 6px #000c, 0 0 2px #000;
+}
+#race .turn svg {
+  display: block;
+  width: 62px;
+  height: 62px;
+  margin: 0 auto;
+  fill: none;
+  stroke: #ffd34d;
+  stroke-width: 5.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 2px 3px #000a);
+}
+#race .turn b {
+  font: 800 17px/1.2 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+#race .count {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 24%;
+  text-align: center;
+  font: italic 900 clamp(84px, 21vmin, 170px)/1 "Sarabun", "Leelawadee UI", "Thonburi", system-ui, sans-serif;
+  color: #ffd34d;
+  text-shadow: 0 5px 18px #000a, 0 0 4px #000;
+  opacity: 0;
+}
+#race .count.show {
+  opacity: 0 !important;
+  animation: race-count 0.95s ease-out;
+}
+/* set back on the course: a blink */
+#race .blink {
+  position: absolute;
+  inset: 0;
+  background: #0c100e;
+  opacity: 0;
+}
+#race .blink.show {
+  opacity: 0 !important;
+  animation: race-blink 0.45s ease-in;
+}
+@keyframes race-blink {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+/* (the race has its own arrows) */
+#drivehud.racing .next {
+  display: none;
+}
+/* (below the arrow to the next bend) */
+#drivehud.racing .tip {
+  top: max(30%, 196px);
+}
+@keyframes race-count {
+  0% { opacity: 0; transform: scale(1.7); }
+  18%, 62% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: scale(0.92); }
+}
+#race .shout {
+  top: 27%;
+  transform: translateX(-50%);
+  padding: 9px 18px;
+  border-radius: 12px;
+  background: #b3241bdd;
+  font: 800 19px/1.3 system-ui, sans-serif;
+  white-space: nowrap;
+}
+#race .card {
+  top: 50%;
+  width: min(340px, 90vw);
+  padding: 18px 18px 16px;
+  border-radius: 18px;
+  background: #101713f2;
+  box-shadow: 0 14px 44px #0008;
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+#race .card small {
+  color: #ffffffcc;
+  font: 700 14px/1.3 system-ui, sans-serif;
+  letter-spacing: 0;
+}
+#race .card h2 {
+  margin: 2px 0 10px;
+  color: #fff;
+  font: 800 34px/1.2 "Sarabun", "Leelawadee UI", "Thonburi", system-ui, sans-serif;
+}
+#race .card.won h2 {
+  color: #ffd34d;
+}
+#race .card ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: place;
+}
+#race .card li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  font: 700 15px/1.3 system-ui, sans-serif;
+  counter-increment: place;
+}
+#race .card li::before {
+  content: counter(place);
+  width: 14px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#race .card li b {
+  flex: 1;
+  text-align: left;
+}
+#race .card li b::before,
+#race .veil li::before {
+  content: '';
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+#race .card li span {
+  font-variant-numeric: tabular-nums;
+}
+#race .card li.me {
+  background: #14685f;
+}
+#race .card p {
+  margin: 10px 0 12px;
+  color: #ffffffcc;
+  font: 600 13px/1.3 system-ui, sans-serif;
+}
+#race .go {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#race .go button {
+  flex: 1 1 44%;
+  height: 42px;
+  font-size: 14.5px;
+}
+#race .go button:first-child {
+  flex-basis: 100%;
+  background: #ffd34d;
+  color: #1a1d18;
+}
+#race .veil {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24px;
+  background: #0c100e;
+  text-align: center;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.32s, visibility 0.32s;
+}
+#race .veil > * {
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+#race .veil small,
+#race .veil.told > * {
+  opacity: 1;
+}
+#race .veil small {
+  color: #ffd34d;
+  font: 800 16px/1.4 system-ui, sans-serif;
+  letter-spacing: 0;
+}
+#race .veil h2 {
+  max-width: 900px;
+  margin: 6px 0 8px;
+  color: #fff;
+  font: 800 clamp(24px, 4.6vw, 40px)/1.35 "Sarabun", "Leelawadee UI", "Thonburi", system-ui, sans-serif;
+  text-wrap: balance;
+}
+#race .veil p {
+  margin: 0 0 18px;
+  color: #ffffffd9;
+  font: 600 17px/1.4 system-ui, sans-serif;
+}
+#race .veil ul {
+  display: flex;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 700 16px/1.3 system-ui, sans-serif;
+}
+@media (prefers-reduced-motion: reduce) {
+  #race .count.show {
+    animation-name: race-count-still;
+  }
+  @keyframes race-count-still {
+    0%, 80% { opacity: 1; }
+    100% { opacity: 0; }
+  }
 }
 /* the phone's controls (drive.js): a lever on the left, pedals or fists on the right */
 #drivehud .stick,
@@ -809,6 +1355,17 @@ main {
     inset: 12px auto auto 12px;
     width: 116px;
     height: 116px;
+  }
+  #drivespot {
+    left: 96px;
+    top: 94px;
+    bottom: auto;
+    width: 34px;
+    height: 34px;
+  }
+  #drivespot svg {
+    width: 21px;
+    height: 21px;
   }
   /* above the lever: neither the car nor the thumb is in the way */
   #drivehud .speed {
@@ -1099,6 +1656,28 @@ main {
     opacity: 1;
     background-color: #14685fe6;
     border-color: #ffffffb0;
+  }
+}
+/* upright there is no room between the radar and the buttons: below them */
+@media (pointer: coarse) and (orientation: portrait) {
+  #race .stand {
+    top: 138px;
+    left: 12px;
+    gap: 10px;
+    padding: 6px 7px 6px 12px;
+    transform: none;
+  }
+  #race .rank b {
+    font-size: 28px;
+  }
+  #race .nums {
+    min-width: 78px;
+  }
+  #race .nums b {
+    font-size: 16px;
+  }
+  #race .turn {
+    top: 196px;
   }
 }
 @media (pointer: coarse) and (orientation: landscape) {

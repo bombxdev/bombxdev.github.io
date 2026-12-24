@@ -184,6 +184,7 @@ function settle(b) {
   const { c, unit } = b
   loose.delete(b)
   if (!c) return
+  if (c.race) return rideAgain(c, b)
   c.free = null
   c.hit = 0
   c.v = 0
@@ -272,7 +273,7 @@ function drawLoose(dt, t = 1) {
       unit.pitch *= 1 - min(1, dt * 6)
     }
     if (!c) continue
-    const wreck = unit.damage > 0.42
+    const wreck = unit.damage > 0.42 && !c.race
     if (wreck && !c.wreck) {
       c.wreck = true
       b.wait = Infinity

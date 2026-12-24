@@ -396,6 +396,26 @@ def link_dead_ends(roads, cls, names, oneway, size, reach=8.0):
         oneway[links[-1]] = 1
     return links
 
+STARTS = [
+    ('หอนาฬิกา', 'หอนาฬิกาหาดใหญ่'),
+    ('ตลาดกิมหยง', 'ตลาดกิมหยง'),
+    ('สถานีรถไฟ', 'สถานีรถไฟชุมทางหาดใหญ่', [-60.0, 37.1, -1.5]),
+    ('ลีการ์เด้นส์', 'ลีการ์เด้นส์ พลาซ่า'),
+    ('วงเวียนน้ำพุ', 'วงเวียนน้ำพุ'),
+    ('วัดฉื่อฉาง', 'วัดฉื่อฉาง'),
+    ('เซ็นทรัล หาดใหญ่', 'เซ็นทรัล หาดใหญ่', [-17.0, 74.2, 1.06]),
+    ('ตลาดกรีนเวย์', 'ตลาดกรีนเวย์ ไนท์มาร์เก็ต'),
+    ('อาเซียนไนท์บาซาร์', 'ตลาดนัดอาเชี่ยนไนซ์บาซาร์ หาดใหญ่'),
+    ('พระพุทธมงคลมหาราช', 'พระพุทธมงคลมหาราช'),
+    ('วัดหาดใหญ่ใน', 'วัดหาดใหญ่ใน'),
+    ('ตลาดน้ำคลองแห', 'ตลาดน้ำคลองแห'),
+    ('ม.อ. หาดใหญ่', 'มหาวิทยาลัยสงขลานครินทร์'),
+    ('สนามกีฬาจิระนคร', 'สนามกีฬาจิระนคร'),
+    ('สถานีขนส่ง', 'สถานีขนส่งหาดใหญ่', [-24.9, 62.0, 0.28]),
+    ('รพ.หาดใหญ่', 'โรงพยาบาลหาดใหญ่'),
+    ('สภ.หาดใหญ่', 'สถานีตำรวจภูธรหาดใหญ่'),
+]
+
 def main():
     if sys.argv[1:] == ['--query']:
         print(QUERY)
@@ -723,6 +743,9 @@ def main():
     print(len(extra['buildings']), 'buildings', extra['stats'], len(extra['places']), 'places', len(extra['signals']), 'signals', len(extra['grounds']), 'grounds')
     plan['roadEnglish'] = street_signs.english(road_names, {'elements': els})
     plan['boards'] = shop_boards.boards(plan['size'])
+    # where a drive can begin: the names in the list, the place each stands for, and for some a view chosen by eye
+    # [x, z, heading] (start.js finds the others by itself)
+    plan['starts'] = [{'name': name, 'of': of, **({'from': view[0]} if view else {})} for name, of, *view in STARTS]
     print('roads without a Thai name:', sum(1 for n in road_names if not n), 'of', len(road_names))
     with open(dst, 'w') as f:
         json.dump(plan, f, ensure_ascii=False, separators=(',', ':'))

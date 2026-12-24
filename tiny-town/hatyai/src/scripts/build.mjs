@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { layout } from './layout.mjs'
 const file = (name) => new URL('../' + name, import.meta.url)
@@ -29,6 +29,9 @@ async function main() {
       '3e690ac7d180b0aadf0891bea39eec643e29e2d3e75c99b18689518665f69ba6'
     )
       throw Error('Expected unmodified three@0.160.1/build/three.module.min.js')
+    // the vehicles you can start with, as pictures (start.js)
+    const rides = {}
+    for (const name of await readdir(file('assets/rides'))) rides[name.replace(/\.webp$/, '')] = 'data:image/webp;base64,' + (await readFile(file('assets/rides/' + name))).toString('base64')
     result =
       '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f1e4cb"><title>Tiny Town</title>\n<script>' +
       (await read('assets/fit.js')) +
@@ -42,8 +45,10 @@ async function main() {
       bytes.toString('base64') +
       '"\nconst town=' +
       JSON.stringify(data).replaceAll('<', '\\u003c') +
+      '\nconst RIDE_PICS=' +
+      JSON.stringify(rides) +
       '\n' +
-      (await Promise.all(['facade', 'surface', 'landmarks', 'scene', 'models', 'motion', 'ways', 'traffic', 'pack', 'pacer', 'world', 'signs', 'frontage', 'planting', 'bodies', 'climb', 'parked', 'strollers', 'engine', 'drive'].map((name) => read(`assets/${name}.js`)))).join('\n') +
+      (await Promise.all(['facade', 'surface', 'landmarks', 'scene', 'models', 'motion', 'ways', 'traffic', 'pack', 'pacer', 'world', 'signs', 'frontage', 'planting', 'bodies', 'climb', 'parked', 'strollers', 'engine', 'course', 'race', 'start', 'drive'].map((name) => read(`assets/${name}.js`)))).join('\n') +
       '\n</script></body>'
   }
   await writeFile(output, result, { flag: 'wx' })
