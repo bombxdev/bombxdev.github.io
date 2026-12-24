@@ -992,13 +992,17 @@ scene.add(headLamp, headLamp.target)
     }
     return true
   }
+  // a car of the traffic stands where it is at the end of this frame. For the steps in between it is taken back to where
+  // it was at the end of the last one, and moves on with each of them
+  function goesOn({ v, car: { o } }, dt) {
+    o.position.x += cos(o.rotation.y) * v * dt
+    o.position.z -= sin(o.rotation.y) * v * dt
+  }
   function collide(c, dt) {
     for (const q of traffic) {
       if (q.free) continue
-      // between two frames it moves on as well
-      const o = q.car.o
-      o.position.x += cos(o.rotation.y) * q.v * dt
-      o.position.z -= sin(o.rotation.y) * q.v * dt
+      const { o } = q.car
+      goesOn(q, dt)
       const hit = touching(c, q)
       if (hit && !gently(c, cos(o.rotation.y) * q.v, -sin(o.rotation.y) * q.v, hit)) felt(c, meet(c, setFree(q), hit), hit)
     }
@@ -1209,16 +1213,204 @@ scene.add(headLamp, headLamp.target)
   me.visible = false
   const WALK = 0.052,
     RUN = 0.155,
-    FOOT = 0.011 // how wide you are
+    FOOT = 0.011, // how wide you are
+    FALL = 0.42, // a jump lasts nine tenths of a second ...
+    LEAP = 0.188, // ... and takes your feet higher than the bonnet of a car
+    STEP_ON = 0.012, // what your feet get onto without help
+    GRIP = 0.058, // and your hands, when you jump at something: they take hold of its edge and pull you up
+    REACH = 0.104 // (from standing, with a jump)
+  // y: the height of the ground where you are, air: how far above it your feet are, vy: rising or falling; on: the
+  // vehicle you stand on, climb: on your way up onto one; push: the speed that something moving has given you
   function newWalker(x, z, y, h) {
-    return { x, z, y, h, v: 0, phase: 0, deck: deckUnder(x, z, y), air: 0, vy: 0, turn: 0, auto: null, prev: null, blow: null }
+    return { x, z, y, h, v: 0, phase: 0, deck: deckUnder(x, z, y), air: 0, vy: 0, on: null, climb: null, push: [0, 0], ease: 0, dip: 0, touch: null, turn: 0, auto: null, prev: null, blow: null }
   }
+  const inAir = (p) => p.air > 0 && !p.on
   const wrap = (a) => atan2(sin(a), cos(a))
   // how fast you go for how far the lever is pushed: up to two thirds of the way a walk, then into a run
   const pace = (push) => (push < 0.14 ? 0 : push < 0.68 ? WALK * (0.4 + (0.6 * push) / 0.68) : mix(WALK, RUN, clamp((push - 0.68) / 0.24, 0, 1)))
+  // ---- on top of things: a jump, a grip on the edge, and up; standing on a roof, walking over it, riding along ----
+  // the vehicles you could touch or stand on, looked up once a frame: the bodies themselves, and a box for each car of the traffic
+  let about = []
+  function lookAbout() {
+    about = [drive.body, ...loose]
+    for (const { b, hit } of parkedNear) if (b && !hit) about.push(b)
+    for (const q of traffic) if (!q.free) about.push(boxOfCar(q))
+  }
+  const there = (b, p) => {
+    const { q } = b
+    if (q) {
+      // (it moves on between the steps: see collide)
+      if (q.free) return false
+      b.x = q.car.o.position.x
+      b.z = q.car.o.position.z
+    }
+    return b.unit.visible && Math.abs(b.g - p.y) <= 0.07
+  }
+  // what is under a point for feet at your height: the highest top they can stand on, and what is too high for them
+  const under = { top: 0, on: null, wall: null }
+  function footing(p, x, z) {
+    under.top = 0
+    under.on = under.wall = null
+    const mine = p.on?.b.unit
+    let best = 0
+    for (const b of about) {
+      if (!there(b, p)) continue
+      const dx = x - b.x,
+        dz = z - b.z
+      if (Math.abs(dx) > 0.13 || Math.abs(dz) > 0.13) continue
+      const c = cos(b.h),
+        s = sin(b.h),
+        u = dx * c - dz * s,
+        w = dx * s + dz * c
+      if (Math.abs(u) >= b.long || Math.abs(w) >= b.wide) continue
+      const top = b.g - p.y + topAt(b.unit.kind, u, w)
+      if (top > p.air + STEP_ON) under.wall = b
+      else if (!b.unit.kind.thin && top + (b.unit === mine ? 0.02 : 0) > best) {
+        // (of two that touch you stay on the one you are on)
+        best = top + (b.unit === mine ? 0.02 : 0)
+        under.top = top
+        under.on = b
+      }
+    }
+    return under
+  }
+  // an edge in front of you within reach, and the place to stand behind it: { b, edge and y: how high they are, r: how far }
+  function ledge(p, far, most) {
+    const fx = cos(p.h),
+      fz = -sin(p.h)
+    let best = null
+    for (const b of about) {
+      if (!there(b, p)) continue
+      const { kind } = b.unit,
+        dx = p.x - b.x,
+        dz = p.z - b.z
+      if (kind.thin || hypot(dx, dz) > b.long + 0.06) continue
+      // (not onto one that is driving past)
+      if (hypot(b.vx, b.vz) > 0.1 && p.on?.b.unit !== b.unit) continue
+      const c = cos(b.h),
+        s = sin(b.h),
+        u = dx * c - dz * s,
+        w = dx * s + dz * c,
+        du = fx * c - fz * s,
+        dw = fx * s + fz * c,
+        top = (r) => (Math.abs(u + du * r) < b.long && Math.abs(w + dw * r) < b.wide ? b.g - p.y + topAt(kind, u + du * r, w + dw * r) : 0)
+      let r0 = 0
+      while (r0 <= far && top(r0) <= p.air + STEP_ON) r0 += 0.003
+      if (r0 > far || (best && r0 >= best.r0)) continue
+      // the first even place behind it, or else the highest one
+      let at = null
+      for (let r = r0 + 0.008; r < r0 + 0.052; r += 0.003) {
+        const y = top(r)
+        if (!y || y > p.air + most) break
+        const even = Math.abs(top(r + 0.006) - y) < 0.005 && Math.abs(top(r - 0.004) - y) < 0.005
+        if (even || !at || y > at.y) at = { b, r0, r, y, edge: max(top(r0), min(y, p.air + most)), u0: u, w0: w, u1: u + du * r, w1: w + dw * r }
+        if (even) break
+      }
+      if (at) best = at
+    }
+    return best
+  }
+  // you stand on it from now on: its place, and yours on it
+  function boardOn(p, b, u = null, w = null) {
+    p.on = { b, q: b.q || b.c || null, u, w, pu: u, pw: w, x: b.x, z: b.z, h: b.h, vx: b.vx, vz: b.vz, lag: [0, 0] }
+  }
+  function climbOn(p, up) {
+    boardOn(p, up.b, up.u0, up.w0)
+    const from = p.air + p.y - up.b.g,
+      to = up.y + p.y - up.b.g
+    p.climb = { ...up, t: 0, from, to, edge: up.edge + p.y - up.b.g, long: 0.26 + (to - from) * 8.5 }
+    p.vy = p.v = 0
+    p.push[0] = p.push[1] = 0
+    p.blow = p.touch = null
+  }
+  // the jump button: up onto what stands in front of you, or else into the air
+  function leap(p) {
+    const up = ledge(p, 0.034, REACH)
+    if (up && up.y - p.air > 0.02) return climbOn(p, up)
+    p.vy = LEAP
+    if (p.on) [p.push[0], p.push[1]] = [p.on.vx, p.on.vz]
+    p.on = null
+    p.air += 1e-6
+  }
+  // the vehicle you stand on takes you along. When it brakes or turns too hard you lose your footing
+  function carried(p, dt) {
+    const o = p.on
+    if (o.q) o.b = o.q.free || boxOfCar(o.q)
+    const { b } = o,
+      far = hypot(b.x - o.x, b.z - o.z)
+    if (!b.unit.visible || far > 0.06) {
+      // it is gone
+      p.on = p.climb = null
+      return
+    }
+    const turn = wrap(b.h - o.h)
+    ;[p.x, p.z] = spot(b, o.u, o.w)
+    p.y = b.g
+    p.h += turn
+    drive.camYaw += turn
+    o.x = b.x
+    o.z = b.z
+    o.h = b.h
+    // (your legs get used to a speed within a moment)
+    const k = min(1, dt * 5)
+    o.lag[0] = b.vx - o.vx
+    o.lag[1] = b.vz - o.vz
+    o.vx += o.lag[0] * k
+    o.vz += o.lag[1] * k
+    const jerk = hypot(...o.lag)
+    if (jerk > 0.14 && !me.knock) tumble(p, o.vx, o.vz, 0.05 + jerk)
+  }
+  function climbing(p, dt) {
+    const k = p.climb,
+      { b } = p.on
+    k.t += dt
+    const f = min(1, k.t / k.long),
+      go = ease3(clamp((f - 0.36) / 0.64, 0, 1))
+    p.on.u = mix(k.u0, k.u1, go)
+    p.on.w = mix(k.w0, k.w1, go)
+    ;[p.x, p.z] = spot(b, p.on.u, p.on.w)
+    p.y = b.g
+    p.deck = deckUnder(p.x, p.z, p.y)
+    p.air = mix(k.from, k.to, ease3(min(1, f / 0.74)))
+    if (f === 1) {
+      p.climb = null
+      knocking(0.12)
+      startle(b)
+    }
+  }
+  // whoever sits in it hears that
+  function startle(b) {
+    if (!b.q) return
+    b.q.halt = time + 1.2
+    toot(0, b.unit.kind.name)
+  }
+  // your feet on metal
+  function knocking(v) {
+    puff('bandpass', 420, min(0.6, 0.1 + v * 1.6), 0.08)
+    puff('lowpass', 190, min(0.8, v * 2.4), 0.12)
+  }
+  function landed(p, b) {
+    const fall = -p.vy,
+      vx = cos(p.h) * p.v + p.push[0],
+      vz = p.push[1] - sin(p.h) * p.v
+    p.vy = 0
+    p.dip = min(1, fall / 0.26)
+    b ? knocking(fall) : footfall(0.06 + fall * 0.5)
+    if (b) {
+      // (from now on your own speed is the one across its roof)
+      p.push[0] -= b.vx
+      p.push[1] -= b.vz
+    }
+    // off something that drives fast, or onto it, you do not come down on your feet
+    const fast = b ? hypot(vx - b.vx, vz - b.vz) : hypot(p.push[0], p.push[1])
+    if (fast > (b ? 0.34 : 0.17) && !me.knock) tumble(p, vx, vz, fast * 0.7)
+    if (b && fall > 0.05) startle(b)
+  }
   function footStep(p, dt, camYaw) {
     const act = drive.act
     if (act && act.stage !== 'go') return
+    if (p.on) carried(p, dt)
+    if (p.climb) return climbing(p, dt)
     let mx = 0,
       mz = 0,
       want = 0
@@ -1258,14 +1450,18 @@ scene.add(headLamp, headLamp.target)
       want *= max(0.15, cos(clamp(d, -1.5, 1.5)))
     }
     p.v += clamp(want - p.v, -0.7 * dt, 0.42 * dt)
-    // a jump
-    if (p.air > 0 || p.vy > 0) {
-      p.vy -= 0.3 * dt
-      p.air += p.vy * dt
-      if (p.air <= 0) p.air = p.vy = 0
+    // in the air: up, and down again
+    if (inAir(p)) {
+      p.vy -= FALL * dt
+      p.air = max(1e-6, p.air + p.vy * dt)
+    } else {
+      const less = Math.exp(-9 * dt)
+      p.push[0] *= less
+      p.push[1] *= less
     }
-    const nx = p.x + cos(p.h) * p.v * dt,
-      nz = p.z - sin(p.h) * p.v * dt,
+    const { x: ox, z: oz } = p,
+      nx = p.x + (cos(p.h) * p.v + p.push[0]) * dt,
+      nz = p.z + (p.push[1] - sin(p.h) * p.v) * dt,
       up = aloft(p)
     // walk round buildings and along canal banks and parapets: try the full step, then each axis on its own
     const free = (x, z) => !solid(x, z, true, p.y, up) || solid(p.x, p.z, true, p.y, up)
@@ -1274,7 +1470,7 @@ scene.add(headLamp, headLamp.target)
     else if (free(p.x, nz)) p.z = nz
     else p.v = 0
     // round a pole or a tree
-    const post = !up && stakeNear(p.x, p.z, FOOT * 0.8)
+    const post = !up && !p.on && stakeNear(p.x, p.z, FOOT * 0.8)
     if (post) {
       const dx = p.x - post.x,
         dz = p.z - post.z,
@@ -1283,9 +1479,10 @@ scene.add(headLamp, headLamp.target)
       if (free(post.x + (dx / l) * out, post.z + (dz / l) * out)) [p.x, p.z] = [post.x + (dx / l) * out, post.z + (dz / l) * out]
     }
     // not through vehicles either. One that comes at you at speed knocks you down
-    const past = (b, vx, vz) => {
-      if (Math.abs(b.g - p.y) > 0.07) return
-      const c = cos(b.h),
+    const past = (b) => {
+      if (!there(b, p) || (p.on && b.unit.kind.thin)) return
+      const { vx, vz } = b,
+        c = cos(b.h),
         s = sin(b.h),
         dx = p.x - b.x,
         dz = p.z - b.z,
@@ -1294,11 +1491,19 @@ scene.add(headLamp, headLamp.target)
         ou = b.long + FOOT - Math.abs(u),
         ow = b.wide + FOOT - Math.abs(w)
       if (ou <= 0 || ow <= 0) return
+      if (p.air > 0) {
+        // your feet are above it, or as good as (a motorcycle you can only jump over)
+        const { kind: k, rider } = b.unit,
+          top = b.g - p.y + topAt(k, clamp(u, -b.long + 0.001, b.long - 0.001), clamp(w, -b.wide + 0.001, b.wide - 0.001))
+        if (k.thin ? p.air > (rider ? 0.06 : min(top, 0.034)) : top <= p.air + STEP_ON) return
+      }
       const bySide = ow < ou,
         nx = bySide ? s * Math.sign(w) : c * Math.sign(u),
         nz = bySide ? c * Math.sign(w) : -s * Math.sign(u),
-        out = bySide ? ow : ou,
+        // (not in one leap when you come down beside it)
+        out = min(bySide ? ow : ou, (0.3 + hypot(vx, vz) * 2.5) * dt),
         hard = vx * nx + vz * nz
+      p.touch = b
       if (free(p.x + nx * out, p.z + nz * out)) [p.x, p.z] = [p.x + nx * out, p.z + nz * out]
       if (hard > 0.09 && !me.knock && !act) tumble(p, vx, vz, hard)
     }
@@ -1308,35 +1513,80 @@ scene.add(headLamp, headLamp.target)
         dx = p.x - q.x,
         dz = p.z - q.z,
         l = hypot(dx, dz)
-      if (u.knock || l > 0.019 || l < 1e-5) continue
+      if (u.knock || l > 0.019 || l < 1e-5 || p.air > 0.03) continue
       if (p.v > 0.11 && dx * cos(p.h) - dz * sin(p.h) < 0) u.knock = { t0: time, x: q.x, y: q.y, z: q.z, vx: cos(p.h) * 0.09, vz: -sin(p.h) * 0.09, a: p.h, lie: 0.8, hop: 0.006, dive: true }
       else if (free(q.x + (dx / l) * 0.019, q.z + (dz / l) * 0.019)) [p.x, p.z] = [q.x + (dx / l) * 0.019, q.z + (dz / l) * 0.019]
     }
-    for (const q of traffic) {
-      if (q.free) continue
-      const o = q.car.o
-      ghost.x = o.position.x
-      ghost.z = o.position.z
-      ghost.h = o.rotation.y
-      ghost.g = o.position.y
-      ghost.long = q.long
-      ghost.wide = q.wide
-      past(ghost, cos(ghost.h) * q.v, -sin(ghost.h) * q.v)
+    p.touch = null
+    if (p.air > 0 && footing(p, p.x, p.z).wall && !footing(p, ox, oz).wall) {
+      // over a vehicle, against a higher part of it (from the bed of a pickup to its cab): along it, or not at all
+      if (!footing(p, p.x, oz).wall) p.z = oz
+      else if (!footing(p, ox, p.z).wall) p.x = ox
+      else {
+        ;[p.x, p.z] = [ox, oz]
+        p.v *= 0.5
+      }
+      p.touch = about[0]
     }
-    for (const b of loose) past(b, b.vx, b.vz)
-    for (const { b, hit } of parkedNear) if (b && !hit) past(b, 0, 0)
-    past(drive.body, drive.body.vx, drive.body.vz)
-    p.deck = deckUnder(p.x, p.z, p.y)
-    p.y = p.deck ? p.deck.y : floorAt(p.x, p.z)
+    for (const b of about) if (b.unit !== p.on?.b.unit) past(b)
+    if (me.knock && !p.on && !inAir(p)) return void grounded(p)
+    // the ground, or the top of something, under your feet
+    const { top, on } = footing(p, p.x, p.z)
+    if (inAir(p)) {
+      if (p.air <= max(top, 1e-6) && p.vy < 0.04) {
+        p.ease += p.air - top
+        p.air = top
+        on ? boardOn(p, on) : (p.on = null)
+        landed(p, on)
+      } else if (p.touch && want > 0.02 && !me.knock && !act && p.vy < LEAP * 0.75) {
+        // against something in the air: your hands take hold of the edge
+        const ahead = ledge(p, 0.028, GRIP)
+        if (ahead) return climbOn(p, ahead)
+      }
+    } else if (top < p.air - 0.014) {
+      // over the edge
+      ;[p.push[0], p.push[1]] = [p.on.vx, p.on.vz]
+      p.on = null
+    } else {
+      p.ease += p.air - top
+      p.air = top
+      if (!on) p.on = null
+      else if (on.unit !== p.on?.b.unit) boardOn(p, on)
+    }
+    grounded(p)
     // the length of a stride fits the swing of the legs, so the feet do not slide
     p.phase += (p.v * dt * 2 * PI) / max(0.016, 0.108 * sin(gait(p.v)))
+  }
+  // the height of the ground where you are now, and your own above it
+  function grounded(p) {
+    if (p.on) {
+      // where you stand on it
+      const { b } = p.on,
+        c = cos(b.h),
+        s = sin(b.h),
+        dx = p.x - b.x,
+        dz = p.z - b.z
+      p.on.u = dx * c - dz * s
+      p.on.w = dx * s + dz * c
+      p.on.pu ??= p.on.u
+      p.on.pw ??= p.on.w
+      p.y = b.g
+      p.deck = deckUnder(p.x, p.z, p.y)
+      return
+    }
+    const height = p.y + p.air
+    p.deck = deckUnder(p.x, p.z, p.y)
+    p.y = p.deck ? p.deck.y : floorAt(p.x, p.z)
+    if (p.air > 0) p.air = max(1e-6, height - p.y)
   }
   // how far the legs swing at a speed
   const gait = (v) => (v < WALK ? (v / WALK) * 0.48 : 0.48 + ((v - WALK) / (RUN - WALK)) * 0.5)
   // knocked down, by a car or off your motorcycle: up again after a moment
   function tumble(p, vx, vz, hard) {
     const lie = 1.1 + min(1.2, hard * 2)
-    me.knock = { t0: time, x: p.x, y: p.y, z: p.z, vx: vx * 0.8, vz: vz * 0.8, a: atan2(vz, -vx), lie, hop: min(0.06, 0.012 + hard * 0.08), dive: false, quick: true }
+    me.knock = { t0: time, x: p.x, y: p.y, z: p.z, high: p.air, vx: vx * 0.8, vz: vz * 0.8, a: atan2(vz, -vx), lie, hop: min(0.06, 0.012 + hard * 0.08), dive: false, quick: true }
+    p.on = p.climb = p.blow = null
+    p.air = p.vy = p.ease = p.push[0] = p.push[1] = 0
     // where that ends (knockPose in motion.js): not inside a house or in a canal
     const far = (1 - Math.exp(-4 * lie)) / 4
     let k = 1
@@ -1351,14 +1601,49 @@ scene.add(headLamp, headLamp.target)
     jolt(0.2 + hard * 0.5, vx, vz)
     bump(min(0.4, 0.08 + hard * 0.4))
   }
-  function drawMe(p, x, z, h, dt) {
+  // standing on a vehicle you are drawn on top of it, where it stands in this picture: tilted and swaying with it
+  function aboard(p, t) {
+    const { b, u, w, pu, pw } = p.on,
+      { o, pitch, lean } = b.unit,
+      cp = cos(pitch),
+      sp = sin(pitch),
+      cl = cos(lean),
+      sl = sin(lean),
+      x = mix(pu, u, t),
+      y = p.air,
+      z = mix(pw, w, t),
+      up = x * sp + y * cp
+    return v3.set(x * cp - y * sp, up * cl - z * sl, up * sl + z * cl).applyEuler(o.rotation).add(o.position)
+  }
+  // t: how far between the last two steps
+  function drawMe(p, t, dt) {
     const o = me.o,
+      [x, z, h] = between(p, t),
       k = clamp((p.v - WALK) / (RUN - WALK), 0, 1),
       amp = gait(p.v)
-    o.position.set(x, groundY(x, z, p.y) + p.air + Math.abs(cos(p.phase)) * amp * 0.0036, z)
+    // (up a step, or down one, in a moment and not at once; your knees give when you land)
+    p.ease *= Math.exp(-15 * dt)
+    p.dip = max(0, p.dip - dt * 4.5)
+    const give = p.dip * p.dip * (3 - 2 * p.dip)
+    if (p.on) o.position.copy(aboard(p, t))
+    else o.position.set(x, p.air > 0 ? mix(p.was ?? p.y + p.air, p.y + p.air, t) : groundY(x, z, p.y), z)
+    o.position.y += p.ease + Math.abs(cos(p.phase)) * amp * 0.0036 - give * 0.0035
     o.rotation.set(0, h, 0)
-    me.sit = 0
-    if (p.air > 0 && !p.blow) {
+    me.sit = give * 0.45
+    if (p.climb) {
+      // hands on the edge, one knee up after the other
+      const f = min(1, p.climb.t / p.climb.long),
+        rise = clamp((p.climb.edge - p.air - 0.043) / 0.0175, -1, 1),
+        arms = mix(PI / 2 + Math.asin(rise), 0.2, clamp((f - 0.72) / 0.28, 0, 1)),
+        knee = sin(PI * clamp((f - 0.12) / 0.8, 0, 1))
+      me.blow = 4 + clamp(arms / PI, 0, 0.99)
+      me.swing = 0.95 * knee
+      me.lift = 1.25 * knee
+      me.pitch += (-0.3 * knee - me.pitch) * min(1, dt * 12)
+      me.lean *= 1 - min(1, dt * 8)
+      return
+    }
+    if (inAir(p) && !p.blow) {
       me.swing += (0.55 - me.swing) * min(1, dt * 14)
       me.lift += (0.8 - me.lift) * min(1, dt * 14)
     } else {
@@ -1426,7 +1711,7 @@ scene.add(headLamp, headLamp.target)
       hit = true
       u.hurt = time - (u.hurtAt || -9) < 5 ? (u.hurt || 0) + 1 : 1
       u.hurtAt = time
-      const down = kick || p.air > 0 || u.hurt > 2,
+      const down = kick || inAir(p) || u.hurt > 2,
         sp = (kick ? 0.2 : 0.13) + p.v * 0.6
       // face to face with you, or struck from behind: on its face then
       const from = cos(u.o.rotation.y) * fx - sin(u.o.rotation.y) * fz > 0.3
@@ -1501,7 +1786,11 @@ scene.add(headLamp, headLamp.target)
   // a point of a vehicle (along, to the right) on the board
   const spot = (b, u, w) => [b.x + cos(b.h) * u + sin(b.h) * w, b.z - sin(b.h) * u + cos(b.h) * w]
   const saddle = (k) => (k.name === 'bike' ? 0 : (k.name === 'saleng' ? 0.4 : 0.38) * LEN)
-  const boxOfCar = (q) => ({ x: q.car.o.position.x, z: q.car.o.position.z, h: q.car.o.rotation.y, g: q.car.o.position.y, long: q.long, wide: q.wide, unit: q.car, q })
+  const boxOfCar = (q) => {
+    const { position: at, rotation } = q.car.o,
+      h = rotation.y
+    return { x: at.x, z: at.z, h, g: at.y, vx: cos(h) * q.v, vz: -sin(h) * q.v, long: q.long, wide: q.wide, unit: q.car, q }
+  }
   // the vehicle within reach: { b: its body (or, in the traffic, its box, and q), far }
   function within(p) {
     let best = null
@@ -1722,7 +2011,7 @@ scene.add(headLamp, headLamp.target)
         L = live.long + 0.02,
         H = live.wide + 0.02
       p.auto = [sx, sz]
-      if (w < live.wide + 0.002) p.auto = Math.abs(u) < live.long + 0.008 && w < 0 ? spot(live, e * L, min(w, -H) * a.side) : spot(live, e * L, H * a.side)
+      if (w < live.wide + 0.002 && !p.air) p.auto = Math.abs(u) < live.long + 0.008 && w < 0 ? spot(live, e * L, min(w, -H) * a.side) : spot(live, e * L, H * a.side)
       const off = hypot(p.x - sx, p.z - sz)
       // held up by what stands beside it (a row of motorcycles, say): close enough will do
       if (!a.seen || a.t - a.seen[2] > 0.3) {
@@ -1734,8 +2023,8 @@ scene.add(headLamp, headLamp.target)
         if (way) Object.assign(a, { side: Math.sign(way), far: Math.abs(way), turned: true, held: 0, seen: null, t: 0.4 })
       }
       const there = off < 0.008 || (a.stuck && (off < 0.045 || (k.thin && hypot(p.x - ix, p.z - iz) < 0.075) || (a.held > 3 && off < 0.1)))
-      if (!there && a.t < 5) return
-      if (!there) {
+      if ((!there || p.air > 0) && a.t < 5) return
+      if (!there || p.air > 0) {
         d.act = p.auto = null
         return tip('มีของขวางอยู่ เดินไปถึงรถไม่ได้', 1800)
       }
@@ -1850,6 +2139,7 @@ scene.add(headLamp, headLamp.target)
     heal(unit)
     unit.rider = false
     if (car) mount(unit)
+    else if (at.on?.b.unit === unit) at.on = at.climb = null
     unit.visible = true
     d.body = newCar(unit, s.x, s.z, s.h, s.y)
     d.stop = false
@@ -2120,7 +2410,7 @@ scene.add(headLamp, headLamp.target)
         act: drive.act?.stage ?? null,
         loose: loose.size,
         lying: !!me.knock,
-        walker: drive.walker && { x: drive.walker.x, z: drive.walker.z, y: drive.walker.y, v: drive.walker.v },
+        walker: drive.walker && { x: drive.walker.x, z: drive.walker.z, y: drive.walker.y, v: drive.walker.v, air: drive.walker.air, on: drive.walker.on?.b.unit.kind.name ?? null, climbs: !!drive.walker.climb },
         cells: pack?.cells(),
         moving: crowd.count,
         people: people.length,
@@ -2177,18 +2467,26 @@ scene.add(headLamp, headLamp.target)
       // on foot you walk where the camera looks: the mouse turns the way you go
       d.camYaw += look.yaw
       look.yaw = 0
-      if (keys.has('hand') && !d.jumped && !d.act && !me.knock && !d.walker.air) d.walker.vy = 0.078
+      lookAbout()
+      if (keys.has('hand') && !d.jumped && !d.act && !me.knock && !d.walker.climb && !inAir(d.walker)) leap(d.walker)
     }
     d.jumped = keys.has('hand')
     if (d.walker?.blow) me.knock ? (d.walker.blow = null) : striking(d.walker, frameDt)
     d.acc += frameDt
+    const steps = min(40, Math.floor(d.acc / STEP + 1e-6))
+    for (const q of traffic) if (!q.free) goesOn(q, -steps * STEP)
     let n = 0
-    while (d.acc >= STEP && n < 40) {
+    while (n < steps) {
       const b = d.body
       keep(b)
       b.was[0] = b.vx
       b.was[1] = b.vz
-      if (d.walker) keep(d.walker)
+      if (d.walker) {
+        const w = d.walker
+        keep(w)
+        w.was = w.y + w.air
+        if (w.on) [w.on.pu, w.on.pw] = [w.on.u, w.on.w]
+      }
       for (const q of loose) keep(q)
       carStep(b, STEP)
       for (const q of loose) slide(q, STEP)
@@ -2239,7 +2537,8 @@ scene.add(headLamp, headLamp.target)
         w = spec.thin ? 0 : spec.wide * 0.86
       for (const [k, s] of spec.thin ? [[0, 0]] : [[0, 1], [1, -1]]) skidMark(k, x - fx * half + sin(h) * w * s, gy, z - fz * half + cos(h) * w * s, h)
     } else lastMark[0] = lastMark[1] = null
-    // you, on foot; and everybody else that a crash has set in motion
+    // everybody else that a crash has set in motion; and you, on foot
+    drawLoose(frameDt, t)
     let px = x,
       pz = z,
       ph = h,
@@ -2248,21 +2547,27 @@ scene.add(headLamp, headLamp.target)
     if (foot) {
       const w = d.walker
       if (!d.act || d.act.stage === 'go') {
-        ;[px, pz, ph] = between(w, t)
-        drawMe(w, px, pz, ph, frameDt)
+        drawMe(w, t, frameDt)
         if (me.knock) knockPose(me)
+        ph = me.o.rotation.y
       } else ph = w.h
       ;({ x: px, y: py, z: pz } = me.o.position)
       // footsteps
       const beat = Math.floor(w.phase / PI)
-      if (beat !== d.beat && w.v > 0.02 && !w.air) footfall(w.v)
+      if (beat !== d.beat && w.v > 0.02 && !inAir(w)) w.on ? knocking(w.v * 0.35) : footfall(w.v)
       d.beat = beat
+      // (the camera takes a jump softly)
+      d.eyes = d.eyes == null || Math.abs(d.eyes - py) > 0.2 ? py : d.eyes + (py - d.eyes) * ease(inAir(w) || w.climb ? 7 : 14)
+      py = d.eyes
       if (d.frame % 8 === 0) {
         const it = (d.it = d.act || me.knock ? null : within(w)),
           text = !it ? '' : it.b !== c ? (touch ? 'แตะปุ่ม “ขึ้นรถ” เพื่อขึ้น' : 'กด F ขึ้น') + NAMES[it.b.unit.kind.name] : unit.damage > 0.62 ? `รถพังหนัก · ${touch ? 'แตะ “เรียกรถ”' : 'กด R'} เรียกรถคันใหม่ หรือหาคันอื่น` : touch ? 'แตะปุ่ม “ขึ้นรถ” ได้เลย' : 'กด F เพื่อขึ้นรถ'
         if (text !== d.close) tip((d.close = text), 0)
       }
-    } else if (d.close) d.close = tip('', 0) || ''
+    } else {
+      d.eyes = null
+      if (d.close) d.close = tip('', 0) || ''
+    }
     if (!foot && unit.damage > 0.62 && !d.told) {
       d.told = true
       tip(touch ? 'รถพังหนัก เร่งได้แค่ช้าๆ · แตะ “ซ่อมรถ” หรือลงไปหารถคันใหม่' : 'รถพังหนัก เร่งได้แค่ช้าๆ · กด R ซ่อมรถ หรือ F ลงไปหารถคันใหม่', 6000)
@@ -2282,7 +2587,6 @@ scene.add(headLamp, headLamp.target)
       }
     }
     runAway(frameDt)
-    drawLoose(frameDt, t)
     smoulder(unit, frameDt)
     for (const b of loose) smoulder(b.unit, frameDt)
     drift(frameDt)
@@ -2418,7 +2722,7 @@ scene.add(headLamp, headLamp.target)
     sound(c, foot, !foot && !d.act, speed, d.horn)
     // HUD: written only when a value changes, and the numbers at most a dozen times a second (each write makes the
     // page redo part of its layout)
-    const kmh = Math.round(speed * MPU * 3.6),
+    const kmh = Math.round((foot && d.walker.on ? hypot(d.walker.on.vx, d.walker.on.vz) + speed : speed) * MPU * 3.6),
       reversing = c.vx * fx + c.vz * fz < -0.01,
       gear = foot ? (speed > WALK * 1.25 ? 'วิ่ง' : 'เดิน') : reversing ? 'R' : kmh === 0 ? 'N' : String(c.gear + 1),
       rpm = foot ? 0 : Math.round(clamp((c.rpm - 600) / 6600, 0, 1) * 50) / 50,

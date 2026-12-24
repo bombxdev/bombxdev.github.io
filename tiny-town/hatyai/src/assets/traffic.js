@@ -14,7 +14,8 @@ let awake = [], // the cars that are looking at you now
 function yourself() {
   const { body: b, walker: w } = drive,
     out = [{ x: b.x, z: b.z, y: b.g, vx: b.vx, vz: b.vz, h: b.h, long: b.long, wide: b.wide, car: true, id: b }]
-  if (w) out.push({ x: w.x, z: w.z, y: w.y, vx: cos(w.h) * w.v, vz: -sin(w.h) * w.v, h: w.h, long: 0.012, wide: 0.012, car: false, id: w })
+  // (on the roof of a vehicle you are not in anybody's way)
+  if (w && !w.on) out.push({ x: w.x, z: w.z, y: w.y, vx: cos(w.h) * w.v, vz: -sin(w.h) * w.v, h: w.h, long: 0.012, wide: 0.012, car: false, id: w })
   for (const f of strays) if (Math.abs(f.x - focus[0]) < REACH && Math.abs(f.z - focus[1]) < REACH) out.push({ x: f.x, z: f.z, y: f.g, vx: f.vx, vz: f.vz, h: f.h, long: f.long, wide: f.wide, car: true, id: f })
   // (and a parked one that was pushed into the road)
   for (const { hit, b } of parked) if (hit) out.push({ x: b.x, z: b.z, y: b.g, vx: b.vx, vz: b.vz, h: b.h, long: b.long, wide: b.wide, car: true, id: b })

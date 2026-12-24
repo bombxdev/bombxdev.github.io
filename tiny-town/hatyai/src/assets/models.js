@@ -771,8 +771,11 @@ const movingShape = `
   // (iB.y: the dents of a vehicle; below zero, the blow somebody strikes, see below)
   float bent = max(iB.y, 0.0), code = floor(bent / 16.0 + 0.001);
   int hurts = int(bent - code * 16.0 + 0.5);
-  // a punch with the right (1) or the left fist (2), a kick (3): how far drawn back, how far out, and the other arm up
+  // a punch with the right (1) or the left fist (2), a kick (3): how far drawn back, how far out, and the other arm up;
+  // climbing (4): how high the arms are raised
   int blow = int(max(-iB.y, 0.0));
+  bool grip = blow == 4;
+  if (grip) blow = 0;
   float at = fract(max(-iB.y, 0.0)),
     back = blow == 0 ? 0.0 : smoothstep(0.0, 0.2, at) - smoothstep(0.26, 0.4, at),
     out_ = blow == 0 ? 0.0 : smoothstep(0.26, 0.4, at) - smoothstep(0.56, 0.98, at),
@@ -809,6 +812,7 @@ const movingShape = `
       float half_ = leg ? -0.17 : -0.105,
         bend = leg ? -max(0.0, lift) * 1.35 - 0.05 - iB.w * 1.45 : 0.16 + stride * 1.5 + iB.w * 0.3;
       a = a * (leg ? 1.0 : 0.8) + iB.w * (leg ? 1.5 : 0.85);
+      if (grip && !leg) { a = at * 3.1416; bend = 0.3; }
       if (blow > 0) {
         // the limb that strikes: drawn back, out, and home again; the others keep the balance
         float on = min(1.0, back + out_);

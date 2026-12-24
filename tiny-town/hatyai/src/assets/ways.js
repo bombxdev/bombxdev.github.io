@@ -77,7 +77,7 @@ if (REAL) {
   const knotOf = (e) => {
     const t = top(e)
     if (!groups.has(t)) {
-      const k = { x: 0, z: 0, members: [], on: [], cl: null, lanes: [] }
+      const k = { x: 0, z: 0, y: level(e.ri, e.n), members: [], on: [], cl: null, lanes: [] }
       groups.set(t, k)
       knots.push(k)
     }
@@ -112,9 +112,11 @@ if (REAL) {
           m = q.start + u
         if (min(n, roads[p.ri].length - n) < 0.3 || min(m, roads[q.ri].length - m) < 0.3 || Math.abs(level(p.ri, n) - level(q.ri, m)) > 0.05) continue
         const x = p.x + t * p.c,
-          z = p.z - t * p.s
-        let k = knots.find((k) => hypot(k.x - x, k.z - z) < 0.3)
-        if (!k) knots.push((k = { x, z, members: [], on: [], cl: null, lanes: [] }))
+          z = p.z - t * p.s,
+          y = level(p.ri, n)
+        // (not one on the bridge above, or on the street below it)
+        let k = knots.find((k) => hypot(k.x - x, k.z - z) < 0.3 && Math.abs(k.y - y) < 0.05)
+        if (!k) knots.push((k = { x, z, y, members: [], on: [], cl: null, lanes: [] }))
         through(k, p.ri, n)
         through(k, q.ri, m)
       }
@@ -261,7 +263,8 @@ function waysOf(t) {
 // end of a street, round and back on the other side of the road or on its twin
 function lastResort(t) {
   const { ln } = t,
-    [x, z, h] = lineAt(ln, ln.L)
+    [x, z, h] = lineAt(ln, ln.L),
+    y = ln.up(ln.dir > 0 ? ln.L : 0) // (nor is a bridge overhead any way on)
   let best = null,
     near = 0.65
   for (const p of gridOf(streets).get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || []) {
@@ -271,7 +274,7 @@ function lastResort(t) {
       n = p.start + clamp(dx * p.c - dz * p.s, 0, p.l)
     for (const o of lanesOf.get(p.ri)) {
       const d = o.dir > 0 ? n : o.L - n
-      if (o.dead || o.thin !== ln.thin || o.L - d < 0.6) continue
+      if (o.dead || o.thin !== ln.thin || o.L - d < 0.6 || Math.abs(o.up(n) - y) > 0.05) continue
       const [u, w, a] = lineAt(o, d),
         off = hypot(u - x, w - z)
       if (off < near && Math.abs(wrapped(a - h)) < 1.1) [best, near] = [[o, d], off]
@@ -280,7 +283,7 @@ function lastResort(t) {
   if (best) return [connect(t, ...best)]
   near = 1.6
   for (const o of lanes) {
-    if (o === ln || o.dead || o.thin !== ln.thin || o.L < 0.5) continue
+    if (o === ln || o.dead || o.thin !== ln.thin || o.L < 0.5 || Math.abs(o.up(o.dir > 0 ? 0 : o.L) - y) > 0.05) continue
     const [u, w] = lineAt(o, 0),
       off = o.road === ln.road && o.dir !== ln.dir ? 0 : hypot(u - x, w - z)
     if (off < near && cos(lineAt(o, 0.1)[2] - h) < 0) [best, near] = [o, off]

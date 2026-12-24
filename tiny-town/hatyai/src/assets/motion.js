@@ -134,6 +134,8 @@ function knockPose(u) {
     const f = min(1, e / (k.dive ? 0.3 : 0.38))
     tilt = (k.dive ? -1 : 1) * (PI / 2) * f * f * (3 - 2 * f)
     py += Math.max(0, sin(PI * min(1, e / 0.42))) * k.hop + Math.abs(sin(tilt)) * 0.1 * PSc
+    // (off the roof of a car)
+    if (k.high) py += max(0, k.high - 0.21 * e * e)
     swing = e < 0.5 ? sin(e * 40) * 0.9 : 0
   } else if (e < k.lie + 0.6) {
     // getting up
@@ -232,9 +234,9 @@ function newBike(rnd = random) {
   const one = (list) => list[Math.floor(rnd() * list.length)]
   return rnd() < 0.13 ? salengs.add(one(BIKES), one(AWNINGS)) : bikes.add(one(BIKES), one(SHIRTS))
 }
-// places where traffic is hidden: the fountain island and out-of-scale insets
+// places where traffic is hidden: out-of-scale insets, and the fountain island of a town that has no roundabout round it
 const hideAt = town.landmarks
-  .filter((l) => l.kind === 'fountain' || l.inset)
+  .filter((l) => (l.kind === 'fountain' && !REAL) || l.inset)
   .map((l) => {
     const [pw, pd] = KINDS[l.kind].plaza
     return [...l.at, (max(pw, pd) * (l._k || 1)) / 2 + (l.inset ? 1.3 : 0.1)]
@@ -513,11 +515,13 @@ function driveLanes(time, dt) {
         far = hypot(dx, dz),
         most = Math.abs(c.v) * (each ? c.every : every) * dt * 1.7 + 0.003
       if (far > most && far < 0.3 && !c.free) {
-        const back = most / far - 1
+        const back = most / far - 1,
+          y = roadY(p.x, p.z)
         c.offX += dx * back
         c.offZ += dz * back
         p.x += dx * back
         p.z += dz * back
+        p.y += roadY(p.x, p.z) - y
       }
       c.every = focus ? rhythm(c) : 1
     }
@@ -557,10 +561,12 @@ function placeCar(c) {
   if (isClose(o)) {
     // (a road goes on straight past its ends: that is where it turns into the next one)
     const [x, z, way] = spot(ln, d, c.s, true, HERE),
-      y1 = up(m + dir * 0.05) + roadY(FORE[0], FORE[1]),
-      y0 = up(m - dir * 0.05) + roadY(AFT[0], AFT[1])
+      ex = c.offX || 0,
+      ez = c.offZ || 0,
+      y1 = up(m + dir * 0.05) + roadY(FORE[0] + ex, FORE[1] + ez),
+      y0 = up(m - dir * 0.05) + roadY(AFT[0] + ex, AFT[1] + ez)
     c.way = way
-    o.position.set(x + (c.offX || 0), 0.151 * LV + (y0 + y1) / 2, z + (c.offZ || 0))
+    o.position.set(x + ex, 0.151 * LV + (y0 + y1) / 2, z + ez)
     o.rotation.set(tiltAt(x, z, way - c.turn)[1], way - c.turn, atan2(y1 - y0, 0.1))
     // its wheels roll and steer, a motorcycle leans into the bend, a car rolls a little on its springs
     const h = c.way - c.turn,
@@ -575,7 +581,9 @@ function placeCar(c) {
     const [x, z, way] = spot(ln, d, c.s, false, HERE)
     c.way = way
     c.lastH = undefined
-    o.position.set(x + (c.offX || 0), 0.151 * LV + up(m) + roadY(x, z), z + (c.offZ || 0))
+    const ex = c.offX || 0,
+      ez = c.offZ || 0
+    o.position.set(x + ex, 0.151 * LV + up(m) + roadY(x + ex, z + ez), z + ez)
     o.rotation.set(0, c.way - c.turn, 0)
   }
   car.visible = !hidden(o.position.x, o.position.z)
@@ -1781,9 +1789,10 @@ function draw(t) {
   if (paused && state === lastFrame && !drive) return
   lastFrame = state
   updateCamera()
+  // (the town first: you may stand on the roof of a car that drives, and the camera follows you)
+  for (const move of movers) if (!move.box || nearFocus(move.box, 16)) move(t)
   if (drive) driveStep()
   else needle.setAttribute('transform', `rotate(${(view.yaw * 180) / PI})`)
-  for (const move of movers) if (!move.box || nearFocus(move.box, 16)) move(t)
   flushFleets()
   present()
   placeLabels()
