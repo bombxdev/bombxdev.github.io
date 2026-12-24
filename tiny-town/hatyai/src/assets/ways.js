@@ -527,7 +527,9 @@ function zonesOf(ln) {
 }
 // a car whose nose may not come further than g: where does it wait without standing in anybody's way?
 function haltAt(ln, g, len, nose = -9) {
-  const z = zonesOf(ln)
+  const z = ln.zones
+  // (just after the start: not known yet)
+  if (!z) return g
   for (let i = z.length - 1; i >= 0; i--) {
     const [lo, hi] = z[i]
     if (lo >= g || hi <= g - len) continue
@@ -1087,11 +1089,15 @@ function cruise(c, i, time) {
 }
 // The ways are worked out bit by bit after the start, a few milliseconds a picture: all at once would hold a phone up for
 // seconds. While you drive the streets near you come first
-let unready = [...lanes]
+let unready = [...lanes],
+  inHand = null, // the lane it is at,
+  knotNo = 0, // how many of its knots are done,
+  sorted = 0
 function prepare(ms) {
-  if (!unready.length) return
+  if (!unready.length && !inHand) return
   const until = performance.now() + ms
-  if (focus && unready.length > 50) {
+  if (focus && unready.length > 50 && --sorted < 0) {
+    sorted = 12
     const far = (ln) => {
       const [a, b, c, d] = ln.road.box || (ln.road.box = boxOf(ln.road))
       return max(a - focus[0], focus[0] - b, c - focus[1], focus[1] - d)
@@ -1099,13 +1105,24 @@ function prepare(ms) {
     for (const ln of unready) ln.far = far(ln)
     unready.sort((p, q) => q.far - p.far)
   }
-  while (unready.length && performance.now() < until) {
-    const ln = unready.pop()
-    for (const t of ln.knots) waysOf(t)
+  do {
+    if (!inHand) {
+      if (!unready.length) return
+      inHand = unready.pop()
+      knotNo = 0
+    }
+    const ln = inHand,
+      t = knotNo ? ln.knots[knotNo - 1] : ln.starts
+    // (one knot at a time: a long street has more than a hundred)
+    if (knotNo++ <= ln.knots.length) {
+      if (t) for (const o of t.k.lanes) if (!o.start) waysOf(o)
+      continue
+    }
     zonesOf(ln)
     ln.slow ||= bendsOf(ln)
     ln.ready = true
-  }
+    inHand = null
+  } while (performance.now() < until)
 }
 // one-way streets with nothing but alleys at their end: no city traffic there
 if (REAL)
