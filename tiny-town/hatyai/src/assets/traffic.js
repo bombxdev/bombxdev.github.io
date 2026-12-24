@@ -78,6 +78,8 @@ react = (time, dt) => {
     const me = you.map((t) => onto(road, cars[0].ln.ri, t)).filter(Boolean)
     for (const c of cars) if (c.hit <= time) think(c, cars, me, time, dt)
   }
+  // (those who race you drive by themselves, but you hear and touch them like the others)
+  if (race) for (const r of rivals) if (r.car.visible) awake.push(r)
 }
 // the time to gain `far` on something, starting `v` faster than it and ending `top` faster
 function gain(far, v, top) {
@@ -450,7 +452,7 @@ function fillStreets(dt) {
         const at = d + SPACING * 0.7 + Math.random() * (hole - SPACING * 1.4)
         if (at > from && at < to) {
           const [x, z] = ln.road.at(ln.dir > 0 ? at : ln.L - at)
-          if (!ln.dead && unseen(x, z) && !hidden(x, z) && !ln.stops.some((s) => Math.abs(s.d - at) < 0.8) && !ln.knots.some((t) => Math.abs(t.d - at) < 0.5) && !ln.mates.some((m) => m.cars.some((q) => Math.abs(q.d - at) < 0.35))) {
+          if (!ln.dead && !ln.shut?.some(([a, b]) => at > a - 0.9 && at < b + 0.5) && unseen(x, z) && !hidden(x, z) && !ln.stops.some((s) => Math.abs(s.d - at) < 0.8) && !ln.knots.some((t) => Math.abs(t.d - at) < 0.5) && !ln.mates.some((m) => m.cars.some((q) => Math.abs(q.d - at) < 0.35))) {
             hire(ln, at, stock.pop())
             if (++added > 6) return
             if (!stock.length) break

@@ -496,7 +496,7 @@ function meets(K, J) {
 // the stretches of a lane on which others drive across: nobody should come to stand there
 function zonesOf(ln) {
   if (ln.zones) return ln.zones
-  const out = ln.stops.map((st) => [st.d + 0.03, st.d + st.back + st.ahead])
+  const out = ln.stops.filter((st) => !st.cl.closed).map((st) => [st.d + 0.03, st.d + st.back + st.ahead])
   for (const t of ln.starts ? [ln.starts, ...ln.knots] : ln.knots) {
     let lo = Infinity,
       hi = -Infinity
@@ -550,7 +550,7 @@ function tight(K) {
   return (K.tight = gate !== null && haltAt(K.to, gate, 0.12) < clearOf(K, 0.12) - 0.02)
 }
 function choose(t) {
-  const ways = t.end ? waysOf(t) : waysOf(t).filter((K) => !tight(K)),
+  const ways = (t.end ? waysOf(t) : waysOf(t).filter((K) => !tight(K))).filter((K) => !K.shut), // (shut: there is a race on)
     w = (K) => clamp(1.4 - fullness(K.to), 0.05, 1.4) * (Math.abs(K.turn) < STRAIGHT ? 3 : K.turn > 0 ? 1.2 : 0.8) * (blind(K.to) ? 0.25 : 1) * (tight(K) ? 0.2 : 1)
   let total = t.end ? 0 : 3.2 * clamp(1.4 - fullness(t.ln), 0.25, 1.4)
   const stay = total

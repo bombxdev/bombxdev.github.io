@@ -3,6 +3,7 @@
 // On foot: W A S D walk where the camera looks, Shift runs, Space jumps.
 // F gets out, and into any vehicle you stand next to. Camera: click to look around with the mouse (Esc lets it go),
 // or drag; wheel or V for the distance, C looks back. R repairs the car (on foot: brings it to you).
+// On a motorcycle three honks in a row are a challenge to a race (race.js).
 // 1 unit = MPU metres (about 42 m): speeds are in units per second, 1 u/s = 150 km/h
 // sky while driving: a gradient dome with drifting clouds, a sun by day and a glow and stars at dusk. It is drawn
 // last, at the far end of the depth range, so only the part you really see is painted
@@ -343,6 +344,80 @@ scene.add(headLamp, headLamp.target)
     air.connect(master)
     hornVoice(ctx, air, name, 0.8 / (1 + away * 2.2), 0.97 + Math.random() * 0.06).stop(ctx.currentTime + 0.16 + Math.random() * 0.2)
   }
+  // a note (the countdown, a mark passed): round and short, a little of the octave in it
+  function note(f, after = 0, long = 0.2, loud = 0.1) {
+    if (!audio) return
+    const { ctx, master } = audio,
+      t = ctx.currentTime + 0.01 + after
+    for (const [k, part, type] of [[1, 1, 'triangle'], [2, 0.3, 'sine'], [3, 0.1, 'sine']]) {
+      const o = ctx.createOscillator(),
+        g = ctx.createGain()
+      o.type = type
+      o.frequency.value = f * k
+      g.gain.setValueAtTime(0, t)
+      g.gain.linearRampToValueAtTime(loud * part, t + 0.012)
+      g.gain.setTargetAtTime(0, t + long * 0.45, long * 0.28)
+      o.connect(g)
+      g.connect(master)
+      o.start(t)
+      o.stop(t + long * 2.2)
+    }
+  }
+  const fanfare = () => [[523, 0, 0.16], [659, 0.14, 0.16], [784, 0.28, 0.16], [1047, 0.42, 0.7], [784, 0.42, 0.7], [659, 0.42, 0.7]].forEach(([f, t, long]) => note(f, t, long, 0.11))
+  // people who cheer: many voices at once, "oh" and "eh", rising and falling, and a whistle here and there
+  function cheers(loud, long) {
+    if (!audio) return
+    const { ctx, master, noise } = audio,
+      t = ctx.currentTime,
+      all = ctx.createGain()
+    all.gain.setValueAtTime(0.001, t)
+    all.gain.linearRampToValueAtTime(loud * 0.5, t + 0.3)
+    all.gain.setValueAtTime(loud * 0.5, t + long * 0.55)
+    all.gain.linearRampToValueAtTime(0.001, t + long)
+    all.connect(master)
+    for (const [f, q, part, wobble] of [[520, 3.2, 1, 5.1], [840, 4, 0.75, 6.7], [1180, 5, 0.5, 4.3], [2350, 5, 0.22, 7.9]]) {
+      const s = ctx.createBufferSource(),
+        band = ctx.createBiquadFilter(),
+        g = ctx.createGain(),
+        lfo = ctx.createOscillator(),
+        deep = ctx.createGain()
+      s.buffer = noise
+      s.loop = true
+      band.type = 'bandpass'
+      band.frequency.setValueAtTime(f * 0.9, t)
+      band.frequency.linearRampToValueAtTime(f * 1.12, t + long * 0.4)
+      band.frequency.linearRampToValueAtTime(f * 0.92, t + long)
+      band.Q.value = q
+      g.gain.value = part
+      lfo.frequency.value = wobble
+      deep.gain.value = part * 0.35
+      lfo.connect(deep)
+      deep.connect(g.gain)
+      s.connect(band)
+      band.connect(g)
+      g.connect(all)
+      s.start(t, Math.random())
+      lfo.start(t)
+      s.stop(t + long + 0.05)
+      lfo.stop(t + long + 0.05)
+    }
+    for (let i = 0; i < 2 + long; i++) {
+      const o = ctx.createOscillator(),
+        g = ctx.createGain(),
+        at = t + 0.15 + Math.random() * long * 0.7,
+        f = 1900 + Math.random() * 700
+      o.frequency.setValueAtTime(f, at)
+      o.frequency.linearRampToValueAtTime(f * 1.35, at + 0.12)
+      o.frequency.linearRampToValueAtTime(f * 0.95, at + 0.34)
+      g.gain.setValueAtTime(0, at)
+      g.gain.linearRampToValueAtTime(0.011 * loud, at + 0.04)
+      g.gain.linearRampToValueAtTime(0, at + 0.36)
+      o.connect(g)
+      g.connect(master)
+      o.start(at)
+      o.stop(at + 0.4)
+    }
+  }
   function setMute(on) {
     muted = on
     localStorage.setItem('tinyTownMute', on ? '1' : '0')
@@ -361,15 +436,16 @@ scene.add(headLamp, headLamp.target)
     fist: 'M6.5 11V8.2A1.45 1.45 0 0 1 9.4 8.2V7.3A1.45 1.45 0 0 1 12.3 7.3V7.6A1.45 1.45 0 0 1 15.2 7.6V8.4A1.4 1.4 0 0 1 18 8.4V13.5Q18 19 12.7 19H11.2Q7.6 19 6 15.6L5 12.9Q4.5 10.9 6.4 10.9H11.3A1.65 1.65 0 0 1 11.3 14.2H9.2M9.4 8.2V10.9M12.3 7.6V11M15.2 8.4V11',
     kick: 'M9 3.5V9.8Q9 11.3 7 12.2 4.3 13.3 4.3 15.7V17H19.7V15.4Q19.7 13.1 17 12.6 15 12.2 15 10.3V3.5M4.3 17V19.5H19.7V17',
     full: 'M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15',
+    spot: 'M12 21Q5.5 14.4 5.5 9.6A6.5 6.5 0 0 1 18.5 9.6Q18.5 14.4 12 21ZM12 7.2A2.4 2.4 0 1 0 12.01 7.2',
   }
   const icon = (name) => `<svg viewBox="0 0 24 24"><path d="${ICONS[name]}"/></svg>`
   const hud = document.createElement('div')
   hud.id = 'drivehud'
-  hud.innerHTML = `<canvas id="radar" width="400" height="400"></canvas>
+  hud.innerHTML = `<canvas id="radar" width="400" height="400" title="แตะเพื่อเริ่มใหม่ที่อื่น (T)"></canvas><button id="drivespot" aria-label="เริ่มใหม่ที่อื่น" title="เริ่มใหม่ที่อื่น (T)">${icon('spot')}</button>
     <div class="place"><div class="street"><b></b><em></em></div><small></small><div class="next"><i>แยกหน้า</i><b></b><span></span></div></div>
     <div class="speed"><b>0</b><small>กม./ชม.</small><i>1</i><span class="rpm"><span></span></span></div>
     <div class="top"><button id="drivefull" title="เต็มจอ">${icon('full')}</button><button id="driveperf" title="ความลื่นของภาพ (P)">📶</button><button id="drivesky" title="กลางวัน/แสงเย็น (N)">🌙</button><button id="drivemute" title="เสียง (M)">🔊</button><button id="drivecam" title="ระยะกล้อง (V)">🎥</button><button id="driveexit" title="ออกจากโหมดขับ (Esc)">ออก</button></div>
-    <div class="keys"><b>รถ</b> W/↑ เร่ง · S/↓ เบรก/ถอย · A D เลี้ยว · Space เบรกมือ (ดริฟต์) · E แตร · R ซ่อม/ตั้งรถ<br><b>F</b> ลงรถ / ขึ้นรถ (คันไหนก็ได้ที่ยืนใกล้ ๆ)<br><b>เดิน</b> W A S D · Shift วิ่ง · Space กระโดด / ปีนขึ้นรถ · E ต่อย · Q เตะ (บนหลังคา: กระทืบ) · R เรียกรถมาหา<br><b>กล้อง</b> คลิกแล้วเลื่อนเมาส์มองรอบ (Esc ปล่อยเมาส์) · ล้อเมาส์/V ระยะ · C มองหลัง · P ดูความลื่น</div>
+    <div class="keys"><b>รถ</b> W/↑ เร่ง · S/↓ เบรก/ถอย · A D เลี้ยว · Space เบรกมือ (ดริฟต์) · E แตร · R ซ่อม/ตั้งรถ<br><b>มอเตอร์ไซค์</b> บีบแตร (E) 3 ครั้งติดกัน = ท้าแข่งกับคนแถวนั้น<br><b>F</b> ลงรถ / ขึ้นรถ (คันไหนก็ได้ที่ยืนใกล้ ๆ)<br><b>เดิน</b> W A S D · Shift วิ่ง · Space กระโดด / ปีนขึ้นรถ · E ต่อย · Q เตะ (บนหลังคา: กระทืบ) · R เรียกรถมาหา<br><b>กล้อง</b> คลิกแล้วเลื่อนเมาส์มองรอบ (Esc ปล่อยเมาส์) · ล้อเมาส์/V ระยะ · C มองหลัง · P ดูความลื่น<br><b>T</b> หรือคลิกเรดาร์ เริ่มใหม่ที่อื่น / เปลี่ยนรถ</div>
     <div class="perf"></div>
     <div class="tip"></div>
     <div class="rush"></div>
@@ -489,6 +565,7 @@ scene.add(headLamp, headLamp.target)
         b.classList.add('on')
         if (k) keys.add(k)
         else if (a === 'punch' || a === 'kick') fight(a)
+        if (k === 'horn') honked()
       }
       b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => {
         b.classList.remove('on')
@@ -509,6 +586,7 @@ scene.add(headLamp, headLamp.target)
   // near a vehicle you get in; with none about you call your own
   getEl.onclick = () => (getEl.dataset.does === 'call' ? reset() : door())
   $('#driveexit').onclick = () => leave()
+  radar.onclick = $('#drivespot').onclick = () => chooseStart()
   $('#drivemute').onclick = () => setMute(!muted)
   $('#drivecam').onclick = () => cycleCam()
   $('#drivesky').onclick = () => light(!dusk)
@@ -530,7 +608,8 @@ scene.add(headLamp, headLamp.target)
   btn.textContent = 'ขับรถ'
   // the car, its speeds and the camera are sized in real metres: offered on a true-scale town only
   if (REAL) $('nav').insertBefore(btn, $('#pause'))
-  btn.onclick = () => (drive ? leave() : enter())
+  // (a click by a script, as the tests make it, goes straight in, right where the map looks)
+  btn.onclick = (e) => (drive ? leave() : e.isTrusted ? chooseStart() : enter())
 
   // how smooth it runs, on screen: what the graphics card is, how many frames come late, and what takes the time
   const showPerf = () => {
@@ -656,12 +735,13 @@ scene.add(headLamp, headLamp.target)
         const t = radarTile(i, j)
         if (t) rctx.drawImage(t, i * RT, j * RT, RT, RT)
       }
+    if (race) drawCourse(rctx, px, pz, reach)
     rctx.setTransform(1, 0, 0, 1, 0, 0)
     // landmarks: a dot, held on the rim when it is beyond the radar's reach
     const cr = cos(rot),
       sr = sin(rot)
     if (car) Object.assign(mark, { x: car.x, z: car.z })
-    for (const b of car ? [...blips, mark] : blips) {
+    for (const b of car || race ? [...blips, ...raceDots(), ...(car ? [mark] : [])] : blips) {
       let u = ((b.x - px) * cr - (b.z - pz) * sr) * k,
         v = ((b.x - px) * sr + (b.z - pz) * cr) * k
       const d = hypot(u, v)
@@ -840,10 +920,11 @@ scene.add(headLamp, headLamp.target)
       if (e.code === 'Escape') {
         // the first Esc only lets go of the mouse
         if (look.locked) return document.exitPointerLock()
-        return performance.now() - look.freed < 500 ? undefined : leave()
+        return performance.now() - look.freed < 500 ? undefined : race ? quitRace() : leave()
       }
       if (e.repeat && !KEYMAP[e.code]) return
-      if (e.code === 'KeyF' || e.code === 'Enter') door()
+      if (e.code === 'Enter' && race?.shown.card) nextRace('again')
+      else if (e.code === 'KeyF' || e.code === 'Enter') door()
       else if (e.code === 'KeyE' && drive.mode === 'foot') fight('punch')
       else if (e.code === 'KeyQ') fight('kick')
       else if (e.code === 'KeyV') cycleCam()
@@ -851,9 +932,11 @@ scene.add(headLamp, headLamp.target)
       else if (e.code === 'KeyN') light(!dusk)
       else if (e.code === 'KeyR') reset()
       else if (e.code === 'KeyP') showPerf()
+      else if (e.code === 'KeyT') chooseStart()
       else if (e.code === 'Slash' || e.key === '?') keysEl.classList.toggle('show')
       const k = e.code === 'KeyE' && drive.mode === 'car' ? 'horn' : KEYMAP[e.code]
       if (k) {
+        if (k === 'horn' && !e.repeat) honked()
         keys.add(k)
         taps.add(k)
         e.preventDefault()
@@ -890,6 +973,7 @@ scene.add(headLamp, headLamp.target)
         if (q.car.visible && Math.abs(p.x - x) < 0.7 && Math.abs(p.z - z) < 0.7 && Math.abs(p.y - y) < 0.06) traffic.push(q)
       }
     }
+    if (race) for (const q of rivals) if (q.car.visible && hypot(q.car.o.position.x - x, q.car.o.position.z - z) < 0.9) traffic.push(q)
   }
   // people on the pavements: knocked over when you run into them, and some dive out of the way when they
   // see you coming at them (others freeze)
@@ -1004,7 +1088,7 @@ scene.add(headLamp, headLamp.target)
       const { o } = q.car
       goesOn(q, dt)
       const hit = touching(c, q)
-      if (hit && !gently(c, cos(o.rotation.y) * q.v, -sin(o.rotation.y) * q.v, hit)) felt(c, meet(c, setFree(q), hit), hit)
+      if (hit && !(q.race && race && rub(c, q, hit)) && !gently(c, cos(o.rotation.y) * q.v, -sin(o.rotation.y) * q.v, hit)) felt(c, meet(c, setFree(q), hit), hit)
     }
     for (const p of parkedNear) {
       const hit = !p.hit && p.b && clash(c, p.b)
@@ -1038,11 +1122,16 @@ scene.add(headLamp, headLamp.target)
   }
   function carStep(c, dt) {
     const spec = c.unit.kind,
-      inCar = drive.mode === 'car' && !drive.stop,
+      // (before the start of a race nobody moves)
+      held = !!race && race.phase !== 'call' && race.phase !== 'go' && race.phase !== 'over',
+      stops = !!drive.stop || held,
+      inCar = drive.mode === 'car' && !stops,
       // a broken engine pulls less and less, but it always takes you on (out of a corner, or to the side of the road)
       sick = clamp((c.unit.damage - 0.3) / 0.35, 0, 1),
       up = keys.has('up') && inCar,
-      down = (keys.has('down') && inCar) || (drive.mode === 'car' && !!drive.stop),
+      down = (keys.has('down') && inCar) || (drive.mode === 'car' && stops),
+      // (but you may let the engine howl)
+      revs = held && keys.has('up'),
       hand = keys.has('hand') || drive.mode !== 'car',
       gearTop = spec.top / GEARS[PULLS]
     let fx = cos(c.h),
@@ -1072,7 +1161,7 @@ scene.add(headLamp, headLamp.target)
     }
     c.shift -= dt
     const f = clamp(vF / (GEARS[c.gear] * gearTop), 0, 1)
-    c.rpm += ((vF < -0.01 ? 900 + (-vF / REV_MAX) * 4000 : max(up ? 2300 * (1 - f) : 0, 850 + f * 6150)) - c.rpm) * min(1, dt * 12)
+    c.rpm += ((vF < -0.01 ? 900 + (-vF / REV_MAX) * 4000 : max(up ? 2300 * (1 - f) : revs ? 5600 : 0, 850 + f * 6150)) - c.rpm) * min(1, dt * 12)
     let a = 0
     c.braking = false
     if (up) {
@@ -1082,16 +1171,16 @@ scene.add(headLamp, headLamp.target)
       } else if (c.shift <= 0 && f < 1) a += PULL[c.gear] * spec.pull * (1 - 0.65 * sick) * (0.72 + 0.6 * f - 0.5 * f * f)
     }
     if (down) {
-      if (vF > (drive.stop ? 0 : 0.02)) {
+      if (vF > (stops ? 0 : 0.02)) {
         a -= BRAKE
         c.braking = true
-      } else if (drive.stop) {
+      } else if (stops) {
         // rolling backwards, because someone pushed you: the brakes hold that way too
         if (vF < 0) a += BRAKE
         c.braking = vF < 0
       } else a -= (spec.thin ? 0.06 : 0.16) * max(0, 1 + vF / (spec.thin ? 0.05 : REV_MAX))
     }
-    c.load += ((up && !c.braking ? 1 : down && vF <= 0.02 ? 0.6 : 0) - c.load) * min(1, dt * 8)
+    c.load += ((up && !c.braking ? 1 : revs ? 0.7 : down && vF <= 0.02 && !held ? 0.6 : 0) - c.load) * min(1, dt * 8)
     // up and down hill, and up a ramp
     const ahead = groundY(c.x + fx * 0.06, c.z + fz * 0.06, c.g, c.road),
       behind = groundY(c.x - fx * 0.06, c.z - fz * 0.06, c.g, c.road)
@@ -1873,6 +1962,7 @@ scene.add(headLamp, headLamp.target)
   function door() {
     const d = drive
     if (!d) return
+    if (race && race.phase !== 'call') return tip(`กำลังแข่งอยู่ · ${touch ? 'แตะ “เลิกแข่ง”' : 'กด Esc'} ถ้าจะเลิก`, 1800)
     if (d.act) {
       // F again on the way there: never mind
       if (d.act.stage === 'go') d.act = d.walker.auto = null
@@ -2117,6 +2207,7 @@ scene.add(headLamp, headLamp.target)
           d.stop = false
           look.yaw = look.pitch = 0
           tip('', 0)
+          if (live.unit.kind.name === 'bike' && hints++ < 2) tip(`${touch ? 'แตะแตร' : 'กด E (แตร)'} 3 ครั้งติดกัน = ท้าแข่งมอเตอร์ไซค์`, 4500)
         }
       }
       ;[p.x, p.z] = [o.position.x, o.position.z]
@@ -2179,6 +2270,7 @@ scene.add(headLamp, headLamp.target)
   // R: the car as good as new, back on the road. On foot: it comes to where you are
   function reset() {
     const d = drive
+    if (race && race.phase !== 'call') return void (race.phase === 'go' && backOn())
     if (!d || d.act || me.knock) return
     const car = d.mode === 'car',
       at = car ? d.body : d.walker,
@@ -2209,6 +2301,38 @@ scene.add(headLamp, headLamp.target)
     d.moved = cut()
     tumble(d.walker, mix(c.vx, c.was[0], 0.6), mix(c.vz, c.was[1], 0.6), hard)
   }
+  // ---- a race: three honks in a row on a motorcycle (race.js) ----
+  let honks = [],
+    hints = 0
+  function honked() {
+    const now = performance.now(),
+      { mode, act, body, stop } = drive
+    if (mode !== 'car' || act || stop || body.unit.kind.name !== 'bike' || race) return void (honks = [])
+    honks = [...honks.filter((t) => now - t < 2600), now]
+    if (honks.length < 3) return
+    honks = []
+    challenge({ hud, tip, note, fanfare, cheer: cheers, bang: bump, put, freeMouse: () => look.locked && document.exitPointerLock() })
+  }
+  // you and your motorcycle, both in one piece, at a place
+  function put(x, z, h, g) {
+    const d = drive,
+      { unit } = d.body
+    if (d.mode === 'foot') {
+      d.mode = 'car'
+      me.visible = false
+      delete me.knock
+    }
+    d.walker = d.act = d.moved = null
+    d.stop = false
+    heal(unit)
+    unit.visible = true
+    mount(unit)
+    d.body = newCar(unit, x, z, h, g)
+    d.camYaw = h
+    d.camY = d.reach = null
+    look.yaw = look.pitch = 0
+    swing.t = -9
+  }
   // the camera goes over smoothly from the car to you and back
   function cut() {
     return drive.cam ? { ...drive.cam, t: 0 } : null
@@ -2220,47 +2344,91 @@ scene.add(headLamp, headLamp.target)
     clearTimeout(tipTimer)
     if (ms) tipTimer = setTimeout(() => tipEl.classList.remove('show'), ms)
   }
-  // the busy road nearest a point, on the same level (up: how high above the ground you are): in its left lane, as
-  // traffic keeps left, heading along it, and not on top of another car
+  // the street nearest a point (rather a busy one than the lane beside it), on the same level (up: how high above the
+  // ground you are): on the side of it that the point is on, heading the way traffic goes there, and not on top of
+  // another car
   function spawnPoint(px, pz, up = 0, keepOff = null) {
     let best = null
     for (const [ri, road] of roads.entries()) {
-      if (!busy(ri) || road.length < 2) continue
-      const [n, , away] = locate(road, px, pz),
-        d = away + (Math.abs(lift[ri](n) - up) > 0.06 ? 3 : 0)
-      if (!best || d < best.d) best = { d, ri, n }
+      if (road.length < 1) continue
+      const b = (road.box ||= boxOf(road)),
+        extra = busy(ri) ? 0 : 0.2
+      if (best && hypot(max(b[0] - px, 0, px - b[1]), max(b[2] - pz, 0, pz - b[3])) + extra > best.d) continue
+      const [n, off, away] = locate(road, px, pz),
+        d = away + extra + (Math.abs(lift[ri](n) - up) > 0.06 ? 3 : 0)
+      if (!best || d < best.d) best = { d, ri, n, side: off > 0 && !town.roadOneway?.[ri] ? 1 : -1 }
     }
     if (!best) return null
-    const { ri } = best,
+    const { ri, side } = best,
       road = roads[ri],
       cars = [...lanes.flatMap((ln) => ln.cars).filter((q) => q.car.visible).map((q) => q.car), ...strays.map((b) => b.unit)].map((u) => u.o.position)
     let first = null
     for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5]) {
       const n = clamp(best.n + k * 0.3, 0.3, road.length - 0.3),
-        [x, z, h] = road.at(n, laneOf[ri](-1, n)),
+        [x, z, a] = road.at(n, laneOf[ri](side, n)),
+        h = side < 0 ? a : wrapped(a + PI),
         y = roadY(x, z) + lift[ri](n) + 0.15 * LV,
-        s = { x, z, h, y }
+        s = { x, z, h, y, ri }
       first ??= s
       if (!solid(x, z, true, y, lift[ri](n) > STEP_UP) && !cars.some((p) => hypot(p.x - x, p.z - z) < 0.26 && Math.abs(p.y - y) < 0.06) && !(keepOff && hypot(keepOff.x - x, keepOff.z - z) < 0.14)) return s
     }
     return first
   }
   const saved = {}
-  let mine = null // the red car you start with
+  // the vehicles you can start with: one of each kind is yours alone
+  const OWN = {
+      sedan: () => sedans.add(0xc4201a),
+      pickup: () => pickups.add(0x2b5f8f),
+      bike: () => bikes.add(0xc4201a, 0x2f7fb8),
+      tuktuk: () => tuktuks.add(0x4aa9dc, 0xd9772c),
+      songthaew: () => songthaews.add(0xf1f1ee, 0x2a5fa8),
+    },
+    own = {}
+  let mine = null // the one you started with
+  // the page where you choose where to start, and what to drive (start.js); while driving: T, or a tap on the radar
+  function chooseStart() {
+    if (startSeat) return
+    if (drive && race) return tip(`กำลังแข่งอยู่ · ${touch ? 'แตะ “เลิกแข่ง”' : 'กด Esc'} ถ้าจะเลิก`, 1800)
+    letGoAll()
+    if (look.locked) document.exitPointerLock()
+    audio?.ctx.suspend()
+    const you = drive && (drive.mode === 'car' ? drive.body : drive.walker)
+    let ride = localStorage.getItem('tinyTownRide')
+    if (!OWN[ride]) ride = 'sedan'
+    openStart({
+      // (the whole town in view: that is no place yet)
+      at: you ? [you.x, you.z] : view.zoom > 5 ? [view.x, view.z] : null,
+      riding: !!you,
+      slow: !pack,
+      ride,
+      near: (x, z) => spawnPoint(x, z),
+      go(place, ride) {
+        localStorage.setItem('tinyTownRide', ride)
+        if (drive) leave()
+        enter(place, ride)
+      },
+      shut() {
+        if (!drive) return
+        drive.last = 0
+        audio?.ctx.resume()
+      },
+    })
+  }
   function shadowSize(n) {
     if (sun.shadow.mapSize.x === n) return
     sun.shadow.map?.dispose()
     sun.shadow.map = null
     sun.shadow.mapSize.set(n, n)
   }
-  function enter() {
+  function enter(place = null, ride = 'sedan') {
     if (tour) setTour(false)
     fly = null
-    const s = spawnPoint(view.x, view.z)
-    mine ??= sedans.add(0xc4201a)
+    const s = place || spawnPoint(view.x, view.z)
+    mine = (own[ride] ??= OWN[ride]()) || (own.sedan ??= OWN.sedan())
     if (!s || !mine) return
     heal(mine)
     mine.visible = mine.keepDents = true
+    mount(mine)
     pause(false)
     startAudio()
     if (!pack) packCity()
@@ -2288,7 +2456,10 @@ scene.add(headLamp, headLamp.target)
       shown: {},
     }
     focus = [s.x, s.z, 28]
-    look.yaw = look.pitch = 0
+    // the place you chose is in the picture at first; the view swings round behind you as you drive off
+    look.yaw = s.look ? Math.sign(s.look) * max(0, Math.abs(s.look) - 0.45 * Math.atan((0.577 * innerWidth) / innerHeight)) : 0
+    look.pitch = 0
+    look.at = performance.now()
     swing.t = -9
     crashes = 0
     // tight, sharp shadows that follow you
@@ -2334,6 +2505,7 @@ scene.add(headLamp, headLamp.target)
   }
   function leave() {
     if (!drive) return
+    endRace()
     const { x, z } = drive.mode === 'car' ? drive.body : drive.walker,
       yaw = drive.camYaw
     drive = null
@@ -2512,6 +2684,7 @@ scene.add(headLamp, headLamp.target)
     if (d.frame % 3 === 2) parkedAround(d.mode === 'foot' ? d.walker.x : d.body.x, d.mode === 'foot' ? d.walker.z : d.body.z)
     park(frameDt)
     stroll(frameDt)
+    if (race) raceFrame(frameDt)
     if (d.mode === 'foot') {
       // on foot you walk where the camera looks: the mouse turns the way you go
       d.camYaw += look.yaw

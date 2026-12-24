@@ -251,6 +251,8 @@ const LINKS = new Set(town.links || []),
 // each phase: green, amber, then a short all-red so the junction clears before the other phase goes
 const CYCLE = 18
 function lightOf(cl, phase, time) {
+  // (where a street is closed for a race: see course.js)
+  if (cl.closed) return 'R'
   const t = (((time + cl.shift) % CYCLE) + CYCLE) % CYCLE
   if (phase === 0) return t < 7 ? 'G' : t < 8.5 ? 'Y' : 'R'
   return t < 9 ? 'R' : t < 16 ? 'G' : t < 17.5 ? 'Y' : 'R'
@@ -337,7 +339,7 @@ function lane(ri, road, side, dir = side, thin = false) {
     .filter((s) => s.d > 0.05)
     .sort((p, q) => p.d - q.d)
   // clear: how far a motorcycle keeps from the kerb; more where others are parked there (parked.js)
-  const ln = { ri, road, side, dir, L, cars: [], stops, asphalt, up, thin, clear: 0.007, mates: null, edge: null, id: 0, knots: [], starts: null, p: 0, zones: null, slow: null, dead: false, ready: false, every: 1, fed: null, blind: null, far: 0, home: null, room: null }
+  const ln = { ri, road, side, dir, L, cars: [], stops, asphalt, up, thin, clear: 0.007, mates: null, edge: null, id: 0, knots: [], starts: null, p: 0, zones: null, slow: null, dead: false, ready: false, every: 1, fed: null, blind: null, far: 0, shut: null, home: null, room: null }
   // the middle of this lane, and how far left and right the middle of a car this wide can go and stay on the asphalt
   ln.home = (d, wide = 0.012) => {
     const n = dir > 0 ? d : L - d,
@@ -459,6 +461,7 @@ function driveLanes(time, dt) {
   prepare(focus ? 3 : 7)
   react?.(time, dt)
   comeIn(time)
+  if (race) moveRivals(dt)
   for (const ln of turns[tick % TURNS]) {
     const { cars, every, L, road, dir } = ln
     if (!cars.length) continue
@@ -1258,7 +1261,7 @@ const projected = new T.Vector3()
 // earlier labels win; a label that would cover one already placed stays hidden
 // the title card, search box, buttons and bottom bar: no label goes under them
 const UI_BOXES = 'main, #search, #mapui, nav, #stop, #layers, #shotbar'
-const DRIVE_BOXES = '#radar, #drivehud .place, #drivehud .tip, #drivehud .top, #drivehud .acts button, #drivehud .base'
+const DRIVE_BOXES = '#radar, #drivehud .place, #drivehud .tip, #drivehud .top, #drivehud .acts button, #drivehud .base, #race .stand, #race .card'
 const boxesOf = (els) => {
   const list = []
   for (const el of els) {
@@ -1815,6 +1818,9 @@ function draw(t) {
 }
 function animate(ms) {
   requestAnimationFrame(animate)
+  // behind the page where you choose a start (start.js) the town stands still
+  if (startSeat && !startSeat.redraw) return void (frameMs = previous = 0)
+  if (startSeat) startSeat.redraw = false
   // while driving, the frames keep to the beat of the screen (pacer.js)
   if (drive && pacer.wait(ms)) return
   const t0 = performance.now(),
@@ -1827,7 +1833,7 @@ function animate(ms) {
   if (!paused) time += dt
   flying(performance.now())
   draw(time)
-  if (drive) pacer.frame(gap, performance.now() - t0)
+  if (drive && gap) pacer.frame(gap, performance.now() - t0)
 }
 light(params.has('dusk'))
 pause(paused)

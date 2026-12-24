@@ -78,6 +78,17 @@ export function layout(data) {
       fail(k + ' must match its lines one for one')
   for (const a of extras.waterAreas)
     if (!Array.isArray(a.points) || a.points.length < 3 || !a.points.every(inside)) fail('Each water area needs 3+ points on the board')
+  // small streets that carry traffic all the same: a one-way street would lead nowhere without them
+  const links = input.links ?? []
+  if (!Array.isArray(links) || !links.every((i) => Number.isInteger(i) && roads[i])) fail('links must be indices of roads')
+  // the places offered as a start for the drive: { name, at } or { name, of: the name of a landmark or place }, and
+  // from: [x, z, heading], the spot on a street with the best view of it, where it is not simply the next one
+  const starts = (input.starts ?? []).map((s) => {
+    const at = s?.at ?? [...landmarks, ...(input.places ?? [])].find((l) => l.name === s?.of)?.at
+    if (typeof s?.name !== 'string' || !inside(at)) fail('each start needs a name, and at (on the board) or of (the name of a landmark or place)')
+    if (s.from && !(s.from.length === 3 && inside(s.from.slice(0, 2)) && Number.isFinite(s.from[2]))) fail('from needs x, z and a heading')
+    return { name: s.name, at, from: s.from }
+  })
   const tr = input.terrain
   if (
     tr !== undefined &&
@@ -126,6 +137,8 @@ export function layout(data) {
     cityCenter: input.cityCenter ?? [0, 0],
     scale: input.scale,
     ...extras,
+    links,
+    starts,
     cityRadius: input.cityRadius,
     mainStreet: input.mainStreet && inside(input.mainStreet.at) ? input.mainStreet : undefined,
     size,
