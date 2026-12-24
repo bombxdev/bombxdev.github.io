@@ -400,7 +400,7 @@ function honk(c, time, every) {
   if (time - lastHonk < 1.6 || time - (c.honked ?? -9) < every) return
   lastHonk = c.honked = time
   const p = c.car.o.position
-  toot?.(hypot(p.x - focus[0], p.z - focus[1]))
+  toot?.(hypot(p.x - focus[0], p.z - focus[1]), c.car.kind.name)
 }
 let toot = null
 

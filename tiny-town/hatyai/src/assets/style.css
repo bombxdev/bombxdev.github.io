@@ -424,6 +424,27 @@ footer {
   }
 }
 
+/* a phone on its side: the search box beside the column of buttons, not under it */
+@media (max-height: 520px) {
+  #search {
+    top: 8px;
+    left: auto;
+    right: 62px;
+    width: min(300px, 32vw);
+  }
+  #search input {
+    padding: 8px 14px;
+  }
+  #mapui {
+    right: 10px;
+    gap: 4px;
+  }
+  #mapui button {
+    width: 38px;
+    height: 38px;
+  }
+}
+
 /* dragging the map never selects label or title text (no highlight boxes over the town) */
 body {
   -webkit-user-select: none;
@@ -760,14 +781,13 @@ main {
 .driving .pin {
   will-change: transform;
 }
-#drivehud .pads {
+/* the phone's controls (drive.js): a lever on the left, pedals or fists on the right */
+#drivehud .stick,
+#drivehud .acts {
   display: none;
 }
-#drivehud .pads i {
-  font-style: normal;
-}
-#drivehud:not(.foot) .pads .foot,
-#drivehud.foot .pads .car {
+#drivehud:not(.foot) .acts .foot,
+#drivehud.foot .acts .car {
   display: none;
 }
 #drivehud.foot .speed .rpm {
@@ -790,21 +810,32 @@ main {
     width: 116px;
     height: 116px;
   }
+  /* above the lever: neither the car nor the thumb is in the way */
   #drivehud .speed {
-    right: 50%;
-    transform: translateX(50%);
-    bottom: 104px;
+    left: calc(20px + env(safe-area-inset-left));
+    right: auto;
+    bottom: calc(168px + env(safe-area-inset-bottom));
+    width: 128px;
     min-width: 0;
     text-align: center;
   }
   #drivehud .speed b {
-    font-size: 40px;
+    font-size: 38px;
   }
   #drivehud .speed i {
     left: auto;
-    right: -48px;
+    right: -10px;
     bottom: 14px;
-    font-size: 14px;
+    min-width: 28px;
+    padding: 2px 4px;
+    font-size: 13px;
+  }
+  #drivehud .speed .rpm {
+    width: 84px;
+    margin: 6px auto 0;
+  }
+  #drivehud.foot .speed {
+    display: none;
   }
   #drivehud .place {
     right: 12px;
@@ -839,62 +870,260 @@ main {
     height: 38px;
     padding: 0 9px;
   }
-  #drivehud .pads {
+  #drivehud .top button svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: #fff;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  /* wherever the left thumb lands in this corner, the lever comes to it */
+  #drivehud .stick {
+    display: block;
     position: fixed;
     z-index: 3;
-    left: 10px;
-    right: 10px;
-    bottom: 16px;
-    display: flex;
-    align-items: flex-end;
-    gap: 8px;
-    pointer-events: none;
-  }
-  #drivehud .pads span {
-    flex: 1;
-  }
-  #drivehud .pads button {
-    pointer-events: auto;
-    width: 66px;
-    height: 66px;
-    border-radius: 18px;
-    background: #101713b3;
-    box-shadow: 0 4px 14px #0004;
-    font: 800 16px system-ui, sans-serif;
-    color: #fff;
+    left: 0;
+    bottom: 0;
+    width: 47vw;
+    height: max(250px, 40vh);
     touch-action: none;
   }
-  #drivehud .pads button.small {
-    width: 56px;
-    height: 44px;
-    padding: 0;
-    font-size: 11px;
-  }
-  #drivehud .pads button[data-k='up'] {
-    height: 88px;
-    background: #14685fe6;
-  }
-  #drivehud .pads .call {
+  #drivehud .base {
     position: absolute;
-    right: 0;
-    bottom: 104px;
-    width: 66px;
-    display: none;
+    left: calc(20px + env(safe-area-inset-left));
+    bottom: calc(28px + env(safe-area-inset-bottom));
+    width: 128px;
+    height: 128px;
+    border-radius: 50%;
+    border: 2px solid #ffffff66;
+    background: radial-gradient(#10171326 35%, #101713a6);
+    box-shadow: 0 4px 16px #0005;
+    opacity: 0.8;
   }
-  #drivehud .pads .call.show {
+  #drivehud .stick.on .base {
+    opacity: 1;
+  }
+  #drivehud .base b {
+    position: absolute;
+    left: 32px;
+    top: 32px;
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 36% 30%, #ffffff, #d5dcda 45%, #8f9b98);
+    box-shadow: 0 5px 12px #0008, inset 0 -3px 7px #0004;
+    will-change: transform;
+  }
+  /* which ways it goes: in the car to the left and the right only */
+  #drivehud .base i {
+    position: absolute;
+    left: 55px;
+    top: 7px;
+    border: 7px solid transparent;
+    border-top-width: 0;
+    border-bottom: 9px solid #ffffffb0;
+    transform-origin: 7px 55px;
+  }
+  #drivehud .base i:nth-child(2) {
+    transform: rotate(90deg);
+  }
+  #drivehud .base i:nth-child(3) {
+    transform: rotate(180deg);
+  }
+  #drivehud .base i:nth-child(4) {
+    transform: rotate(270deg);
+  }
+  #drivehud:not(.foot) .base i:nth-child(odd) {
+    opacity: 0;
+  }
+  #drivehud .acts {
     display: block;
+    position: fixed;
+    z-index: 3;
+    right: calc(12px + env(safe-area-inset-right));
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    pointer-events: none;
+  }
+  #drivehud .acts button {
+    pointer-events: auto;
+    touch-action: none;
+    padding: 0;
+    color: #fff;
+    background: #101713a6;
+    border: 2px solid #ffffff40;
+    border-radius: 50%;
+    box-shadow: 0 4px 14px #0005;
+    font: 800 11px/1 system-ui, sans-serif;
+    transition: transform 0.06s, background-color 0.06s;
+  }
+  #drivehud .acts svg {
+    display: block;
+    width: 26px;
+    height: 26px;
+    margin: 0 auto 1px;
+    fill: none;
+    stroke: #fff;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  #drivehud .acts button.on {
+    transform: scale(0.92);
+    background-color: #ffffff59;
+  }
+  #drivehud .row {
+    display: flex;
+    justify-content: flex-end;
+    gap: 9px;
+    margin-bottom: 14px;
+  }
+  #drivehud .row button {
+    width: 54px;
+    height: 54px;
+    font-size: 10.5px;
+  }
+  #drivehud .row svg {
+    width: 23px;
+    height: 23px;
+  }
+  #drivehud .row .call {
+    display: none;
+    background: #b3541ee0;
+  }
+  #drivehud .row .call.show {
+    display: block;
+  }
+  /* pedals of brushed metal with rubber ribs. The space round them counts as well (padding) */
+  #drivehud .pedals {
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    gap: 12px;
+    padding: 12px;
+    margin: -12px;
+    pointer-events: auto;
+    touch-action: none;
+  }
+  #drivehud .pedals button {
+    position: relative;
+    pointer-events: none;
+    border: 0;
+    border-radius: 14px;
+    color: #141a1d;
+    background: linear-gradient(155deg, #fbfcfcee, #c3cacfe6 45%, #929ba2e6);
+    box-shadow: 0 6px 14px #0007, inset 0 0 0 2px #ffffff80, inset 0 -5px 8px #0003;
+    transform-origin: 50% 100%;
+  }
+  #drivehud .pedals .gas {
+    width: 70px;
+    height: 128px;
+  }
+  #drivehud .pedals .brake {
+    width: 84px;
+    height: 88px;
+  }
+  #drivehud .pedals button::before {
+    content: '';
+    position: absolute;
+    inset: 11px 11px 36px;
+    border-radius: 7px;
+    background: repeating-linear-gradient(#22282c 0 6px, transparent 6px 12px);
+  }
+  #drivehud .pedals b,
+  #drivehud .pedals small {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 11px;
+    text-align: center;
+    font: 800 16px/1 system-ui, sans-serif;
+    letter-spacing: 0;
+    color: #141a1d;
+  }
+  #drivehud .pedals .brake b {
+    bottom: 17px;
+    color: #a3130c;
+  }
+  #drivehud .pedals .gas b {
+    color: #0c5f3b;
+  }
+  #drivehud .pedals small {
+    bottom: 5px;
+    font-size: 10px;
+    opacity: 0.75;
+  }
+  #drivehud .pedals button.on {
+    transform: perspective(300px) rotateX(-24deg) scale(0.97);
+    background: linear-gradient(155deg, #dfe4e6, #a4adb3 45%, #757e85);
+    box-shadow: 0 2px 5px #0008, inset 0 0 0 2px #ffffff66, inset 0 6px 12px #0004;
+  }
+  /* on foot: four round buttons under the right thumb */
+  #drivehud .blows {
+    position: relative;
+    width: 186px;
+    height: 186px;
+  }
+  #drivehud .blows button {
+    position: absolute;
+    width: 68px;
+    height: 68px;
+    font-size: 12px;
+  }
+  #drivehud .blows .get {
+    left: 59px;
+    top: 0;
+  }
+  #drivehud .blows [data-a='kick'] {
+    left: 0;
+    top: 59px;
+  }
+  #drivehud .blows [data-a='punch'] {
+    right: 0;
+    top: 59px;
+    background-color: #a8321fd9;
+  }
+  #drivehud .blows [data-k='hand'] {
+    left: 59px;
+    bottom: 0;
+  }
+  #drivehud .blows .get span {
+    display: block;
+  }
+  #drivehud .blows .get {
+    opacity: 0.55;
+  }
+  #drivehud .blows .get.near {
+    opacity: 1;
+    background-color: #14685fe6;
+    border-color: #ffffffb0;
   }
 }
 @media (pointer: coarse) and (orientation: landscape) {
-  /* beside the steering buttons, not over the car */
+  #drivehud .stick {
+    height: 68vh;
+  }
+  #drivehud .base {
+    left: calc(34px + env(safe-area-inset-left));
+    bottom: calc(20px + env(safe-area-inset-bottom));
+  }
+  /* beside the lever, not over the car */
   #drivehud .speed {
-    right: auto;
-    left: 176px;
-    bottom: 14px;
-    transform: none;
+    left: calc(176px + env(safe-area-inset-left));
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    width: auto;
     text-align: left;
   }
-  #drivehud .rpm {
-    width: 78px;
+  #drivehud .speed .rpm {
+    margin-left: 0;
+  }
+  #drivehud .speed i {
+    right: -44px;
+  }
+  #drivehud .acts {
+    right: calc(26px + env(safe-area-inset-right));
+    bottom: calc(18px + env(safe-area-inset-bottom));
   }
 }

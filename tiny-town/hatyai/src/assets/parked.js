@@ -166,7 +166,8 @@ function stand(p, q) {
   const tones = p.car ? CARS : BIKES
   unit.paint.set(tones[Math.floor(q.hue * tones.length)])
   o.position.set(q.x, q.y + 0.001 * LV, q.z)
-  o.rotation.set(0, q.h, 0)
+  const [along, across] = tiltAt(q.x, q.z, q.h)
+  o.rotation.set(across, q.h, along, 'YXZ')
   o.updateMatrix()
   unit.visible = unit.still = true
   p.at = q

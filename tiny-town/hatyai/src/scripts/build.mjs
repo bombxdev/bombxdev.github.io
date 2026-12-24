@@ -30,7 +30,9 @@ async function main() {
     )
       throw Error('Expected unmodified three@0.160.1/build/three.module.min.js')
     result =
-      '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f1e4cb"><title>Tiny Town</title>\n<style>' +
+      '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f1e4cb"><title>Tiny Town</title>\n<script>' +
+      (await read('assets/fit.js')) +
+      '</script>\n<style>' +
       (await read('assets/style.css')) +
       '</style>\n<body><main><small></small><h1></h1><p class="hint">ลากเพื่อหมุนกล้อง (ปุ่ม ⟲/✥ เปลี่ยนเป็นลากเลื่อน) · Shift/คลิกขวาลากเพื่อเลื่อน · ล้อเมาส์/บีบสองนิ้วซูมตรงจุด · ปุ่ม มุม เปลี่ยนเป็นมุมข้าง · แตะป้ายเพื่อซูมไปที่นั่น</p></main><aside id="stop" aria-live="polite"><b></b><span></span></aside><nav><button id="home" title="กลับมุมภาพรวม (Esc)">ภาพรวม</button><button id="tour" title="พาชมอัตโนมัติ">ทัวร์</button><button id="light" title="โหมดแสงเย็น">แสงเย็น</button><button id="pause">หยุด</button></nav><footer></footer><noscript>เปิด JavaScript เพื่อดูเมืองจิ๋ว</noscript>\n<script type="text/plain" id="licenses">' +
       (await read('LICENSE')) +
@@ -41,7 +43,7 @@ async function main() {
       '"\nconst town=' +
       JSON.stringify(data).replaceAll('<', '\\u003c') +
       '\n' +
-      (await Promise.all(['facade', 'surface', 'landmarks', 'scene', 'models', 'motion', 'traffic', 'pack', 'pacer', 'world', 'signs', 'frontage', 'planting', 'bodies', 'parked', 'strollers', 'drive'].map((name) => read(`assets/${name}.js`)))).join('\n') +
+      (await Promise.all(['facade', 'surface', 'landmarks', 'scene', 'models', 'motion', 'traffic', 'pack', 'pacer', 'world', 'signs', 'frontage', 'planting', 'bodies', 'parked', 'strollers', 'engine', 'drive'].map((name) => read(`assets/${name}.js`)))).join('\n') +
       '\n</script></body>'
   }
   await writeFile(output, result, { flag: 'wx' })

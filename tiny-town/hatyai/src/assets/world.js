@@ -77,21 +77,74 @@ function solid(x, z, canals = true, y = 0, up = false) {
   } else if (up) return true
   return !!buildingAt(x, z) || (canals && wet(x, z))
 }
-// which way is out: the average direction to the free points around a blocked one
-function normalAt(x, z, y, up) {
+// what the way from a free point (ox, oz) to a blocked one (px, pz) has run into: the direction it pushes back
+function wallAt(ox, oz, px, pz, y = 0, up = false) {
+  const mx = px - ox,
+    mz = pz - oz
+  let n = null
+  // (never along with the movement: a wall that did would hold you for good)
+  const push = (nx, nz) => {
+    const l = hypot(nx, nz)
+    if (l > 1e-9 && nx * mx + nz * mz < 0) n = [nx / l, nz / l]
+  }
+  const deck = deckAt(up ? ox : px, up ? oz : pz),
+    house = !up && buildingAt(px, pz)
+  if (outside(px, pz)) push(Math.abs(px) > W / 2 - 0.1 ? -px : 0, Math.abs(pz) > D / 2 - 0.1 ? -pz : 0)
+  else if (up || (deck && deck.up < CLEAR && y <= deck.y - STEP_UP)) {
+    // a parapet pushes back to the middle of the bridge, the side of a ramp away from it
+    if (deck) {
+      const a = roads[deck.sp.road].at(deck.n)[2],
+        k = (up ? -1 : 1) * Math.sign(deck.off)
+      push(sin(a) * k, cos(a) * k)
+    }
+  } else if (house) {
+    // the side of the house that lies in between
+    let first = 1.001
+    const { pts } = house
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const ax = pts[j][0] - ox,
+        az = pts[j][1] - oz,
+        ex = pts[i][0] - pts[j][0],
+        ez = pts[i][1] - pts[j][1],
+        d = mx * ez - mz * ex
+      if (Math.abs(d) < 1e-14) continue
+      const t = (ax * ez - az * ex) / d,
+        s = (ax * mz - az * mx) / d
+      if (t < -0.001 || t > first || s < -0.001 || s > 1.001) continue
+      first = t
+      push(-ez * Math.sign(d), ex * Math.sign(d))
+    }
+  } else {
+    // the bank of a canal
+    let near = Infinity
+    for (const p of gridOf(water).get(cellKey(Math.floor(ox / CELL), Math.floor(oz / CELL))) || []) {
+      const dx = ox - p.x,
+        dz = oz - p.z,
+        u = clamp(dx * p.c - dz * p.s, 0, p.l),
+        ex = dx - p.c * u,
+        ez = dz + p.s * u,
+        d = hypot(ex, ez) - p.hw
+      if (d >= near) continue
+      near = d
+      push(ex, ez)
+    }
+  }
+  if (n) return n
+  // or else the average direction to the free points around, or straight back
   let nx = 0,
     nz = 0
   for (let k = 0; k < 12; k++) {
     const a = (k * PI) / 6,
       c = cos(a),
       s = sin(a)
-    if (solid(x + c * 0.03, z + s * 0.03, true, y, up)) {
+    if (solid(px + c * 0.03, pz + s * 0.03, true, y, up)) {
       nx -= c
       nz -= s
     }
   }
-  const l = hypot(nx, nz)
-  return l > 0.01 ? [nx / l, nz / l] : null
+  push(nx, nz)
+  if (!n) push(-mx, -mz)
+  return n || [0, 0]
 }
 // the surface under a point for something at height y: the bridge, the road, or the terrain (the flat board is at 0)
 const floorAt = (x, z, road = onRoad(x, z)) => (road ? roadY(x, z) + 0.15 * LV : max(0, meshAt(x, z)))

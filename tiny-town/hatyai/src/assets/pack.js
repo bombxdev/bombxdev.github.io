@@ -35,7 +35,6 @@ const dressing = []
     at.set(u.o.matrix.elements, o)
     at[A + 2] = u.pitch
     at[A + 3] = u.lean
-    at[B + 1] = u.dentRow >= 0 ? u.dentRow * 16 + u.dents : 0
     at[B + 2] = u.trim
     at[B + 4] = u.paint.r
     at[B + 5] = u.paint.g
@@ -44,8 +43,10 @@ const dressing = []
       at[A] = u.swing
       at[A + 1] = u.lift
       at[B] = u.wear
+      at[B + 1] = -u.blow
       at[B + 3] = u.sit
     } else {
+      at[B + 1] = u.dentRow >= 0 ? u.dentRow * 16 + u.dents : 0
       at[A] = u.roll
       at[A + 1] = u.steer
       const turn = blink ? u.signal : 0

@@ -336,7 +336,7 @@ dressing.push(() => {
     lamps.get(key).push([lampGlows[i], lampGlows[i + 2]])
   }
   const byLamp = (x, z) => (lamps.get(cellKey(Math.floor(x), Math.floor(z))) || []).some(([a, b]) => hypot(a - x, b - z) < 0.03)
-  // how far a point is outside the pavement of the streets near it, and of one by name
+  // how far a point is from the asphalt of the streets near it, and of one by name
   const edge = (x, z, name) => {
     let out = 9
     for (const p of cellsR.get(cellKey(Math.floor(x / RCELL), Math.floor(z / RCELL))) || []) {
@@ -344,61 +344,84 @@ dressing.push(() => {
       const dx = x - p.x,
         dz = z - p.z,
         u = clamp(dx * p.c - dz * p.s, 0, p.l),
-        d = hypot(dx - p.c * u, dz + p.s * u) - p.hw
+        d = hypot(dx - p.c * u, dz + p.s * u) - roadW(p.ri)[1] / 2
       if (d < out && !overhead(p, u)) out = d
     }
     return out
   }
+  // the panels a pole at (x, z) would carry, each along its own street
+  const bladesAt = (x, z, names, c) => {
+    const blades = []
+    for (const name of names) {
+      // the piece of that street nearest the pole: the panel lies along it
+      let best = 0.6,
+        p = null
+      for (const q of cellsR.get(cellKey(Math.floor(c.x / RCELL), Math.floor(c.z / RCELL))) || []) {
+        if (town.roadNames[q.ri] !== name) continue
+        const dx = x - q.x,
+          dz = z - q.z,
+          u = clamp(dx * q.c - dz * q.s, 0, q.l),
+          d = hypot(dx - q.c * u, dz + q.s * u)
+        if (d < best) [best, p] = [d, q]
+      }
+      if (p) blades.push({ name, a: p.a, big: busy(p.ri), w: busy(p.ri) ? 0.114 : 0.096 })
+    }
+    return blades
+  }
+  // are they all clear of the houses, with some room before them to read them from?
+  const clear = (x, z, blades, room) =>
+    blades.every(({ a, w }) => {
+      const tx = cos(a),
+        tz = -sin(a)
+      for (let i = -3; i <= 3; i++)
+        for (const v of [-room, 0, room]) {
+          const u = (i / 3) * (w / 2 + 0.007)
+          if (buildingAt(x + tx * u - tz * v, z + tz * u + tx * v)) return false
+        }
+      return true
+    })
   const BLUE = new T.Color(0x1b46a8),
     WHITE = new T.Color(0xffffff),
-    FRAME = 0x4a2a22,
-    KERB = -0.013
+    FRAME = 0x4a2a22
   for (const c of findCrossings()) {
     // the names it needs: "ถนนเพชรเกษม ซอย 11" says its main street as well
     const names = [...c.names].filter((n) => ![...c.names].some((m) => m !== n && m.startsWith(n + ' ซอย'))).slice(0, 3),
       spots = []
-    for (let k = 0; k < 24; k++) {
-      const a = (k * PI) / 12,
+    for (let k = 0; k < 32; k++) {
+      const a = (k * PI) / 16,
         ca = cos(a),
         sa = sin(a)
-      let r = 0.1
-      while (r < 1 && edge(c.x + ca * r, c.z + sa * r) < KERB) r += 0.02
-      if (r >= 1) continue
-      r -= 0.01
-      if (edge(c.x + ca * r, c.z + sa * r) < KERB) r += 0.01
-      const x = c.x + ca * r,
-        z = c.z + sa * r
-      if (buildingAt(x, z) || wet(x, z) || near(x, z, tracks, 0.02) || signalPoles.some((q) => hypot(q.x - x, q.z - z) < 0.05)) continue
-      // a corner lies at the edge of both streets
-      let score = r + (byLamp(x, z) ? 0.25 : 0)
-      for (const n of c.names) score += 2.5 * min(0.2, max(0, edge(x, z, n) - 0.005))
-      spots.push({ x, z, a, score })
+      // out over the asphalt to the kerb: the edge of the road, not the foot of the houses
+      let r = 0.06
+      for (let d; r < 1 && (d = edge(c.x + ca * r, c.z + sa * r)) < 0.01; ) r += max(0.006, (0.01 - d) * 0.7)
+      for (const more of [0, 0.022]) {
+        const x = c.x + ca * (r + more),
+          z = c.z + sa * (r + more)
+        if (r >= 1 || buildingAt(x, z) || wet(x, z) || near(x, z, tracks, 0.02) || signalPoles.some((q) => hypot(q.x - x, q.z - z) < 0.05)) continue
+        if (more && edge(x, z) < 0.01) continue
+        // a corner lies at the edge of both streets
+        let score = r + more * 2 + (byLamp(x, z) || stakeNear(x, z, 0.03) ? 0.25 : 0)
+        for (const n of c.names) score += 2.5 * min(0.2, max(0, edge(x, z, n) - 0.02))
+        spots.push({ x, z, a, score })
+      }
     }
     if (!spots.length) continue
     spots.sort((p, q) => p.score - q.score)
-    const poles = [spots[0]]
+    // the best corner where every panel hangs free: with room to spare if there is any, with less if there is not
+    const pick = (list) => {
+      for (const room of [0.03, 0.016, 0.006])
+        for (const s of list) if (clear(s.x, s.z, (s.blades ||= bladesAt(s.x, s.z, names, c)), room)) return s
+    }
+    const first = pick(spots)
+    if (!first) continue
+    const poles = [first]
     // a big junction gets a second one on the opposite corner
     if (c.big === 2) {
-      const other = spots.find((s) => cos(s.a - spots[0].a) < -0.3 && s.score < 0.9)
+      const other = pick(spots.filter((s) => cos(s.a - first.a) < -0.3 && s.score < 0.9))
       if (other) poles.push(other)
     }
-    for (const { x, z } of poles) {
-      const y = floorAt(x, z),
-        blades = []
-      for (const name of names) {
-        // the piece of that street nearest the pole: the panel lies along it
-        let best = 0.6,
-          p = null
-        for (const q of cellsR.get(cellKey(Math.floor(c.x / RCELL), Math.floor(c.z / RCELL))) || []) {
-          if (town.roadNames[q.ri] !== name) continue
-          const dx = x - q.x,
-            dz = z - q.z,
-            u = clamp(dx * q.c - dz * q.s, 0, q.l),
-            d = hypot(dx - q.c * u, dz + q.s * u)
-          if (d < best) [best, p] = [d, q]
-        }
-        if (p) blades.push({ name, a: p.a, big: busy(p.ri) })
-      }
+    for (const { x, z, blades } of poles) {
+      const y = floorAt(x, z)
       if (!blades.length) continue
       blades.sort((p, q) => p.big - q.big)
       let top = 0.084,
@@ -407,9 +430,8 @@ dressing.push(() => {
       const post = (to) => {
         frame(x, z, 0, y)(0, (from + to) / 2, 0, 0.0052, to - from, 0.0052, FRAME, disc)
       }
-      for (const { name, a, big } of blades) {
-        const w = big ? 0.114 : 0.096,
-          h = w / 3,
+      for (const { name, a, w } of blades) {
+        const h = w / 3,
           yc = top + h / 2,
           b = frame(x, z, a, y),
           nx = sin(a),

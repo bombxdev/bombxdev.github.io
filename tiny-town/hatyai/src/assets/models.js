@@ -272,7 +272,7 @@ function cabin(s, belt, half, stations, { roof = PAINT, pillar = PAINT } = {}) {
 const both = (f) => [-1, 1].forEach(f)
 // lamps, plates, mirrors, handles and gaps: the same on every car
 function trimCar(s, o) {
-  const { nose, tail, half, headY, tailY, lampW = 0.32, head = 0.16, tailH = 0.2, tailW = 0.24, mirror, doors = [], sill = 0.42, belt, plate = 0xf4f3ec, plateY } = o
+  const { nose, tail, half, headY, tailY, lampW = 0.32, head = 0.16, tailH = 0.2, tailW = 0.24, mirror, doors = [], sill = 0.42, belt, plate = 0xf4f3ec, plateY, plateBack = plateY } = o
   both((d) => {
     if (head) s.as(PART.head, [0, 0, 0], () => s.glossy(0.6, () => s.box(nose - 0.09, headY, d * (half - lampW / 2 - 0.06), 0.22, head, lampW, 0xe9eef2, 0, [0.7, 0.96, -0.03])))
     s.as(d < 0 ? PART.tailL : PART.tailR, [0, 0, 0], () => s.glossy(0.5, () => s.box(tail + 0.07, tailY, d * (half - tailW / 2 - 0.03), 0.18, tailH, tailW, 0x7d1512, 0)))
@@ -283,7 +283,7 @@ function trimCar(s, o) {
     for (const x of doors.slice(0, -1)) s.box(x + 0.16, belt - 0.12, d * (half + 0.008), 0.17, 0.03, 0.025, 0x9aa0a6, 0)
   })
   // number plates (white: private cars, yellow: songthaews and tuk-tuks)
-  s.box(tail - 0.012, plateY ?? tailY - 0.24, 0, 0.03, 0.14, 0.36, plate, 0)
+  s.box(tail - 0.012, plateBack ?? tailY - 0.24, 0, 0.03, 0.14, 0.36, plate, 0)
   s.box(nose + 0.012, (plateY ?? headY - 0.2) - 0.06, 0, 0.03, 0.13, 0.34, plate, 0)
   return s
 }
@@ -323,14 +323,15 @@ const MODEL = {
     const s = sculpt(),
       half = 0.87
     hull(s, [
-      [-2.24, 0.42, 0.9, 0.7], [-2.2, 0.3, 0.97, 0.79], [-2.0, 0.24, 1.0, 0.84], [-1.72, 0.22, 1.0, 0.865], [-1.42, 0.22, 0.99, 0.87], [-1.1, 0.22, 0.98, 0.87],
+      // (the tail is tucked up high: from the driver's camera you have to see the back wheels stand on the road)
+      [-2.24, 0.54, 0.9, 0.7], [-2.2, 0.46, 0.97, 0.79], [-2.0, 0.43, 1.0, 0.84], [-1.72, 0.38, 1.0, 0.865], [-1.42, 0.3, 0.99, 0.87], [-1.1, 0.24, 0.98, 0.87],
       [-0.7, 0.22, 0.97, half], [-0.25, 0.22, 0.96, half], [0.2, 0.22, 0.95, half], [0.6, 0.22, 0.94, half], [0.95, 0.22, 0.92, 0.865, 0.05], [1.3, 0.22, 0.88, 0.86, 0.06],
-      [1.62, 0.22, 0.83, 0.85, 0.06], [1.92, 0.24, 0.75, 0.82, 0.05], [2.13, 0.27, 0.66, 0.75, 0.03], [2.24, 0.34, 0.58, 0.64, 0.01],
+      [1.62, 0.25, 0.83, 0.85, 0.06], [1.92, 0.29, 0.75, 0.82, 0.05], [2.13, 0.31, 0.66, 0.75, 0.03], [2.24, 0.36, 0.58, 0.64, 0.01],
     ])
     cabin(s, 0.96, 0.8, [
       [-1.72, 0.99, 0.6, 'p', true], [-1.12, 1.4, 0.57, 'p'], [-1.0, 1.43, 0.57, 'w'], [-0.62, 1.46, 0.57, 'w'], [-0.32, 1.47, 0.57, 'd'], [-0.24, 1.47, 0.57, 'w'], [0.1, 1.45, 0.57, 'w'], [0.24, 1.42, 0.57, 'p', true], [0.98, 0.96, 0.62],
     ])
-    trimCar(s, { nose: 2.2, tail: -2.24, half: 0.8, headY: 0.68, head: 0, tailY: 0.84, mirror: [0.62, 1.0], doors: [-1.05, -0.28, 0.62], belt: 0.94, plateY: 0.62 })
+    trimCar(s, { nose: 2.2, tail: -2.24, half: 0.8, headY: 0.68, head: 0, tailY: 0.84, mirror: [0.62, 1.0], doors: [-1.05, -0.28, 0.62], belt: 0.94, plateY: 0.62, plateBack: 0.72 })
     headlamp(s, [[2.255, 0.47, 0.32], [2.25, 0.47, 0.635], [2.142, 0.5, 0.762], [1.96, 0.59, 0.83]], [[2.25, 0.586, 0.34], [2.243, 0.59, 0.61], [2.135, 0.668, 0.725], [1.96, 0.735, 0.805]])
     s.glossy(0.3, () => s.box(2.22, 0.55, 0, 0.05, 0.12, 0.8, DARK)).box(2.2, 0.36, 0, 0.06, 0.14, 1.1, DARK)
     door(s, -0.28, 0.62, 0.36, 0.95, half, 1.38, 0.25)
@@ -767,8 +768,15 @@ const movingShape = `
   vec3 P = position;
   int part = int(aHub.w), bits = int(iB.x + 0.5);
   float hurt = 0.0;
-  float code = floor(iB.y / 16.0 + 0.001);
-  int hurts = int(iB.y - code * 16.0 + 0.5);
+  // (iB.y: the dents of a vehicle; below zero, the blow somebody strikes, see below)
+  float bent = max(iB.y, 0.0), code = floor(bent / 16.0 + 0.001);
+  int hurts = int(bent - code * 16.0 + 0.5);
+  // a punch with the right (1) or the left fist (2), a kick (3): how far drawn back, how far out, and the other arm up
+  int blow = int(max(-iB.y, 0.0));
+  float at = fract(max(-iB.y, 0.0)),
+    back = blow == 0 ? 0.0 : smoothstep(0.0, 0.2, at) - smoothstep(0.26, 0.4, at),
+    out_ = blow == 0 ? 0.0 : smoothstep(0.26, 0.4, at) - smoothstep(0.56, 0.98, at),
+    guard = blow == 0 ? 0.0 : smoothstep(0.0, 0.2, at) - smoothstep(0.7, 0.98, at);
   if (part == 1 || part == 2) {
     vec3 q = position - aHub.xyz;
     swing(q.xy, iA.x);
@@ -798,21 +806,40 @@ const movingShape = `
       float side = part == 9 || part == 12 ? 1.0 : -1.0, a = iA.x * side, lift = iA.y * side, stride = dot(iA.xy, iA.xy);
       bool leg = part < 11;
       vec3 q = P - aHub.xyz;
-      float half_ = leg ? -0.17 : -0.105;
+      float half_ = leg ? -0.17 : -0.105,
+        bend = leg ? -max(0.0, lift) * 1.35 - 0.05 - iB.w * 1.45 : 0.16 + stride * 1.5 + iB.w * 0.3;
+      a = a * (leg ? 1.0 : 0.8) + iB.w * (leg ? 1.5 : 0.85);
+      if (blow > 0) {
+        // the limb that strikes: drawn back, out, and home again; the others keep the balance
+        float on = min(1.0, back + out_);
+        if (blow == 3 ? part == 10 : part == (blow == 1 ? 12 : 11)) {
+          a = mix(a, blow == 3 ? 1.5 * out_ - 0.75 * back : 1.55 * out_ - 0.8 * back, on);
+          bend = mix(bend, blow == 3 ? -1.75 * back : 2.0 * back, on);
+        } else if (leg) {
+          if (blow == 3) { a = mix(a, -0.12, on); bend = mix(bend, -0.16, on); }
+        } else {
+          a = mix(a, blow == 3 ? (part == 11 ? 0.95 : -0.75) : 0.8, guard);
+          bend = mix(bend, blow == 3 ? 1.0 : 2.05, guard);
+        }
+      }
       if (q.y < half_) {
-        float bend = leg ? -max(0.0, lift) * 1.35 - 0.05 - iB.w * 1.45 : 0.16 + stride * 1.5 + iB.w * 0.3;
         q.y -= half_;
         swing(q.xy, bend);
         swing(objectNormal.xy, bend);
         q.y += half_;
       }
-      a = a * (leg ? 1.0 : 0.8) + iB.w * (leg ? 1.5 : 0.85);
       swing(q.xy, a);
       swing(objectNormal.xy, a);
       P = aHub.xyz + q;
     }
     // a bag, a cap: only on those who have one
     if (part > 13 && (bits & (1 << (part - 14))) == 0) P = vec3(0.0);
+    if (blow > 0 && part != 9 && part != 10) {
+      // the shoulders turn into it
+      float turn = (blow == 1 ? -0.62 : blow == 2 ? 0.62 : 0.3) * (out_ - 0.45 * back);
+      swing(P.xz, turn);
+      swing(objectNormal.xz, turn);
+    }
     if (part < 9 || part > 12) {
       swing(P.xy, iA.z);
       swing(objectNormal.xy, iA.z);
