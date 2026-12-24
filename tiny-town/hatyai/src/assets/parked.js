@@ -161,7 +161,7 @@ function stand(p, q) {
   unit.rider = false
   unit.dead = true
   unit.brake = unit.back = false
-  unit.lean = p.car ? 0 : 0.17
+  unit.lean = p.car ? 0 : -0.17
   unit.steer = p.car ? 0 : (q.hue - 0.5) * 0.7
   const tones = p.car ? CARS : BIKES
   unit.paint.set(tones[Math.floor(q.hue * tones.length)])

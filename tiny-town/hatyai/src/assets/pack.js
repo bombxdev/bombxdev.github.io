@@ -51,8 +51,26 @@ const dressing = []
       at[A + 1] = u.steer
       const turn = blink ? u.signal : 0
       at[B] = (dusk ? LAMP.dusk : 0) | (u.brake ? LAMP.brake : 0) | (turn < 0 || turn === 2 ? LAMP.left : 0) | (turn > 0 ? LAMP.right : 0) | (u.back ? LAMP.back : 0) | (u.dead ? LAMP.dead : 0)
-      at[B + 3] = k.thin ? (u.rider ? 0 : -1) : -u.door
+      at[B + 3] = k.thin ? (u.rider ? u.foot : -1) : -u.door
     }
+  }
+  // of the many of a kind those near enough to be seen at all, looked up again a few times a second (one kind at a time);
+  // at once when you are somewhere else, or when somebody has turned up near you (k.age = 99)
+  function around(k, x, z, reach) {
+    if (k.units.length < 60) return k.units
+    k.age = (k.age ?? kinds.indexOf(k)) + 1
+    if (k.around && k.age < 13 && Math.abs(x - k.ax) < 0.8 && Math.abs(z - k.az) < 0.8) return k.around
+    const list = (k.around ||= [])
+    let n = 0
+    for (const u of k.units) {
+      const p = u.o.position
+      if (Math.abs(p.x - x) < reach + 1.5 && Math.abs(p.z - z) < reach + 1.5) list[n++] = u
+    }
+    list.length = n
+    k.age = 0
+    k.ax = x
+    k.az = z
+    return list
   }
   crowd = {
     count: 0,
@@ -70,6 +88,7 @@ const dressing = []
     use(on) {
       if (!built) build()
       for (const k of kinds) {
+        k.around = null
         on ? scene.remove(k.map.m) : scene.add(k.map.m)
         for (const { m } of k.shown) on ? scene.add(m) : scene.remove(m)
       }
@@ -92,7 +111,7 @@ const dressing = []
         const reach = min(r, k.reach || r),
           { fine, rough } = k
         for (const p of k.shown) p.n = 0
-        for (const u of k.units) {
+        for (const u of around(k, x, z, reach)) {
           const o = u.o,
             p = o.position
           if (!u.visible || Math.abs(p.x - x) > reach || Math.abs(p.z - z) > reach) continue

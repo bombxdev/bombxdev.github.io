@@ -175,7 +175,7 @@ function setFree(c) {
   c.hit = Infinity
   c.pass = 0
   c.cross = 0
-  c.car.pitch = c.car.lean = 0
+  c.car.pitch = c.car.lean = c.car.tip = 0
   loose.add(b)
   return b
 }
@@ -194,7 +194,7 @@ function settle(b) {
   c.way = ln.road.at(n)[2] + (ln.dir > 0 ? 0 : PI)
   const turn = c.way - b.h
   c.turn = atan2(sin(turn), cos(turn))
-  unit.lean = unit.pitch = 0
+  unit.lean = unit.pitch = unit.tip = unit.foot = 0
 }
 const CORNER = [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0]]
 function slide(b, dt) {
@@ -265,7 +265,7 @@ function drawLoose(dt, t = 1) {
     // hazard lights
     unit.signal = c ? 2 : 0
     if (unit.kind.name === 'bike') {
-      const to = b.down ? 1.38 * b.fall : c || b.rest < 0.2 ? 0 : 0.17
+      const to = b.down ? 1.38 * b.fall : c || b.rest < 0.2 ? 0 : -0.17
       unit.lean += (to - unit.lean) * (1 - Math.exp(-(b.down ? 9 : 5) * dt))
     } else {
       unit.lean *= 1 - min(1, dt * 6)
@@ -311,6 +311,7 @@ function thrown(b, hard) {
   u.trim = 0x2b3a55
   u.wear = 0
   u.visible = true
+  u.kind.age = 99
   u.o.rotation.order = 'XYZ'
   u.o.position.set(b.x, b.g, b.z)
   u.knock = { t0: time, x: b.x, y: b.g, z: b.z, vx: b.vx * 0.7 + (b.vx / sp) * hard * 0.5, vz: b.vz * 0.7 + (b.vz / sp) * hard * 0.5, a: atan2(b.vz, -b.vx), lie: 2.2 + Math.random() * 1.4, hop: min(0.06, 0.015 + hard * 0.09), dive: false }
@@ -348,7 +349,7 @@ function heal(u) {
   clearDents(u)
   if (u.trim0 !== undefined) u.trim = u.trim0
   u.trim0 = undefined
-  u.damage = u.lean = u.pitch = u.door = 0
+  u.damage = u.lean = u.pitch = u.door = u.tip = 0
   u.rider = true
   u.dead = false
   u.signal = 0
@@ -372,6 +373,7 @@ function calm() {
 // vehicles you have taken from the traffic: { q, ln: the lane it came from, extra }; they go back when you are done
 const stolen = []
 function home({ q, ln, extra }) {
+  forget(q)
   heal(q.car)
   Object.assign(q, { free: null, wreck: false, hit: 0, v: 0, turn: 0, pass: 0, stuck: 0, lastH: undefined })
   if (extra) {
@@ -380,6 +382,7 @@ function home({ q, ln, extra }) {
     return
   }
   q.ln = ln
+  q.d = clamp(q.d, 0.05, ln.L - 0.05)
   q.s = ln.home(q.d, q.wide)
   ln.cars.push(q)
   ln.cars.sort((a, b) => b.d - a.d)

@@ -229,6 +229,173 @@ def tidy_ring(ring, tol):
     h = len(pts) // 2
     return tidy(pts[: h + 1], tol)[:-1] + tidy(pts[h:] + [pts[0]], tol)[:-1]
 
+def split_hairpins(roads, cls, names, oneway):
+    """Where a street divides into two carriageways, chains() joins the one that leads in and the one that leads out into
+    a single line with a hairpin bend at the end of the undivided street. Those are two streets: cut them there, so that
+    the traffic goes on straight and does not turn round. The second parts are added at the end of the list."""
+    def near(p, line):
+        best = 9.0
+        for a, b in zip(line, line[1:]):
+            l = math.dist(a[:2], b[:2])
+            if l > 1e-9:
+                u = max(0.0, min(l, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / l))
+                best = min(best, math.hypot(p[0] - a[0] - u * (b[0] - a[0]) / l, p[1] - a[1] - u * (b[1] - a[1]) / l))
+        return best
+    def off(line, k, step, far=0.15):
+        """the point `far` along the line from its vertex k, forward or back"""
+        while 0 <= k + step < len(line):
+            a, b = line[k], line[k + step]
+            l = math.dist(a[:2], b[:2])
+            if l >= far:
+                return [a[0] + (b[0] - a[0]) * far / l, a[1] + (b[1] - a[1]) * far / l]
+            far -= l
+            k += step
+        return line[k]
+    cuts, i = 0, 0
+    while i < len(roads):
+        line = roads[i]
+        # (not a roundabout; but in and out may be joined at both ends of the divided street)
+        if cls[i] != 'minor' and (math.dist(line[0][:2], line[-1][:2]) > 0.05 or length(line) > 3):
+            for k in range(1, len(line) - 1):
+                v, a, b = line[k], off(line, k, -1), off(line, k, 1)
+                turn = abs((math.atan2(b[1] - v[1], b[0] - v[0]) - math.atan2(v[1] - a[1], v[0] - a[0]) + math.pi) % (2 * math.pi) - math.pi)
+                if turn < (1.66 if oneway[i] else 1.88) or min(length(line[:k + 1]), length(line[k:])) < 0.25:
+                    continue
+                if not any(j != i and cls[j] != 'minor' and near(v, r) < 0.12 for j, r in enumerate(roads)):
+                    continue
+                roads[i] = line[:k + 1]
+                roads.append([list(p) for p in line[k:]])
+                cls.append(cls[i])
+                names.append(names[i])
+                oneway.append(oneway[i])
+                cuts += 1
+                break
+        i += 1
+    return cuts
+
+def narrow_beside(roads, cls, oneway):
+    """A one-way street that runs close beside another bigger street for most of its length (the other carriageway has no
+    name, or a side road along a highway) is as narrow as one carriageway of a divided road: on the board the streets are
+    wider than in real life, and would lie on top of each other. Returns the numbers of those streets."""
+    WIDE = {'major': 0.5, 'mid': 0.31}  # the asphalt, see roadW in scene.js
+    half = lambda i: WIDE[cls[i]] * (0.52 if oneway[i] == 2 else 1) / 2
+    grid = {}
+    for j, r in enumerate(roads):
+        if cls[j] == 'minor':
+            continue
+        for a, b in zip(r, r[1:]):
+            l = math.dist(a[:2], b[:2])
+            if l < 1e-9:
+                continue
+            for x in range(math.floor(min(a[0], b[0]) - 0.6), math.floor(max(a[0], b[0]) + 0.6) + 1):
+                for z in range(math.floor(min(a[1], b[1]) - 0.6), math.floor(max(a[1], b[1]) + 0.6) + 1):
+                    grid.setdefault((x, z), []).append((j, a, b, l))
+    out = []
+    for i, r in enumerate(roads):
+        if cls[i] == 'minor' or oneway[i] != 1:
+            continue
+        there = close = 0
+        for a, b in zip(r, r[1:]):
+            l = math.dist(a[:2], b[:2])
+            for k in range(int(l / 0.1) + 1 if l > 1e-9 else 0):
+                x, z = a[0] + (b[0] - a[0]) * k * 0.1 / l, a[1] + (b[1] - a[1]) * k * 0.1 / l
+                there += 1
+                for j, c, d, m in grid.get((math.floor(x), math.floor(z)), []):
+                    if j == i or abs((b[0] - a[0]) * (d[0] - c[0]) + (b[1] - a[1]) * (d[1] - c[1])) < 0.93 * l * m:
+                        continue
+                    u = max(0.0, min(m, ((x - c[0]) * (d[0] - c[0]) + (z - c[1]) * (d[1] - c[1])) / m))
+                    off = math.hypot(x - c[0] - u * (d[0] - c[0]) / m, z - c[1] - u * (d[1] - c[1]) / m)
+                    if 0.02 < off < half(i) + half(j) - 0.012:
+                        close += 1
+                        break
+        if there and close > 0.4 * there:
+            out.append(i)
+    for i in out:
+        oneway[i] = 2
+    return out
+
+def link_dead_ends(roads, cls, names, oneway, size, reach=8.0):
+    """City traffic keeps to the bigger streets. Where a one-way street ends at nothing but an alley, the cars have to
+    go on along that alley to the next bigger street: that stretch of it becomes a road of its own, one-way that way.
+    Returns the numbers of those stretches (they are added at the end, so that no other road changes its number)."""
+    def along(p, line):
+        best, at, n = 9.0, 0.0, 0.0
+        for a, b in zip(line, line[1:]):
+            l = math.dist(a[:2], b[:2])
+            if l > 1e-9:
+                u = max(0.0, min(l, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / l))
+                d = math.hypot(p[0] - a[0] - u * (b[0] - a[0]) / l, p[1] - a[1] - u * (b[1] - a[1]) / l)
+                if d < best:
+                    best, at = d, n + u
+            n += l
+        return best, at
+    def part(line, n0, n1):
+        out, n = [], 0.0
+        for a, b in zip(line, line[1:]):
+            l = math.dist(a[:2], b[:2])
+            for q in (n0, n1):
+                if n <= q <= n + l and l > 1e-9:
+                    u = (q - n) / l
+                    out.append((q, [round(a[0] + (b[0] - a[0]) * u, 3), round(a[1] + (b[1] - a[1]) * u, 3)]))
+            for q, p in ((n, a), (n + l, b)):
+                if n0 < q < n1:
+                    out.append((q, list(p)))
+            n += l
+        out.sort(key=lambda e: e[0])
+        pts = []
+        for q, p in out:
+            if not pts or math.dist(pts[-1][:2], p[:2]) > 0.004:
+                pts.append(p)
+        return pts
+    links = []
+    for i in range(len(roads)):
+        if cls[i] == 'minor' or not oneway[i]:
+            continue
+        e = roads[i][-1]
+        if abs(e[0]) > size[0] / 2 - 1 or abs(e[1]) > size[1] / 2 - 1:
+            continue
+        if any(j != i and cls[j] != 'minor' and along(e, r)[0] < 0.12 for j, r in enumerate(roads)):
+            continue
+        # (a street that comes back to itself is no dead end)
+        if along(e, part(roads[i], 0, length(roads[i]) - 0.6))[0] < 0.12:
+            continue
+        best = None
+        for j, r in enumerate(roads):
+            if cls[j] != 'minor' or j in links:
+                continue
+            d, n = along(e, r)
+            if d > 0.12:
+                continue
+            for k, q in enumerate(roads):
+                if k == i or (cls[k] == 'minor' and k not in links):
+                    continue
+                # (not where that one ends as well)
+                meets = [along(p, r) for p in ((q[0],) if oneway[k] else (q[0], q[-1]))]
+                meets += [(along(p, q)[0], m) for p, m in ((r[0], 0.0), (r[-1], length(r))) if not oneway[k] or math.dist(p[:2], q[-1][:2]) > 0.12]
+                for far, m in meets:
+                    if far < 0.12 and 0.3 < abs(m - n) < reach and (m > n or not oneway[j]) and (best is None or abs(m - n) < best[0]):
+                        best = (abs(m - n), j, n, m)
+        if not best:
+            continue
+        _, j, n, m = best
+        line, total = roads[j], length(roads[j])
+        link = part(line, min(n, m), max(n, m))
+        rest = [p for p in (part(line, 0, min(n, m)), part(line, max(n, m), total)) if len(p) > 1 and length(p) > 0.12]
+        rest.sort(key=length, reverse=True)
+        if rest:
+            roads[j] = rest.pop(0)
+            for p in [link if m > n else link[::-1]] + rest:
+                roads.append(p)
+                cls.append('minor')
+                names.append(names[j])
+                oneway.append(oneway[j])
+            links.append(len(roads) - 1 - len(rest))
+        else:
+            roads[j] = link if m > n else link[::-1]
+            links.append(j)
+        oneway[links[-1]] = 1
+    return links
+
 def main():
     if sys.argv[1:] == ['--query']:
         print(QUERY)
@@ -278,12 +445,16 @@ def main():
         if h not in ROAD_CLASS or (h in CONNECTOR_ONLY and not through(w)):
             continue
         cls = ROAD_CLASS[h]
+        # (slip roads have one lane)
+        if cls == 'major' and t['highway'].endswith('_link'):
+            cls = 'mid'
         name = t.get('name', '')
         if t.get('name:th') and name and name not in TH_OF:
             TH_OF[name] = t['name:th']
         if 'คู่ขนาน' in name:  # frontage roads beside a highway are narrow service roads
             cls = 'minor'
-        groups.setdefault((name or '#' + cls, cls, t.get('oneway') == 'yes'), []).append(w)
+        # (a roundabout is one-way, whether or not it is tagged so)
+        groups.setdefault((name or '#' + cls, cls, t.get('oneway') == 'yes' or t.get('junction') in ('roundabout', 'circular')), []).append(w)
         if t.get('bridge') and t.get('layer', '0') not in ('0', '-1') and cls != 'minor':
             pts = [proj(p['lon'], p['lat']) for p in w['geometry']]
             if length(pts) > 4:
@@ -311,7 +482,13 @@ def main():
                         road_class.append(cls)
                         road_names.append('' if name.startswith('#') else th_name(name, TH_OF.get(name)) or '')
                         # 2 = one carriageway of a divided road, 1 = one-way street
-                        road_oneway.append(2 if oneway and len(sets) == 2 and k == 0 else 1 if oneway else 0)
+                        # (and the ring of a very small roundabout is one lane wide, or nothing would be left of its island)
+                        ring = math.hypot(piece[0][0] - piece[-1][0], piece[0][1] - piece[-1][1]) < 0.02 and length(piece) < 1.5
+                        road_oneway.append(2 if oneway and (ring or len(sets) == 2 and k == 0) else 1 if oneway else 0)
+
+    split_hairpins(roads, road_class, road_names, road_oneway)
+    narrow_beside(roads, road_class, road_oneway)
+    links = link_dead_ends(roads, road_class, road_names, road_oneway, SIZE)
 
     # waterways: rivers, canals and streams as lines, width from the OSM width tag when present
     rgroups = {}
@@ -461,6 +638,7 @@ def main():
         'roadClass': road_class,
         'roadNames': road_names,
         'roadOneway': road_oneway,
+        'links': links,
         'overpasses': overpasses,
         'noCrossing': [{'name': 'อุโมงค์กัลยาณมิตร', 'at': P(100.4656, 7.0172)}],
         'rivers': rivers,
