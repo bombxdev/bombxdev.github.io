@@ -464,6 +464,7 @@ function fillStreets(dt) {
 function hire(ln, d, c) {
   forget(c)
   Object.assign(c, { ln, d, s: ln.home(d, c.wide), v: c.pace * 0.9, turn: 0, hit: 0, pass: 0, held: 0, near: false, stuck: 0, cross: 0, wreck: false, lastH: undefined, then: time, every: 1 })
+  c.car.lean = c.car.tip = c.car.steer = 0
   let i = ln.cars.findIndex((q) => q.d < d)
   if (i < 0) i = ln.cars.length
   ln.cars.splice(i, 0, c)

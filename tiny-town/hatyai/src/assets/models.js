@@ -3,7 +3,8 @@
 // board is one instance of it. The graphics card does the rest from a few numbers per instance: wheels that roll and
 // steer, a body that leans, legs that walk, lamps, a door, and the dents of a crash (see `dents` below).
 // Axes: x forward, y up, z to the right. The driver sits on the right, as in Thailand.
-const PART = { body: 0, wheel: 1, front: 2, tailL: 3, tailR: 4, head: 5, back: 6, door: 7, rider: 8, legL: 9, legR: 10, armL: 11, armR: 12, hair: 14, scarf: 15, bag: 16, skirt: 17, cap: 18 }
+// (of a motorcycle: the bars and all that turns with them, the wheel in the fork, the one behind, and the side stand)
+const PART = { body: 0, wheel: 1, front: 2, tailL: 3, tailR: 4, head: 5, back: 6, door: 7, rider: 8, legL: 9, legR: 10, armL: 11, armR: 12, bars: 13, hair: 14, scarf: 15, bag: 16, skirt: 17, cap: 18, forked: 19, hind: 20, stand: 21 }
 // what a person wears, as bits (the parts hair .. cap above): the graphics card leaves the others out
 const WEAR = { hair: 1, scarf: 2, bag: 4, skirt: 8, cap: 16 }
 const DARK = 0x1b1c20,
@@ -139,6 +140,30 @@ function sculpt(k = 0.24) {
         }
         s.face(side > 0 ? [...inn].reverse() : inn, TYRE, 0, 0)
         s.face(dish, rim, 0, 0.35)
+      })
+    },
+    // the wheel of a motorcycle, the same from both sides: a round tyre, a rim, and six spokes with daylight between them
+    hoop(x, r, w, p, rim = 0xaab0b6, n = 14) {
+      return s.as(p, [x, r, 0], () => {
+        const round = (rr, z) => Array.from({ length: n }, (_, i) => [x + rr * cos((i / n) * 2 * PI), r + rr * sin((i / n) * 2 * PI), z]),
+          strip = (a, b, color, gloss) => {
+            for (let i = 0; i < n; i++) s.face([a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]], color, 0, gloss)
+          },
+          crown = round(r, 0),
+          well = round(r * 0.66, 0)
+        both((d) => {
+          const flank = round(r * 0.9, d * w * 0.5),
+            lip = round(r * 0.74, d * w * 0.36)
+          strip(crown, flank, TYRE, 0)
+          strip(flank, lip, TYRE, 0)
+          strip(lip, well, rim, 0.35)
+          for (let i = 0; i < 6; i++) {
+            const a = (i / 6) * 2 * PI,
+              at = (rr, t, z) => [x + rr * cos(a + t), r + rr * sin(a + t), z]
+            s.face([at(r * 0.16, -0.5, d * w * 0.5), at(r * 0.7, -0.09, d * w * 0.12), at(r * 0.7, 0.09, d * w * 0.12), at(r * 0.16, 0.5, d * w * 0.5)], rim, 0, 0.35)
+          }
+        })
+        s.bar([x, r, -w * 0.62], [x, r, w * 0.62], r * 0.2, r * 0.2, 0x5b6067, 0, 7)
       })
     },
     shift(x, y, z) {
@@ -465,32 +490,47 @@ const MODEL = {
   saleng: () => saleng(motorbike(sculpt(), { basket: true })).shift(0, 0, SALENG_SIDE).geometry(),
 }
 // an underbone motorcycle (the "Wave" that half the town rides) and who is on it
+// where its bars turn: a point of the steering axis, which runs from there down to the front axle
+const STEER_HEAD = [0.42, 0.9, 0]
 function motorbike(s, { basket = false } = {}) {
   const r = 0.29
-  s.wheel(-0.62, 0.0001, r, 0.09, false, 0xaab0b6, 12).wheel(0.62, 0.0001, r, 0.08, true, 0xaab0b6, 12)
+  s.hoop(-0.62, r, 0.1, PART.hind).hoop(0.62, r, 0.085, PART.forked)
   s.glossy(0.9, () => {
     // body from the tail over the engine to the front shield
     s.slab([[-0.86, 0.74], [-0.5, 0.56], [-0.1, 0.5], [0.12, 0.34], [0.3, 0.42], [0.42, 0.86], [0.5, 0.94], [0.36, 0.98], [0.2, 0.62], [-0.05, 0.62], [-0.45, 0.76], [-0.84, 0.84]], -0.1, 0.1, 0xffffff, PAINT)
     both((d) => s.slab([[0.16, 0.3], [0.34, 0.36], [0.46, 0.9], [0.32, 0.86]], d * 0.12, d * 0.24, 0xffffff, PAINT))
-    s.slab([[0.44, 0.58], [0.66, 0.64], [0.9, 0.52], [0.7, 0.56]], -0.07, 0.07, 0xffffff, PAINT)
+    // over the front wheel, and round the bars
+    s.as(PART.bars, STEER_HEAD, () => {
+      const guard = (f, d) => [0.62 + 0.345 * cos(PI * f), r + 0.345 * sin(PI * f), d * 0.06]
+      for (let i = 0; i < 6; i++) {
+        const [a, b] = [0.12 + i * 0.115, 0.235 + i * 0.115]
+        s.face([guard(a, -1), guard(b, -1), guard(b, 1), guard(a, 1)], 0xffffff, PAINT)
+        both((d) => s.face([guard(a, d), guard(b, d), [0.62 + 0.3 * cos(PI * b), r + 0.3 * sin(PI * b), d * 0.066], [0.62 + 0.3 * cos(PI * a), r + 0.3 * sin(PI * a), d * 0.066]], 0xffffff, PAINT))
+      }
+      s.slab([[0.34, 0.98], [0.46, 0.94], [0.53, 1.0], [0.4, 1.09]], -0.11, 0.11, 0xffffff, PAINT)
+    })
   })
   // seat, engine, exhaust, fork, handlebar, rack, stand
   s.slab([[-0.78, 0.78], [-0.06, 0.66], [-0.02, 0.74], [-0.3, 0.8], [-0.78, 0.86]], -0.13, 0.13, 0x17181b)
   s.box(-0.02, 0.34, 0, 0.4, 0.2, 0.2, 0x55595f).bar([0.02, 0.26, 0.13], [-0.8, 0.34, 0.17], 0.03, 0.05, CHROME, 0, 6)
   both((d) => {
-    s.bar([0.62, r, d * 0.07], [0.42, 0.9, d * 0.07], 0.022, 0.022, 0x8b9197, 0, 5)
     s.bar([-0.62, r, d * 0.09], [-0.5, 0.68, d * 0.1], 0.025, 0.025, 0x33363b, 0, 5)
-    s.bar([0.38, 1.0, d * 0.04], [0.28, 1.04, d * 0.32], 0.018, 0.022, 0x1d1f22, 0, 5)
-    s.bar([0.34, 1.04, d * 0.2], [0.36, 1.2, d * 0.28], 0.008, 0.008, 0x1d1f22, 0, 4)
-    s.box(0.36, 1.22, d * 0.29, 0.02, 0.08, 0.12, 0x1d1f22)
+    s.as(PART.bars, STEER_HEAD, () => {
+      s.bar([0.62, r, d * 0.07], [0.42, 0.9, d * 0.07], 0.022, 0.022, 0x8b9197, 0, 5)
+      s.bar([0.38, 1.0, d * 0.04], [0.28, 1.04, d * 0.32], 0.018, 0.022, 0x1d1f22, 0, 5)
+      s.bar([0.34, 1.04, d * 0.2], [0.36, 1.2, d * 0.28], 0.008, 0.008, 0x1d1f22, 0, 4)
+      s.box(0.36, 1.22, d * 0.29, 0.02, 0.08, 0.12, 0x1d1f22)
+    })
   })
-  s.as(PART.head, [0, 0, 0], () => s.box(0.5, 0.96, 0, 0.1, 0.13, 0.16, 0xe9eef2))
+  // it leans on this when nobody sits on it (to the left)
+  if (!basket) s.as(PART.stand, [0, 0, 0], () => s.bar([-0.04, 0.27, -0.12], [-0.12, 0.055, -0.31], 0.016, 0.02, 0x2b2d31, 0, 4))
+  s.as(PART.head, STEER_HEAD, () => s.box(0.51, 0.97, 0, 0.1, 0.13, 0.16, 0xe9eef2))
   s.as(PART.tailL, [0, 0, 0], () => s.box(-0.88, 0.8, -0.035, 0.04, 0.07, 0.07, 0x7d1512))
   s.as(PART.tailR, [0, 0, 0], () => s.box(-0.88, 0.8, 0.035, 0.04, 0.07, 0.07, 0x7d1512))
   s.box(-0.92, 0.62, 0, 0.02, 0.16, 0.2, 0xf4f3ec)
-  if (basket) s.box(0.62, 0.94, 0, 0.24, 0.2, 0.3, 0x8b9197, 0, [1.15, 1.15, 0.02])
+  if (basket) s.as(PART.bars, STEER_HEAD, () => s.box(0.66, 0.96, 0, 0.24, 0.2, 0.3, 0x8b9197, 0, [1.15, 1.15, 0.02]))
   // the rider: hips on the seat, hands on the bar, feet on the pegs, a helmet
-  s.as(PART.rider, [0, 0, 0], () => {
+  s.as(PART.rider, STEER_HEAD, () => {
     const shirt = [0xffffff, TRIM],
       jeans = 0x2b3a55,
       skin = 0xb98262
@@ -776,7 +816,9 @@ const movingVertex = `
   #endif
   uniform highp sampler2D uDents;
   float hash3(vec3 p) { return fract(sin(dot(floor(p * 90.0 + 0.5), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
-  void swing(inout vec2 p, float a) { float c = cos(a), s = sin(a); p = vec2(p.x * c - p.y * s, p.x * s + p.y * c); }`
+  void swing(inout vec2 p, float a) { float c = cos(a), s = sin(a); p = vec2(p.x * c - p.y * s, p.x * s + p.y * c); }
+  // round the steering axis of a motorcycle, which leans back
+  void fork(inout vec3 p, float a) { swing(p.xy, -0.3168); swing(p.xz, -a); swing(p.xy, 0.3168); }`
 const movingShape = `
   vec3 objectNormal = normal;
   vec3 P = position;
@@ -794,12 +836,19 @@ const movingShape = `
     back = blow == 0 ? 0.0 : smoothstep(0.0, 0.2, at) - smoothstep(0.26, 0.4, at),
     out_ = blow == 0 ? 0.0 : smoothstep(0.26, 0.4, at) - smoothstep(0.56, 0.98, at),
     guard = blow == 0 ? 0.0 : smoothstep(0.0, 0.2, at) - smoothstep(0.7, 0.98, at);
-  if (part == 1 || part == 2) {
+  if (part == 1 || part == 2 || part == 19 || part == 20) {
     vec3 q = position - aHub.xyz;
     swing(q.xy, iA.x);
     swing(objectNormal.xy, iA.x);
     if (part == 2) { swing(q.xz, -iA.y); swing(objectNormal.xz, -iA.y); }
+    if (part == 19) { fork(q, iA.y); fork(objectNormal, iA.y); }
     P = aHub.xyz + q;
+    if (part > 2) {
+      // a motorcycle leans with its wheels
+      swing(P.yz, iA.w);
+      swing(objectNormal.yz, iA.w);
+      P.y += 0.024 * smoothstep(1.0, 1.38, abs(iA.w));
+    }
   } else {
     // bent metal: pushed in most where it was hit, and crumpled
     for (int i = 0; i < hurts; i++) {
@@ -811,7 +860,37 @@ const movingShape = `
       P.y -= b.w * w * (n - 0.35) * 0.45;
       hurt += b.w * w * 9.0;
     }
-    if (part == 7 && abs(iB.w) > 0.001) {
+    if (part == 13 || (part == 5 && aHub.y > 0.0)) {
+      vec3 q = P - aHub.xyz;
+      fork(q, iA.y);
+      fork(objectNormal, iA.y);
+      P = aHub.xyz + q;
+    } else if (part == 8 && iB.w > -0.5) {
+      // whoever rides it (in metres from the steering head): the hands go where the bars go ...
+      vec3 q = (P - aHub.xyz) / 0.24, r = q;
+      fork(r, iA.y);
+      r = mix(q, r, smoothstep(-0.38, -0.16, q.x) * step(0.05, q.y));
+      // ... the back bends less than the machine, the head stays nearly level, and the knee inside the bend comes out
+      if (q.y > 0.5) {
+        vec2 n = vec2(r.y - 0.52, r.z);
+        swing(n, -iA.w * 0.4);
+        swing(objectNormal.yz, -iA.w * 0.4);
+        r.yz = vec2(0.52 + n.x, n.y);
+      }
+      float high = smoothstep(0.0, 0.75, q.y);
+      vec2 b = vec2(r.y + 0.05, r.z);
+      swing(b, -iA.w * 0.28 * high);
+      swing(objectNormal.yz, -iA.w * 0.28 * high);
+      r.yz = vec2(b.x - 0.05, b.y);
+      if (q.z * iA.w > 0.0) r.z += sign(q.z) * 0.17 * smoothstep(0.22, 0.7, abs(iA.w)) * smoothstep(-0.5, -0.24, q.x) * smoothstep(-0.5, -0.15, q.y) * (1.0 - smoothstep(-0.05, 0.1, q.y));
+      // waiting at the lights: the left foot is on the ground
+      if (iB.w > 0.0 && q.z < -0.02 && q.y < 0.04) {
+        float shin = clamp((-0.12 - q.y) / 0.42, 0.0, 1.0);
+        r += iB.w * mix(vec3(-0.06, -0.14, -0.12) * smoothstep(-0.62, -0.26, q.x), vec3(-0.07, -0.25, -0.16), shin);
+      }
+      P = aHub.xyz + r * 0.24;
+    } else if (part == 21 && iB.w > -0.5) P = vec3(0.0);
+    else if (part == 7 && abs(iB.w) > 0.001) {
       vec3 q = P - aHub.xyz;
       swing(q.xz, iB.w);
       swing(objectNormal.xz, iB.w);
@@ -851,7 +930,7 @@ const movingShape = `
       P = aHub.xyz + q;
     }
     // a bag, a cap: only on those who have one
-    if (part > 13 && (bits & (1 << (part - 14))) == 0) P = vec3(0.0);
+    if (part > 13 && part < 19 && (bits & (1 << (part - 14))) == 0) P = vec3(0.0);
     if (blow > 0 && part != 9 && part != 10) {
       // the shoulders turn into it
       float turn = (blow == 1 ? -0.62 : blow == 2 ? 0.62 : 0.3) * (out_ - 0.45 * back);
@@ -863,6 +942,8 @@ const movingShape = `
       swing(objectNormal.xy, iA.z);
       swing(P.yz, iA.w);
       swing(objectNormal.yz, iA.w);
+      // (one that lies on its side lies on its bars and its pegs)
+      P.y += 0.024 * smoothstep(1.0, 1.38, abs(iA.w));
     }
   }
 `

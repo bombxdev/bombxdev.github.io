@@ -175,7 +175,7 @@ function setFree(c) {
   c.hit = Infinity
   c.pass = 0
   c.cross = 0
-  c.car.pitch = c.car.lean = 0
+  c.car.pitch = c.car.lean = c.car.tip = 0
   loose.add(b)
   return b
 }
@@ -194,7 +194,7 @@ function settle(b) {
   c.way = ln.road.at(n)[2] + (ln.dir > 0 ? 0 : PI)
   const turn = c.way - b.h
   c.turn = atan2(sin(turn), cos(turn))
-  unit.lean = unit.pitch = 0
+  unit.lean = unit.pitch = unit.tip = unit.foot = 0
 }
 const CORNER = [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0]]
 function slide(b, dt) {
@@ -265,7 +265,7 @@ function drawLoose(dt, t = 1) {
     // hazard lights
     unit.signal = c ? 2 : 0
     if (unit.kind.name === 'bike') {
-      const to = b.down ? 1.38 * b.fall : c || b.rest < 0.2 ? 0 : 0.17
+      const to = b.down ? 1.38 * b.fall : c || b.rest < 0.2 ? 0 : -0.17
       unit.lean += (to - unit.lean) * (1 - Math.exp(-(b.down ? 9 : 5) * dt))
     } else {
       unit.lean *= 1 - min(1, dt * 6)
@@ -349,7 +349,7 @@ function heal(u) {
   clearDents(u)
   if (u.trim0 !== undefined) u.trim = u.trim0
   u.trim0 = undefined
-  u.damage = u.lean = u.pitch = u.door = 0
+  u.damage = u.lean = u.pitch = u.door = u.tip = 0
   u.rider = true
   u.dead = false
   u.signal = 0

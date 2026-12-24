@@ -77,7 +77,7 @@ function kind(name, o) {
     if (i >= k.most) return null
     const u = {
       kind: k, o: new T.Object3D(), visible: true, paint: new T.Color(color), trim, wear,
-      roll: 0, steer: 0, pitch: 0, lean: 0, swing: 0, lift: 0, sit: 0, blow: 0, door: 0, rider: true,
+      roll: 0, steer: 0, pitch: 0, lean: 0, swing: 0, lift: 0, sit: 0, blow: 0, door: 0, rider: true, foot: 0, tip: 0,
       brake: false, back: false, signal: 0, dentRow: -1, dents: 0, damage: 0,
     }
     u.o.scale.setScalar(k.scale)
@@ -571,11 +571,16 @@ function placeCar(c) {
     // its wheels roll and steer, a motorcycle leans into the bend, a car rolls a little on its springs
     const h = c.way - c.turn,
       yaw = c.lastH === undefined || dtDrive <= 0 ? 0 : sin(h - c.lastH) / dtDrive,
-      ease = min(1, dtDrive * 7)
+      ease = min(1, dtDrive * 7),
+      bike = car.kind.name === 'bike'
     c.lastH = h
     car.roll = (car.roll - (c.v * dtDrive) / car.kind.roll) % (2 * PI)
     car.steer += (clamp((yaw * car.kind.axles) / max(0.06, c.v), -0.55, 0.55) - car.steer) * ease
-    car.lean += ((car.kind.name === 'bike' ? clamp(-yaw * c.v * 4.2, -0.6, 0.6) : car.kind.thin ? 0 : clamp(yaw * c.v * 0.14, -0.05, 0.05)) - car.lean) * ease
+    if (bike) {
+      // (whoever waits puts the left foot down, and the machine leans that way a little)
+      car.foot += ((c.v < 0.012 ? 1 : 0) - car.foot) * ease
+      leanInto(car, -Math.atan(clamp((yaw * c.v) / GRAVITY, -0.9, 0.9)) - 0.05 * car.foot, dtDrive)
+    } else car.lean += ((car.kind.thin ? 0 : clamp(yaw * c.v * 0.14, -0.05, 0.05)) - car.lean) * ease
     car.pitch += (clamp((c.acc || 0) * 0.05, -0.03, 0.03) - car.pitch) * ease
   } else {
     const [x, z, way] = spot(ln, d, c.s, false, HERE)
@@ -589,6 +594,14 @@ function placeCar(c) {
   car.visible = !hidden(o.position.x, o.position.z)
 }
 let dtDrive = 0
+// a motorcycle goes down into a bend and comes up out of it in a moment of its own, not at once
+function leanInto(u, to, dt) {
+  for (let left = min(dt, 0.1); left > 1e-4; left -= 0.034) {
+    const step = min(left, 0.034)
+    u.tip += ((to - u.lean) * 64 - u.tip * 13.5) * step
+    u.lean += u.tip * step
+  }
+}
 // signal lamps: red, amber, green per pole, lit by the junction's phase
 const lampDisc = new T.CylinderGeometry(0.5, 0.5, 1, 16)
 const lampMesh = new T.InstancedMesh(lampDisc, new T.MeshBasicMaterial(), max(1, signalPoles.length * 3))

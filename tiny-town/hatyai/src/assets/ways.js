@@ -180,6 +180,7 @@ function comeIn(time) {
     }
     away.splice(i, 1)
     Object.assign(c, { ln: to, d: 0, s: to.home(0, c.wide), v: c.pace * 0.7, turn: 0, pass: 0, held: 0, stuck: 0, shut: null, lastH: undefined, prev: null, then: time, every: 1 })
+    c.car.lean = c.car.tip = c.car.steer = 0
     to.cars.push(c)
     placeCar(c)
   }

@@ -1196,10 +1196,17 @@ scene.add(headLamp, headLamp.target)
     // body: squats when it pulls away, dives when it brakes, leans out of the turn (springs that settle).
     // A motorcycle leans into it
     const pT = clamp(c.accel * 0.05, -0.05, 0.05),
-      rT2 = spec.name === 'bike' ? -Math.atan(clamp(c.lat / GRAVITY, -1.1, 1.1)) : spec.thin ? 0 : clamp(c.lat * 0.06, -0.06, 0.06)
+      rT2 = spec.name === 'bike' ? -Math.atan(clamp(c.lat / GRAVITY, -1, 1)) : spec.thin ? 0 : clamp(c.lat * 0.06, -0.06, 0.06)
     if (spec.thin) {
       c.pitch += (pT * 0.6 - c.pitch) * min(1, dt * 8)
-      c.lean += ((c.down ? 1.38 * c.fall : rT2) - c.lean) * min(1, dt * 9)
+      if (c.down) {
+        c.lean += (1.38 * c.fall - c.lean) * min(1, dt * 9)
+        c.rv = 0
+      } else {
+        // down into the bend and up again with some weight to it; with your foot on the ground it rests on that side
+        c.rv += ((rT2 - 0.05 * c.unit.foot - c.lean) * 72 - c.rv * 14) * dt
+        c.lean += c.rv * dt
+      }
     } else {
       c.pv += ((pT - c.pitch) * 140 - c.pv * 14) * dt
       c.rv += ((rT2 - c.lean) * 140 - c.rv * 14) * dt
@@ -2558,10 +2565,16 @@ scene.add(headLamp, headLamp.target)
     d.tilt += (tiltAt(x, z, h)[1] - d.tilt) * ease(16)
     unit.o.position.set(x, c.y, z)
     unit.o.rotation.set(d.tilt, h, d.slope, 'YXZ')
-    // (nobody on it: the motorcycle leans on its stand)
-    unit.lean = c.lean + (spec.name === 'bike' && !unit.rider && !c.down ? 0.17 : 0)
+    if (spec.name === 'bike') {
+      // (you wait with your left foot on the ground; nobody on it: it leans on its stand)
+      unit.foot += ((!foot && !c.down && hypot(c.vx, c.vz) < 0.014 ? 1 : 0) - unit.foot) * ease(7)
+      d.prop = (d.prop || 0) + ((!unit.rider && !c.down ? 1 : 0) - (d.prop || 0)) * ease(7)
+      unit.lean = c.lean - 0.17 * d.prop
+    } else unit.lean = c.lean
     unit.pitch = c.pitch
-    unit.steer = c.steer * (spec.thin ? 0.7 : 1)
+    // (the bars of a motorcycle turn far when it creeps, hardly at all when it leans into a bend at speed; and for a
+    // moment the other way, which is what tips it over)
+    unit.steer = spec.thin ? c.steer * 0.7 + (spec.name === 'bike' && unit.rider ? clamp(c.rv * 0.035, -0.09, 0.09) : 0) : c.steer
     if (unit.door && !d.act) unit.door = max(0, unit.door - frameDt * 3.4)
     // brake lights, reversing lights, head lights at dusk
     const back = c.vx * fx + c.vz * fz < -0.01 && keys.has('down') && !foot
