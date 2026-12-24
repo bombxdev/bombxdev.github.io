@@ -75,7 +75,7 @@ dressing.push(() => {
         continue
       }
       const free = min(mid - half, room(x, z))
-      if (free < 0.022 || plotAt(x, z) & 4 || near(x, z, water, 0.1)) continue
+      if (free < 0.022 || plotAt(x, z) & 4 || near(x, z, water, 0.1) || inPool(x, z, 0.06)) continue
       const b = frame(x, z, a, roadY(x, z)),
         dice1 = random(),
         w = min((free - 0.013) * 1.5, 0.03)

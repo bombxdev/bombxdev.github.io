@@ -32,7 +32,13 @@ function marketAt(l) {
   // (the first point of its bank lies at the street: people come in there)
   const at = (u, w) => [x + cos(a) * u + sin(a) * w, z - sin(a) * u + cos(a) * w],
     gate = (p[0] - x) * cos(a) - (p[1] - z) * sin(a) > 0 ? 1 : -1
-  return { x, z, a, half, gate, at, stairs: Array.from({ length: stairs + 1 }, (_, i) => mix(0.05 - half, half - 0.05, i / stairs)) }
+  // (the steps down to the landing begin where the bank really ends: rim, how far out that is)
+  const rim = (u) => {
+    let w = -0.03
+    while (w < 0.045 && shoreAt(...at(u, w)) > 0) w += 0.002
+    return w
+  }
+  return { x, z, a, half, gate, at, stairs: Array.from({ length: stairs + 1 }, (_, i) => mix(0.05 - half, half - 0.05, i / stairs)).map((u) => [u, max(rim(u - 0.03), rim(u), rim(u + 0.03))]) }
 }
 // the landing, the stalls and the lanterns. map: for the view from above, where the water is flat and nothing is dug out
 function drawMarket(m, map) {
@@ -54,7 +60,7 @@ function drawMarket(m, map) {
   if (map) {
     f(0, 0.012, (OUT[0] + OUT[1]) / 2, half * 2, 0.005, OUT[1] - OUT[0], WOOD, box)
     for (let u = -half + 0.02; u < half; u += 0.16) for (const w of OUT) f(u, 0.007, w, 0.006, 0.014, 0.006, 0x6a4c32, box)
-    for (const u of m.stairs) f(u, 0.008, 0.024, 0.06, 0.005, 0.07, WOOD, box)
+    for (const [u] of m.stairs) f(u, 0.008, 0.024, 0.06, 0.005, 0.07, WOOD, box)
   }
   // the stalls: a table, a canvas over it, and what they sell; now and then a platform to sit on and eat
   const n = Math.floor((half * 2) / SLOT)
@@ -143,7 +149,7 @@ if (khlongHae) {
     { x, z, a, half, gate, at, stairs } = khlongHae,
     along = (u) => a + (u < 0 ? PI : 0)
   // the landing is a pier like the others: something to walk on, and to come alongside
-  const pier = { x, z, c: cos(a), s: sin(a), stone: false, market: true, shape: { parts: [...stairs.map((u) => [u - 0.03, u + 0.03, -0.012, OUT[0], PIER_TOP, PIER_Y, 'd']), [-half, half, ...OUT, PIER_Y]] } }
+  const pier = { x, z, c: cos(a), s: sin(a), stone: false, market: true, shape: { parts: [...stairs.map(([u, e]) => [u - 0.03, u + 0.03, e - 0.006, OUT[0], PIER_TOP, PIER_Y, 'd']), [-half, half, ...OUT, PIER_Y]] } }
   piers.push(pier)
   for (let u = -half; u <= half + 0.2; u += 0.2)
     for (const w of [-0.02, 0.05, OUT[1]]) {
@@ -184,7 +190,7 @@ if (khlongHae) {
     if (i % 6 !== 3) folk.push({ u, w: STALL - 0.014, y: 0, h: a - PI / 2, sit: 0 })
     else for (const [p, q] of [[-0.024, 1], [0.022, 1], [0.0, -1]]) folk.push({ u: u + p, w: STALL + q * 0.034, y: 0.0138 - 0.0243, h: a - (q * PI) / 2, sit: 1 })
   }
-  const [u0, u1] = [stairs[0], stairs.at(-1)]
+  const [[u0, e0], [u1, e1]] = [stairs[0], stairs.at(-1)]
   for (let i = 0; i < 26; i++) {
     const e = random(),
       [wd, ww] = [mix(OUT[0] + 0.014, OUT[1] - 0.012, e), mix(-0.034, -WALK, e)],
@@ -198,7 +204,10 @@ if (khlongHae) {
   }
   for (const g of folk) g.obj = person(!!g.way && random() < 0.3)
   const box = [x - half, x + half, z - half, z + half],
-    height = (w) => mix(0.0034, drive ? PIER_Y : 0.0146, clamp((w + 0.012) / (OUT[0] + 0.012), 0, 1))
+    height = (u, w) => {
+      const top = drive ? (u < 0 ? e0 : e1) - 0.006 : -0.012
+      return mix(0.0034, drive ? PIER_Y : 0.0146, clamp((w - top) / (OUT[0] - top), 0, 1))
+    }
   let was = null
   movers.push((now) => {
     const dt = clamp(now - (was ?? now), 0, 0.1)
@@ -229,7 +238,7 @@ if (khlongHae) {
       g.h = g.h === undefined ? way : g.h + wrapped(look - g.h) * min(1, dt * 3.5)
       const amp = 0.5 * min(1, go * 1.6),
         f = g.gone * STROLL.stride
-      obj.o.position.set(px, height(w) + 0.016 * PS * Math.abs(sin(f)) * amp * 2, pz)
+      obj.o.position.set(px, height(u, w) + 0.016 * PS * Math.abs(sin(f)) * amp * 2, pz)
       obj.o.rotation.set(0, g.h, 0)
       obj.swing = sin(f) * amp
       obj.lift = cos(f) * amp

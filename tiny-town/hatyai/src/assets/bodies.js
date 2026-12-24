@@ -294,6 +294,8 @@ function drawLoose(dt, t = 1) {
       drawSea(b, x, z, prev ? prev[2] + (b.h - prev[2]) * t : b.h, t, dt)
       unit.brake = false
       if (unit.kind.name === 'bike') unit.lean += ((b.fall || 1) * 1.1 - unit.lean) * (1 - Math.exp(-2 * dt))
+      // (whoever sat in it climbs out through the window and swims ashore)
+      if (c && unit.rider && !c.race && b.sea.in !== null && b.sea.t - b.sea.in > 1.6) bail(b)
       // (nobody looks any more: it is back on the road somewhere else. A racer is back at once)
       if (c && (c.race ? b.sea.t > 2.6 : b.sea.air > 5 && !inSight(b.x, b.z))) {
         mend(c)
@@ -372,6 +374,15 @@ function follows(r) {
   if (k && time > k.t0 + k.lie + 2.1) {
     u.o.rotation.x = u.o.rotation.z = 0
     delete u.knock
+  }
+  // (it lies in the canal: no use waiting beside it)
+  if (b.sea && b.sea.in !== null) {
+    const x = k ? k.x + k.vx * 0.243 : b.x,
+      z = k ? k.z + k.vz * 0.243 : b.z
+    if (openWater(x, z) < 0.012 && k) return void u.o.position.set(x, floorAt(x, z), z)
+    u.visible = false
+    delete u.knock
+    return void bail(b, x, z, u.paint)
   }
   // where knockPose brings them back to: beside their machine
   if (u.knock) return void u.o.position.set(b.x + sin(b.h) * side * -0.02, b.g, b.z + cos(b.h) * side * -0.02)
@@ -543,5 +554,6 @@ function drift(dt) {
     moteMat.uniforms.uFar.value = scene.fog.far
   }
 }
-// the sound of it (set in drive.js)
-let crunch = () => {}
+// the sound of it, and whoever gets out of a car that sinks (set in drive.js)
+let crunch = () => {},
+  bail = () => {}

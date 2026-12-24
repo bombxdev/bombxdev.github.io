@@ -191,7 +191,8 @@ scene.add(headLamp, headLamp.target)
       const [x, z] = focus,
         far = (q) => hypot(q.car.o.position.x - x, q.car.o.position.z - z)
       if (audio.beat % 12 === 1) {
-        const near = awake
+        for (const b of boatsNear(x, z, HEAR, c)) if (b.c && !b.unit.kind.paddle) b.heard ||= { car: b.unit, acc: 0.06, v: 0, boat: b }
+        const near = [...awake, ...everyBoat().map((b) => b.heard).filter((q) => q && q.boat.c)]
           .filter((q) => q.car.visible && !q.free && !q.wreck && far(q) < HEAR)
           .sort((p, q) => far(p) - far(q))
           .slice(0, 3)
@@ -208,6 +209,7 @@ scene.add(headLamp, headLamp.target)
           }
       }
       for (const { q, side, voice } of others) {
+        if (q.boat) q.v = q.boat.v
         const p = q.car.o.position,
           dx = p.x - x,
           dz = p.z - z,
@@ -451,6 +453,7 @@ scene.add(headLamp, headLamp.target)
   let letGoAll = null
   const ICONS = {
     car: 'M3 16V13.2L4.8 12.3 7 8.2H14.8L18.3 12.3 21 13.2V16H18.9M15.1 16H8.9M5.1 16H3M11.2 8.2V12.3M4.8 12.3H18.3M5.1 16a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0-3.8 0M15.1 16a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0-3.8 0',
+    boat: 'M2.6 13.6H21.4L18.6 18.4H5.8ZM6.6 13.6V8.6M17 13.6V8.6M4.8 8.6H18.8',
     horn: 'M4 10V14H7.5L14.5 18.5V5.5L7.5 10ZM17.3 9.3Q18.9 12 17.3 14.7M19.8 7Q22.6 12 19.8 17',
     hand: 'M12 5.5A6.5 6.5 0 1 0 12.01 5.5M10.4 15.5V8.5H12.7A2.1 2.1 0 0 1 12.7 12.8H10.4M4.3 5.5Q1 12 4.3 18.5M19.7 5.5Q23 12 19.7 18.5',
     fix: 'M14.8 5.2A4.3 4.3 0 0 0 9.5 10.8L4 16.3 7.7 20 13.2 14.5A4.3 4.3 0 0 0 18.8 9.2L16.2 11.8 13.2 11 12.3 8Z',
@@ -726,6 +729,17 @@ scene.add(headLamp, headLamp.target)
       g.closePath()
     }
     g.fill()
+    // ponds, the lake and the river between its real banks
+    g.fillStyle = '#3c9cc4'
+    for (const { points, holes, box: b } of pools) {
+      if (b[0] > (i + 1) * RT || b[1] < i * RT || b[2] > (j + 1) * RT || b[3] < j * RT) continue
+      g.beginPath()
+      for (const ring of [points, ...(holes || [])]) {
+        ring.forEach(([x, z], n) => (n ? g.lineTo(x, z) : g.moveTo(x, z)))
+        g.closePath()
+      }
+      g.fill('evenodd')
+    }
     g.lineCap = 'round'
     g.lineJoin = 'round'
     for (const kind of ['1', '0'])
@@ -741,6 +755,19 @@ scene.add(headLamp, headLamp.target)
         }
         g.stroke()
       }
+    // the piers where boats lie
+    g.fillStyle = '#a9ecff'
+    g.strokeStyle = '#17323f'
+    g.lineWidth = 0.035
+    for (const p of piers) {
+      const x = p.x + p.s * 0.06,
+        z = p.z + p.c * 0.06
+      if (x < i * RT - 0.2 || x > (i + 1) * RT + 0.2 || z < j * RT - 0.2 || z > (j + 1) * RT + 0.2) continue
+      g.beginPath()
+      g.arc(x, z, 0.085, 0, 2 * PI)
+      g.stroke()
+      g.fill()
+    }
     rtiles.set(key, t)
     if (rtiles.size > 80) rtiles.delete(rtiles.keys().next().value)
     return t
@@ -2406,8 +2433,16 @@ scene.add(headLamp, headLamp.target)
     d.act = { stage: 'hop', way: 'in', t: 0, long: wet ? 0.8 : 0.55, high: wet ? 0.012 : 0.014, from: [x, y, z], h: w.h, lie: me.o.rotation.z, wet }
     puff('bandpass', 420, 0.1, 0.1)
   }
-  // whose boat it was goes over the side
-  function overboard(b) {
+  // whose boat it was goes over the side; whoever sat in a car that sinks comes out through the window
+  function overboard(b, hard = 0.3) {
+    const side = [1, -1].map((s) => [s, shoreAt(...spot(b, b.unit.kind.seat[0], s * (b.wide + 0.02)))]).sort((p, q) => p[1] - q[1])[0][0]
+    swimmer(...spot(b, b.unit.kind.seat[0], side * (b.wide + 0.022)), b.h, b.unit.kind.boat ? b.unit.trim : null, hard)
+  }
+  bail = (b, x = null, z = 0, paint = null) => {
+    b.unit.rider = false
+    x === null ? overboard(b, 0.12) : swimmer(x, z, b.h, paint, 0.12)
+  }
+  function swimmer(x, z, h, paint, hard) {
     let f = fled.find((r) => !r.u.visible)
     if (!f) {
       if (fled.length > 5) return
@@ -2415,17 +2450,15 @@ scene.add(headLamp, headLamp.target)
       if (!u) return
       fled.push((f = { u }))
     }
-    const side = [1, -1].map((s) => [s, shoreAt(...spot(b, b.unit.kind.seat[0], s * (b.wide + 0.02)))]).sort((p, q) => p[1] - q[1])[0][0],
-      [x, z] = spot(b, b.unit.kind.seat[0], side * (b.wide + 0.022))
-    f.u.paint.setHex(b.unit.trim)
+    f.u.paint.set(paint ?? SHIRTS[Math.floor(Math.random() * SHIRTS.length)])
     f.u.wear = 0
     f.u.visible = true
     f.u.kind.age = 99
     delete f.u.knock
     f.u.swing = f.u.lift = f.u.pitch = f.u.lean = f.u.sit = 0
-    Object.assign(f, { x, z, h: b.h, v: 0, y: 0, t: time, turned: 0, sea: true, up: null, at: 0 })
+    Object.assign(f, { x, z, h, v: 0, y: 0, t: time, turned: 0, sea: true, up: null, at: 0 })
     swimAshore(f, 0)
-    splash(x, z, 0.3, 0.014)
+    splash(x, z, hard, 0.014)
   }
   // the best place to step onto from a boat: a pier, or else the bank. { x, y, z, pier } or null
   function landing(b) {
@@ -2891,7 +2924,7 @@ scene.add(headLamp, headLamp.target)
       riding: !!you,
       slow: !pack,
       ride,
-      near: (x, z) => spawnPoint(x, z),
+      near: (x, z) => (startSeat?.ride === 'longtail' ? harbour(x, z) : spawnPoint(x, z)),
       go(place, ride) {
         localStorage.setItem('tinyTownRide', ride)
         if (drive) leave()
@@ -3363,6 +3396,7 @@ scene.add(headLamp, headLamp.target)
           does = d.act?.stage === 'go' ? 'stop' : d.boat && !(b && d.it.far < d.boat.far) ? 'boat' : b && !(own && unit.damage > 0.62) ? 'door' : unit.damage > 0.62 || hypot(d.walker.x - c.x, d.walker.z - c.z) > 0.8 ? 'call' : 'far'
         if (does !== getEl.dataset.does) {
           getEl.dataset.does = does
+          getEl.querySelector('path').setAttribute('d', ICONS[does === 'boat' ? 'boat' : 'car'])
           getEl.lastElementChild.textContent = { stop: 'ยกเลิก', call: 'เรียกรถ', boat: 'ลงเรือ' }[does] || 'ขึ้นรถ'
           getEl.classList.toggle('near', does !== 'far')
         }
@@ -3524,6 +3558,7 @@ scene.add(headLamp, headLamp.target)
     if (shown.boat !== !!spec.boat) {
       hud.classList.toggle('boat', (shown.boat = !!spec.boat))
       doorEl.lastChild.textContent = spec.boat ? 'ขึ้นฝั่ง' : 'ลงรถ'
+      doorEl.querySelector('path').setAttribute('d', ICONS[spec.boat ? 'boat' : 'car'])
     }
     if (shown.kmh !== kmh && (now - (shown.at || 0) > 75 || !kmh)) {
       speedEl.textContent = shown.kmh = kmh

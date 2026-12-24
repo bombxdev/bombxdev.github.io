@@ -12,22 +12,25 @@ function newBoat(kind, wear, rnd = random) {
 const ROOM = 0.25,
   courses = []
 const everyBoat = () => courses.flatMap((c) => c.boats).concat(adrift)
+const lane3 = [0, 0, 0]
 for (const { ri, from, to } of dug.reaches) {
   const river = rivers[ri],
     L = to - from
   if (L < 10) continue
   const n = Math.ceil(L / ROOM) + 1,
+    dry = (at, w) => {
+      river.ride(at, w, lane3)
+      const d = shoreAt(lane3[0], lane3[1])
+      return d > (shore && !shore.stone ? -0.07 : -0.006)
+    },
     room = [-1, 1].map((side) =>
       Float32Array.from({ length: n }, (_, i) => {
-        // (out from the middle until the bank comes too high)
+        // (out from the middle until the bank comes too high, there or anywhere along a hull that lies there)
         const at = from + min(L, i * ROOM)
         let w = 0
-        for (; w < 1.2; w += 0.02) {
-          const [x, z] = river.at(at, side * w),
-            d = shoreAt(x, z)
-          if (d > (shore && !shore.stone ? -0.07 : -0.006)) break
-        }
-        return w - 0.02
+        while (w < 1.2 && !dry(at, side * w)) w += 0.02
+        for (const e of [-0.15, -0.075, 0.075, 0.15]) while (w > 0 && dry(clamp(at + e, from, to), side * (w - 0.02))) w -= 0.02
+        return max(0, w - 0.02)
       }),
     ),
     mid = [...room[0]].sort((a, b) => a - b)[n >> 1] + [...room[1]].sort((a, b) => a - b)[n >> 1]
@@ -194,7 +197,6 @@ function bumpBoats(b) {
   return hard
 }
 // ---- the boats of the town, once a frame ----
-const lane3 = [0, 0, 0]
 let sailed = null
 function sail(now) {
   const dt = clamp(now - (sailed ?? now), 0, 0.1)
@@ -221,7 +223,7 @@ function onCourse(b, c, now, dt) {
   // the stream keeps them apart: sampans near the bank, long-tails nearer the middle, everybody on the right
   const side = b.dir,
     ahead = clamp(b.n + b.dir * 0.3, 0, c.L),
-    room = min(roomAt(c, b.n, side), roomAt(c, ahead, side), roomAt(c, clamp(b.n + b.dir * 0.6, 0, c.L), side)) - k.wide - 0.006
+    room = min(roomAt(c, b.n, side), roomAt(c, clamp(b.n - b.dir * 0.24, 0, c.L), side), roomAt(c, ahead, side), roomAt(c, clamp(b.n + b.dir * 0.6, 0, c.L), side)) - k.wide - 0.006
   let to = min(room, room * (k.paddle ? 0.92 : 0.46) + 0.004),
     want = b.pace,
     lead = null,
@@ -252,7 +254,7 @@ function onCourse(b, c, now, dt) {
     const t = b.turn
     t.t += (dt * max(0.35, min(1, b.v / b.pace + 0.3))) / (k.paddle ? 5 : 4.2)
     const a = smooth(min(1, t.t)) * PI,
-      s = t.s * cos(a)
+      s = mix(t.s, t.back, a / PI) * cos(a)
     b.c.river.ride(c.from + t.n + b.dir * t.s * 0.9 * sin(a), b.dir * s, lane3)
     ;[x, z] = lane3
     h = lane3[2] + (b.dir > 0 ? 0 : PI) + a
@@ -261,7 +263,7 @@ function onCourse(b, c, now, dt) {
     if (t.t >= 1) {
       b.turn = null
       b.dir = -b.dir
-      b.s = t.s
+      b.s = t.back
     }
   } else {
     const drift = clamp((to - b.s) * 0.9, -0.3, 0.3) * max(0.004, min(b.v, 0.06))
@@ -272,13 +274,16 @@ function onCourse(b, c, now, dt) {
     h = lane3[2] + (b.dir > 0 ? 0 : PI) - clamp(drift * 5, -0.3, 0.3)
     const left = b.dir > 0 ? c.L - b.n : b.n,
       rim = c.rim[b.dir > 0 ? 1 : 0]
-    if (rim ? left < 0.01 : left < 0.18 + k.long) {
+    if (rim ? left < 0.01 : left < Math.abs(b.s) * 0.9 + k.long + 0.06) {
       if (rim) {
         b.away = now + 3 + Math.random() * 14
         u.visible = false
         return
       }
-      b.turn = { t: 0, n: b.n, s: b.s }
+      // (back: how far from the middle it may be on the way back)
+      let back = Math.abs(b.s)
+      for (let e = 0; e < 1.3; e += 0.2) back = min(back, max(0, roomAt(c, clamp(b.n - b.dir * e, 0, c.L), -b.dir) - k.wide - 0.006))
+      b.turn = { t: 0, n: b.n, s: b.s, back }
     }
   }
   // pushed aside by you: it comes back by itself
@@ -465,7 +470,7 @@ function harbour(px, pz, h = null) {
       a = c.river.at(c.from + n)[2],
       dir = h !== null && cos(h - a) < 0 ? -1 : 1,
       [x, z] = c.river.at(c.from + n, dir * roomAt(c, n, dir) * 0.35),
-      s = { x, z, h: dir > 0 ? a : wrapped(a + PI), y: LEVEL }
+      s = { x, z, h: dir > 0 ? a : wrapped(a + PI), y: LEVEL, river: c.ri }
     first ??= s
     if (boatsNear(x, z, 0.24).next().done) return s
   }
