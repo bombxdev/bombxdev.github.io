@@ -15,7 +15,7 @@ let race = null, // the one that is on
 // what is kept from race to race: how many you have won, and how well you ride (1: the ideal line at its full speed)
 const record = () => ({ won: 0, all: 0, pace: 0.88, ...JSON.parse(localStorage.getItem('tinyTownRace') || '{}') }),
   paceOf = (c, s) => clamp((c.ideal + 1.6) / s, 0.5, 1.1)
-const clockOf = (s) => `${Math.floor(s / 60)}:${(s % 60 < 10 ? '0' : '') + (s % 60).toFixed(1)}`,
+const clockOf = (s, n = Math.round(s * 10)) => `${Math.floor(n / 600)}:${String(Math.floor(n / 10) % 60).padStart(2, '0')}.${n % 10}`,
   // what a motorcycle can do at a speed (like the one you ride)
   pulls = (v) => 0.36 * max(0, 1 - v / 1.02) ** 1.15
 function someRivals() {

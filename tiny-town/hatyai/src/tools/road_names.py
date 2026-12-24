@@ -176,4 +176,5 @@ def th_name(name, name_th=None):
         return auto(name)
     for a, b in FIX.items():
         name = name.replace(a, b)
-    return re.sub(r'\s+', ' ', name).strip()
+    # (one space at a time, and none between ถนน and the name)
+    return re.sub(r'ถนน (?=[ก-๙])', 'ถนน', re.sub(r'\s+', ' ', name)).strip()
