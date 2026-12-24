@@ -232,7 +232,7 @@ function slide(b, dt) {
     const ox = c * u * b.long + s * w * b.wide,
       oz = -s * u * b.long + c * w * b.wide
     if (!solid(nx + ox, nz + oz, true, b.g, up) || solid(b.x + ox, b.z + oz, true, b.g, up)) continue
-    const n = normalAt(nx + ox, nz + oz, b.g, up) || [-b.vx / (sp || 1), -b.vz / (sp || 1)],
+    const n = wallAt(b.x + ox, b.z + oz, nx + ox, nz + oz, b.g, up),
       hard = strike(b, null, { nx: n[0], nz: n[1], px: b.x + ox, pz: b.z + oz })
     if (hard > 0.06) {
       dent(b, b.x + ox, b.z + oz, n[0], n[1], clamp((hard - 0.05) * 0.3, 0, 0.15))
@@ -259,7 +259,8 @@ function drawLoose(dt, t = 1) {
       fz = -sin(b.h) * 0.05
     o.position.set(x, b.g + 0.001 * LV, z)
     if (b.rest < 0.5) b.slope = atan2(groundY(b.x + fx, b.z + fz, b.g) - groundY(b.x - fx, b.z - fz, b.g), 0.1)
-    o.rotation.set(0, b.h, b.slope || 0)
+    if (b.rest < 0.5) b.tilt = tiltAt(b.x, b.z, b.h)[1]
+    o.rotation.set(b.tilt || 0, b.h, b.slope || 0)
     unit.brake = !!c
     // hazard lights
     unit.signal = c ? 2 : 0

@@ -70,7 +70,8 @@ const headLamp = new T.SpotLight(0xfff0d0, 0, 3.2, 0.5, 0.55, 1)
 headLamp.visible = false
 scene.add(headLamp, headLamp.target)
 {
-  const keys = new Set()
+  const keys = new Set(),
+    taps = new Set() // pressed since the last step, even if they are already up again
   const KEYMAP = {
     KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
     Space: 'hand', ShiftLeft: 'run', ShiftRight: 'run', KeyC: 'back', KeyH: 'horn',
@@ -106,7 +107,7 @@ scene.add(headLamp, headLamp.target)
     skidGeo.attributes.position.needsUpdate = true
   }
 
-  // ---- sound: an engine that revs through the gears, tyre squeal, wind, bumps and a horn (Web Audio) ----
+  // ---- sound: engines (engine.js), tyres, wind, bumps and horns (Web Audio) ----
   let audio = null,
     muted = localStorage.getItem('tinyTownMute') === '1'
   function startAudio() {
@@ -114,9 +115,13 @@ scene.add(headLamp, headLamp.target)
     const AC = window.AudioContext || window.webkitAudioContext
     if (!AC) return
     const ctx = new AC()
-    const master = ctx.createGain()
+    const master = ctx.createGain(),
+      // (many things at once: turned down gently together, instead of crackling)
+      even = ctx.createDynamicsCompressor()
+    Object.entries({ threshold: -15, knee: 14, ratio: 4, attack: 0.004, release: 0.2 }).forEach(([k, v]) => (even[k].value = v))
     master.gain.value = muted ? 0 : 0.55
-    master.connect(ctx.destination)
+    master.connect(even)
+    even.connect(ctx.destination)
     const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
     const nd = noise.getChannelData(0)
     for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1
@@ -147,46 +152,83 @@ scene.add(headLamp, headLamp.target)
       o.start()
       return o
     }
-    const engGain = gain(master),
-      engLow = filter('lowpass', 600, 3)
-    engLow.connect(engGain)
-    const e1 = osc('sawtooth', 30),
-      e2 = osc('sawtooth', 60),
-      e3 = osc('triangle', 15)
-    const g2 = gain(engLow, 0.45),
-      g1 = gain(engLow, 0.8),
-      g3 = gain(engLow, 0.9)
-    e1.connect(g1)
-    e2.connect(g2)
-    e3.connect(g3)
     const tyreGain = gain(master),
-      tyreBand = filter('bandpass', 1700, 7)
+      tyreBand = filter('bandpass', 1250, 5)
     loop().connect(tyreBand)
     tyreBand.connect(tyreGain)
     const windGain = gain(master),
-      windLow = filter('lowpass', 420, 0.7)
+      windLow = filter('lowpass', 300, 0.6)
     loop().connect(windLow)
     windLow.connect(windGain)
-    const hornGain = gain(master),
-      hornLow = filter('lowpass', 1800)
-    hornLow.connect(hornGain)
-    osc('square', 392).connect(hornLow)
-    osc('square', 494).connect(hornLow)
-    audio = { ctx, master, e1, e2, e3, engGain, engLow, tyreGain, windGain, hornGain, noise }
+    // (worked out now, not when the first one of a kind comes past)
+    for (const name in ENGINES) engineLoop(ctx, name)
+    audio = { ctx, master, tyreGain, windGain, noise, own: null, horn: null, others: [], beat: 0 }
   }
-  function sound(rpm, load, slip, speed, horn, running) {
+  const HEAR = 1.6 // how far off you hear the others (about 65 m)
+  function sound(c, foot, running, speed, horn) {
     if (!audio) return
-    const { ctx, e1, e2, e3, engGain, engLow, tyreGain, windGain, hornGain } = audio,
-      t = ctx.currentTime
-    const f = (rpm / 30) * (drive?.body.unit.kind.tone || 1)
-    e1.frequency.setTargetAtTime(f, t, 0.03)
-    e2.frequency.setTargetAtTime(f * 2.01, t, 0.03)
-    e3.frequency.setTargetAtTime(f * 0.5, t, 0.03)
-    engLow.frequency.setTargetAtTime(250 + load * 1100 + rpm * 0.12, t, 0.05)
-    engGain.gain.setTargetAtTime(running ? 0.1 + load * 0.12 : 0, t, 0.06)
-    tyreGain.gain.setTargetAtTime(clamp((slip - 0.05) * 1.6, 0, 0.32), t, 0.04)
-    windGain.gain.setTargetAtTime(min(0.25, speed * speed * 0.22), t, 0.2)
-    hornGain.gain.setTargetAtTime(horn ? 0.11 : 0, t, 0.015)
+    const { ctx, master, tyreGain, windGain, others } = audio,
+      t = ctx.currentTime,
+      { name } = c.unit.kind
+    // yours
+    if (audio.own && (!running || audio.own.name !== name)) {
+      audio.own.stop()
+      audio.own = null
+    }
+    if (running) {
+      audio.own ||= engineVoice(ctx, master, name)
+      audio.own.set(clamp((c.rpm - 850) / 6900, 0, 1), c.shift > 0 ? 0.1 : c.load, 1, t, speed * (c.road ? 1 : 2))
+    }
+    // and the nearest three of the others, going past
+    if (audio.beat++ % 3 === 0) {
+      const [x, z] = focus,
+        far = (q) => hypot(q.car.o.position.x - x, q.car.o.position.z - z)
+      if (audio.beat % 12 === 1) {
+        const near = awake
+          .filter((q) => q.car.visible && !q.free && !q.wreck && far(q) < HEAR)
+          .sort((p, q) => far(p) - far(q))
+          .slice(0, 3)
+        for (let i = others.length; i--; )
+          if (!near.includes(others[i].q)) {
+            others[i].voice.stop()
+            others.splice(i, 1)
+          }
+        for (const q of near)
+          if (!others.some((o) => o.q === q)) {
+            const side = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain()
+            side.connect(master)
+            others.push({ q, side, voice: engineVoice(ctx, side, q.car.kind.name) })
+          }
+      }
+      for (const { q, side, voice } of others) {
+        const p = q.car.o.position,
+          dx = p.x - x,
+          dz = p.z - z,
+          d = hypot(dx, dz) || 1,
+          h = q.car.o.rotation.y,
+          // how fast it comes closer: higher as it comes, lower as it goes
+          off = ((cos(h) * q.v - (foot ? 0 : c.vx)) * dx + (-sin(h) * q.v - (foot ? 0 : c.vz)) * dz) / d,
+          v = Math.abs(q.v),
+          top = [0.13, 0.26, 0.42, 0.65, 1.2].find((g) => v < g) || 1.2
+        voice.set(v < 0.01 ? 0 : 0.14 + 0.44 * (v / top), clamp((q.acc || 0) / 0.13, 0, 1) * 0.8, (foot ? 0.62 : 0.34) / (1 + (d / 0.2) ** 2), t, v, 1 / (1 + clamp(off / 8.2, -0.2, 0.2)))
+        side.pan?.setTargetAtTime(clamp((dx * sin(drive.camYaw) + dz * cos(drive.camYaw)) / max(d, 0.12), -1, 1) * 0.75, t, 0.05)
+      }
+    }
+    tyreGain.gain.setTargetAtTime(foot ? 0 : clamp((c.slip - 0.06) * 0.9, 0, 0.15), t, 0.05)
+    windGain.gain.setTargetAtTime(min(0.1, speed * speed * 0.09), t, 0.25)
+    if (horn) audio.horn ||= hornVoice(ctx, master, name)
+    else if (audio.horn) {
+      audio.horn.stop()
+      audio.horn = null
+    }
+  }
+  // out of the game: everything falls silent
+  function hush() {
+    if (!audio) return
+    audio.own?.stop()
+    audio.horn?.stop()
+    audio.own = audio.horn = null
+    for (const { voice } of audio.others.splice(0)) voice.stop()
   }
   function bump(strength) {
     if (!audio || strength < 0.02) return
@@ -223,6 +265,33 @@ scene.add(headLamp, headLamp.target)
     g.connect(master)
     s.start(t, Math.random())
     s.stop(t + 0.09)
+  }
+  // an arm or a leg through the air, and where it lands
+  function swish(v) {
+    puff('bandpass', 900 + v * 700, 0.09 + v * 0.06, 0.16, 0.05)
+  }
+  function thump(v) {
+    puff('lowpass', 260 + v * 500, min(0.9, v * 1.5), 0.13)
+    puff('bandpass', 1500, v * 0.28, 0.05)
+  }
+  function puff(type, tone, loud, long, rise = 0.002) {
+    if (!audio) return
+    const { ctx, master, noise } = audio,
+      t = ctx.currentTime,
+      s = ctx.createBufferSource(),
+      f = ctx.createBiquadFilter(),
+      g = ctx.createGain()
+    s.buffer = noise
+    f.type = type
+    f.frequency.value = tone
+    g.gain.setValueAtTime(0.001, t)
+    g.gain.exponentialRampToValueAtTime(loud, t + rise)
+    g.gain.exponentialRampToValueAtTime(0.001, t + rise + long)
+    s.connect(f)
+    f.connect(g)
+    g.connect(master)
+    s.start(t, Math.random())
+    s.stop(t + rise + long + 0.02)
   }
   // a crash: the thud, bent metal over it, and glass when it is bad
   crunch = (hard) => {
@@ -264,31 +333,15 @@ scene.add(headLamp, headLamp.target)
       o.stop(at + 0.14)
     }
   }
-  // another car's horn: shorter, thinner and fainter the further away it is
-  toot = (away) => {
+  // another one's horn: shorter, duller and fainter the further away it is
+  toot = (away, name) => {
     if (!audio) return
     const { ctx, master } = audio,
-      t = ctx.currentTime,
-      g = ctx.createGain(),
-      low = ctx.createBiquadFilter(),
-      f = 330 + Math.random() * 130,
-      long = 0.16 + Math.random() * 0.2
-    low.type = 'lowpass'
-    low.frequency.value = 1500
-    g.gain.setValueAtTime(0, t)
-    g.gain.linearRampToValueAtTime(0.09 / (1 + away * 2.2), t + 0.015)
-    g.gain.setValueAtTime(0.09 / (1 + away * 2.2), t + long)
-    g.gain.linearRampToValueAtTime(0, t + long + 0.05)
-    low.connect(g)
-    g.connect(master)
-    for (const k of [1, 1.26]) {
-      const o = ctx.createOscillator()
-      o.type = 'square'
-      o.frequency.value = f * k
-      o.connect(low)
-      o.start(t)
-      o.stop(t + long + 0.06)
-    }
+      air = ctx.createBiquadFilter()
+    air.type = 'lowpass'
+    air.frequency.value = 5000 / (1 + away * 1.6)
+    air.connect(master)
+    hornVoice(ctx, air, name, 0.8 / (1 + away * 2.2), 0.97 + Math.random() * 0.06).stop(ctx.currentTime + 0.16 + Math.random() * 0.2)
   }
   function setMute(on) {
     muted = on
@@ -298,17 +351,34 @@ scene.add(headLamp, headLamp.target)
   }
 
   // ---- HUD: radar, speedometer with gear and rev bar, street name, buttons, touch controls ----
+  let letGoAll = null
+  const ICONS = {
+    car: 'M3 16V13.2L4.8 12.3 7 8.2H14.8L18.3 12.3 21 13.2V16H18.9M15.1 16H8.9M5.1 16H3M11.2 8.2V12.3M4.8 12.3H18.3M5.1 16a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0-3.8 0M15.1 16a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0-3.8 0',
+    horn: 'M4 10V14H7.5L14.5 18.5V5.5L7.5 10ZM17.3 9.3Q18.9 12 17.3 14.7M19.8 7Q22.6 12 19.8 17',
+    hand: 'M12 5.5A6.5 6.5 0 1 0 12.01 5.5M10.4 15.5V8.5H12.7A2.1 2.1 0 0 1 12.7 12.8H10.4M4.3 5.5Q1 12 4.3 18.5M19.7 5.5Q23 12 19.7 18.5',
+    fix: 'M14.8 5.2A4.3 4.3 0 0 0 9.5 10.8L4 16.3 7.7 20 13.2 14.5A4.3 4.3 0 0 0 18.8 9.2L16.2 11.8 13.2 11 12.3 8Z',
+    jump: 'M12 16V4.5M6.8 9.5L12 4.3 17.2 9.5M5.5 20.2H18.5',
+    fist: 'M6.5 11V8.2A1.45 1.45 0 0 1 9.4 8.2V7.3A1.45 1.45 0 0 1 12.3 7.3V7.6A1.45 1.45 0 0 1 15.2 7.6V8.4A1.4 1.4 0 0 1 18 8.4V13.5Q18 19 12.7 19H11.2Q7.6 19 6 15.6L5 12.9Q4.5 10.9 6.4 10.9H11.3A1.65 1.65 0 0 1 11.3 14.2H9.2M9.4 8.2V10.9M12.3 7.6V11M15.2 8.4V11',
+    kick: 'M9 3.5V9.8Q9 11.3 7 12.2 4.3 13.3 4.3 15.7V17H19.7V15.4Q19.7 13.1 17 12.6 15 12.2 15 10.3V3.5M4.3 17V19.5H19.7V17',
+    full: 'M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15',
+  }
+  const icon = (name) => `<svg viewBox="0 0 24 24"><path d="${ICONS[name]}"/></svg>`
   const hud = document.createElement('div')
   hud.id = 'drivehud'
   hud.innerHTML = `<canvas id="radar" width="400" height="400"></canvas>
     <div class="place"><div class="street"><b></b><em></em></div><small></small><div class="next"><i>แยกหน้า</i><b></b><span></span></div></div>
     <div class="speed"><b>0</b><small>กม./ชม.</small><i>1</i><span class="rpm"><span></span></span></div>
-    <div class="top"><button id="driveperf" title="ความลื่นของภาพ (P)">📶</button><button id="drivesky" title="กลางวัน/แสงเย็น (N)">🌙</button><button id="drivemute" title="เสียง (M)">🔊</button><button id="drivecam" title="ระยะกล้อง (V)">🎥</button><button id="driveexit" title="ออกจากโหมดขับ (Esc)">ออก</button></div>
-    <div class="keys"><b>รถ</b> W/↑ เร่ง · S/↓ เบรก/ถอย · A D เลี้ยว · Space เบรกมือ (ดริฟต์) · H แตร · R ซ่อม/ตั้งรถ<br><b>F</b> ลงรถ / ขึ้นรถ (คันไหนก็ได้ที่ยืนใกล้ ๆ)<br><b>เดิน</b> W A S D · Shift วิ่ง · Space กระโดด · R เรียกรถมาหา<br><b>กล้อง</b> คลิกแล้วเลื่อนเมาส์มองรอบ (Esc ปล่อยเมาส์) · ล้อเมาส์/V ระยะ · C มองหลัง · P ดูความลื่น</div>
+    <div class="top"><button id="drivefull" title="เต็มจอ">${icon('full')}</button><button id="driveperf" title="ความลื่นของภาพ (P)">📶</button><button id="drivesky" title="กลางวัน/แสงเย็น (N)">🌙</button><button id="drivemute" title="เสียง (M)">🔊</button><button id="drivecam" title="ระยะกล้อง (V)">🎥</button><button id="driveexit" title="ออกจากโหมดขับ (Esc)">ออก</button></div>
+    <div class="keys"><b>รถ</b> W/↑ เร่ง · S/↓ เบรก/ถอย · A D เลี้ยว · Space เบรกมือ (ดริฟต์) · E แตร · R ซ่อม/ตั้งรถ<br><b>F</b> ลงรถ / ขึ้นรถ (คันไหนก็ได้ที่ยืนใกล้ ๆ)<br><b>เดิน</b> W A S D · Shift วิ่ง · Space กระโดด · E ต่อย · Q เตะ · R เรียกรถมาหา<br><b>กล้อง</b> คลิกแล้วเลื่อนเมาส์มองรอบ (Esc ปล่อยเมาส์) · ล้อเมาส์/V ระยะ · C มองหลัง · P ดูความลื่น</div>
     <div class="perf"></div>
     <div class="tip"></div>
     <div class="rush"></div>
-    <div class="pads"><button data-a="reset" class="small call"></button><button data-k="left">◀</button><button data-k="right">▶</button><span></span><button data-k="run" class="small foot">วิ่ง</button><button data-k="hand" class="small"><i class="car">เบรกมือ</i><i class="foot">กระโดด</i></button><button data-a="door" class="small"><i class="car">ลงรถ</i><i class="foot">ขึ้นรถ</i></button><button data-k="down"><i class="car">เบรก</i><i class="foot">ถอย</i></button><button data-k="up"><i class="car">เร่ง</i><i class="foot">เดิน</i></button></div>`
+    <div class="stick"><div class="base"><i></i><i></i><i></i><i></i><b></b></div></div>
+    <div class="acts">
+      <div class="car row"><button data-a="reset" class="call">${icon('fix')}ซ่อมรถ</button><button data-k="hand">${icon('hand')}เบรกมือ</button><button data-k="horn">${icon('horn')}แตร</button><button data-a="door">${icon('car')}ลงรถ</button></div>
+      <div class="car pedals"><button data-pedal="down" class="brake"><b>เบรก</b><small>ถอย</small></button><button data-pedal="up" class="gas"><b>เร่ง</b></button></div>
+      <div class="foot blows"><button data-a="car" class="get">${icon('car')}<span>ขึ้นรถ</span></button><button data-a="kick">${icon('kick')}เตะ</button><button data-a="punch">${icon('fist')}ต่อย</button><button data-k="hand">${icon('jump')}กระโดด</button></div>
+    </div>`
   document.body.append(hud)
   const speedEl = hud.querySelector('.speed b'),
     gearEl = hud.querySelector('.speed i'),
@@ -320,24 +390,139 @@ scene.add(headLamp, headLamp.target)
     perfEl = hud.querySelector('.perf'),
     radar = hud.querySelector('#radar'),
     rctx = radar.getContext('2d')
-  for (const b of hud.querySelectorAll('[data-k]')) {
-    const k = b.dataset.k
-    b.onpointerdown = (e) => {
-      keys.add(k)
-      b.setPointerCapture(e.pointerId)
-    }
-    b.onpointerup = b.onpointercancel = () => keys.delete(k)
-  }
-  hud.querySelector('[data-a="door"]').onclick = () => door()
   // on a phone there are no keys to name in the hints, but buttons
   const touch = matchMedia('(pointer: coarse)').matches,
-    callEl = hud.querySelector('[data-a="reset"]')
+    callEl = hud.querySelector('[data-a="reset"]'),
+    getEl = hud.querySelector('[data-a="car"]')
+  // ---- the phone's controls, as in the racing games: a lever under the left thumb (it steers, and on foot you walk with
+  // it: a little way out you walk, all the way out you run), the pedals under the right one, on foot jump, punch and kick
+  const stick = { x: 0, y: 0, turn: 0, id: null, n: 0 } // x: to the right, y: up, together 1 at most; n counts the pushes
+  const zone = hud.querySelector('.stick'),
+    base = zone.querySelector('.base'),
+    knob = base.querySelector('b'),
+    pedals = hud.querySelector('.pedals'),
+    feet = new Map() // finger -> the pedal it is on
+  {
+    const REACH = 46 // how far the knob goes (px)
+    let cx = 0,
+      cy = 0
+    const draw = () => (knob.style.transform = `translate(${(stick.x * REACH).toFixed(1)}px,${(-stick.y * REACH).toFixed(1)}px)`)
+    const push = (e) => {
+      let dx = (e.clientX - cx) / REACH,
+        dy = (cy - e.clientY) / REACH,
+        far = hypot(dx, dy)
+      if (far > 1.5) {
+        // a thumb that wandered off takes the lever with it, so that the way back is never long
+        cx += dx * (1 - 1.5 / far) * REACH
+        cy -= dy * (1 - 1.5 / far) * REACH
+        dx *= 1.5 / far
+        dy *= 1.5 / far
+        far = 1.5
+        carry()
+      }
+      // the wheel: finer near the middle
+      const side = clamp((Math.abs(dx) - 0.07) / 0.93, 0, 1)
+      stick.turn = Math.sign(dx) * side ** 1.35
+      stick.x = dx / max(1, far)
+      stick.y = dy / max(1, far)
+      draw()
+    }
+    const rest = { x: 0, y: 0 },
+      carry = () => (base.style.transform = `translate(${(cx - rest.x).toFixed(1)}px,${(cy - rest.y).toFixed(1)}px)`)
+    zone.onpointerdown = (e) => {
+      if (stick.id !== null) return
+      zone.setPointerCapture(e.pointerId)
+      base.style.transform = ''
+      const r = base.getBoundingClientRect()
+      rest.x = r.left + r.width / 2
+      rest.y = r.top + r.height / 2
+      // it comes to the thumb, wherever that lands
+      cx = max(e.clientX, 40)
+      cy = min(e.clientY, innerHeight - 34)
+      stick.id = e.pointerId
+      stick.n++
+      carry()
+      zone.classList.add('on')
+      push(e)
+    }
+    zone.onpointermove = (e) => e.pointerId === stick.id && push(e)
+    const up = (e) => {
+      if (e && e.pointerId !== stick.id) return
+      Object.assign(stick, { x: 0, y: 0, turn: 0, id: null })
+      zone.classList.remove('on')
+      base.style.transform = ''
+      draw()
+    }
+    zone.onpointerup = zone.onpointercancel = zone.onlostpointercapture = up
+    // the pedals: a thumb may slide from one to the other without being lifted
+    let boxes = []
+    const step = (e) => {
+      let best = null,
+        near = Infinity
+      for (const [b, r] of boxes) {
+        const d = hypot(max(r.left - e.clientX, 0, e.clientX - r.right), max(r.top - e.clientY, 0, e.clientY - r.bottom))
+        if (d < near) [best, near] = [b, d]
+      }
+      if (feet.get(e.pointerId) === best) return
+      feet.set(e.pointerId, best)
+      press()
+    }
+    const press = () => {
+      const down = new Set(feet.values())
+      for (const b of pedals.children) {
+        b.classList.toggle('on', down.has(b))
+        down.has(b) ? keys.add(b.dataset.pedal) : keys.delete(b.dataset.pedal)
+      }
+    }
+    pedals.onpointerdown = (e) => {
+      pedals.setPointerCapture(e.pointerId)
+      boxes = [...pedals.children].map((b) => [b, b.getBoundingClientRect()])
+      step(e)
+    }
+    pedals.onpointermove = (e) => feet.has(e.pointerId) && step(e)
+    pedals.onpointerup = pedals.onpointercancel = pedals.onlostpointercapture = (e) => feet.delete(e.pointerId) && press()
+    // the other buttons: held ones, and those that do something at once
+    for (const b of hud.querySelectorAll('[data-k], [data-a]')) {
+      const { k, a } = b.dataset
+      b.onpointerdown = (e) => {
+        b.setPointerCapture(e.pointerId)
+        b.classList.add('on')
+        if (k) keys.add(k)
+        else if (a === 'punch' || a === 'kick') fight(a)
+      }
+      b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => {
+        b.classList.remove('on')
+        if (k) keys.delete(k)
+      }
+    }
+    letGoAll = () => {
+      up()
+      feet.clear()
+      press()
+      for (const b of hud.querySelectorAll('.acts .on')) b.classList.remove('on')
+      keys.clear()
+    }
+    hud.addEventListener('contextmenu', (e) => e.preventDefault())
+  }
+  hud.querySelector('[data-a="door"]').onclick = () => door()
   callEl.onclick = () => reset()
+  // near a vehicle you get in; with none about you call your own
+  getEl.onclick = () => (getEl.dataset.does === 'call' ? reset() : door())
   $('#driveexit').onclick = () => leave()
   $('#drivemute').onclick = () => setMute(!muted)
   $('#drivecam').onclick = () => cycleCam()
   $('#drivesky').onclick = () => light(!dusk)
   $('#driveperf').onclick = () => showPerf()
+  // the whole screen for the game, where a phone's browser allows it (in a frame of our own page: fit.js)
+  const page = (() => {
+    try {
+      return top.document.documentElement ? top.document : document
+    } catch {
+      return document
+    }
+  })()
+  if (!touch || !page.fullscreenEnabled) $('#drivefull').remove()
+  else $('#drivefull').onclick = () => (page.fullscreenElement ? page.exitFullscreen() : page.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => {})
   setMute(muted)
   const btn = document.createElement('button')
   btn.id = 'drive'
@@ -625,6 +810,10 @@ scene.add(headLamp, headLamp.target)
       } catch {}
   })
   for (const t of ['pointercancel', 'lostpointercapture']) capture(t, () => (look.drag = null))
+  // and its buttons are your fist and your foot
+  document.addEventListener('mousedown', (e) => {
+    if (drive && look.locked && e.button !== 1) fight(e.button ? 'kick' : 'punch')
+  })
   document.addEventListener('mousemove', (e) => {
     if (drive && look.locked) turnView(clamp(e.movementX, -160, 160), clamp(e.movementY, -160, 160), 0.0026)
   })
@@ -655,26 +844,33 @@ scene.add(headLamp, headLamp.target)
       }
       if (e.repeat && !KEYMAP[e.code]) return
       if (e.code === 'KeyF' || e.code === 'Enter') door()
+      else if (e.code === 'KeyE' && drive.mode === 'foot') fight('punch')
+      else if (e.code === 'KeyQ') fight('kick')
       else if (e.code === 'KeyV') cycleCam()
       else if (e.code === 'KeyM') setMute(!muted)
       else if (e.code === 'KeyN') light(!dusk)
       else if (e.code === 'KeyR') reset()
       else if (e.code === 'KeyP') showPerf()
       else if (e.code === 'Slash' || e.key === '?') keysEl.classList.toggle('show')
-      const k = KEYMAP[e.code]
+      const k = e.code === 'KeyE' && drive.mode === 'car' ? 'horn' : KEYMAP[e.code]
       if (k) {
         keys.add(k)
+        taps.add(k)
         e.preventDefault()
       }
     },
     true,
   )
-  addEventListener('keyup', (e) => KEYMAP[e.code] && keys.delete(KEYMAP[e.code]))
-  addEventListener('blur', () => keys.clear())
+  addEventListener('keyup', (e) => {
+    const k = e.code === 'KeyE' ? 'horn' : KEYMAP[e.code]
+    if (k) keys.delete(k)
+  })
+  addEventListener('blur', () => letGoAll())
 
   // ---- physics: fixed small steps (smooth at any frame rate), drawn between the last two steps ----
   const STEP = 1 / 120
-  const GEARS = [0.3, 0.5, 0.72, 0.95, 1.2], // a car's gears: the top speed of each
+  const GEARS = [0.3, 0.5, 0.72, 0.95, 1.2, 1.9], // a car's gears: the top speed of each (the last one only to roll along in)
+    PULLS = 4, // the highest one it pulls in
     PULL = [0.36, 0.27, 0.2, 0.15, 0.115], // and its pull at peak torque (u/s²)
     BRAKE = 0.45,
     REV_MAX = 0.24
@@ -765,8 +961,10 @@ scene.add(headLamp, headLamp.target)
         pz = z + fz * u + fx * w,
         canals = a !== 0 || b === 0
       if (!solid(px, pz, canals, c.g, up)) continue
-      if (solid(c.x + cos(oldH) * u + sin(oldH) * w, c.z - sin(oldH) * u + cos(oldH) * w, true, c.g, up)) continue
-      return [px, pz]
+      const ox = c.x + cos(oldH) * u + sin(oldH) * w,
+        oz = c.z - sin(oldH) * u + cos(oldH) * w
+      if (solid(ox, oz, true, c.g, up)) continue
+      return [px, pz, ox, oz]
     }
     return null
   }
@@ -837,24 +1035,37 @@ scene.add(headLamp, headLamp.target)
   function carStep(c, dt) {
     const spec = c.unit.kind,
       inCar = drive.mode === 'car' && !drive.stop,
-      // a broken engine pulls less, and in the end not at all
+      // a broken engine pulls less and less, but it always takes you on (out of a corner, or to the side of the road)
       sick = clamp((c.unit.damage - 0.3) / 0.35, 0, 1),
-      up = keys.has('up') && inCar && sick < 1,
+      up = keys.has('up') && inCar,
       down = (keys.has('down') && inCar) || (drive.mode === 'car' && !!drive.stop),
       hand = keys.has('hand') || drive.mode !== 'car',
-      gearTop = spec.top / GEARS.at(-1)
+      gearTop = spec.top / GEARS[PULLS]
     let fx = cos(c.h),
       fz = -sin(c.h),
       lx = -sin(c.h),
       lz = -cos(c.h)
     let vF = c.vx * fx + c.vz * fz,
       vL = c.vx * lx + c.vz * lz
-    // gearbox: change up near the red line, down when the revs fall; a short cut in drive while it shifts
-    const frac = clamp(vF / (GEARS[c.gear] * gearTop), 0, 1)
-    if (frac > 0.94 && c.gear < GEARS.length - 1 && up) {
-      c.gear++
-      c.shift = 0.16
-    } else if (c.gear > 0 && vF < GEARS[c.gear - 1] * gearTop * 0.62) c.gear--
+    // gearbox, an automatic one: with your foot down it changes up near the red line, with a short cut in drive while it
+    // shifts. Off the pedal it goes up through the gears until the engine only hums; foot down again, and it drops back
+    const frac = clamp(vF / (GEARS[c.gear] * gearTop), 0, 1),
+      lower = (share) => c.gear > 0 && vF < GEARS[c.gear - 1] * gearTop * share
+    if (up) {
+      c.easy = 0
+      if (frac > 0.94 && c.gear < PULLS) {
+        c.gear++
+        c.shift = 0.16
+      } else if (c.gear > PULLS || lower(0.62)) do c.gear--
+      while (lower(0.86))
+    } else {
+      c.easy = (c.easy || 0) + dt
+      if (c.easy > 0.45 && !down && c.gear < GEARS.length - 1 && vF > GEARS[c.gear + 1] * gearTop * 0.2) {
+        c.gear++
+        c.easy = 0.2
+      }
+      while (c.gear > 0 && vF < GEARS[c.gear] * gearTop * 0.13) c.gear--
+    }
     c.shift -= dt
     const f = clamp(vF / (GEARS[c.gear] * gearTop), 0, 1)
     c.rpm += ((vF < -0.01 ? 900 + (-vF / REV_MAX) * 4000 : max(up ? 2300 * (1 - f) : 0, 850 + f * 6150)) - c.rpm) * min(1, dt * 12)
@@ -894,7 +1105,8 @@ scene.add(headLamp, headLamp.target)
     c.accel = (v - vF) / dt
     vF = v
     // steering: quick at low speed, less lock as you go faster, back to centre on its own
-    const want = inCar ? (keys.has('left') ? 1 : 0) - (keys.has('right') ? 1 : 0) : 0,
+    // (the lever on a phone turns the wheel as far as it is pushed)
+    const want = inCar ? clamp((keys.has('left') ? 1 : 0) - (keys.has('right') ? 1 : 0) - stick.turn, -1, 1) : 0,
       lock = (spec.thin ? 0.5 : 0.62) / (1 + Math.abs(vF) * (spec.thin ? 5 : 1.8)),
       rate = want ? 2.6 : 4.5
     c.steer += clamp(want * lock - c.steer, -rate * dt, rate * dt)
@@ -924,12 +1136,25 @@ scene.add(headLamp, headLamp.target)
     c.lat = vF * c.r
     c.slip = Math.abs(vL) + (c.braking && Math.abs(vF) > 0.3 ? 0.09 : 0) + (sliding ? 0.06 : 0)
     // move, unless a corner would end up in a building, a parapet or a canal: then it is pushed off there and
-    // slides on along it
-    const nx = c.x + c.vx * dt,
-      nz = c.z + c.vz * dt,
-      hit = vF || vL || c.r ? blocked(c, nx, nz, c.h, oldH) : null
-    if (hit) {
-      const n = normalAt(hit[0], hit[1], c.g, aloft(c)) || [-Math.sign(vF || 1) * fx, -Math.sign(vF || 1) * fz],
+    // slides on along it (where two walls meet, off the one and then off the other)
+    let tx = c.x + c.vx * dt,
+      tz = c.z + c.vz * dt
+    for (let k = 0; vF || vL || c.r; k++) {
+      const hit = blocked(c, tx, tz, c.h, oldH)
+      if (!hit) {
+        c.x = tx
+        c.z = tz
+        break
+      }
+      c.h = oldH
+      if (k > 3) {
+        // wedged: it stands, whatever the engine does
+        c.vx *= 0.3
+        c.vz *= 0.3
+        c.r *= 0.3
+        break
+      }
+      const n = wallAt(hit[2], hit[3], hit[0], hit[1], c.g, aloft(c)),
         hard = strike(c, null, { nx: n[0], nz: n[1], px: hit[0], pz: hit[1] })
       if (hard > 0.03) {
         felt(c, hard, { nx: n[0], nz: n[1] })
@@ -939,16 +1164,8 @@ scene.add(headLamp, headLamp.target)
         }
         if (spec.thin && hard > 0.16) thrown(c, hard)
       } else c.r *= 0.6
-      c.h = oldH
-      const sx = c.x + c.vx * dt + n[0] * 0.0004,
-        sz = c.z + c.vz * dt + n[1] * 0.0004
-      if (!blocked(c, sx, sz, oldH, oldH)) {
-        c.x = sx
-        c.z = sz
-      }
-    } else {
-      c.x = nx
-      c.z = nz
+      tx = c.x + c.vx * dt + n[0] * 0.0004
+      tz = c.z + c.vz * dt + n[1] * 0.0004
     }
     const post = aloft(c) ? null : stakeHit(c)
     if (post) felt(c, rammed(c, post), post)
@@ -994,9 +1211,11 @@ scene.add(headLamp, headLamp.target)
     RUN = 0.155,
     FOOT = 0.011 // how wide you are
   function newWalker(x, z, y, h) {
-    return { x, z, y, h, v: 0, phase: 0, deck: deckUnder(x, z, y), air: 0, vy: 0, turn: 0, auto: null, prev: null }
+    return { x, z, y, h, v: 0, phase: 0, deck: deckUnder(x, z, y), air: 0, vy: 0, turn: 0, auto: null, prev: null, blow: null }
   }
   const wrap = (a) => atan2(sin(a), cos(a))
+  // how fast you go for how far the lever is pushed: up to two thirds of the way a walk, then into a run
+  const pace = (push) => (push < 0.14 ? 0 : push < 0.68 ? WALK * (0.4 + (0.6 * push) / 0.68) : mix(WALK, RUN, clamp((push - 0.68) / 0.24, 0, 1)))
   function footStep(p, dt, camYaw) {
     const act = drive.act
     if (act && act.stage !== 'go') return
@@ -1014,9 +1233,19 @@ scene.add(headLamp, headLamp.target)
     } else {
       const ix = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0),
         iy = (keys.has('up') ? 1 : 0) - (keys.has('down') ? 1 : 0)
-      mx = cos(camYaw) * iy + sin(camYaw) * ix
-      mz = -sin(camYaw) * iy + cos(camYaw) * ix
-      want = ix || iy ? (keys.has('run') ? RUN : WALK) : 0
+      want = ix || iy ? (keys.has('run') ? RUN : WALK) : pace(hypot(stick.x, stick.y))
+      mx = cos(camYaw) * (iy + stick.y) + sin(camYaw) * (ix + stick.x)
+      mz = -sin(camYaw) * (iy + stick.y) + cos(camYaw) * (ix + stick.x)
+      if (p.blow) {
+        // striking: hardly a step, but round to whoever is in front, and up to them
+        const { at, t, hit } = p.blow,
+          there = at && [at.x - p.x, at.z - p.z],
+          far = at && hypot(...there)
+        if (at && t < hit && far > 1e-4) {
+          ;[mx, mz] = there
+          want = far > 0.024 ? 0.08 : 0.004
+        } else want *= 0.3
+      }
     }
     const l = hypot(mx, mz)
     p.turn = 0
@@ -1129,7 +1358,7 @@ scene.add(headLamp, headLamp.target)
     o.position.set(x, groundY(x, z, p.y) + p.air + Math.abs(cos(p.phase)) * amp * 0.0036, z)
     o.rotation.set(0, h, 0)
     me.sit = 0
-    if (p.air > 0) {
+    if (p.air > 0 && !p.blow) {
       me.swing += (0.55 - me.swing) * min(1, dt * 14)
       me.lift += (0.8 - me.lift) * min(1, dt * 14)
     } else {
@@ -1137,9 +1366,133 @@ scene.add(headLamp, headLamp.target)
       me.swing = sin(p.phase) * amp + (p.v < 0.004 ? sin(time * 1.4) * 0.025 : 0)
       me.lift = cos(p.phase) * amp
     }
-    me.pitch += (-0.03 * (p.v / WALK > 0.3) - 0.17 * k - me.pitch) * min(1, dt * 8)
+    // (into a punch you lean forward, from a kick back)
+    const blow = p.blow
+    me.blow = blow ? blow.pose + min(0.999, blow.t / blow.long) : 0
+    me.pitch += ((blow ? (blow.t > blow.long * 0.7 ? 0 : blow.name === 'kick' ? 0.13 : -0.13) : -0.03 * (p.v / WALK > 0.3) - 0.17 * k) - me.pitch) * min(1, dt * (blow ? 16 : 8))
     me.lean += (clamp(-p.turn * p.v * 0.28, -0.16, 0.16) - me.lean) * min(1, dt * 7)
   }
+  // ---- fists and feet: E / ต่อย, Q / เตะ. Whoever stands in front of you staggers, and falls at the third punch or the
+  // first kick; metal gets a dent, a motorcycle goes over ----
+  // long: how long it takes, hit: when it lands, reach: how far from you
+  const BLOWS = { punch: { long: 0.42, hit: 0.16, reach: 0.034 }, kick: { long: 0.62, hit: 0.24, reach: 0.041 } }
+  let fist = 2
+  function fight(name) {
+    const d = drive,
+      p = d?.walker
+    if (!p || d.mode !== 'foot' || d.act || me.knock) return
+    // one after the other
+    if (p.blow) return void (p.blow.next = p.blow.t > p.blow.hit * 0.8 ? name : null)
+    if (name === 'punch') fist = 3 - fist
+    // round to the nearest one in front of you
+    let at = null,
+      best = 0.062
+    for (const u of people) {
+      if (u.knock && !u.knock.reel) continue
+      const { x, z } = u.o.position,
+        dx = x - p.x,
+        dz = z - p.z,
+        l = hypot(dx, dz) || 1,
+        ahead = (dx * cos(p.h) - dz * sin(p.h)) / l
+      if (ahead > 0.15 && l * (1.6 - 0.6 * ahead) < best) [at, best] = [u.o.position, l * (1.6 - 0.6 * ahead)]
+    }
+    p.blow = { ...BLOWS[name], name, pose: name === 'kick' ? 3 : fist, t: 0, at, done: false, next: null }
+    swish(name === 'kick' ? 0.5 : 0.35)
+  }
+  function striking(p, dt) {
+    const b = p.blow
+    b.t += dt
+    if (!b.done && b.t >= b.hit) {
+      b.done = true
+      if (land(p, b)) buzz(18)
+    }
+    if (b.t < b.long * (b.next ? 0.8 : 1)) return
+    p.blow = null
+    if (b.next) fight(b.next)
+  }
+  // it lands: on people first, or else on what stands there. True: it hit something
+  function land(p, { name, reach }) {
+    const fx = cos(p.h),
+      fz = -sin(p.h),
+      kick = name === 'kick'
+    let hit = false
+    for (const u of people) {
+      if (u.knock && !u.knock.reel) continue
+      const { x, y, z } = u.o.position,
+        dx = x - p.x,
+        dz = z - p.z,
+        l = hypot(dx, dz) || 1
+      if (l > reach || (dx * fx + dz * fz) / l < (kick ? 0.45 : 0.6)) continue
+      hit = true
+      u.hurt = time - (u.hurtAt || -9) < 5 ? (u.hurt || 0) + 1 : 1
+      u.hurtAt = time
+      const down = kick || p.air > 0 || u.hurt > 2,
+        sp = (kick ? 0.2 : 0.13) + p.v * 0.6
+      // face to face with you, or struck from behind: on its face then
+      const from = cos(u.o.rotation.y) * fx - sin(u.o.rotation.y) * fz > 0.3
+      u.knock = down
+        ? { t0: time, x, y, z, vx: fx * sp, vz: fz * sp, a: from ? atan2(-fz, fx) : atan2(fz, -fx), lie: 1.7 + Math.random() * 0.8, hop: 0.012, dive: from }
+        : { t0: time, x, y, z, vx: fx * 0.075, vz: fz * 0.075, a: atan2(fz, -fx), lie: 0.5, hop: 0, reel: true }
+      if (down) u.hurt = 0
+      alarm(u, p)
+      if (!kick) break
+    }
+    if (hit) {
+      thump(kick ? 0.5 : 0.35)
+      jolt(kick ? 0.09 : 0.05, fx, fz)
+      return true
+    }
+    // a vehicle: where the fist or the foot meets it
+    const boxes = [drive.body, ...loose, ...parkedNear.filter((q) => q.b && !q.hit).map((q) => q.b), ...traffic.filter((q) => !q.free).map(boxOfCar)]
+    for (let r = 0.008; r < reach - 0.004; r += 0.003) {
+      const x = p.x + fx * r,
+        z = p.z + fz * r
+      for (const b of boxes) {
+        if (!b.unit.visible || Math.abs(b.g - p.y) > 0.07) continue
+        const dx = x - b.x,
+          dz = z - b.z,
+          c = cos(b.h),
+          s = sin(b.h)
+        if (Math.abs(dx * c - dz * s) > b.long || Math.abs(dx * s + dz * c) > b.wide) continue
+        batter(b, x, z, fx, fz, kick)
+        return true
+      }
+      if (stakeNear(x, z, 0.004) || buildingAt(x, z)) {
+        thump(kick ? 0.3 : 0.2)
+        return true
+      }
+    }
+    return false
+  }
+  function batter(b, x, z, fx, fz, kick) {
+    const { unit, q } = b,
+      place = parkedNear.find((k) => k.b === b)
+    if (kick && unit.kind.name === 'bike' && !b.down) {
+      // over it goes, and whoever sat on it
+      const f = q ? setFree(q) : place ? unpark(place) : b
+      loose.add(f === drive.body ? null : f)
+      loose.delete(null)
+      f.vx += fx * 0.07
+      f.vz += fz * 0.07
+      thrown(f, 0.12)
+      crunch(0.1)
+      return
+    }
+    dent(b, x, z, fx, fz, kick ? 0.032 : 0.012)
+    if (kick) shatter(x, b.g + 0.02, z, 0.05, unit)
+    kick ? crunch(0.09) : thump(0.4)
+    // its driver stops and leans on the horn
+    if (q) {
+      q.halt = time + 1.6
+      toot(0)
+    }
+  }
+  // people who see it run off
+  function alarm(u, p) {
+    for (const s of strollers) if (s.q && (s.u === u || hypot(s.u.o.position.x - p.x, s.u.o.position.z - p.z) < 0.24)) s.scared = time + 5 + Math.random() * 3
+  }
+  // a light tremble in your hand, on phones that can
+  const buzz = (ms) => touch && !muted && navigator.vibrate?.(ms)
 
   // ---- F: getting in and out. You walk to the driver's door (on the right, as in Thailand), it opens, you sit
   // down, it shuts; and the other way round. Any vehicle will do: your own, one you have left somewhere, or one from
@@ -1208,7 +1561,8 @@ scene.add(headLamp, headLamp.target)
       right = dx * sin(b.h) + dz * cos(b.h) > 0,
       side = b.unit.kind.name === 'bike' ? sideOf(b, right ? 1 : -1) : sideOf(b)
     if (!side) return tip('ประตูติด เปิดไม่ได้', 1600)
-    d.act = { way: 'in', stage: 'go', t: 0, b, q: b.q || b.c || null, side: Math.sign(side), far: Math.abs(side) }
+    w.blow = null
+    d.act = { way: 'in', stage: 'go', t: 0, push: stick.n, b, q: b.q || b.c || null, side: Math.sign(side), far: Math.abs(side) }
   }
   // out of the car: it stands still now
   function stepOut() {
@@ -1355,7 +1709,8 @@ scene.add(headLamp, headLamp.target)
       low = k.thin ? -0.002 : k.high > 1.7 ? -0.008 : -0.012
     if (a.way === 'in' && a.stage === 'go') {
       if (a.q) a.q.halt = time + 0.3 // the driver sees you coming and stops
-      if (a.t > 0.35 && ['up', 'down', 'left', 'right'].some((q) => keys.has(q))) return void (d.act = p.auto = null)
+      // (a lever that was already pushed when you pressed the button does not count)
+      if (a.t > 0.35 && (['up', 'down', 'left', 'right'].some((q) => keys.has(q)) || (stick.n !== a.push && hypot(stick.x, stick.y) > 0.4))) return void (d.act = p.auto = null)
       // round the vehicle, not through it
       const c = cos(live.h), s = sin(live.h),
         dx = p.x - live.x, dz = p.z - live.z,
@@ -1470,6 +1825,7 @@ scene.add(headLamp, headLamp.target)
     if (now - lastBump < 0.09) return
     lastBump = now
     v > 0.07 ? crunch(v) : bump(v)
+    if (v > 0.05) buzz(min(70, 12 + v * 120))
   }
 
   // ---- getting in and out, starting and leaving ----
@@ -1582,6 +1938,7 @@ scene.add(headLamp, headLamp.target)
       camY: null,
       reach: null,
       slope: 0,
+      tilt: 0,
       fov: 60,
       acc: 0,
       last: 0,
@@ -1668,6 +2025,7 @@ scene.add(headLamp, headLamp.target)
     crowd.use(false)
     signFaces.visible = false
     signFaces.count = 0
+    hush()
     audio?.ctx.suspend()
     document.body.classList.remove('driving')
     tip('', 0)
@@ -1806,7 +2164,8 @@ scene.add(headLamp, headLamp.target)
       atmosphere()
     }
     d.frame++
-    d.horn = keys.has('horn') && d.mode === 'car'
+    d.horn = (keys.has('horn') || taps.has('horn')) && d.mode === 'car'
+    taps.clear()
     if (d.frame % 3 === 1) nearTraffic(d.mode === 'foot' ? d.walker : { x: d.body.x, z: d.body.z, y: d.body.g })
     nearPeople(d.mode === 'foot' ? { x: d.walker.x, z: d.walker.z, g: d.walker.y } : d.body)
     if (d.frame % 3 === 2) parkedAround(d.mode === 'foot' ? d.walker.x : d.body.x, d.mode === 'foot' ? d.walker.z : d.body.z)
@@ -1819,6 +2178,7 @@ scene.add(headLamp, headLamp.target)
       if (keys.has('hand') && !d.jumped && !d.act && !me.knock && !d.walker.air) d.walker.vy = 0.078
     }
     d.jumped = keys.has('hand')
+    if (d.walker?.blow) me.knock ? (d.walker.blow = null) : striking(d.walker, frameDt)
     d.acc += frameDt
     let n = 0
     while (d.acc >= STEP && n < 40) {
@@ -1853,8 +2213,9 @@ scene.add(headLamp, headLamp.target)
       fz = -sin(h),
       half = spec.long * 0.62
     d.slope += (atan2(groundY(x + fx * half, z + fz * half, c.g, c.road) - groundY(x - fx * half, z - fz * half, c.g, c.road), 2 * half) - d.slope) * ease(16)
+    d.tilt += (tiltAt(x, z, h)[1] - d.tilt) * ease(16)
     unit.o.position.set(x, c.y, z)
-    unit.o.rotation.set(0, h, d.slope, 'YXZ')
+    unit.o.rotation.set(d.tilt, h, d.slope, 'YXZ')
     // (nobody on it: the motorcycle leans on its stand)
     unit.lean = c.lean + (spec.name === 'bike' && !unit.rider && !c.down ? 0.17 : 0)
     unit.pitch = c.pitch
@@ -1895,20 +2256,27 @@ scene.add(headLamp, headLamp.target)
       if (beat !== d.beat && w.v > 0.02 && !w.air) footfall(w.v)
       d.beat = beat
       if (d.frame % 8 === 0) {
-        const it = d.act || me.knock ? null : within(w),
-          text = !it ? '' : it.b !== c ? (touch ? 'แตะปุ่ม “ขึ้นรถ” เพื่อขึ้น' : 'กด F ขึ้น') + NAMES[it.b.unit.kind.name] : unit.damage > 0.62 ? `รถพังแล้ว · ${touch ? 'แตะ “เรียกรถ”' : 'กด R'} เรียกรถคันใหม่ หรือหาคันอื่น` : touch ? 'แตะปุ่ม “ขึ้นรถ” ได้เลย' : 'กด F เพื่อขึ้นรถ'
+        const it = (d.it = d.act || me.knock ? null : within(w)),
+          text = !it ? '' : it.b !== c ? (touch ? 'แตะปุ่ม “ขึ้นรถ” เพื่อขึ้น' : 'กด F ขึ้น') + NAMES[it.b.unit.kind.name] : unit.damage > 0.62 ? `รถพังหนัก · ${touch ? 'แตะ “เรียกรถ”' : 'กด R'} เรียกรถคันใหม่ หรือหาคันอื่น` : touch ? 'แตะปุ่ม “ขึ้นรถ” ได้เลย' : 'กด F เพื่อขึ้นรถ'
         if (text !== d.close) tip((d.close = text), 0)
       }
     } else if (d.close) d.close = tip('', 0) || ''
     if (!foot && unit.damage > 0.62 && !d.told) {
       d.told = true
-      tip(touch ? 'เครื่องพังแล้ว · แตะ “ซ่อมรถ” หรือลงไปหารถคันใหม่' : 'เครื่องพังแล้ว · กด R ซ่อมรถ หรือ F ลงไปหารถคันใหม่', 6000)
+      tip(touch ? 'รถพังหนัก เร่งได้แค่ช้าๆ · แตะ “ซ่อมรถ” หรือลงไปหารถคันใหม่' : 'รถพังหนัก เร่งได้แค่ช้าๆ · กด R ซ่อมรถ หรือ F ลงไปหารถคันใหม่', 6000)
     } else if (unit.damage < 0.3) d.told = false
     if (touch && d.frame % 8 === 0) {
-      const call = foot ? (hypot(d.walker.x - c.x, d.walker.z - c.z) > 0.8 || unit.damage > 0.62 ? 'เรียกรถ' : '') : unit.damage > 0.25 ? 'ซ่อมรถ' : ''
-      if (call !== d.call) {
-        callEl.textContent = d.call = call
-        callEl.classList.toggle('show', !!call)
+      const fix = !foot && unit.damage > 0.25
+      if (fix !== d.fix) callEl.classList.toggle('show', (d.fix = fix))
+      if (foot) {
+        const b = d.it?.b,
+          own = b && (b === c || b.unit === unit),
+          does = d.act?.stage === 'go' ? 'stop' : b && !(own && unit.damage > 0.62) ? 'door' : unit.damage > 0.62 || hypot(d.walker.x - c.x, d.walker.z - c.z) > 0.8 ? 'call' : 'far'
+        if (does !== getEl.dataset.does) {
+          getEl.dataset.does = does
+          getEl.lastElementChild.textContent = { stop: 'ยกเลิก', call: 'เรียกรถ' }[does] || 'ขึ้นรถ'
+          getEl.classList.toggle('near', does !== 'far')
+        }
       }
     }
     runAway(frameDt)
@@ -2045,7 +2413,7 @@ scene.add(headLamp, headLamp.target)
     view.z = pz
     view.yaw = PI / 2 - yaw
     // sound
-    sound(c.rpm, foot ? 0 : c.load, foot ? 0 : c.slip, speed, d.horn, !foot && !d.act && unit.damage < 0.65)
+    sound(c, foot, !foot && !d.act, speed, d.horn)
     // HUD: written only when a value changes, and the numbers at most a dozen times a second (each write makes the
     // page redo part of its layout)
     const kmh = Math.round(speed * MPU * 3.6),

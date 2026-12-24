@@ -77,7 +77,7 @@ function kind(name, o) {
     if (i >= k.most) return null
     const u = {
       kind: k, o: new T.Object3D(), visible: true, paint: new T.Color(color), trim, wear,
-      roll: 0, steer: 0, pitch: 0, lean: 0, swing: 0, lift: 0, sit: 0, door: 0, rider: true,
+      roll: 0, steer: 0, pitch: 0, lean: 0, swing: 0, lift: 0, sit: 0, blow: 0, door: 0, rider: true,
       brake: false, back: false, signal: 0, dentRow: -1, dents: 0, damage: 0,
     }
     u.o.scale.setScalar(k.scale)
@@ -99,7 +99,8 @@ function writeLooks(p, u, i) {
   p.b[i * 4 + 2] = u.trim
 }
 // a person knocked over by your car, or diving out of its way: thrown along and down, lies a moment, gets
-// up and walks back onto its way (u.knock = { t0, x, y, z, vx, vz, a, lie, dive } set by the drive mode)
+// up and walks back onto its way (u.knock = { t0, x, y, z, vx, vz, a, lie, dive } set by the drive mode).
+// reel: only staggers back a step or two and stays on its feet (a punch)
 function knockPose(u) {
   const k = u.knock,
     o = u.o,
@@ -116,13 +117,19 @@ function knockPose(u) {
     x = k.x + k.vx * slide,
     z = k.z + k.vz * slide,
     PSc = o.scale.x
+  // (on a slope or a ramp the ground goes along)
+  k.g = groundY(x, z, k.g ?? k.y)
   let tilt = 0,
     px = x,
     pz = z,
-    py = k.y,
+    py = k.g,
     a = k.a,
     swing = 0
-  if (e < k.lie) {
+  if (k.reel && e < k.lie + 0.6) {
+    const f = e < k.lie ? sin(PI * Math.sqrt(e / k.lie)) : 0
+    tilt = 0.5 * f
+    swing = 0.55 * f
+  } else if (e < k.lie) {
     // thrown: a hop, falling flat (backwards when hit, face first when diving), limbs flailing at first
     const f = min(1, e / (k.dive ? 0.3 : 0.38))
     tilt = (k.dive ? -1 : 1) * (PI / 2) * f * f * (3 - 2 * f)
@@ -139,7 +146,7 @@ function knockPose(u) {
       g = f * f * (3 - 2 * f)
     px = mix(x, rx, g)
     pz = mix(z, rz, g)
-    py = mix(k.y, ry, g)
+    py = groundY(px, pz, mix(k.g, ry, g))
     if (hypot(rx - x, rz - z) > 0.01) a = atan2(-(rz - z), rx - x)
     swing = sin(time * 8) * 0.57
   }
@@ -192,15 +199,14 @@ function person(bag) {
 // pulls, axles: the wheelbase, roll: the radius of a wheel; seat: where its driver gets in (along, to the right)
 const LEN = 0.24 * CS // a metre of a vehicle, on the board
 const vehicle = (name, long, wide, o) => kind(name, { far: FAR[name], near: MODEL[name], scale: CS, long: long * LEN, wide: wide * LEN, close: 60, away: 160, car: true, ...o, axles: o.axles * LEN, roll: o.roll * LEN, seat: o.seat.map((v) => v * LEN) })
-// tone: how high its engine sings
 const sedans = vehicle('sedan', 2.24, 0.88, { most: 1100, top: 1.2, pull: 1, axles: 2.64, roll: 0.31, seat: [0.1, 1.35], high: 1.47 }),
-  pickups = vehicle('pickup', 2.6, 0.94, { tone: 0.86, most: 850, heavy: 1.5, top: 1.1, pull: 0.92, axles: 3.12, roll: 0.38, seat: [0.35, 1.42], high: 1.78 }),
-  vans = vehicle('van', 2.6, 0.95, { tone: 0.8, most: 260, heavy: 1.9, top: 1, pull: 0.8, axles: 3, roll: 0.33, seat: [1.1, 1.45], high: 2.23 }),
-  songthaews = vehicle('songthaew', 2.42, 0.89, { tone: 0.86, most: 480, heavy: 1.5, top: 0.85, pull: 0.72, axles: 2.92, roll: 0.34, seat: [0.5, 1.4], high: 2.12, open: true }),
-  tuktuks = vehicle('tuktuk', 1.65, 0.68, { tone: 1.3, most: 420, heavy: 0.7, top: 0.58, pull: 0.62, axles: 1.93, roll: 0.27, seat: [0.75, 1.2], high: 1.8, open: true }),
-  trucks = vehicle('truck', 3.12, 1.1, { tone: 0.62, most: 130, heavy: 4, top: 0.72, pull: 0.45, axles: 4.1, roll: 0.42, seat: [2.3, 1.6], high: 2.75 }),
-  bikes = vehicle('bike', 0.92, 0.34, { tone: 1.9, most: 1900, heavy: 0.2, top: 0.95, pull: 1.1, axles: 1.24, roll: 0.29, seat: [-0.15, 0.62], high: 1.75, thin: true, close: 130, away: 260 }),
-  salengs = vehicle('saleng', 0.94, 0.78, { tone: 1.65, most: 330, heavy: 0.38, top: 0.36, pull: 0.45, axles: 1.24, roll: 0.29, seat: [-0.15, 1.05], high: 1.98, thin: true, close: 30, away: 60 })
+  pickups = vehicle('pickup', 2.6, 0.94, { most: 850, heavy: 1.5, top: 1.1, pull: 0.92, axles: 3.12, roll: 0.38, seat: [0.35, 1.42], high: 1.78 }),
+  vans = vehicle('van', 2.6, 0.95, { most: 260, heavy: 1.9, top: 1, pull: 0.8, axles: 3, roll: 0.33, seat: [1.1, 1.45], high: 2.23 }),
+  songthaews = vehicle('songthaew', 2.42, 0.89, { most: 480, heavy: 1.5, top: 0.85, pull: 0.72, axles: 2.92, roll: 0.34, seat: [0.5, 1.4], high: 2.12, open: true }),
+  tuktuks = vehicle('tuktuk', 1.65, 0.68, { most: 420, heavy: 0.7, top: 0.58, pull: 0.62, axles: 1.93, roll: 0.27, seat: [0.75, 1.2], high: 1.8, open: true }),
+  trucks = vehicle('truck', 3.12, 1.1, { most: 130, heavy: 4, top: 0.72, pull: 0.45, axles: 4.1, roll: 0.42, seat: [2.3, 1.6], high: 2.75 }),
+  bikes = vehicle('bike', 0.92, 0.34, { most: 1900, heavy: 0.2, top: 0.95, pull: 1.1, axles: 1.24, roll: 0.29, seat: [-0.15, 0.62], high: 1.75, thin: true, close: 130, away: 260 }),
+  salengs = vehicle('saleng', 0.94, 0.78, { most: 330, heavy: 0.38, top: 0.36, pull: 0.45, axles: 1.24, roll: 0.29, seat: [-0.15, 1.05], high: 1.98, thin: true, close: 30, away: 60 })
 // the paint of cars as you meet them on Thai roads: white, silver, grey and black first of all
 const CARS = [0xf1f1ee, 0xf1f1ee, 0xf1f1ee, 0xe6e4dc, 0xb9bdc1, 0xb9bdc1, 0xa9adb1, 0x7c8186, 0x55595e, 0x17191c, 0x17191c, 0x24272c, 0x8c1f1d, 0xb3261e, 0x1f3f77, 0x2b5f8f, 0x8a7a62, 0x4a3b30],
   // body and canopy of the songthaews and tuk-tuks, cab and box of the lorries
@@ -469,7 +475,7 @@ function placeCar(c) {
       y1 = up(f) + roadY(x1 + sx, z1 + sz),
       y0 = up(b) + roadY(x0 + sx, z0 + sz)
     o.position.set((x0 + x1) / 2 + sx, 0.151 * LV + (y0 + y1) / 2, (z0 + z1) / 2 + sz)
-    o.rotation.set(0, c.way - c.turn, run > 0.02 ? atan2(y1 - y0, run) : 0)
+    o.rotation.set(tiltAt(o.position.x, o.position.z, c.way - c.turn)[1], c.way - c.turn, run > 0.02 ? atan2(y1 - y0, run) : 0)
     // its wheels roll and steer, a motorcycle leans into the bend, a car rolls a little on its springs
     const h = c.way - c.turn,
       yaw = c.lastH === undefined || dtDrive <= 0 ? 0 : sin(h - c.lastH) / dtDrive,
@@ -1137,11 +1143,22 @@ if (REAL) for (const [, i] of named) if (town.roadClass[i] === 'minor') roadLabe
 const projected = new T.Vector3()
 // earlier labels win; a label that would cover one already placed stays hidden
 // the title card, search box, buttons and bottom bar: no label goes under them
-const UI_BOXES = ['main', '#search', '#mapui', 'nav', '#stop', '#layers', '#shotbar']
+const UI_BOXES = 'main, #search, #mapui, nav, #stop, #layers, #shotbar'
+const DRIVE_BOXES = '#radar, #drivehud .place, #drivehud .tip, #drivehud .top, #drivehud .acts button, #drivehud .base'
+const boxesOf = (els) => {
+  const list = []
+  for (const el of els) {
+    // fixed elements have no offsetParent: a hidden one simply has an empty box
+    const r = el.getBoundingClientRect()
+    if (r.width && r.height && !(drive && getComputedStyle(el).opacity === '0')) list.push([r.left - 4, r.top - 4, r.right + 4, r.bottom + 4])
+  }
+  return list
+}
 // while driving: the landmarks, and the places close by. Looked up a few times a second (there are thousands of
-// labels), and the menus are away, so there is nothing to measure on the page
+// labels), and so are the instruments, which labels stay clear of
 let nearby = null,
-  nearbyAt = -Infinity
+  nearbyAt = -Infinity,
+  instruments = []
 function labelsAround() {
   if (!drive) {
     nearby = null
@@ -1151,6 +1168,7 @@ function labelsAround() {
     const { x, z } = chase.position,
       before = nearby || labels
     nearbyAt = performance.now()
+    instruments = boxesOf(document.querySelectorAll(DRIVE_BOXES))
     nearby = labels.filter((lb) => lb.cat !== 'road' && (lb.cat === 'landmark' || (Math.abs(lb.p.x - x) < 7 && Math.abs(lb.p.z - z) < 7)))
     const now = new Set(nearby)
     for (const lb of before)
@@ -1162,16 +1180,9 @@ function labelsAround() {
   return nearby
 }
 function placeLabels() {
-  const taken = [],
+  const list = labelsAround(),
+    taken = drive ? [...instruments] : boxesOf(document.querySelectorAll(UI_BOXES)),
     zoomNow = view.zoom
-  if (!drive) for (const sel of UI_BOXES) {
-    const el = document.querySelector(sel)
-    // fixed elements have no offsetParent: a hidden one simply has an empty box
-    if (!el) continue
-    const r = el.getBoundingClientRect()
-    if (r.width && r.height) taken.push([r.left - 4, r.top - 4, r.right + 4, r.bottom + 4])
-  }
-  const list = labelsAround()
   for (const lb of list) {
     const { el, p, minor } = lb
     let on = zoomNow >= lb.minZoom && !off.has(lb.cat) && !(minor && document.body.classList.contains('clean') && lb.cat !== 'landmark')

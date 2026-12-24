@@ -1,7 +1,8 @@
 // ---- people along the shops: they stroll up and down the pavement, or stand about at the kerb and talk ----
 // Like the parked motorcycles (parked.js) they are thrown with the shops' own dice and always belong to the same stretch
 // of pavement, most of them near the markets. A pool of figures follows you about and plays those nearest to you.
-// They keep to the pavement; hit one and it falls like anyone else (hitPeople), walk into one and it stops or turns round
+// They keep to the pavement; hit one and it falls like anyone else (hitPeople), walk into one and it stops or turns round,
+// strike one and those who see it run (s.scared: until when)
 const STROLL = { pool: 90, reach: 4, density: [0.19, 0.045, 0.08], stands: 0.3, stride: (2 * PI) / (0.108 * sin(0.5)) }
 const strolls = new Map() // cell -> [{ x, z, ri, n, side, stands, h, id }]
 const strollers = [] // { u: the figure, q: whom it plays (null: nobody now), m, w, h: how far along, how far out, heading }
@@ -71,7 +72,7 @@ function playStroll(s, q) {
   u.trim = of(scarf ? SCARVES : TROUSERS, 4)
   u.wear = (scarf ? WEAR.scarf | WEAR.skirt : woman ? WEAR.hair | (dice(q.id, 3, 5) < 0.35 ? WEAR.skirt : 0) : dice(q.id, 3, 5) < 0.14 ? WEAR.cap : 0) | (dice(q.id, 3, 6) < 0.25 ? WEAR.bag : 0)
   q.by = s
-  Object.assign(s, { q, wait: 0, gone: dice(q.id, 3, 7), amp: 0, y: null })
+  Object.assign(s, { q, wait: 0, gone: dice(q.id, 3, 7), amp: 0, y: null, scared: 0, haste: 1 })
   if (!q.stands) {
     s.m = (dice(q.id, 3, 8) * 2 * q.len + time * q.v) % (2 * q.len)
     s.w = s.h = null
@@ -111,11 +112,19 @@ function stroll(dt) {
   strollers.forEach((s, i) => {
     const { u, q } = s
     if (!q) return
+    const alarmed = you && s.scared > time && !u.knock
     if (q.stands) {
       u.o.position.set(q.x, q.y, q.z)
-      u.o.rotation.set(0, q.h + sin(time * 0.5 + q.id) * 0.14, 0)
+      u.o.rotation.set(0, alarmed ? atan2(q.z - you.z, you.x - q.x) : q.h + sin(time * 0.5 + q.id) * 0.14, 0)
       return
     }
+    // away from you, as fast as they can
+    if (alarmed && !s.fled) {
+      const { x, z } = u.o.position
+      if ((you.x - x) * cos(s.h || 0) - (you.z - z) * sin(s.h || 0) > 0) s.m = 2 * q.len - s.m
+    }
+    s.fled = !!alarmed
+    s.haste += ((alarmed ? 3 : 1) - s.haste) * min(1, dt * 5)
     const dir = s.m < q.len ? 1 : -1,
       off = q.side * q.mid - dir * q.apart, // (on the left of whoever comes the other way)
       [x, z, a] = roads[q.ri].at(q.a + (dir > 0 ? s.m : 2 * q.len - s.m), (s.w ??= off)),
@@ -131,20 +140,23 @@ function stroll(dt) {
         ahead = dx * cos(s.h) - dz * sin(s.h)
       if (ahead > 0 && ahead < 0.038 && Math.abs(dx * sin(s.h) + dz * cos(s.h)) < 0.016) {
         go = 0
-        if ((s.wait += dt) > 1.2) {
+        if ((s.wait += dt * s.haste) > 1.2) {
           s.wait = 0
           s.m = 2 * q.len - s.m
         }
       } else s.wait = 0
     }
-    s.m = (s.m + q.v * go * dt) % (2 * q.len)
-    s.gone += q.v * go * dt
-    s.amp += ((go > 0.3 ? 0.5 : 0) - s.amp) * min(1, dt * 8)
+    // (running, the steps are longer as well as quicker)
+    const run = clamp((s.haste - 1) / 2, 0, 1)
+    s.m = (s.m + q.v * s.haste * go * dt) % (2 * q.len)
+    s.gone += (q.v * s.haste * go * dt) / (1 + 0.55 * run)
+    s.amp += ((go > 0.3 ? 0.5 + 0.35 * run : 0) - s.amp) * min(1, dt * 8)
     if (s.y === null || (drive.frame + i) % 6 === 0) s.y = floorAt(x, z)
     const f = s.gone * STROLL.stride
     u.o.position.set(x, s.y + 0.016 * PS * Math.abs(sin(f)) * s.amp * 2, z)
     u.o.rotation.set(0, s.h, 0)
     u.swing = sin(f) * s.amp
     u.lift = cos(f) * s.amp
+    u.pitch = -0.13 * run
   })
 }

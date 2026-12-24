@@ -211,8 +211,9 @@ function path(points) {
 const S = town.detail ?? 1,
   REAL = !!town.realScale,
   RS = REAL ? 0.2 : S < 1 ? 0.62 : 1,
-  // ground-layer heights (roads, water) and small street furniture shrink on a true-scale plan
-  LV = REAL ? 0.1 : 1,
+  // ground-layer heights (roads, water) and small street furniture shrink on a true-scale plan: the asphalt lies
+  // 12 cm above the grass
+  LV = REAL ? 0.02 : 1,
   BS = REAL ? 0.12 : max(S, 0.6),
   Q = REAL ? 0.2 : 1
 // road widths: [kerb to kerb, asphalt]. A full OSM network (S <= 0.35) needs narrower streets
@@ -345,17 +346,9 @@ const TR = town.terrain
 const terrainY = TR
   ? TR.metres.map((m) => max(0, m - TR.base) / TR.metresPerUnit)
   : null
+// (on a real terrain exactly what is drawn: the triangles of its mesh, or the board where that dips under it)
 function hillAt(x, z) {
-  if (TR) {
-    const gx = clamp((x + W / 2) / TR.step, 0, TR.cols - 1.001),
-      gz = clamp((z + D / 2) / TR.step, 0, TR.rows - 1.001)
-    const i = Math.floor(gx),
-      j = Math.floor(gz),
-      fx = gx - i,
-      fz = gz - j,
-      at = (a, b) => terrainY[b * TR.cols + a]
-    return mix(mix(at(i, j), at(i + 1, j), fx), mix(at(i, j + 1), at(i + 1, j + 1), fx), fz)
-  }
+  if (TR) return max(0, meshAt(x, z))
   let y = 0
   for (const { at, r, h } of hills) {
     const q = ((x - at[0]) / r[0]) ** 2 + ((z - at[1]) / r[1]) ** 2
@@ -527,8 +520,7 @@ function closest(x, z, segments) {
   }
   return at
 }
-// a flat band along a route; on terrain it is cut into short pitched pieces that follow the ground
-// the terrain mesh's own height (same triangles as the PlaneGeometry), so ribbons lie exactly on it
+// the terrain mesh's own height (same triangles as the PlaneGeometry)
 function meshAt(x, z) {
   if (!TR) return 0
   const gx = clamp((x + W / 2) / TR.step, 0, TR.cols - 1.001),
@@ -563,22 +555,9 @@ function ribbon(route, width, height, color, o = {}) {
     right = typeof o.right === 'function' ? o.right : () => o.right ?? width / 2,
     { kind = KIND.plain, half = 0, gap = () => 9, stops = [], from = 0 } = o
   if (!parts.length) return
-  // the points along the middle: every bend; on a hill every few metres; and where the lines change
-  const steep = (x, z) => TR && roadBase(x, z) > 0,
-    list = [{ n: 0, bend: true }]
-  for (const p of parts) {
-    const n = TR ? Math.max(1, Math.ceil(p.l / 0.25)) : 1
-    for (let k = 1; k <= n; k++) list.push({ n: k === n ? p.end : p.start + (p.l * k) / n, bend: k === n })
-  }
-  for (const q of list) [q.x, q.z] = route.at(q.n)
-  for (const q of list) q.high = steep(q.x, q.z)
-  let since = 0
-  const kept = list.filter((q, i) => {
-    if (q.bend || q.high || list[i - 1].high || list[i + 1]?.high || q.n - since >= 1) {
-      since = q.n
-      return true
-    }
-  })
+  // the points along the middle: every bend, one every unit, and where the lines change
+  const kept = [{ n: 0 }]
+  for (const p of parts) for (let k = 1, n = max(1, Math.round(p.l)); k <= n; k++) kept.push({ n: k === n ? p.end : p.start + (p.l * k) / n })
   for (const { n, mark } of stops) if (n - from > 0.001 && n - from < L - 0.001) kept.push({ n: n - from, mark, stop: true })
   kept.sort((p, q) => p.n - q.n || (p.stop ? 1 : 0) - (q.stop ? 1 : 0))
   // (stops come in pairs where the marking changes: the first still belongs to the stretch before it)
@@ -586,7 +565,7 @@ function ribbon(route, width, height, color, o = {}) {
   const pts = []
   for (const q of kept) {
     if (q.mark !== undefined) mark = q.mark
-    const [x, z] = q.x === undefined ? route.at(q.n) : [q.x, q.z]
+    const [x, z] = route.at(q.n)
     pts.push({ x, z, n: q.n, mark })
   }
   const closed = hypot(pts[0].x - pts.at(-1).x, pts[0].z - pts.at(-1).z) < 1e-3 && pts.length > 2
@@ -603,28 +582,25 @@ function ribbon(route, width, height, color, o = {}) {
   const layer = ribbonLayers.get(height),
     { pos, col, rd } = layer,
     c = new T.Color(color),
-    base = pos.length / 3
-  const put = (x, y, z, across, along, near, what) => {
-    pos.push(x, y, z)
-    col.push(c.r, c.g, c.b)
-    rd.push(across, along, near, what + half)
+    flat = [], // the corners before they are laid on the ground: [x, z, across, along, near, what]
+    fans = [],
+    strips = []
+  const put = (...v) => {
+    v[5] += half
+    return flat.push(v) - 1
   }
-  // every layer of a road (kerb, asphalt) gets the same level cross-section per centre point, so the
-  // layers keep their order on slopes instead of the wider kerb poking through the asphalt
-  const lv = pts.map(({ x, z }) => roadBase(x, z))
   // a round end or join: a circle that spans both edges, without lines on it
   // (of a canal: how far from the middle, so that its wall goes round the bend; the ends are open)
   const canal = kind === KIND.water
-  const fan = (x, z, y, rr, n, open) => {
-    const c0 = pos.length / 3,
-      N = rr < 0.13 ? 10 : 16,
+  const fan = (x, z, rr, n, open) => {
+    const N = rr < 0.13 ? 10 : 16,
       what = canal && open ? kind + KIND.zebra : kind,
-      far = canal ? gap(n) : 9
-    put(x, y, z, canal ? 0 : 9, canal ? n : 0, far, what)
+      far = canal ? gap(n) : 9,
+      c0 = put(x, z, canal ? 0 : 9, canal ? n : 0, far, what)
     for (let t = 0; t <= N; t++) {
       const an = (t / N) * 2 * PI
-      put(x + cos(an) * rr, y, z + sin(an) * rr, canal ? rr : 9, canal ? n : 0, far, what)
-      if (t) layer.fans.push(c0, c0 + t + 1, c0 + t)
+      put(x + cos(an) * rr, z + sin(an) * rr, canal ? rr : 9, canal ? n : 0, far, what)
+      if (t) fans.push(c0, c0 + t + 1, c0 + t)
     }
   }
   const joins = []
@@ -646,36 +622,124 @@ function ribbon(route, width, height, color, o = {}) {
     // (a carriageway that is cut short by its twin still counts from edge to edge, see surface.js)
     for (const sd of [-1, 1]) {
       const h = sd > 0 ? r : left
-      put(x + sd * mx * k * h, lv[i] + height, z + sd * mz * k * h, sd > 0 && r < half && !canal ? half : sd * h, n + from, far, kind + mark)
+      put(x + sd * mx * k * h, z + sd * mz * k * h, sd > 0 && r < half && !canal ? half : sd * h, n + from, far, kind + mark)
     }
-    if (i) {
-      const v = base + i * 2
-      layer.idx.push(v - 2, v, v - 1, v - 1, v, v + 1)
-    }
+    if (i) strips.push(i * 2 - 2, i * 2, i * 2 - 1, i * 2 - 1, i * 2, i * 2 + 1)
   }
   // round joins at bends, and round ends so a road meets the road it joins without a square notch
   const round = (i) => {
     const m = nrm[Math.min(i, nrm.length - 1)],
       r = right(pts[i].n + from),
       shift = (r - left) / 2
-    fan(pts[i].x + m[0] * shift, pts[i].z + m[1] * shift, lv[i] + height - 0.0005, (left + r) / 2, pts[i].n + from, pts[i].mark || i === 0 || i === pts.length - 1)
+    fan(pts[i].x + m[0] * shift, pts[i].z + m[1] * shift, (left + r) / 2, pts[i].n + from, pts[i].mark || i === 0 || i === pts.length - 1)
   }
   for (const i of joins) if (i > 0 && i < pts.length - 1) round(i)
-  if (closed) return
-  for (const i of [0, pts.length - 1]) round(i)
+  if (!closed) for (const i of [0, pts.length - 1]) round(i)
+  // and all of it down on the ground, corners that belong together only once
+  const seen = new Map(),
+    corner = (v, y) => {
+      if (v.id !== undefined) return v.id
+      // (the ones made by a cut come up once for each side of it)
+      const key = v.cut && `${Math.round(v[0] * 1e5)},${Math.round(v[1] * 1e5)},${Math.round(v[2] * 1e4)},${Math.round(v[3] * 1e3)},${v[5]}`
+      v.id = key ? seen.get(key) : undefined
+      if (v.id !== undefined) return v.id
+      v.id = pos.length / 3
+      if (key) seen.set(key, v.id)
+      pos.push(v[0], y + height, v[1])
+      col.push(c.r, c.g, c.b)
+      rd.push(v[2], v[3], v[4], v[5])
+      return v.id
+    }
+  for (const [list, out] of [[fans, layer.fans], [strips, layer.idx]])
+    for (let i = 0; i < list.length; i += 3)
+      drape([flat[list[i]], flat[list[i + 1]], flat[list[i + 2]]], (poly, level) => {
+        const id = poly.map((v) => corner(v, level(v)))
+        for (let k = 2; k < id.length; k++) if (id[0] !== id[k - 1] && id[k - 1] !== id[k] && id[k] !== id[0]) out.push(id[0], id[k - 1], id[k])
+      })
 }
-// the level a road sits on at a centre point: the highest terrain within reach of its widest edge, plus a
-// clearance that fades in smoothly (no step at the foot of a hill), 0 on the flat board
-const ROAD_R = 0.3,
-  RING = [...Array(8)].map((_, i) => [cos((i * PI) / 4) * ROAD_R, sin((i * PI) / 4) * ROAD_R])
-function roadBase(x, z) {
-  if (!TR) return 0
-  let g = meshAt(x, z)
-  for (const [dx, dz] of RING) g = max(g, meshAt(x + dx, z + dz))
-  return g <= 0 ? 0 : g + 0.012 * smoothstep(clamp(g / 0.06, 0, 1))
+// lays a flat piece (corners [x, z, whatever else, which is carried along]) on the terrain: cut along the edges of
+// the triangles it covers, so that it lies on each of them exactly. out(corners, the height of one)
+function drape(poly, out) {
+  const FLAT = () => 0
+  if (!TR) return out(poly, FLAT)
+  const X = (v) => (v[0] + W / 2) / TR.step,
+    Z = (v) => (v[1] + D / 2) / TR.step,
+    span = (f, most) => {
+      let a = Infinity,
+        b = -Infinity
+      for (const v of poly) [a, b] = [min(a, f(v)), max(b, f(v))]
+      return [clamp(Math.floor(a + 1e-6), 0, most), clamp(Math.ceil(b - 1e-6) - 1, 0, most)]
+    },
+    [i0, i1] = span(X, TR.cols - 2),
+    [j0, j1] = span(Z, TR.rows - 2),
+    up = (i, j) => {
+      const y = terrainY[j * TR.cols + i]
+      return y > 0.02 ? y : -0.05
+    }
+  let hilly = false
+  for (let j = j0; j <= j1 + 1 && !hilly; j++) for (let i = i0; i <= i1 + 1 && !hilly; i++) hilly = up(i, j) > 0
+  if (!hilly) return out(poly, FLAT)
+  // the part of a piece where f is not below 0
+  const cut = (list, f) => {
+    const part = []
+    for (let k = 0; k < list.length; k++) {
+      const v = list[k],
+        w = list[(k + 1) % list.length],
+        fv = f(v),
+        fw = f(w)
+      if (fv >= 0) part.push(v)
+      if ((fv > 0 && fw < 0) || (fv < 0 && fw > 0)) {
+        const t = fv / (fv - fw),
+          m = v.map((q, n) => q + (w[n] - q) * t)
+        m.cut = true
+        part.push(m)
+      }
+    }
+    return part
+  }
+  const lay = (list, level) => list.length > 2 && out(list, level)
+  for (let i = i0; i <= i1; i++) {
+    let column = i > i0 ? cut(poly, (v) => X(v) - i) : poly
+    if (i < i1) column = cut(column, (v) => i + 1 - X(v))
+    for (let j = j0; j <= j1; j++) {
+      let cell = j > j0 ? cut(column, (v) => Z(v) - j) : column
+      if (j < j1) cell = cut(cell, (v) => j + 1 - Z(v))
+      if (cell.length < 3) continue
+      const A = up(i, j),
+        B = up(i, j + 1),
+        C = up(i + 1, j + 1),
+        E = up(i + 1, j)
+      if (max(A, B, C, E) <= 0) {
+        lay(cell, FLAT)
+        continue
+      }
+      for (const [far, a, b, c, level] of [
+        [(v) => i + j + 1 - X(v) - Z(v), A, B, E, (v) => A + (X(v) - i) * (E - A) + (Z(v) - j) * (B - A)],
+        [(v) => X(v) + Z(v) - i - j - 1, C, B, E, (v) => C + (i + 1 - X(v)) * (B - C) + (j + 1 - Z(v)) * (E - C)],
+      ]) {
+        const half = cut(cell, far)
+        if (half.length < 3) continue
+        if (min(a, b, c) >= 0) lay(half, level)
+        else if (max(a, b, c) <= 0) lay(half, FLAT)
+        else {
+          // the foot of a hill, where the board comes out from under it
+          lay(cut(half, level), level)
+          lay(cut(half, (v) => -level(v)), FLAT)
+        }
+      }
+    }
+  }
 }
-// the top of the road surface at a point (for markings and cars on hill roads)
-const roadY = (x, z) => (REAL && TR ? roadBase(x, z) : hillAt(x, z))
+// what a road lies on at a point (for markings, and for whatever drives and walks there)
+const roadY = hillAt
+// and how something that stands there, heading h, tilts with the ground: [along, across] (as rotation.z and .x)
+function tiltAt(x, z, h, half = 0.05) {
+  if (!TR) return [0, 0]
+  const c = cos(h),
+    s = sin(h),
+    rise = (dx, dz) => hillAt(x + dx, z + dz) - hillAt(x - dx, z - dz)
+  return [atan2(rise(c * half, -s * half), 2 * half), -atan2(rise(s * 0.02, c * 0.02), 0.04)]
+}
 function flushRibbons() {
   const heights = [...ribbonLayers.keys()].sort((p, q) => p - q)
   heights.forEach((h, k) => {
@@ -2010,9 +2074,25 @@ for (const g of town.grounds || []) {
   const shape = new T.Shape(g.points.map(([x, z]) => new T.Vector2(x, -z)))
   const geo = new T.ShapeGeometry(shape)
   geo.rotateX(-PI / 2)
-  const mesh = new T.Mesh(geo, new T.MeshLambertMaterial({ color }))
-  mesh.userData.flat = g.kind === 'track' ? 0.004 : g.kind === 'pitch' ? 0.005 : 0.002
-  mesh.position.y = hillAt(...g.points[0]) + mesh.userData.flat
+  const high = (g.kind === 'track' ? 0.03 : g.kind === 'pitch' ? 0.04 : 0.02) * LV,
+    { array } = geo.attributes.position,
+    at = [],
+    list = []
+  for (let i = 0; i < geo.index.count; i += 3)
+    drape([0, 1, 2].map((k) => [array[geo.index.array[i + k] * 3], array[geo.index.array[i + k] * 3 + 2]]), (poly, level) => {
+      const n = at.length / 3
+      for (const v of poly) at.push(v[0], level(v) + high, v[1])
+      for (let k = 2; k < poly.length; k++) list.push(n, n + k - 1, n + k)
+    })
+  geo.setAttribute('position', new T.Float32BufferAttribute(at, 3))
+  geo.setIndex(at.length > 196605 ? new T.Uint32BufferAttribute(list, 1) : list)
+  geo.deleteAttribute('uv')
+  geo.deleteAttribute('normal')
+  geo.computeVertexNormals()
+  // (painted one over the other like the layers of a road, and before those)
+  const mesh = new T.Mesh(geo, new T.MeshLambertMaterial({ color, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }))
+  mesh.renderOrder = high / LV
+  mesh.userData.flat = high
   mesh.receiveShadow = true
   scene.add(mesh)
   groundShapes.push(g.points)
