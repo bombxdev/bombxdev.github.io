@@ -78,6 +78,7 @@ function playStroll(s, q) {
     s.w = s.h = null
   }
   u.visible = true
+  u.kind.age = 99
   u.swing = u.lift = u.pitch = u.lean = 0
 }
 function noStroll(s) {

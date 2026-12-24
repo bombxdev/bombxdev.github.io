@@ -311,6 +311,7 @@ function thrown(b, hard) {
   u.trim = 0x2b3a55
   u.wear = 0
   u.visible = true
+  u.kind.age = 99
   u.o.rotation.order = 'XYZ'
   u.o.position.set(b.x, b.g, b.z)
   u.knock = { t0: time, x: b.x, y: b.g, z: b.z, vx: b.vx * 0.7 + (b.vx / sp) * hard * 0.5, vz: b.vz * 0.7 + (b.vz / sp) * hard * 0.5, a: atan2(b.vz, -b.vx), lie: 2.2 + Math.random() * 1.4, hop: min(0.06, 0.015 + hard * 0.09), dive: false }
@@ -372,6 +373,7 @@ function calm() {
 // vehicles you have taken from the traffic: { q, ln: the lane it came from, extra }; they go back when you are done
 const stolen = []
 function home({ q, ln, extra }) {
+  forget(q)
   heal(q.car)
   Object.assign(q, { free: null, wreck: false, hit: 0, v: 0, turn: 0, pass: 0, stuck: 0, lastH: undefined })
   if (extra) {
@@ -380,6 +382,7 @@ function home({ q, ln, extra }) {
     return
   }
   q.ln = ln
+  q.d = clamp(q.d, 0.05, ln.L - 0.05)
   q.s = ln.home(q.d, q.wide)
   ln.cars.push(q)
   ln.cars.sort((a, b) => b.d - a.d)

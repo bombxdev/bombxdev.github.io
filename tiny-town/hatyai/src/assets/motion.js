@@ -240,7 +240,11 @@ const hideAt = town.landmarks
     return [...l.at, (max(pw, pd) * (l._k || 1)) / 2 + (l.inset ? 1.3 : 0.1)]
   })
 const hidden = (x, z) => hideAt.some(([u, v, r]) => hypot(x - u, z - v) < r)
-const busy = (ri) => town.roadClass?.[ri] !== 'minor'
+// the streets with city traffic: the bigger ones, and the bits of alley that lead on from the end of a one-way street
+const LINKS = new Set(town.links || []),
+  busy = (ri) => town.roadClass?.[ri] !== 'minor' || LINKS.has(ri),
+  // the ring of a roundabout
+  isRing = (ri) => roads[ri].length < 6 && hypot(roads[ri].at(0)[0] - roads[ri].at(roads[ri].length)[0], roads[ri].at(0)[1] - roads[ri].at(roads[ri].length)[1]) < 0.02
 // ---- traffic lights: each junction cluster alternates two phases (roads crossing at ~90 degrees)
 // each phase: green, amber, then a short all-red so the junction clears before the other phase goes
 const CYCLE = 18
@@ -295,6 +299,7 @@ const lanes = [],
   PULL_AWAY = 0.13, // units/s²: 1 unit is about 42 m, so this is brisk but calm
   EASE_OFF = 0.2,
   SLAM = 0.55
+let drivers = 0
 // most drivers like it steady, one in four is in a hurry (and overtakes)
 function driver(ln, car, d) {
   car.o.rotation.order = 'YXZ'
@@ -305,7 +310,17 @@ function driver(ln, car, d) {
       : name === 'tuktuk' || name === 'truck' ? 0.36 + Math.random() * 0.08
       : hurry ? 0.57 + Math.random() * 0.11
       : 0.41 + Math.random() * 0.12
-  return { ln, car, long, wide, d, s: ln ? ln.home(d, wide) : 0, v: min(v, 0.5), turn: 0, way: 0, pace: v, hurry, goal: 0, near: false, acc: 0, hit: 0, cross: 0, pass: 0, free: null }
+  return {
+    ln, car, long, wide, d, s: ln ? ln.home(d, wide) : 0, v: min(v, 0.5), turn: 0, way: 0, pace: v, hurry, goal: 0, near: false, acc: 0, hit: 0, cross: 0, pass: 0, free: null,
+    // (all of its fields from the start: that makes a lot of cars much quicker to work through)
+    fore: null, stuck: 0, brake: false, signal: 0, swerve: false, reverse: false, twist: false, held: 0, lastH: undefined, wreck: false,
+    // where it is going (ways.js)
+    plan: [], exit: null, gate: null, on: [], odo: 0, since: Infinity, asked: 0, ti: 0, tk: 0, knotsOf: null, shut: null, leaves: null, hop: -1, past: undefined, pastAt: 0, prev: null, offX: 0, offZ: 0,
+    // how often it needs a picture, and when it had the last one (see rhythm)
+    every: 1, then: 0, no: (drivers = (drivers + 7) % 24),
+    // what it thinks of you and of the others (traffic.js)
+    patience: null, passOf: null, jam: 0, toGo: 0, dodge: 0, dodgeAt: -9, crossAt: 0, halt: 0, honked: -9,
+  }
 }
 // thin: the strip along the left edge of the road, where motorcycles and salengs ride
 function lane(ri, road, side, dir = side, thin = false) {
@@ -320,13 +335,16 @@ function lane(ri, road, side, dir = side, thin = false) {
     .filter((s) => s.d > 0.05)
     .sort((p, q) => p.d - q.d)
   // clear: how far a motorcycle keeps from the kerb; more where others are parked there (parked.js)
-  const ln = { ri, road, side, dir, L, cars: [], stops, asphalt, up, thin, clear: 0.007 }
+  const ln = { ri, road, side, dir, L, cars: [], stops, asphalt, up, thin, clear: 0.007, mates: null, edge: null, id: 0, knots: [], starts: null, p: 0, zones: null, slow: null, dead: false, ready: false, every: 1, fed: null, blind: null, far: 0, home: null, room: null }
   // the middle of this lane, and how far left and right the middle of a car this wide can go and stay on the asphalt
   ln.home = (d, wide = 0.012) => {
-    const n = dir > 0 ? d : L - d
-    if (!thin) return dir * laneOf[ri](side, n)
-    const on = deck && n > deck.n0 && n < deck.n1
-    return wide + (on ? 0.007 - (dir > 0 ? deck.left(n) : deck.right(n)) : ln.clear - asphalt / 2)
+    const n = dir > 0 ? d : L - d,
+      mid = thin ? 0 : dir * laneOf[ri](side, n)
+    if (mid > 0 || !(thin || ln.edge)) return mid
+    // the cars keep to the right of the motorcycles at the edge
+    const on = deck && n > deck.n0 && n < deck.n1,
+      kerb = on ? 0.007 - (dir > 0 ? deck.left(n) : deck.right(n)) : (thin ? ln : ln.edge).clear - asphalt / 2
+    return thin ? kerb + wide : max(mid, kerb + 0.0294 + wide)
   }
   ln.room = (d, wide = 0.034) => {
     const n = dir > 0 ? d : L - d,
@@ -355,13 +373,15 @@ function follow(v, pace, gap = Infinity, lead = 0, rest = 0.045) {
   return PULL_AWAY * max(free - (want / max(gap, 0.004)) ** 2, -SLAM / PULL_AWAY)
 }
 // the red (or amber) light a car has to stop for: the distance to its stop line, or Infinity
-function redAhead({ ln, d, v }, time) {
+function redAhead(c, time) {
+  const { ln, d, v } = c
   for (const st of ln.stops) {
-    if (st.d < d - 0.06) continue
+    if (st.d < d - 0.06 || (c.past === st.cl && time < c.pastAt)) continue
     const light = lightOf(st.cl, st.phase, time),
       gap = st.d - d
     // too late to stop: go on through
-    if (light === 'G' || (v > 0.05 && v * v > 2 * 0.55 * max(gap, 0.001))) continue
+    if (v > 0.05 && v * v > 2 * 0.55 * max(gap, 0.001)) continue
+    if (light === 'G') continue
     return gap
   }
   return Infinity
@@ -386,22 +406,70 @@ function steer(c, dt) {
   }
   c.turn += clamp(want - c.turn, -k, k)
 }
+// how often does a street need a new picture? Every time where you would see it move, less often far away
+function pictures(road) {
+  const box = road.box || (road.box = boxOf(road))
+  if (focus) return nearFocus(box) ? 1 : TURNS // (and each car on it as often as it needs: see rhythm)
+  const { x, z, zoom } = view,
+    r = 170 / zoom
+  if (zoom > 1.5 && (box[0] > x + r || box[1] < x - r || box[2] > z + r || box[3] < z - r)) return 6
+  return zoom < 4 ? 4 : zoom < 10 ? 2 : 1
+}
+// the same for a car while you drive
+function rhythm({ car }) {
+  const { x, z } = car.o.position,
+    far = max(Math.abs(x - focus[0]), Math.abs(z - focus[1]))
+  return far < 9 ? 1 : far < 14 ? 2 : far < 20 ? 4 : far < 28 ? 6 : 24
+}
+const TURNS = 36, // every lane's turn comes at least that often
+  turns = Array.from({ length: TURNS }, () => [])
+let tick = 0,
+  // the streets near you, looked up again a few times a second, and whose turn it is at each picture
+  live = lanes,
+  liveAt = -99,
+  liveOn = null
+function survey() {
+  if (tick - liveAt < 12 && !focus === !liveOn && !(focus && hypot(focus[0] - liveOn[0], focus[1] - liveOn[1]) > 1)) return
+  liveAt = tick
+  liveOn = focus && [...focus]
+  live = []
+  for (const list of turns) list.length = 0
+  for (const ln of lanes) {
+    ln.every = pictures(ln.road)
+    if (ln.every === 1) live.push(ln)
+    for (let k = ln.id % ln.every; k < TURNS; k += ln.every) turns[k].push(ln)
+  }
+}
+// front to back: they nearly are already
+function inOrder(cars) {
+  for (let i = 1; i < cars.length; i++) {
+    const c = cars[i]
+    let k = i - 1
+    if (cars[k].d >= c.d) continue
+    for (; k >= 0 && cars[k].d < c.d; k--) cars[k + 1] = cars[k]
+    cars[k + 1] = c
+  }
+}
 function driveLanes(time, dt) {
   dtDrive = dt
+  tick++
+  survey()
+  prepare(focus ? 3 : 7)
   react?.(time, dt)
-  for (const ln of lanes) {
-    const { cars, L, road, dir } = ln
-    if (!cars.length || (focus && !nearFocus(road.box || (road.box = boxOf(road))))) continue
-    // front to back
-    for (let i = 1; i < cars.length; i++)
-      if (cars[i].d > cars[i - 1].d) {
-        cars.sort((p, q) => q.d - p.d)
-        break
-      }
+  comeIn(time)
+  for (const ln of turns[tick % TURNS]) {
+    const { cars, every, L, road, dir } = ln
+    if (!cars.length) continue
+    const each = !!focus && every === 1
+    inOrder(cars)
+    for (const m of ln.mates) m.p = 0
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i]
-      if (c.hop === time) continue // came from another piece of street in this very frame
-      c.stuck = c.v < 0.01 ? (c.stuck || 0) + dt : 0
+      c.fore = i ? cars[i - 1] : null
+      if (c.hop === time || (each && c.every > 1 && (tick + c.no) % c.every)) continue // (or came from another piece of street in this very frame)
+      const step = c.then > time ? dt : min(time - c.then, 0.4)
+      c.then = time
+      c.stuck = c.v < 0.01 ? (c.stuck || 0) + step : 0
       if (c.free) {
         // knocked out of its lane: it slides and spins on its own (bodies.js), here only where that puts it on the road
         const [n, off] = locate(road, c.free.x, c.free.z)
@@ -409,73 +477,91 @@ function driveLanes(time, dt) {
         c.s = dir * off
         c.turn = road.at(n)[2] + (dir > 0 ? 0 : PI) - c.free.h
         c.v = 0
+        if (c.exit || c.on?.length) forget(c)
         continue
       }
-      let acc = c.acc
-      if (!c.near) {
-        const lead = i ? cars[i - 1] : cars.length > 1 ? cars.at(-1) : null
-        acc = follow(c.v, c.pace, lead ? lead.d + (i ? 0 : L) - c.d - CARLEN : Infinity, lead?.v)
-        const red = redAhead(c, time)
-        if (red < 2) acc = min(acc, follow(c.v, c.pace, red + 0.045))
-        c.goal = ln.home(c.d, c.wide)
-        c.swerve = c.reverse = c.twist = false
-        c.signal = 0
-      }
+      const acc = min(c.near ? c.acc : cruise(c, i, time), wayAhead(c, time, step))
       c.brake = acc < -0.05 || c.v < 0.02
-      c.v = max(c.reverse ? -0.07 : c.v < 0 ? min(0, c.v + 0.3 * dt) : 0, c.v + acc * dt)
-      steer(c, dt)
-      c.d += c.v * cos(c.turn) * dt
-      c.s += c.v * sin(c.turn) * dt
+      c.v = max(c.reverse ? -0.07 : c.v < 0 ? min(0, c.v + 0.3 * step) : 0, c.v + acc * step)
+      steer(c, step)
+      c.d += c.v * cos(c.turn) * step
+      c.s += c.v * sin(c.turn) * step
+      if (c.offX || c.offZ) {
+        // (what is left over from a turn: see hop)
+        const less = Math.exp(-step * 3)
+        c.offX = Math.abs(c.offX) < 0.0005 ? 0 : c.offX * less
+        c.offZ = Math.abs(c.offZ) < 0.0005 ? 0 : c.offZ * less
+      }
     }
     for (let i = cars.length - 1; i >= 0; i--) {
       const c = cars[i]
-      if (c.d < 0) c.d = 0
-      if (c.d > L - 0.03) {
-        // the end of this piece: on along the next one (while driving), or back to the start, once there is room there
-        if (focus && goOn(c)) {
-          c.hop = time
-          placeCar(c)
+      if (c.then !== time) continue
+      if (!c.free && c.hop !== time) {
+        // the end of this piece, or the turn into another street; or the edge of the map
+        if (c.exit && c.d >= c.exit.at) hop(c, time)
+        else if (c.leaves === ln && c.d > L - 0.02) {
+          goOut(c, time)
           continue
-        }
-        if (c.d > L) {
-          if (focus && blockedAt(road.at(dir > 0 ? 0.1 : L - 0.1, dir * ln.home(0.1, c.wide)))) c.d = L
-          else {
-            c.d -= L
-            c.s = ln.home(c.d, c.wide)
-            c.turn = 0
-          }
-        }
+        } else if (c.stuck > 40 && towAway(c, time)) continue
       }
+      const p = c.car.o.position,
+        { x, z } = p
       placeCar(c)
+      // where the line beside the street jumps (on the outside of a sharp bend) the car does not: it catches up
+      const dx = p.x - x,
+        dz = p.z - z,
+        far = hypot(dx, dz),
+        most = Math.abs(c.v) * (each ? c.every : every) * dt * 1.7 + 0.003
+      if (far > most && far < 0.3 && !c.free) {
+        const back = most / far - 1
+        c.offX += dx * back
+        c.offZ += dz * back
+        p.x += dx * back
+        p.z += dz * back
+      }
+      c.every = focus ? rhythm(c) : 1
     }
   }
 }
-// set in traffic.js: is something standing here; drive on along the next piece of street; put the extra cars away
-let blockedAt = null,
-  goOn = null,
-  sendHome = null
+// set in traffic.js: put the extra cars away
+let sendHome = null
+// where that is on the map: [x, z, the way the lane goes there]. close: set on its front and its back wheels, so that it
+// swings round a bend
+const FORE = [0, 0, 0],
+  AFT = [0, 0, 0]
+function spot(ln, d, s, close, out) {
+  const { road, dir, L } = ln,
+    m = dir > 0 ? d : L - d
+  if (!close) {
+    road.ride(m, dir * s, out)
+    if (dir < 0) out[2] += PI
+    return out
+  }
+  road.ride(m + dir * 0.05, dir * s, FORE)
+  road.ride(m - dir * 0.05, dir * s, AFT)
+  out[0] = (FORE[0] + AFT[0]) / 2
+  out[1] = (FORE[1] + AFT[1]) / 2
+  out[2] = atan2(AFT[1] - FORE[1], FORE[0] - AFT[0])
+  return out
+}
+const isClose = ({ position: p }) => !!focus && Math.abs(p.x - focus[0]) < 9 && Math.abs(p.z - focus[1]) < 9,
+  HERE = [0, 0, 0]
 function placeCar(c) {
   const { ln, car, d } = c,
-    { road, dir, L, up } = ln,
+    { dir, L, up } = ln,
     o = car.o,
-    m = clamp(dir > 0 ? d : L - d, 0, L)
+    m = dir > 0 ? d : L - d
   car.brake = c.brake
   car.signal = c.signal
   if (c.free) return void (car.visible = true)
-  if (focus && Math.abs(o.position.x - focus[0]) < 9 && Math.abs(o.position.z - focus[1]) < 9) {
-    // close to you: set on its front and its back wheels, so it swings round a bend and tilts on a slope
-    const f = clamp(m + dir * 0.05, 0, L),
-      b = clamp(m - dir * 0.05, 0, L),
-      [x1, z1] = road.at(f),
-      [x0, z0] = road.at(b),
-      run = hypot(x1 - x0, z1 - z0)
-    if (run > 0.02) c.way = atan2(z0 - z1, x1 - x0)
-    const sx = sin(c.way) * c.s,
-      sz = cos(c.way) * c.s,
-      y1 = up(f) + roadY(x1 + sx, z1 + sz),
-      y0 = up(b) + roadY(x0 + sx, z0 + sz)
-    o.position.set((x0 + x1) / 2 + sx, 0.151 * LV + (y0 + y1) / 2, (z0 + z1) / 2 + sz)
-    o.rotation.set(tiltAt(o.position.x, o.position.z, c.way - c.turn)[1], c.way - c.turn, run > 0.02 ? atan2(y1 - y0, run) : 0)
+  if (isClose(o)) {
+    // (a road goes on straight past its ends: that is where it turns into the next one)
+    const [x, z, way] = spot(ln, d, c.s, true, HERE),
+      y1 = up(m + dir * 0.05) + roadY(FORE[0], FORE[1]),
+      y0 = up(m - dir * 0.05) + roadY(AFT[0], AFT[1])
+    c.way = way
+    o.position.set(x + (c.offX || 0), 0.151 * LV + (y0 + y1) / 2, z + (c.offZ || 0))
+    o.rotation.set(tiltAt(x, z, way - c.turn)[1], way - c.turn, atan2(y1 - y0, 0.1))
     // its wheels roll and steer, a motorcycle leans into the bend, a car rolls a little on its springs
     const h = c.way - c.turn,
       yaw = c.lastH === undefined || dtDrive <= 0 ? 0 : sin(h - c.lastH) / dtDrive,
@@ -486,12 +572,13 @@ function placeCar(c) {
     car.lean += ((car.kind.name === 'bike' ? clamp(-yaw * c.v * 4.2, -0.6, 0.6) : car.kind.thin ? 0 : clamp(yaw * c.v * 0.14, -0.05, 0.05)) - car.lean) * ease
     car.pitch += (clamp((c.acc || 0) * 0.05, -0.03, 0.03) - car.pitch) * ease
   } else {
-    const [x, z, a] = road.at(m, dir * c.s)
-    c.way = a + (dir === 1 ? 0 : PI)
-    o.position.set(x, 0.151 * LV + up(m) + roadY(x, z), z)
+    const [x, z, way] = spot(ln, d, c.s, false, HERE)
+    c.way = way
+    c.lastH = undefined
+    o.position.set(x + (c.offX || 0), 0.151 * LV + up(m) + roadY(x, z), z + (c.offZ || 0))
     o.rotation.set(0, c.way - c.turn, 0)
   }
-  car.visible = !hidden(o.position.x, o.position.z) && d > 0.05 && d < L - 0.05
+  car.visible = !hidden(o.position.x, o.position.z)
 }
 let dtDrive = 0
 // signal lamps: red, amber, green per pole, lit by the junction's phase
@@ -645,7 +732,7 @@ for (const [ri, road] of roads.entries()) {
     // OSM one-way ways run in their drawing direction: both lanes go the same way
     const one = town.roadOneway?.[ri]
     // two-way: traffic keeps left (Thailand), so the lane on the right of the drawing direction runs backwards
-    for (const side of [-1, 1]) lanes.push(lane(ri, road, side, one ? 1 : -side))
+    for (const side of one && asphalt < 0.2 ? [-1] : [-1, 1]) lanes.push(lane(ri, road, side, one ? 1 : -side))
     for (const side of one ? [-1] : [-1, 1]) lanes.push(lane(ri, road, side, one ? 1 : -side, true))
     continue
   }
@@ -669,13 +756,15 @@ for (const [ri, road] of roads.entries()) {
     }
   }
 }
-// the short pieces of the busy streets have no cars of their own, but the ones around you drive on through them
+// the shorter pieces of the busy streets start without cars, but the others drive on into them. The shortest ones, and
+// the smallest roundabouts, have no lanes: they are part of a junction (ways.js)
 if (REAL)
   for (const [ri, road] of roads.entries())
-    if (busy(ri) && road.length < 10 && road.length > 0.05) {
+    if (busy(ri) && road.length < 10 && road.length > (isRing(ri) ? 1.1 : 0.35)) {
       road.box ??= boxOf(road)
       const one = town.roadOneway?.[ri]
-      for (const side of [-1, 1]) lanes.push(lane(ri, road, side, one ? 1 : -side))
+      // (one carriageway of a narrow divided street has room for one car beside the motorcycles)
+      for (const side of one && roadW(ri)[1] < 0.2 ? [-1] : [-1, 1]) lanes.push(lane(ri, road, side, one ? 1 : -side))
       for (const side of one ? [-1] : [-1, 1]) lanes.push(lane(ri, road, side, one ? 1 : -side, true))
     }
 // the lanes that run the same way on the same piece of road, itself among them
@@ -686,6 +775,7 @@ if (REAL)
     if (!by.has(key)) by.set(key, [])
     by.get(key).push(ln)
     ln.mates = by.get(key)
+    if (ln.thin) for (const m of ln.mates) m.edge = ln
   }
 }
 const boats = kind('boat', {
@@ -1158,7 +1248,9 @@ const boxesOf = (els) => {
 // labels), and so are the instruments, which labels stay clear of
 let nearby = null,
   nearbyAt = -Infinity,
-  instruments = []
+  instruments = [],
+  lookedAt = '',
+  looks = 0
 function labelsAround() {
   if (!drive) {
     nearby = null
@@ -1168,7 +1260,13 @@ function labelsAround() {
     const { x, z } = chase.position,
       before = nearby || labels
     nearbyAt = performance.now()
-    instruments = boxesOf(document.querySelectorAll(DRIVE_BOXES))
+    // (reading them off makes the browser lay the page out: not oftener than needed)
+    const state = document.body.className + innerWidth + 'x' + innerHeight
+    if (state !== lookedAt || ++looks > 5) {
+      instruments = boxesOf(document.querySelectorAll(DRIVE_BOXES))
+      lookedAt = state
+      looks = 0
+    }
     nearby = labels.filter((lb) => lb.cat !== 'road' && (lb.cat === 'landmark' || (Math.abs(lb.p.x - x) < 7 && Math.abs(lb.p.z - z) < 7)))
     const now = new Set(nearby)
     for (const lb of before)
@@ -1182,19 +1280,27 @@ function labelsAround() {
 function placeLabels() {
   const list = labelsAround(),
     taken = drive ? [...instruments] : boxesOf(document.querySelectorAll(UI_BOXES)),
-    zoomNow = view.zoom
+    zoomNow = view.zoom,
+    clean = document.body.classList.contains('clean'),
+    { x: X, y: Y, z: Z } = chase.position,
+    e = chase.matrixWorld.elements
   for (const lb of list) {
     const { el, p, minor } = lb
-    let on = zoomNow >= lb.minZoom && !off.has(lb.cat) && !(minor && document.body.classList.contains('clean') && lb.cat !== 'landmark')
+    let on = zoomNow >= lb.minZoom && !off.has(lb.cat) && !(minor && clean && lb.cat !== 'landmark')
+    // driving: only nearby landmarks and places in front of the car
+    if (on && drive) {
+      const dx = p.x - X,
+        dy = p.y - Y,
+        dz = p.z - Z
+      on = dx * e[8] + dy * e[9] + dz * e[10] < 0 && (lb.cat === 'landmark' || dx * dx + dy * dy + dz * dz < 36)
+    }
     let sx = 0,
       sy = 0
     if (on) {
       projected.copy(p).project(drive ? chase : camera)
       sx = (projected.x * 0.5 + 0.5) * innerWidth
       sy = (-projected.y * 0.5 + 0.5) * innerHeight
-      on = sx > -80 && sx < innerWidth + 80 && sy > -40 && sy < innerHeight + 40
-      // driving: only nearby landmarks and places in front of the car
-      if (drive) on = on && projected.z < 1 && (lb.cat === 'landmark' || p.distanceTo(chase.position) < 6) && lb.cat !== 'road'
+      on = sx > -80 && sx < innerWidth + 80 && sy > -40 && sy < innerHeight + 40 && (!drive || projected.z < 1)
     }
     if (on) {
       if (!lb.w) {
@@ -1207,7 +1313,7 @@ function placeLabels() {
       on = !taken.some((t) => box[0] < t[2] + 2 && box[2] > t[0] - 2 && box[1] < t[3] + 2 && box[3] > t[1] - 2)
       if (on) taken.push(box)
     }
-    if (on !== lb.on || (!on && lb.w && el.style.display !== 'none')) el.style.display = on ? '' : 'none'
+    if (on !== lb.on || (!on && !drive && lb.w && el.style.display !== 'none')) el.style.display = on ? '' : 'none'
     lb.on = on
     if (on) el.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-100%)`
   }

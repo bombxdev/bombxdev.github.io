@@ -205,7 +205,35 @@ function path(points) {
       u = n - p.start
     return [p.x + u * p.c + p.s * offset, p.z - u * p.s + p.c * offset, p.a]
   }
-  return { length, parts, at }
+  // for what drives along beside the middle of the route: the same, but without a jump where the route bends. The lines on
+  // either side of a bend meet on the line that halves its angle, so it takes a little longer on the outside than inside
+  parts.forEach((p, i) => {
+    const bend = (q, r) => (q && r ? Math.tan(clamp(atan2(sin(r.a - q.a), cos(r.a - q.a)), -2.2, 2.2) / 2) : 0)
+    p.t0 = bend(parts[i - 1], p)
+    p.t1 = bend(p, parts[i + 1])
+  })
+  function ride(n, offset, out) {
+    while (last > 0 && parts[last - 1].end >= n) last--
+    while (last < parts.length - 1 && parts[last].end < n) last++
+    const p = parts[last],
+      w = min(0.3, p.l / 2)
+    let u = n - p.start,
+      a = p.a
+    if (p.t0 && u < w) {
+      const f = 1 - u / w
+      if (u < 0.08) a -= Math.atan(p.t0) * (1 - u / 0.08)
+      u -= clamp(offset * p.t0, -0.8 * w, 0.8 * w) * f
+    } else if (p.t1 && p.l - u < w) {
+      const e = p.l - u
+      if (e < 0.08) a += Math.atan(p.t1) * (1 - e / 0.08)
+      u += clamp(offset * p.t1, -0.8 * w, 0.8 * w) * (1 - e / w)
+    }
+    out[0] = p.x + u * p.c + p.s * offset
+    out[1] = p.z - u * p.s + p.c * offset
+    out[2] = a
+    return out
+  }
+  return { length, parts, at, ride }
 }
 // S < 1 means a true-scale plan: small houses, narrow roads, thin canals
 const S = town.detail ?? 1,

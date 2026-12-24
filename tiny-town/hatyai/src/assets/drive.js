@@ -896,7 +896,7 @@ scene.add(headLamp, headLamp.target)
   let people = []
   function nearPeople({ x, z, g }) {
     people = []
-    for (const u of walkers.units) {
+    for (const u of walkers.around || walkers.units) {
       const p = u.o.position
       if (u.visible && Math.abs(p.x - x) < 0.7 && Math.abs(p.z - z) < 0.7 && Math.abs(p.y - g) < 0.07) people.push(u)
     }
@@ -1590,6 +1590,7 @@ scene.add(headLamp, headLamp.target)
       b = q.free || setFree(q)
       loose.delete(b)
       q.free = null
+      forget(q)
       q.ln.cars.splice(q.ln.cars.indexOf(q), 1)
       stolen.push({ q, ln: q.ln, extra: extras.delete(q) })
       // (at once: your own body stands in the very same place)
@@ -1651,6 +1652,7 @@ scene.add(headLamp, headLamp.target)
     f.u.paint.set(k.name === 'bike' ? b.unit.trim : SHIRTS[Math.floor(Math.random() * SHIRTS.length)])
     f.u.wear = 0
     f.u.visible = true
+    f.u.kind.age = 99
     Object.assign(f, { x, z, h: a + either(0.5), v: 0, y: b.g, t: time, turned: 0 })
     f.u.o.position.set(x, b.g, z)
     f.u.knock = { t0: time, x, y: b.g, z, vx: cos(a) * 0.12, vz: -sin(a) * 0.12, a: a + PI, lie: 0.9, hop: 0.01, dive: true, quick: true }

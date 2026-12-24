@@ -7,6 +7,7 @@ const REACH = 4.5,
   TOP = 0.78, // the fastest they go, when overtaking
   HURRY = 1.4 // and how much harder they pull away then
 let awake = [], // the cars that are looking at you now
+  youNow = [], // and what they see of you
   lastHonk = 0
 // what of you stands or drives on the streets: { x, z, y, vx, vz, h, long, wide, car, id }. Vehicles that stand about
 // without a driver (you left them there) are to be driven round just the same
@@ -52,12 +53,13 @@ function onto(road, ri, t) {
 react = (time, dt) => {
   for (const c of awake) c.near = false
   awake = []
+  youNow = []
   if (!drive) return
   const [X, Z] = focus,
-    you = yourself(),
+    you = (youNow = yourself()),
     byRoad = new Map()
   fillStreets(dt)
-  for (const ln of lanes) {
+  for (const ln of live) {
     if (!ln.cars.length || !nearFocus(ln.road.box, REACH)) continue
     for (const c of ln.cars) {
       const p = c.car.o.position
@@ -71,43 +73,10 @@ react = (time, dt) => {
       byRoad.get(ln.road).push(c)
     }
   }
-  giveWay(time)
   for (const [road, cars] of byRoad) {
     const me = you.map((t) => onto(road, cars[0].ln.ri, t)).filter(Boolean)
     for (const c of cars) if (c.hit <= time) think(c, cars, me, time, dt)
   }
-}
-// two cars whose ways cross where there are no lights: the one that would get there later waits short of the spot
-function giveWay(time) {
-  for (let i = 0; i < awake.length; i++)
-    for (let j = i + 1; j < awake.length; j++) {
-      const a = awake[i],
-        b = awake[j]
-      if (a.ln.road === b.ln.road) continue
-      const p = a.car.o.position,
-        q = b.car.o.position,
-        dx = q.x - p.x,
-        dz = q.z - p.z
-      if (Math.abs(dx) > 1.1 || Math.abs(dz) > 1.1 || Math.abs(p.y - q.y) > 0.07) continue
-      const ax = cos(a.car.o.rotation.y),
-        az = -sin(a.car.o.rotation.y),
-        bx = cos(b.car.o.rotation.y),
-        bz = -sin(b.car.o.rotation.y),
-        turn = ax * bz - az * bx
-      if (Math.abs(turn) < 0.35) continue
-      // how far each is from the point where their ways cross
-      const da = (dx * bz - dz * bx) / turn,
-        db = (dx * az - dz * ax) / turn
-      if (da < -0.1 || db < -0.1 || da > 1.1 || db > 1.1) continue
-      const ta = max(0, da) / max(a.v, 0.05),
-        tb = max(0, db) / max(b.v, 0.05)
-      if (Math.abs(ta - tb) > 1.3 && min(a.v, b.v) > 0.1) continue
-      const later = ta > tb ? a : b,
-        away = ta > tb ? da : db
-      if (away < 0.14) continue
-      later.cross = time + 0.15
-      later.crossAt = later.d + away - 0.14
-    }
 }
 // the time to gain `far` on something, starting `v` faster than it and ending `top` faster
 function gain(far, v, top) {
@@ -121,7 +90,11 @@ function think(c, cars, me, time, dt) {
   const { ln, long: HL, wide: HW } = c,
     { dir, L } = ln,
     home = ln.home(c.d, HW),
-    [lo, hi, kerb] = ln.room(c.d, HW),
+    room = ln.room(c.d, HW),
+    [, hi, kerb] = room,
+    // (not over the motorcycles that are parked along the kerb)
+    side = ln.thin ? ln : ln.edge,
+    lo = side && side.clear > 0.01 ? min(max(room[0], side.clear - ln.asphalt / 2 + HW), home) : room[0],
     oneWay = !!town.roadOneway?.[ln.ri]
   // everything else on this road, as seen from this car: how far ahead, how far to the right, its speed along my way
   const seen = []
@@ -142,12 +115,16 @@ function think(c, cars, me, time, dt) {
         down,
       })
   }
-  // and the first cars on the next piece of the street
-  const next = L - c.d < 2 ? onward(c) : null
-  if (next)
-    for (const l of next.mates)
-      for (const q of l.cars)
-        if (q.d < 2 && q.car.visible) seen.push({ q, ahead: L - c.d + q.d, side: q.s, v: q.v * cos(q.turn), across: 0, long: q.long, wide: q.wide, down: q.hit > time })
+  // and the first cars on the next piece of the street, or round the corner
+  const K = c.exit
+  if (K && !K.pass && K.at - c.d < 2) {
+    const round = Math.abs(K.turn) > STRAIGHT
+    for (const l of round ? [K.to] : K.to.mates)
+      for (const q of l.cars) {
+        const on = q.d - K.d0
+        if (q !== c && on > -0.1 && on < 2 && q.car.visible) seen.push({ q, ahead: K.at - c.d + on, side: round ? c.s : q.s, v: q.v * max(0, cos(q.turn)), across: 0, long: q.long, wide: q.wide, down: q.hit > time })
+      }
+  }
   const yours = me.map((m) => ({ me: m, ahead: (dir > 0 ? m.n : L - m.n) - c.d, side: dir * m.off, v: dir * m.along, across: dir * m.across, long: m.long, wide: m.wide })),
     all = [...yours, ...seen]
   const red = redAhead(c, time),
@@ -316,7 +293,7 @@ function think(c, cars, me, time, dt) {
   for (const k of all) {
     if (k.ahead <= 0) continue
     const room = k.ahead - k.long - HL
-    if (room > 2.5 || room < -0.06) continue
+    if (room > 2.5 || (k.me && room < -0.06)) continue
     const clear = k.wide + HW - 0.003
     // will I still be in line with it when I get there?
     if (room > 0 ? Math.abs(k.side - lineAt(goal, room)) > clear : Math.abs(k.side - c.s) > clear - 0.006) continue
@@ -371,7 +348,8 @@ function wayPast(c, k, seen, yours, lo, hi, red, oneWay) {
   const stretch = last + HL + 0.16, // how much further than it I have to get
     t = gain(stretch, c.v - k.v, pace - k.v) * (k.v < 0.05 ? 1.3 : 1),
     run = stretch + max(0, k.v) * t,
-    end = onward(c) ? Infinity : L - 0.25
+    // (nor where it is about to turn off)
+    end = c.exit && !c.exit.pass && Math.abs(c.exit.turn) < STRAIGHT ? Infinity : c.exit && !c.exit.pass ? c.exit.at - 0.3 : L - 0.25
   if (c.d + run > end || run > red - 0.1) return 0
   let best = 0,
     cost = Infinity
@@ -403,48 +381,6 @@ function honk(c, time, every) {
   toot?.(hypot(p.x - focus[0], p.z - focus[1]), c.car.kind.name)
 }
 let toot = null
-
-// ---- the map draws a street as several pieces. While you drive, a car that comes to the end of one goes on along
-// the next, if one goes on more or less straight ahead
-function onward(c) {
-  const { ln } = c
-  if (ln.after === undefined) {
-    const [x, z, a] = ln.road.at(ln.dir > 0 ? ln.L : 0),
-      h = ln.dir > 0 ? a : a + PI
-    const list = []
-    for (const o of lanes) {
-      if (o.road === ln.road || o.L < 0.4 || o.thin !== ln.thin) continue
-      const [u, w, b] = o.road.at(o.dir > 0 ? 0 : o.L)
-      if (hypot(u - x, w - z) > 0.3 || cos((o.dir > 0 ? b : b + PI) - h) < 0.75) continue
-      // from my lane into the one that lies nearest
-      const [x1, z1] = ln.road.at(ln.dir > 0 ? ln.L : 0, ln.dir * ln.home(ln.L)),
-        [x2, z2] = o.road.at(o.dir > 0 ? 0 : o.L, o.dir * o.home(0))
-      list.push([hypot(x1 - x2, z1 - z2), o])
-    }
-    ln.after = list.sort((p, q) => p[0] - q[0])[0]?.[1] ?? null
-  }
-  return ln.after
-}
-// at the end of its road: on to the next piece, where it is exactly now. False: there is none
-goOn = (c) => {
-  const to = onward(c)
-  if (!to) return false
-  const { ln } = c,
-    p = c.car.o.position,
-    [n, off] = locate(to.road, p.x, p.z),
-    a = to.road.at(n)[2] + (to.dir > 0 ? 0 : PI),
-    turn = a - c.car.o.rotation.y
-  ln.cars.splice(ln.cars.indexOf(c), 1)
-  c.ln = to
-  c.d = max(0.051, to.dir > 0 ? n : to.L - n)
-  c.s = to.dir * off
-  c.way = a
-  c.turn = clamp(atan2(sin(turn), cos(turn)), -1.2, 1.2)
-  let i = to.cars.findIndex((q) => q.d < c.d)
-  if (i < 0) i = to.cars.length
-  to.cars.splice(i, 0, c)
-  return true
-}
 
 // ---- more cars where you are: the roads are long and the town's cars few, so while you drive some extra ones fill
 // the gaps on the streets around you. They come and go out of your sight
@@ -513,7 +449,7 @@ function fillStreets(dt) {
         const at = d + SPACING * 0.7 + Math.random() * (hole - SPACING * 1.4)
         if (at > from && at < to) {
           const [x, z] = ln.road.at(ln.dir > 0 ? at : ln.L - at)
-          if (unseen(x, z) && !hidden(x, z) && !ln.stops.some((s) => Math.abs(s.d - at) < 0.8)) {
+          if (!ln.dead && unseen(x, z) && !hidden(x, z) && !ln.stops.some((s) => Math.abs(s.d - at) < 0.8) && !ln.knots.some((t) => Math.abs(t.d - at) < 0.5) && !ln.mates.some((m) => m.cars.some((q) => Math.abs(q.d - at) < 0.35))) {
             hire(ln, at, stock.pop())
             if (++added > 6) return
             if (!stock.length) break
@@ -525,7 +461,8 @@ function fillStreets(dt) {
   }
 }
 function hire(ln, d, c) {
-  Object.assign(c, { ln, d, s: ln.home(d, c.wide), v: c.pace * 0.9, turn: 0, hit: 0, pass: 0, held: 0, near: false, stuck: 0, cross: 0, wreck: false, lastH: undefined })
+  forget(c)
+  Object.assign(c, { ln, d, s: ln.home(d, c.wide), v: c.pace * 0.9, turn: 0, hit: 0, pass: 0, held: 0, near: false, stuck: 0, cross: 0, wreck: false, lastH: undefined, then: time, every: 1 })
   let i = ln.cars.findIndex((q) => q.d < d)
   if (i < 0) i = ln.cars.length
   ln.cars.splice(i, 0, c)
@@ -533,6 +470,7 @@ function hire(ln, d, c) {
   placeCar(c)
 }
 function dismiss(c) {
+  forget(c)
   c.ln.cars.splice(c.ln.cars.indexOf(c), 1)
   c.car.visible = false
   extras.delete(c)
@@ -545,5 +483,3 @@ let mend = null
 sendHome = () => {
   for (const c of [...extras]) dismiss(c)
 }
-// a car that has reached the end of its road starts again at the beginning: not on top of you
-blockedAt = ([x, z]) => !!drive && yourself().some((t) => hypot(t.x - x, t.z - z) < 0.3)
