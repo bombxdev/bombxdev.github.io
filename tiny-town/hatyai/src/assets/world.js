@@ -1,0 +1,145 @@
+// ---- the town as obstacles for whatever drives and walks: building outlines (and their roof height) in a coarse
+// grid, bridge piers and ramps, canals, the edge of the board; and the height of the ground under a point
+const GRID = 1,
+  cellsB = new Map(),
+  outlines = []
+for (const list of [footprints, posts])
+  for (const pts of list) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
+    for (const [x, z] of pts) {
+      x0 = min(x0, x); x1 = max(x1, x); z0 = min(z0, z); z1 = max(z1, z)
+    }
+    const fp = { pts, x0, x1, z0, z1, top: pts.top ?? 0, post: list === posts }
+    outlines.push(fp)
+    for (let i = Math.floor(x0 / GRID); i <= Math.floor(x1 / GRID); i++)
+      for (let j = Math.floor(z0 / GRID); j <= Math.floor(z1 / GRID); j++) {
+        const key = cellKey(i, j)
+        if (!cellsB.has(key)) cellsB.set(key, [])
+        cellsB.get(key).push(fp)
+      }
+  }
+function buildingAt(x, z) {
+  const list = cellsB.get(cellKey(Math.floor(x / GRID), Math.floor(z / GRID)))
+  if (!list) return
+  for (const fp of list) {
+    if (x < fp.x0 || x > fp.x1 || z < fp.z0 || z > fp.z1) continue
+    const { pts } = fp
+    let inside = false
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, zi] = pts[i], [xj, zj] = pts[j]
+      if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside
+    }
+    if (inside) return fp
+  }
+}
+// streets on the ground, in a fine grid of their own: this is asked many times for every step of the car
+const RCELL = 1,
+  cellsR = new Map()
+for (const p of streets) {
+  const x1 = p.x + p.l * p.c,
+    z1 = p.z - p.l * p.s,
+    e = p.hw + 0.02
+  for (let i = Math.floor((min(p.x, x1) - e) / RCELL); i <= Math.floor((max(p.x, x1) + e) / RCELL); i++)
+    for (let j = Math.floor((min(p.z, z1) - e) / RCELL); j <= Math.floor((max(p.z, z1) + e) / RCELL); j++) {
+      const key = cellKey(i, j)
+      if (!cellsR.has(key)) cellsR.set(key, [])
+      cellsR.get(key).push(p)
+    }
+}
+function onRoad(x, z) {
+  const list = cellsR.get(cellKey(Math.floor(x / RCELL), Math.floor(z / RCELL)))
+  if (!list) return false
+  for (const p of list) {
+    const dx = x - p.x,
+      dz = z - p.z,
+      u = clamp(dx * p.c - dz * p.s, 0, p.l),
+      e = p.hw + 0.01
+    if ((dx - p.c * u) ** 2 + (dz + p.s * u) ** 2 < e * e && !overhead(p, u)) return true
+  }
+  return false
+}
+// the deck of a bridge under your wheels (or feet), if they are at height y: you are on it, or just rolling on
+// to it where the ramp begins. Lower down you are beside or below it
+const STEP_UP = 0.012
+function deckUnder(x, z, y) {
+  const d = deckAt(x, z)
+  return d && y > d.y - STEP_UP ? d : null
+}
+const wet = (x, z) => near(x, z, water, -0.02) && !onRoad(x, z)
+const outside = (x, z) => Math.abs(x) > W / 2 - 0.1 || Math.abs(z) > D / 2 - 0.1
+// something that stops you at a point. y: the height you are at, up: you are on a bridge (its parapets hold you in)
+function solid(x, z, canals = true, y = 0, up = false) {
+  if (outside(x, z)) return true
+  const d = deckAt(x, z)
+  if (d) {
+    if (y > d.y - STEP_UP) return false
+    if (d.up < CLEAR) return true // the side wall of the ramp
+  } else if (up) return true
+  return !!buildingAt(x, z) || (canals && wet(x, z))
+}
+// which way is out: the average direction to the free points around a blocked one
+function normalAt(x, z, y, up) {
+  let nx = 0,
+    nz = 0
+  for (let k = 0; k < 12; k++) {
+    const a = (k * PI) / 6,
+      c = cos(a),
+      s = sin(a)
+    if (solid(x + c * 0.03, z + s * 0.03, true, y, up)) {
+      nx -= c
+      nz -= s
+    }
+  }
+  const l = hypot(nx, nz)
+  return l > 0.01 ? [nx / l, nz / l] : null
+}
+// the surface under a point for something at height y: the bridge, the road, or the terrain (the flat board is at 0)
+const floorAt = (x, z, road = onRoad(x, z)) => (road ? roadY(x, z) + 0.15 * LV : max(0, meshAt(x, z)))
+const groundY = (x, z, y = 0, road) => deckUnder(x, z, y)?.y ?? floorAt(x, z, road)
+// on a bridge, high enough that its parapets hold you in
+const aloft = (c) => !!c.deck && c.deck.up > STEP_UP
+// ---- poles and trunks: thinner than anything above, so they have a grid and a test of their own ----
+const SCELL = 0.5,
+  cellsS = new Map()
+let staked = 0
+function stakesAt(i, j) {
+  // (some are only put up when the first drive begins)
+  for (; staked < stakes.length; staked++) {
+    const q = stakes[staked],
+      key = cellKey(Math.floor(q.x / SCELL), Math.floor(q.z / SCELL))
+    if (!cellsS.has(key)) cellsS.set(key, [])
+    cellsS.get(key).push(q)
+  }
+  return cellsS.get(cellKey(i, j))
+}
+// the pole that a box { x, z, h, long, wide, g } has run into: { nx, nz: which way the box has to go, depth, px, pz }
+function stakeHit(b) {
+  const c = cos(b.h),
+    s = sin(b.h),
+    far = b.long + 0.03
+  let best = null
+  for (let i = Math.floor((b.x - far) / SCELL); i <= Math.floor((b.x + far) / SCELL); i++)
+    for (let j = Math.floor((b.z - far) / SCELL); j <= Math.floor((b.z + far) / SCELL); j++)
+      for (const q of stakesAt(i, j) || []) {
+        const dx = b.x - q.x,
+          dz = b.z - q.z,
+          u = dx * c - dz * s,
+          w = dx * s + dz * c,
+          ou = b.long + q.r - Math.abs(u),
+          ow = b.wide + q.r - Math.abs(w)
+        if (ou <= 0 || ow <= 0 || Math.abs(q.y - b.g) > 0.06) continue
+        const front = ou < ow,
+          k = Math.sign(front ? u : w) || 1,
+          depth = front ? ou : ow
+        if (best && best.depth > depth) continue
+        best = { nx: front ? c * k : s * k, nz: front ? -s * k : c * k, depth, px: q.x, pz: q.z }
+      }
+  return best
+}
+// is one closer to a point than r?
+function stakeNear(x, z, r) {
+  for (let i = Math.floor((x - r) / SCELL); i <= Math.floor((x + r) / SCELL); i++)
+    for (let j = Math.floor((z - r) / SCELL); j <= Math.floor((z + r) / SCELL); j++)
+      for (const q of stakesAt(i, j) || []) if (hypot(q.x - x, q.z - z) < r + q.r) return q
+  return null
+}

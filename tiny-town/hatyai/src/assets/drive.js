@@ -1,7 +1,8 @@
-// ---- drive mode, game style: your own car (and you, on foot), chase camera, radar, engine sound ----
-// Car: W/↑ throttle, S/↓ brake then reverse, A D or ←/→ steer, Space handbrake (slides the tail), F get out.
-// On foot: W A S D walk where the camera looks, Shift runs, F gets back in when you are by the car.
-// Camera: drag to look around (it swings back behind you), wheel or V for the distance, C looks back.
+// ---- drive mode, game style: you in the third person, on foot or at the wheel, chase camera, radar, engine sound ----
+// Driving: W/↑ throttle, S/↓ brake then reverse, A D or ←/→ steer, Space handbrake (slides the tail).
+// On foot: W A S D walk where the camera looks, Shift runs, Space jumps.
+// F gets out, and into any vehicle you stand next to. Camera: click to look around with the mouse (Esc lets it go),
+// or drag; wheel or V for the distance, C looks back. R repairs the car (on foot: brings it to you).
 // 1 unit = MPU metres (about 42 m): speeds are in units per second, 1 u/s = 150 km/h
 // sky while driving: a gradient dome with drifting clouds, a sun by day and a glow and stars at dusk. It is drawn
 // last, at the far end of the depth range, so only the part you really see is painted
@@ -74,227 +75,6 @@ scene.add(headLamp, headLamp.target)
     KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
     Space: 'hand', ShiftLeft: 'run', ShiftRight: 'run', KeyC: 'back', KeyH: 'horn',
   }
-  // ---- the world as obstacles: building outlines (and their roof height) in a coarse grid, bridge piers and
-  // ramps, canals, the board edge
-  const GRID = 1,
-    cellsB = new Map(),
-    outlines = []
-  for (const list of [footprints, posts])
-    for (const pts of list) {
-      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
-      for (const [x, z] of pts) {
-        x0 = min(x0, x); x1 = max(x1, x); z0 = min(z0, z); z1 = max(z1, z)
-      }
-      const fp = { pts, x0, x1, z0, z1, top: pts.top ?? 0, post: list === posts }
-      outlines.push(fp)
-      for (let i = Math.floor(x0 / GRID); i <= Math.floor(x1 / GRID); i++)
-        for (let j = Math.floor(z0 / GRID); j <= Math.floor(z1 / GRID); j++) {
-          const key = cellKey(i, j)
-          if (!cellsB.has(key)) cellsB.set(key, [])
-          cellsB.get(key).push(fp)
-        }
-    }
-  function buildingAt(x, z) {
-    const list = cellsB.get(cellKey(Math.floor(x / GRID), Math.floor(z / GRID)))
-    if (!list) return
-    for (const fp of list) {
-      if (x < fp.x0 || x > fp.x1 || z < fp.z0 || z > fp.z1) continue
-      const { pts } = fp
-      let inside = false
-      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-        const [xi, zi] = pts[i], [xj, zj] = pts[j]
-        if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside
-      }
-      if (inside) return fp
-    }
-  }
-  // streets on the ground, in a fine grid of their own: this is asked many times for every step of the car
-  const RCELL = 1,
-    cellsR = new Map()
-  for (const p of streets) {
-    const x1 = p.x + p.l * p.c,
-      z1 = p.z - p.l * p.s,
-      e = p.hw + 0.02
-    for (let i = Math.floor((min(p.x, x1) - e) / RCELL); i <= Math.floor((max(p.x, x1) + e) / RCELL); i++)
-      for (let j = Math.floor((min(p.z, z1) - e) / RCELL); j <= Math.floor((max(p.z, z1) + e) / RCELL); j++) {
-        const key = cellKey(i, j)
-        if (!cellsR.has(key)) cellsR.set(key, [])
-        cellsR.get(key).push(p)
-      }
-  }
-  function onRoad(x, z) {
-    const list = cellsR.get(cellKey(Math.floor(x / RCELL), Math.floor(z / RCELL)))
-    if (!list) return false
-    for (const p of list) {
-      const dx = x - p.x,
-        dz = z - p.z,
-        u = clamp(dx * p.c - dz * p.s, 0, p.l),
-        e = p.hw + 0.01
-      if ((dx - p.c * u) ** 2 + (dz + p.s * u) ** 2 < e * e && !overhead(p, u)) return true
-    }
-    return false
-  }
-  // the deck of a bridge under your wheels (or feet), if they are at height y: you are on it, or just rolling on
-  // to it where the ramp begins. Lower down you are beside or below it
-  const STEP_UP = 0.012
-  function deckUnder(x, z, y) {
-    const d = deckAt(x, z)
-    return d && y > d.y - STEP_UP ? d : null
-  }
-  const wet = (x, z) => near(x, z, water, -0.02) && !onRoad(x, z)
-  const outside = (x, z) => Math.abs(x) > W / 2 - 0.1 || Math.abs(z) > D / 2 - 0.1
-  // something that stops you at a point. y: the height you are at, up: you are on a bridge (its parapets hold you in)
-  function solid(x, z, canals = true, y = 0, up = false) {
-    if (outside(x, z)) return true
-    const d = deckAt(x, z)
-    if (d) {
-      if (y > d.y - STEP_UP) return false
-      if (d.up < CLEAR) return true // the side wall of the ramp
-    } else if (up) return true
-    return !!buildingAt(x, z) || (canals && wet(x, z))
-  }
-  // which way is out: the average direction to the free points around a blocked one
-  function normalAt(x, z, y, up) {
-    let nx = 0,
-      nz = 0
-    for (let k = 0; k < 12; k++) {
-      const a = (k * PI) / 6,
-        c = cos(a),
-        s = sin(a)
-      if (solid(x + c * 0.03, z + s * 0.03, true, y, up)) {
-        nx -= c
-        nz -= s
-      }
-    }
-    const l = hypot(nx, nz)
-    return l > 0.01 ? [nx / l, nz / l] : null
-  }
-  // the surface under a point for something at height y: the bridge, the road, or the terrain (the flat board is at 0)
-  const floorAt = (x, z, road = onRoad(x, z)) => (road ? roadY(x, z) + 0.15 * LV : max(0, meshAt(x, z)))
-  const groundY = (x, z, y = 0, road) => deckUnder(x, z, y)?.y ?? floorAt(x, z, road)
-
-  // several shapes in one mesh (one draw call instead of one each): [geometry, x, y, z, width, height, depth, colour]
-  const ink = new T.Color()
-  function fuse(list) {
-    const pos = [],
-      nor = [],
-      col = []
-    for (const [geo, x, y, z, w = 1, h = 1, d = 1, color = 0xffffff] of list) {
-      const g = (geo.index ? geo.toNonIndexed() : geo.clone()).scale(w, h, d).translate(x, y, z)
-      pos.push(...g.attributes.position.array)
-      nor.push(...g.attributes.normal.array)
-      ink.set(color)
-      for (let i = 0; i < g.attributes.position.count; i++) col.push(ink.r, ink.g, ink.b)
-    }
-    const out = new T.BufferGeometry()
-    out.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
-    out.setAttribute('normal', new T.Float32BufferAttribute(nor, 3))
-    out.setAttribute('color', new T.Float32BufferAttribute(col, 3))
-    return out
-  }
-  const fused = (parent, list, mat, shadow = true) => {
-    const m = new T.Mesh(fuse(list), mat)
-    m.castShadow = shadow
-    m.receiveShadow = true
-    m.renderOrder = -1
-    parent.add(m)
-    return m
-  }
-  // ---- your car: a proper model with turning wheels, brake, reverse and head lights ----
-  const ride = (() => {
-    const root = new T.Group(),
-      body = new T.Group()
-    root.add(body)
-    const DARK = 0x1c1d21,
-      CHROME = 0x9aa1a8,
-      paintM = new T.MeshPhongMaterial({ color: 0xd42a20, shininess: 90, specular: 0x666666 }),
-      glassM = new T.MeshPhongMaterial({ color: 0x172531, shininess: 140, specular: 0x9aaabb }),
-      trimM = new T.MeshLambertMaterial({ vertexColors: true }),
-      wheelM = new T.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x444444 }),
-      headM = new T.MeshBasicMaterial({ color: 0xfff6dc }),
-      tailM = new T.MeshBasicMaterial({ color: 0x4a0b0b }),
-      revM = new T.MeshBasicMaterial({ color: 0x777777 })
-    // body: a side profile (sloped bonnet and boot) pushed out across the width, edges rounded
-    const side = new T.Shape()
-    side.moveTo(-0.5, 0.09)
-    for (const [x, y] of [[0.5, 0.09], [0.52, 0.17], [0.49, 0.25], [0.2, 0.29], [-0.3, 0.3], [-0.49, 0.27], [-0.52, 0.16]]) side.lineTo(x, y)
-    side.closePath()
-    const bodyGeo = new T.ExtrudeGeometry(side, { depth: 0.44, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2, curveSegments: 1 })
-    bodyGeo.translate(0, 0, -0.22)
-    const cab = new T.Shape()
-    cab.moveTo(-0.36, 0.28)
-    for (const [x, y] of [[0.17, 0.28], [0.02, 0.43], [-0.3, 0.43]]) cab.lineTo(x, y)
-    cab.closePath()
-    const cabGeo = new T.ExtrudeGeometry(cab, { depth: 0.4, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.012, bevelSegments: 1, curveSegments: 1 })
-    cabGeo.translate(0, 0, -0.2)
-    const both = (f) => [-1, 1].flatMap(f)
-    fused(body, [
-      [bodyGeo, 0, 0, 0],
-      [cube, -0.14, 0.44, 0, 0.32, 0.024, 0.41],
-      ...both((s) => [
-        [cube, -0.08, 0.36, s * 0.207, 0.035, 0.15, 0.01],
-        [cube, 0.11, 0.31, s * 0.25, 0.05, 0.035, 0.04],
-      ]),
-    ], paintM)
-    fused(body, [[cabGeo, 0, 0, 0]], glassM)
-    fused(body, [
-      [cube, 0.522, 0.135, 0, 0.012, 0.05, 0.2, DARK],
-      [cube, -0.527, 0.15, 0, 0.006, 0.045, 0.12, 0xf4f1e6],
-      [cube, 0, 0.1, 0, 0.98, 0.03, 0.42, DARK],
-    ], trimM, false)
-    fused(body, both((s) => [[cube, 0.512, 0.205, s * 0.15, 0.025, 0.045, 0.1]]), headM, false)
-    fused(body, both((s) => [[cube, -0.512, 0.215, s * 0.16, 0.025, 0.05, 0.09]]), tailM, false)
-    fused(body, both((s) => [[cube, -0.515, 0.215, s * 0.08, 0.02, 0.035, 0.04]]), revM, false)
-    const tyreGeo = new T.CylinderGeometry(0.1, 0.1, 0.075, 18).rotateX(PI / 2),
-      rimGeo = new T.CylinderGeometry(0.062, 0.062, 0.079, 10).rotateX(PI / 2)
-    const wheels = [[0.32, 1], [0.32, -1], [-0.33, 1], [-0.33, -1]].map(([x, s]) => {
-      const pivot = new T.Group()
-      pivot.position.set(x, 0.1, s * 0.232)
-      root.add(pivot)
-      const spin = fused(pivot, [
-        [tyreGeo, 0, 0, 0, 1, 1, 1, DARK],
-        [rimGeo, 0, 0, s * 0.002, 1, 1, 1, CHROME],
-        [cube, 0, 0, s * 0.006, 0.1, 0.014, 0.08, DARK],
-        [cube, 0, 0, s * 0.006, 0.014, 0.1, 0.08, DARK],
-      ], wheelM)
-      return { pivot, spin, front: x > 0 }
-    })
-    root.scale.setScalar(CS)
-    root.visible = false
-    scene.add(root)
-    return { root, body, wheels, tailM, revM, headM }
-  })()
-  // ---- you, on foot: a blocky person whose arms and legs swing as they walk ----
-  const me = (() => {
-    const root = new T.Group(),
-      cloth = new T.MeshLambertMaterial({ vertexColors: true })
-    const skin = 0xd9a27c,
-      shirt = 0x2f7fb8,
-      pants = 0x2d3646,
-      hair = 0x1d1612,
-      shoes = 0x202020
-    const limb = (y, z, list) => {
-      const g = new T.Group()
-      g.position.set(0, y, z)
-      root.add(g)
-      fused(g, list, cloth)
-      return g
-    }
-    const legs = [-1, 1].map((s) => limb(0.27, s * 0.048, [[cube, 0, -0.12, 0, 0.075, 0.25, 0.075, pants], [cube, 0.018, -0.255, 0, 0.11, 0.035, 0.08, shoes]])),
-      arms = [-1, 1].map((s) => limb(0.49, s * 0.128, [[cube, 0, -0.06, 0, 0.06, 0.12, 0.06, shirt], [cube, 0, -0.17, 0, 0.05, 0.11, 0.05, skin]]))
-    fused(root, [
-      [cube, 0, 0.39, 0, 0.13, 0.24, 0.2, shirt],
-      [cube, 0, 0.53, 0, 0.05, 0.04, 0.05, skin],
-      [cube, 0, 0.6, 0, 0.12, 0.13, 0.12, skin],
-      [cube, -0.008, 0.675, 0, 0.135, 0.035, 0.13, hair],
-      [cube, -0.05, 0.63, 0, 0.04, 0.08, 0.13, hair],
-    ], cloth)
-    root.scale.setScalar(0.072)
-    root.visible = false
-    scene.add(root)
-    return { root, legs, arms }
-  })()
-
   // ---- skid marks: a ring of dark quads laid behind the rear wheels while they slide ----
   const SKIDS = 600
   const skidPos = new Float32Array(SKIDS * 4 * 3),
@@ -398,7 +178,7 @@ scene.add(headLamp, headLamp.target)
     if (!audio) return
     const { ctx, e1, e2, e3, engGain, engLow, tyreGain, windGain, hornGain } = audio,
       t = ctx.currentTime
-    const f = rpm / 30
+    const f = (rpm / 30) * (drive?.body.unit.kind.tone || 1)
     e1.frequency.setTargetAtTime(f, t, 0.03)
     e2.frequency.setTargetAtTime(f * 2.01, t, 0.03)
     e3.frequency.setTargetAtTime(f * 0.5, t, 0.03)
@@ -425,6 +205,64 @@ scene.add(headLamp, headLamp.target)
     g.connect(master)
     s.start(t, Math.random())
     s.stop(t + 0.4)
+  }
+  function footfall(v) {
+    if (!audio) return
+    const { ctx, master, noise } = audio,
+      t = ctx.currentTime,
+      s = ctx.createBufferSource(),
+      low = ctx.createBiquadFilter(),
+      g = ctx.createGain()
+    s.buffer = noise
+    low.type = 'lowpass'
+    low.frequency.value = 700 + v * 3500
+    g.gain.setValueAtTime(0.05 + v * 0.55, t)
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.07)
+    s.connect(low)
+    low.connect(g)
+    g.connect(master)
+    s.start(t, Math.random())
+    s.stop(t + 0.09)
+  }
+  // a crash: the thud, bent metal over it, and glass when it is bad
+  crunch = (hard) => {
+    if (!audio || hard < 0.03) return
+    bump(min(0.4, hard * 0.8))
+    const { ctx, master, noise } = audio,
+      t = ctx.currentTime
+    for (let i = 0; i < 3; i++) {
+      const s = ctx.createBufferSource(),
+        band = ctx.createBiquadFilter(),
+        g = ctx.createGain(),
+        at = t + i * (0.025 + Math.random() * 0.03)
+      s.buffer = noise
+      s.playbackRate.value = 0.7 + Math.random() * 0.6
+      band.type = 'bandpass'
+      band.frequency.value = 900 + Math.random() * 1900
+      band.Q.value = 1.6
+      g.gain.setValueAtTime(0, t)
+      g.gain.setValueAtTime(min(0.55, hard * 1.7) / (1 + i * 0.6), at)
+      g.gain.exponentialRampToValueAtTime(0.001, at + 0.16 + hard * 0.3)
+      s.connect(band)
+      band.connect(g)
+      g.connect(master)
+      s.start(at, Math.random())
+      s.stop(at + 0.6)
+    }
+    if (hard < 0.18) return
+    for (let i = 0; i < 6; i++) {
+      const o = ctx.createOscillator(),
+        g = ctx.createGain(),
+        at = t + 0.05 + Math.random() * 0.35
+      o.frequency.value = 2600 + Math.random() * 3800
+      g.gain.setValueAtTime(0, t)
+      g.gain.setValueAtTime(0.035, at)
+      g.gain.exponentialRampToValueAtTime(0.0005, at + 0.12)
+      o.connect(g)
+      g.connect(master)
+      o.start(at)
+      o.stop(at + 0.14)
+    }
   }
   // another car's horn: shorter, thinner and fainter the further away it is
   toot = (away) => {
@@ -463,14 +301,14 @@ scene.add(headLamp, headLamp.target)
   const hud = document.createElement('div')
   hud.id = 'drivehud'
   hud.innerHTML = `<canvas id="radar" width="400" height="400"></canvas>
-    <div class="place"><b></b><small></small></div>
+    <div class="place"><div class="street"><b></b><em></em></div><small></small><div class="next"><i>แยกหน้า</i><b></b><span></span></div></div>
     <div class="speed"><b>0</b><small>กม./ชม.</small><i>1</i><span class="rpm"><span></span></span></div>
     <div class="top"><button id="driveperf" title="ความลื่นของภาพ (P)">📶</button><button id="drivesky" title="กลางวัน/แสงเย็น (N)">🌙</button><button id="drivemute" title="เสียง (M)">🔊</button><button id="drivecam" title="ระยะกล้อง (V)">🎥</button><button id="driveexit" title="ออกจากโหมดขับ (Esc)">ออก</button></div>
-    <div class="keys"><b>รถ</b> W/↑ เร่ง · S/↓ เบรก/ถอย · A D เลี้ยว · Space เบรกมือ (ดริฟต์) · H แตร · F ลงรถ<br><b>เดิน</b> W A S D · Shift วิ่ง · F ขึ้นรถ · <b>กล้อง</b> ลากเมาส์มองรอบ · ล้อเมาส์/V ระยะ · C มองหลัง · R ตั้งรถ · P ดูความลื่น</div>
+    <div class="keys"><b>รถ</b> W/↑ เร่ง · S/↓ เบรก/ถอย · A D เลี้ยว · Space เบรกมือ (ดริฟต์) · H แตร · R ซ่อม/ตั้งรถ<br><b>F</b> ลงรถ / ขึ้นรถ (คันไหนก็ได้ที่ยืนใกล้ ๆ)<br><b>เดิน</b> W A S D · Shift วิ่ง · Space กระโดด · R เรียกรถมาหา<br><b>กล้อง</b> คลิกแล้วเลื่อนเมาส์มองรอบ (Esc ปล่อยเมาส์) · ล้อเมาส์/V ระยะ · C มองหลัง · P ดูความลื่น</div>
     <div class="perf"></div>
     <div class="tip"></div>
     <div class="rush"></div>
-    <div class="pads"><button data-k="left">◀</button><button data-k="right">▶</button><span></span><button data-k="hand" class="small">เบรกมือ</button><button data-a="door" class="small">ลง/ขึ้นรถ</button><button data-k="down">เบรก</button><button data-k="up">เร่ง</button></div>`
+    <div class="pads"><button data-a="reset" class="small call"></button><button data-k="left">◀</button><button data-k="right">▶</button><span></span><button data-k="run" class="small foot">วิ่ง</button><button data-k="hand" class="small"><i class="car">เบรกมือ</i><i class="foot">กระโดด</i></button><button data-a="door" class="small"><i class="car">ลงรถ</i><i class="foot">ขึ้นรถ</i></button><button data-k="down"><i class="car">เบรก</i><i class="foot">ถอย</i></button><button data-k="up"><i class="car">เร่ง</i><i class="foot">เดิน</i></button></div>`
   document.body.append(hud)
   const speedEl = hud.querySelector('.speed b'),
     gearEl = hud.querySelector('.speed i'),
@@ -491,6 +329,10 @@ scene.add(headLamp, headLamp.target)
     b.onpointerup = b.onpointercancel = () => keys.delete(k)
   }
   hud.querySelector('[data-a="door"]').onclick = () => door()
+  // on a phone there are no keys to name in the hints, but buttons
+  const touch = matchMedia('(pointer: coarse)').matches,
+    callEl = hud.querySelector('[data-a="reset"]')
+  callEl.onclick = () => reset()
   $('#driveexit').onclick = () => leave()
   $('#drivemute').onclick = () => setMute(!muted)
   $('#drivecam').onclick = () => cycleCam()
@@ -603,7 +445,8 @@ scene.add(headLamp, headLamp.target)
     if (rtiles.size > 80) rtiles.delete(rtiles.keys().next().value)
     return t
   }
-  function drawRadar(px, pz, camYaw, heading, speed) {
+  const mark = { x: 0, z: 0, c: '#ff5a3c' }
+  function drawRadar(px, pz, camYaw, heading, speed, car) {
     const S = radar.width,
       R = S / 2,
       range = 3.4 + min(1, Math.abs(speed)) * 2.6,
@@ -632,7 +475,8 @@ scene.add(headLamp, headLamp.target)
     // landmarks: a dot, held on the rim when it is beyond the radar's reach
     const cr = cos(rot),
       sr = sin(rot)
-    for (const b of blips) {
+    if (car) Object.assign(mark, { x: car.x, z: car.z })
+    for (const b of car ? [...blips, mark] : blips) {
       let u = ((b.x - px) * cr - (b.z - pz) * sr) * k,
         v = ((b.x - px) * sr + (b.z - pz) * cr) * k
       const d = hypot(u, v)
@@ -704,14 +548,32 @@ scene.add(headLamp, headLamp.target)
       if (d < bd) [bd, area] = [d, l.name]
     }
     const street = deck ? deck.name || deckOf.get(deck.pair)?.name || town.roadNames?.[deck.road] || '' : ri >= 0 ? town.roadNames[ri] : ''
+    streetNow = street
     const name = street + '|' + area
     if (name === placeName) return
     placeName = name
-    placeEl.querySelector('b').textContent = street || area
+    placeEl.querySelector('.street b').textContent = street || area
+    placeEl.querySelector('.street em').textContent = town.roadEnglish?.[street] || ''
     placeEl.querySelector('small').textContent = street && area ? 'ใกล้ ' + area : ''
-    placeEl.classList.remove('show')
-    void placeEl.offsetWidth
-    if (street || area) placeEl.classList.add('show')
+    placeEl.querySelector('.street').classList.toggle('sign', !!street)
+    placeEl.classList.toggle('show', !!(street || area))
+  }
+  // the next street that crosses yours, and how far it is
+  let streetNow = '',
+    nextShown = ''
+  const nextEl = placeEl.querySelector('.next')
+  function whatsNext(x, z, h) {
+    const c = streetNow ? crossingAhead(x, z, h, streetNow) : null,
+      away = c ? max(10, Math.round((c.away * MPU) / 10) * 10) : 0,
+      names = c ? c.names.slice(0, 2).join(' / ') : '',
+      text = names && names + '|' + away
+    if (text === nextShown) return
+    nextShown = text
+    nextEl.classList.toggle('show', !!names)
+    if (!names) return
+    const [i, b, span] = nextEl.children
+    if (b.textContent !== names) b.textContent = names
+    span.textContent = away + ' ม.'
   }
 
   // ---- camera: chase behind the car (or you), looking where you go; drag to look around ----
@@ -726,7 +588,12 @@ scene.add(headLamp, headLamp.target)
     camMode = (camMode + 1) % CAMS.length
     camZoom = 1
   }
-  const look = { yaw: 0, pitch: 0, at: 0, drag: null }
+  const look = { yaw: 0, pitch: 0, at: 0, drag: null, locked: false, freed: -9e9 }
+  function turnView(dx, dy, k) {
+    look.yaw -= dx * k
+    look.pitch = clamp(look.pitch + dy * k * 0.7, -1, 1)
+    look.at = performance.now()
+  }
   const capture = (type, fn) =>
     canvas.addEventListener(
       type,
@@ -738,18 +605,36 @@ scene.add(headLamp, headLamp.target)
       { capture: true, passive: false },
     )
   capture('pointerdown', (e) => {
+    if (look.locked) return
     canvas.setPointerCapture(e.pointerId)
-    look.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
+    look.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: performance.now() }
   })
   capture('pointermove', (e) => {
     if (!look.drag || look.drag.id !== e.pointerId) return
-    look.yaw -= (e.clientX - look.drag.x) * 0.006
-    look.pitch = clamp(look.pitch + (e.clientY - look.drag.y) * 0.004, -0.35, 0.9)
+    turnView(e.clientX - look.drag.x, e.clientY - look.drag.y, 0.006)
     look.drag.x = e.clientX
     look.drag.y = e.clientY
-    look.at = performance.now()
   })
-  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) capture(t, () => (look.drag = null))
+  // a click (not a drag): from now on the mouse alone turns the view, until Esc
+  capture('pointerup', (e) => {
+    const g = look.drag
+    look.drag = null
+    if (g && e.pointerType === 'mouse' && e.button === 0 && hypot(e.clientX - g.x0, e.clientY - g.y0) < 4 && performance.now() - g.t < 400)
+      try {
+        canvas.requestPointerLock?.()?.catch?.(() => {})
+      } catch {}
+  })
+  for (const t of ['pointercancel', 'lostpointercapture']) capture(t, () => (look.drag = null))
+  document.addEventListener('mousemove', (e) => {
+    if (drive && look.locked) turnView(clamp(e.movementX, -160, 160), clamp(e.movementY, -160, 160), 0.0026)
+  })
+  document.addEventListener('pointerlockchange', () => {
+    const on = document.pointerLockElement === canvas
+    if (on && !drive) return document.exitPointerLock()
+    if (on) tip('เลื่อนเมาส์เพื่อมองรอบ ๆ · กด Esc ปล่อยเมาส์', 2600)
+    else look.freed = performance.now()
+    look.locked = on
+  })
   capture('wheel', (e) => {
     e.preventDefault()
     camZoom = clamp(camZoom * Math.exp(e.deltaY * 0.001), 0.55, 2.2)
@@ -763,7 +648,11 @@ scene.add(headLamp, headLamp.target)
     (e) => {
       if (!drive || e.target.closest?.('input')) return
       e.stopImmediatePropagation()
-      if (e.code === 'Escape') return leave()
+      if (e.code === 'Escape') {
+        // the first Esc only lets go of the mouse
+        if (look.locked) return document.exitPointerLock()
+        return performance.now() - look.freed < 500 ? undefined : leave()
+      }
       if (e.repeat && !KEYMAP[e.code]) return
       if (e.code === 'KeyF' || e.code === 'Enter') door()
       else if (e.code === 'KeyV') cycleCam()
@@ -785,21 +674,16 @@ scene.add(headLamp, headLamp.target)
 
   // ---- physics: fixed small steps (smooth at any frame rate), drawn between the last two steps ----
   const STEP = 1 / 120
-  const GEARS = [0.3, 0.5, 0.72, 0.95, 1.2], // each gear's top speed
+  const GEARS = [0.3, 0.5, 0.72, 0.95, 1.2], // a car's gears: the top speed of each
     PULL = [0.36, 0.27, 0.2, 0.15, 0.115], // and its pull at peak torque (u/s²)
     BRAKE = 0.45,
-    REV_MAX = 0.24,
-    WB = 0.098, // wheelbase
-    HL = 0.078, // half length and half width of the car, for bumping into things
-    HW = 0.037,
-    G = 9.8 / MPU
-  const CORNERS = [[HL, HW], [HL, -HW], [-HL, HW], [-HL, -HW], [HL, 0], [-HL, 0], [0, HW], [0, -HW]]
-  // g: the height of the road (or bridge, or grass) under it; y: the same, eased over kerbs, for drawing
-  function newCar(x, z, h, g = floorAt(x, z)) {
-    return { x, z, h, g, y: g, rise: null, deck: deckUnder(x, z, g), vx: 0, vz: 0, r: 0, steer: 0, gear: 0, shift: 0, rpm: 850, load: 0, slip: 0, road: true, spin: 0, pitch: 0, roll: 0, pv: 0, rv: 0, accel: 0, lat: 0, braking: false, prev: null }
+    REV_MAX = 0.24
+  // the vehicle you drive: a body (bodies.js) with an engine, gears and springs.
+  // g: the height of the road (or bridge, or grass) under it; y: the same, eased over kerbs, for drawing;
+  // daze: how much a crash has upset it (the tyres have lost their hold), 1 .. 0
+  function newCar(unit, x, z, h, g = floorAt(x, z)) {
+    return Object.assign(bodyOf(unit, x, z, h, g), { mine: true, y: g, rise: null, steer: 0, gear: 0, shift: 0, rpm: 850, load: 0, slip: 0, road: true, pitch: 0, lean: 0, pv: 0, rv: 0, accel: 0, lat: 0, braking: false, daze: 0, prev: null, was: [0, 0] })
   }
-  // on a bridge, high enough that its parapets hold you in
-  const aloft = (c) => !!c.deck && c.deck.up > STEP_UP
   let traffic = []
   function nearTraffic({ x, z, y }) {
     traffic = []
@@ -807,7 +691,7 @@ scene.add(headLamp, headLamp.target)
       if (!nearFocus(ln.road.box, 1)) continue
       for (const q of ln.cars) {
         const p = q.car.o.position
-        if (q.car.visible && Math.abs(p.x - x) < 0.6 && Math.abs(p.z - z) < 0.6 && Math.abs(p.y - y) < 0.06) traffic.push(q)
+        if (q.car.visible && Math.abs(p.x - x) < 0.7 && Math.abs(p.z - z) < 0.7 && Math.abs(p.y - y) < 0.06) traffic.push(q)
       }
     }
   }
@@ -816,11 +700,10 @@ scene.add(headLamp, headLamp.target)
   let people = []
   function nearPeople({ x, z, g }) {
     people = []
-    for (const f of [walkers, shoppers])
-      for (const u of f.units) {
-        const p = u.o.position
-        if (u.visible && Math.abs(p.x - x) < 0.7 && Math.abs(p.z - z) < 0.7 && Math.abs(p.y - g) < 0.07) people.push(u)
-      }
+    for (const u of walkers.units) {
+      const p = u.o.position
+      if (u.visible && Math.abs(p.x - x) < 0.7 && Math.abs(p.z - z) < 0.7 && Math.abs(p.y - g) < 0.07) people.push(u)
+    }
   }
   function hitPeople(c) {
     const sp = hypot(c.vx, c.vz)
@@ -834,7 +717,7 @@ scene.add(headLamp, headLamp.target)
         dz = p.z - c.z,
         along = dx * fx + dz * fz,
         across = -dx * fz + dz * fx
-      if (Math.abs(along) > HL + 0.014 || Math.abs(across) > HW + 0.014) continue
+      if (Math.abs(along) > c.long + 0.012 || Math.abs(across) > c.wide + 0.012) continue
       // thrown along with the car and a little out to the side it was struck on
       const side = Math.sign(across) || 1,
         vx = c.vx * 0.9 - fz * side * sp * 0.35,
@@ -858,8 +741,8 @@ scene.add(headLamp, headLamp.target)
         dz = p.z - c.z,
         ahead = dx * ux + dz * uz,
         across = -dx * uz + dz * ux,
-        ttc = (ahead - HL) / sp
-      if (ahead < 0 || Math.abs(across) > HW + 0.03 || ttc > 0.9 || ttc < 0.12) continue
+        ttc = (ahead - c.long) / sp
+      if (ahead < 0 || Math.abs(across) > c.wide + 0.03 || ttc > 0.9 || ttc < 0.12) continue
       u.saw = time
       if (Math.random() < 0.35) continue
       // a dive to its own side of your path, face first
@@ -870,92 +753,96 @@ scene.add(headLamp, headLamp.target)
     }
   }
   // the first corner of the car that would be inside something (and is not already) at a place
+  const CORNERS = [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]]
   function blocked(c, x, z, h, oldH) {
     const fx = cos(h),
       fz = -sin(h),
       up = aloft(c)
-    for (const [u, w] of CORNERS) {
-      const px = x + fx * u + fz * w,
-        pz = z + fz * u - fx * w,
-        canals = u !== 0 || w === 0
+    for (const [a, b] of CORNERS) {
+      const u = a * c.long,
+        w = b * c.wide,
+        px = x + fx * u + fz * -w,
+        pz = z + fz * u + fx * w,
+        canals = a !== 0 || b === 0
       if (!solid(px, pz, canals, c.g, up)) continue
-      if (solid(c.x + cos(oldH) * u - sin(oldH) * w, c.z - sin(oldH) * u - cos(oldH) * w, true, c.g, up)) continue
-      return [px, pz, u, w]
+      if (solid(c.x + cos(oldH) * u + sin(oldH) * w, c.z - sin(oldH) * u + cos(oldH) * w, true, c.g, up)) continue
+      return [px, pz]
     }
     return null
   }
-  // ---- bumping into another car: both are cars, so both get their share of the push. It slides and turns as it
-  // was hit, stands a moment, and drives on when its driver has recovered (driveLanes in motion.js)
-  const REACH2 = 0.072 // two circles on each car, this far apart at the closest
-  function touch(c, q, dt) {
-    const o = q.car.o,
-      p = o.position,
-      wc = cos(q.way),
-      ws = sin(q.way),
-      free = q.hit > time,
-      va = free ? q.v : q.v * cos(q.turn), // its speed along its road, and to the right
-      vs = free ? q.side : q.v * sin(q.turn)
-    let wx = va * wc + vs * ws,
-      wz = -va * ws + vs * wc
-    // between two frames it moves on as well
-    p.x += wx * dt
-    p.z += wz * dt
-    if (Math.abs(p.x - c.x) > 0.26 || Math.abs(p.z - c.z) > 0.26) return
-    const fx = cos(c.h),
-      fz = -sin(c.h),
-      tx = cos(o.rotation.y),
-      tz = -sin(o.rotation.y),
-      weight = q.car.colors.length > 11 ? 1.5 : 1 // a songthaew is heavier than you are
-    for (const s of [-1, 1])
-      for (const t of [-1, 1]) {
-        const dx = c.x + fx * s * 0.042 - p.x - tx * t * 0.045,
-          dz = c.z + fz * s * 0.042 - p.z - tz * t * 0.045,
-          d = hypot(dx, dz)
-        if (d >= REACH2 || d < 1e-6) continue
-        const nx = dx / d,
-          nz = dz / d,
-          give = REACH2 - d,
-          mine = give * 0.55,
-          its = give * 0.45
-        // apart again: you, unless there is a wall behind you, and the other car
-        if (!solid(c.x + nx * (mine + HW), c.z + nz * (mine + HW), true, c.g, aloft(c))) {
-          c.x += nx * mine
-          c.z += nz * mine
-        }
-        p.x -= nx * its
-        p.z -= nz * its
-        q.d -= (nx * wc - nz * ws) * its
-        q.s -= (nx * ws + nz * wc) * its
-        const vn = (c.vx - wx) * nx + (c.vz - wz) * nz
-        if (vn >= 0) continue
-        const j = (-1.22 * vn) / (1 + 1 / weight)
-        c.vx += j * nx
-        c.vz += j * nz
-        // pushed at the nose or the tail: both cars turn
-        c.r += clamp(j * (nx * fz - nz * fx) * s * 14, -3, 3)
-        const dv = j / weight
-        wx -= dv * nx
-        wz -= dv * nz
-        q.v = wx * wc - wz * ws
-        q.side = wx * ws + wz * wc
-        if (dv > 0.045 || free) {
-          q.spin = clamp((free ? q.spin : 0) - dv * (nx * -tz + nz * tx) * t * 14, -6, 6)
-          q.hit = max(q.hit, time + 0.9 + min(2.6, dv * 6))
-          q.pass = 0
-          if (dv > 0.12) hits++
-        } else if (!free) {
-          // only touched: it rolls on, a little faster or slower
-          q.v = clamp(q.v / max(0.4, cos(q.turn)), 0, 0.8)
-        }
-        impact(-vn, nx, nz)
-      }
+  // ---- crashes with other vehicles: whatever is hit leaves its lane and obeys the push (bodies.js)
+  const ghost = { x: 0, z: 0, h: 0, g: 0, long: 0, wide: 0 }
+  function touching(a, q) {
+    const o = q.car.o
+    ghost.x = o.position.x
+    ghost.z = o.position.z
+    if (Math.abs(ghost.x - a.x) > 0.26 || Math.abs(ghost.z - a.z) > 0.26) return null
+    ghost.h = o.rotation.y
+    ghost.g = o.position.y
+    ghost.long = q.long
+    ghost.wide = q.wide
+    return clash(a, ghost)
   }
-  let hits = 0
+  // bumper to bumper at walking pace is no accident: the two just do not go through each other
+  function gently(a, vx, vz, { nx, nz, depth }) {
+    const closing = -((a.vx - vx) * nx + (a.vz - vz) * nz)
+    if (closing > 0.025) return false
+    shift(a, nx * depth, nz * depth)
+    if (closing > 0) {
+      a.vx += nx * closing
+      a.vz += nz * closing
+    }
+    return true
+  }
+  function collide(c, dt) {
+    for (const q of traffic) {
+      if (q.free) continue
+      // between two frames it moves on as well
+      const o = q.car.o
+      o.position.x += cos(o.rotation.y) * q.v * dt
+      o.position.z -= sin(o.rotation.y) * q.v * dt
+      const hit = touching(c, q)
+      if (hit && !gently(c, cos(o.rotation.y) * q.v, -sin(o.rotation.y) * q.v, hit)) felt(c, meet(c, setFree(q), hit), hit)
+    }
+    for (const p of parkedNear) {
+      const hit = !p.hit && p.b && clash(c, p.b)
+      if (hit) felt(c, meet(c, unpark(p), hit), hit)
+    }
+    for (const b of loose) {
+      const hit = clash(c, b)
+      if (hit) felt(c, meet(c, b, hit), hit)
+      if (!b.vx && !b.vz) continue
+      // and whatever they run into in turn
+      for (const q of awake) {
+        if (q.free || !q.car.visible) continue
+        const h2 = touching(b, q)
+        if (h2) crunch(meet(b, setFree(q), h2) * 0.7)
+      }
+      for (const p of parkedNear) {
+        const h2 = !p.hit && p.b && clash(b, p.b)
+        if (h2) crunch(meet(b, unpark(p), h2) * 0.7)
+      }
+      for (const b2 of loose) {
+        if (b2 === b) continue
+        const h2 = clash(b, b2)
+        if (h2) crunch(meet(b, b2, h2) * 0.7)
+      }
+    }
+  }
+  function felt(c, hard, { nx, nz }) {
+    if (hard < 0.02) return
+    if (hard > 0.06) c.daze = min(1, c.daze + hard * 1.7)
+    impact(hard, nx, nz)
+  }
   function carStep(c, dt) {
-    const inCar = drive.mode === 'car',
-      up = keys.has('up') && inCar,
-      down = keys.has('down') && inCar,
-      hand = keys.has('hand') || !inCar
+    const spec = c.unit.kind,
+      inCar = drive.mode === 'car' && !drive.stop,
+      // a broken engine pulls less, and in the end not at all
+      sick = clamp((c.unit.damage - 0.3) / 0.35, 0, 1),
+      up = keys.has('up') && inCar && sick < 1,
+      down = (keys.has('down') && inCar) || (drive.mode === 'car' && !!drive.stop),
+      hand = keys.has('hand') || drive.mode !== 'car',
+      gearTop = spec.top / GEARS.at(-1)
     let fx = cos(c.h),
       fz = -sin(c.h),
       lx = -sin(c.h),
@@ -963,14 +850,13 @@ scene.add(headLamp, headLamp.target)
     let vF = c.vx * fx + c.vz * fz,
       vL = c.vx * lx + c.vz * lz
     // gearbox: change up near the red line, down when the revs fall; a short cut in drive while it shifts
-    const top = GEARS[c.gear],
-      frac = clamp(vF / top, 0, 1)
+    const frac = clamp(vF / (GEARS[c.gear] * gearTop), 0, 1)
     if (frac > 0.94 && c.gear < GEARS.length - 1 && up) {
       c.gear++
       c.shift = 0.16
-    } else if (c.gear > 0 && vF < GEARS[c.gear - 1] * 0.62) c.gear--
+    } else if (c.gear > 0 && vF < GEARS[c.gear - 1] * gearTop * 0.62) c.gear--
     c.shift -= dt
-    const f = clamp(vF / GEARS[c.gear], 0, 1)
+    const f = clamp(vF / (GEARS[c.gear] * gearTop), 0, 1)
     c.rpm += ((vF < -0.01 ? 900 + (-vF / REV_MAX) * 4000 : max(up ? 2300 * (1 - f) : 0, 850 + f * 6150)) - c.rpm) * min(1, dt * 12)
     let a = 0
     c.braking = false
@@ -978,24 +864,30 @@ scene.add(headLamp, headLamp.target)
       if (vF < -0.02) {
         a += BRAKE
         c.braking = true
-      } else if (c.shift <= 0 && f < 1) a += PULL[c.gear] * (0.72 + 0.6 * f - 0.5 * f * f)
+      } else if (c.shift <= 0 && f < 1) a += PULL[c.gear] * spec.pull * (1 - 0.65 * sick) * (0.72 + 0.6 * f - 0.5 * f * f)
     }
     if (down) {
-      if (vF > 0.02) {
+      if (vF > (drive.stop ? 0 : 0.02)) {
         a -= BRAKE
         c.braking = true
-      } else a -= 0.16 * max(0, 1 + vF / REV_MAX)
+      } else if (drive.stop) {
+        // rolling backwards, because someone pushed you: the brakes hold that way too
+        if (vF < 0) a += BRAKE
+        c.braking = vF < 0
+      } else a -= (spec.thin ? 0.06 : 0.16) * max(0, 1 + vF / (spec.thin ? 0.05 : REV_MAX))
     }
     c.load += ((up && !c.braking ? 1 : down && vF <= 0.02 ? 0.6 : 0) - c.load) * min(1, dt * 8)
     // up and down hill, and up a ramp
     const ahead = groundY(c.x + fx * 0.06, c.z + fz * 0.06, c.g, c.road),
       behind = groundY(c.x - fx * 0.06, c.z - fz * 0.06, c.g, c.road)
-    a -= G * clamp((ahead - behind) / 0.12, -0.35, 0.35) * 0.7
+    a -= GRAVITY * clamp((ahead - behind) / 0.12, -0.35, 0.35) * 0.7
     // rolling resistance and air drag (much more on grass), the handbrake drags too
     const roll = c.road ? 0.012 : 0.05,
       drag = c.road ? 0.075 : 0.42
-    // the handbrake locks the rear wheels: a firm drag, lighter while you keep the power on (to hold a slide)
-    const resist = Math.sign(vF) * (roll + (hand ? (!inCar ? 0.5 : up ? 0.05 : 0.14) : 0)) + drag * vF * Math.abs(vF)
+    // the handbrake locks the rear wheels: a firm drag, lighter while you keep the power on (to hold a slide). Nearly
+    // standing and no pedal down: it holds, on a ramp as well
+    const holds = !up && !down && Math.abs(vF) < 0.03 ? 0.14 : 0,
+      resist = Math.sign(vF) * (roll + holds + c.daze * 0.1 + (hand ? (drive.mode !== 'car' ? 0.5 : up ? 0.05 : 0.14) : 0)) + drag * vF * Math.abs(vF)
     let v = vF + (a - resist) * dt
     if (vF !== 0 && Math.sign(v) !== Math.sign(vF) && (c.braking || (!up && !down))) v = 0
     if (Math.abs(v) < 0.002 && !up && !down) v = 0
@@ -1003,17 +895,20 @@ scene.add(headLamp, headLamp.target)
     vF = v
     // steering: quick at low speed, less lock as you go faster, back to centre on its own
     const want = inCar ? (keys.has('left') ? 1 : 0) - (keys.has('right') ? 1 : 0) : 0,
-      lock = 0.62 / (1 + Math.abs(vF) * 1.8),
+      lock = (spec.thin ? 0.5 : 0.62) / (1 + Math.abs(vF) * (spec.thin ? 5 : 1.8)),
       rate = want ? 2.6 : 4.5
     c.steer += clamp(want * lock - c.steer, -rate * dt, rate * dt)
     // turning: the bicycle model, capped by the grip of the tyres (pushes wide when too fast), more with the
     // handbrake: the tail steps out and the car slides until the grip catches it again
-    let rT = (vF / WB) * Math.tan(c.steer)
-    const grip = c.road ? 0.62 : 0.42
+    let rT = (vF / spec.axles) * Math.tan(c.steer)
+    const grip = c.road ? 0.62 : 0.42,
+      hold = 1 - c.daze
     if (Math.abs(rT * vF) > grip) rT = (Math.sign(rT) * grip) / Math.abs(vF)
-    const sliding = hand && Math.abs(vF) > 0.12 && inCar
+    const sliding = hand && Math.abs(vF) > 0.12 && drive.mode === 'car'
     if (sliding) rT *= 1.7
-    c.r += (rT - c.r) * min(1, dt * (sliding ? 5 : 12))
+    // after a crash the push of it turns the car, not the steering wheel, until the tyres hold again
+    c.r += (rT - c.r) * min(1, dt * mix(1.1, sliding ? 5 : 12, hold * hold))
+    c.daze = max(0, c.daze - dt * 1.25)
     const oldH = c.h
     c.h += c.r * dt
     const wx = fx * vF + lx * vL,
@@ -1023,28 +918,27 @@ scene.add(headLamp, headLamp.target)
     lx = -sin(c.h)
     lz = -cos(c.h)
     vF = wx * fx + wz * fz
-    vL = (wx * lx + wz * lz) * Math.exp(-(sliding ? 1.6 : c.road ? 12 : 7) * dt)
+    vL = (wx * lx + wz * lz) * Math.exp(-(sliding ? 1.6 : mix(1.8, c.road ? 12 : 7, hold * hold)) * dt)
     c.vx = fx * vF + lx * vL
     c.vz = fz * vF + lz * vL
     c.lat = vF * c.r
     c.slip = Math.abs(vL) + (c.braking && Math.abs(vF) > 0.3 ? 0.09 : 0) + (sliding ? 0.06 : 0)
-    // move, unless a corner would end up in a building, a parapet or a canal: then bounce a little off it and
-    // slide on along it
+    // move, unless a corner would end up in a building, a parapet or a canal: then it is pushed off there and
+    // slides on along it
     const nx = c.x + c.vx * dt,
       nz = c.z + c.vz * dt,
       hit = vF || vL || c.r ? blocked(c, nx, nz, c.h, oldH) : null
     if (hit) {
-      const n = normalAt(hit[0], hit[1], c.g, aloft(c)) || [-Math.sign(vF || 1) * fx, -Math.sign(vF || 1) * fz]
-      const vn = c.vx * n[0] + c.vz * n[1]
-      if (vn < 0) {
-        const tx = -n[1],
-          tz = n[0],
-          vt = (c.vx * tx + c.vz * tz) * (1 + max(-0.18, vn * 0.6))
-        c.vx = tx * vt - n[0] * vn * 0.28
-        c.vz = tz * vt - n[1] * vn * 0.28
-        c.r = clamp(c.r * 0.4 + vn * hit[2] * 30 * Math.sign(fx * n[1] - fz * n[0]), -3, 3)
-        impact(-vn, n[0], n[1])
-      } else c.r *= 0.4
+      const n = normalAt(hit[0], hit[1], c.g, aloft(c)) || [-Math.sign(vF || 1) * fx, -Math.sign(vF || 1) * fz],
+        hard = strike(c, null, { nx: n[0], nz: n[1], px: hit[0], pz: hit[1] })
+      if (hard > 0.03) {
+        felt(c, hard, { nx: n[0], nz: n[1] })
+        if (hard > 0.09) {
+          dent(c, hit[0], hit[1], n[0], n[1], clamp((hard - 0.06) * 0.28, 0, 0.16))
+          shatter(hit[0], c.g + 0.018, hit[1], hard, c.unit)
+        }
+        if (spec.thin && hard > 0.16) thrown(c, hard)
+      } else c.r *= 0.6
       c.h = oldH
       const sx = c.x + c.vx * dt + n[0] * 0.0004,
         sz = c.z + c.vz * dt + n[1] * 0.0004
@@ -1056,14 +950,16 @@ scene.add(headLamp, headLamp.target)
       c.x = nx
       c.z = nz
     }
-    for (const q of traffic) touch(c, q, dt)
+    const post = aloft(c) ? null : stakeHit(c)
+    if (post) felt(c, rammed(c, post), post)
+    collide(c, dt)
     // the level you are on: up on a bridge or down on the ground
     c.deck = deckUnder(c.x, c.z, c.g)
     if (aloft(c)) {
       // a wheel that was over the edge where the ramp began is brought back in as the ramp rises
       const { sp, n, off } = c.deck,
-        lo = HW - sp.left(n),
-        hi = sp.pair === undefined ? sp.right(n) - HW : Infinity,
+        lo = c.wide - sp.left(n),
+        hi = sp.pair === undefined ? sp.right(n) - c.wide : Infinity,
         over = off < lo ? lo - off : off > hi ? hi - off : 0
       if (over) {
         const a = roads[sp.road].at(n)[2],
@@ -1075,30 +971,70 @@ scene.add(headLamp, headLamp.target)
     c.road = !!c.deck || onRoad(c.x, c.z)
     c.g = c.deck ? c.deck.y : floorAt(c.x, c.z, c.road)
     // wheels roll with the distance, the front ones turn with the steering
-    c.spin -= (vF * dt) / (0.1 * CS)
-    // body: squats when it pulls away, dives when it brakes, leans out of the turn (springs that settle)
-    const pT = clamp(-c.accel * 0.05, -0.05, 0.05),
-      rT2 = clamp(-c.lat * 0.06, -0.06, 0.06)
-    c.pv += ((pT - c.pitch) * 140 - c.pv * 14) * dt
-    c.rv += ((rT2 - c.roll) * 140 - c.rv * 14) * dt
-    c.pitch += c.pv * dt
-    c.roll += c.rv * dt
-  }
-  function footStep(p, dt, camYaw) {
-    const ix = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0),
-      iy = (keys.has('up') ? 1 : 0) - (keys.has('down') ? 1 : 0)
-    let mx = cos(camYaw) * iy + sin(camYaw) * ix,
-      mz = -sin(camYaw) * iy + cos(camYaw) * ix
-    const l = hypot(mx, mz)
-    const want = l > 0 ? (keys.has('run') ? 0.135 : 0.05) : 0
-    if (l > 0) {
-      mx /= l
-      mz /= l
-      let d = atan2(-mz, mx) - p.h
-      d = ((d + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI
-      p.h += clamp(d, -10 * dt, 10 * dt)
+    c.unit.roll = (c.unit.roll - (vF * dt) / spec.roll) % (2 * PI)
+    // body: squats when it pulls away, dives when it brakes, leans out of the turn (springs that settle).
+    // A motorcycle leans into it
+    const pT = clamp(c.accel * 0.05, -0.05, 0.05),
+      rT2 = spec.name === 'bike' ? -Math.atan(clamp(c.lat / GRAVITY, -1.1, 1.1)) : spec.thin ? 0 : clamp(c.lat * 0.06, -0.06, 0.06)
+    if (spec.thin) {
+      c.pitch += (pT * 0.6 - c.pitch) * min(1, dt * 8)
+      c.lean += ((c.down ? 1.38 * c.fall : rT2) - c.lean) * min(1, dt * 9)
+    } else {
+      c.pv += ((pT - c.pitch) * 140 - c.pv * 14) * dt
+      c.rv += ((rT2 - c.lean) * 140 - c.rv * 14) * dt
+      c.pitch += c.pv * dt
+      c.lean += c.rv * dt
     }
-    p.v += clamp(want - p.v, -0.8 * dt, 0.5 * dt)
+  }
+  // ---- you, on foot ----
+  const heroKind = kind('hero', { far: FAR.person, near: hero, most: 1, scale: PS, legs: true, close: 1, away: 1 }),
+    me = heroKind.add(0x2f7fb8, 0x2d3646)
+  me.visible = false
+  const WALK = 0.052,
+    RUN = 0.155,
+    FOOT = 0.011 // how wide you are
+  function newWalker(x, z, y, h) {
+    return { x, z, y, h, v: 0, phase: 0, deck: deckUnder(x, z, y), air: 0, vy: 0, turn: 0, auto: null, prev: null }
+  }
+  const wrap = (a) => atan2(sin(a), cos(a))
+  function footStep(p, dt, camYaw) {
+    const act = drive.act
+    if (act && act.stage !== 'go') return
+    let mx = 0,
+      mz = 0,
+      want = 0
+    if (me.knock) p.v = 0
+    else if (p.auto) {
+      // walking to the door on its own
+      mx = p.auto[0] - p.x
+      mz = p.auto[1] - p.z
+      const far = hypot(mx, mz)
+      want = far > 0.004 ? min(0.1, 0.03 + far * 1.6) : 0
+      if (!want) p.v = 0
+    } else {
+      const ix = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0),
+        iy = (keys.has('up') ? 1 : 0) - (keys.has('down') ? 1 : 0)
+      mx = cos(camYaw) * iy + sin(camYaw) * ix
+      mz = -sin(camYaw) * iy + cos(camYaw) * ix
+      want = ix || iy ? (keys.has('run') ? RUN : WALK) : 0
+    }
+    const l = hypot(mx, mz)
+    p.turn = 0
+    if (want && l > 0) {
+      const d = wrap(atan2(-mz, mx) - p.h),
+        rate = (p.v > 0.08 ? 7 : 11) * dt
+      p.turn = clamp(d * 14, -7, 7)
+      p.h += clamp(d * min(1, dt * 14), -rate, rate)
+      // (hardly moves until it faces the way it wants to go)
+      want *= max(0.15, cos(clamp(d, -1.5, 1.5)))
+    }
+    p.v += clamp(want - p.v, -0.7 * dt, 0.42 * dt)
+    // a jump
+    if (p.air > 0 || p.vy > 0) {
+      p.vy -= 0.3 * dt
+      p.air += p.vy * dt
+      if (p.air <= 0) p.air = p.vy = 0
+    }
     const nx = p.x + cos(p.h) * p.v * dt,
       nz = p.z - sin(p.h) * p.v * dt,
       up = aloft(p)
@@ -1108,26 +1044,415 @@ scene.add(headLamp, headLamp.target)
     else if (free(nx, p.z)) p.x = nx
     else if (free(p.x, nz)) p.z = nz
     else p.v = 0
-    // not through cars either
-    for (const o of [...traffic.map((q) => q.car.o), ride.root]) {
-      if (Math.abs(o.position.y - p.y) > 0.07) continue
-      const a2 = o.rotation.y
-      for (const t of [-1, 1]) {
-        const qx = o.position.x + cos(a2) * t * 0.045,
-          qz = o.position.z - sin(a2) * t * 0.045,
-          dx = p.x - qx,
-          dz = p.z - qz,
-          d = hypot(dx, dz)
-        if (d < 0.05 && d > 1e-6) {
-          const x = p.x + (dx / d) * (0.05 - d),
-            z = p.z + (dz / d) * (0.05 - d)
-          if (free(x, z)) [p.x, p.z] = [x, z]
-        }
-      }
+    // round a pole or a tree
+    const post = !up && stakeNear(p.x, p.z, FOOT * 0.8)
+    if (post) {
+      const dx = p.x - post.x,
+        dz = p.z - post.z,
+        l = hypot(dx, dz) || 1,
+        out = post.r + FOOT * 0.8
+      if (free(post.x + (dx / l) * out, post.z + (dz / l) * out)) [p.x, p.z] = [post.x + (dx / l) * out, post.z + (dz / l) * out]
     }
+    // not through vehicles either. One that comes at you at speed knocks you down
+    const past = (b, vx, vz) => {
+      if (Math.abs(b.g - p.y) > 0.07) return
+      const c = cos(b.h),
+        s = sin(b.h),
+        dx = p.x - b.x,
+        dz = p.z - b.z,
+        u = dx * c - dz * s,
+        w = dx * s + dz * c,
+        ou = b.long + FOOT - Math.abs(u),
+        ow = b.wide + FOOT - Math.abs(w)
+      if (ou <= 0 || ow <= 0) return
+      const bySide = ow < ou,
+        nx = bySide ? s * Math.sign(w) : c * Math.sign(u),
+        nz = bySide ? c * Math.sign(w) : -s * Math.sign(u),
+        out = bySide ? ow : ou,
+        hard = vx * nx + vz * nz
+      if (free(p.x + nx * out, p.z + nz * out)) [p.x, p.z] = [p.x + nx * out, p.z + nz * out]
+      if (hard > 0.09 && !me.knock && !act) tumble(p, vx, vz, hard)
+    }
+    // nor through people: you step round them, and run into one and they stagger
+    for (const u of people) {
+      const q = u.o.position,
+        dx = p.x - q.x,
+        dz = p.z - q.z,
+        l = hypot(dx, dz)
+      if (u.knock || l > 0.019 || l < 1e-5) continue
+      if (p.v > 0.11 && dx * cos(p.h) - dz * sin(p.h) < 0) u.knock = { t0: time, x: q.x, y: q.y, z: q.z, vx: cos(p.h) * 0.09, vz: -sin(p.h) * 0.09, a: p.h, lie: 0.8, hop: 0.006, dive: true }
+      else if (free(q.x + (dx / l) * 0.019, q.z + (dz / l) * 0.019)) [p.x, p.z] = [q.x + (dx / l) * 0.019, q.z + (dz / l) * 0.019]
+    }
+    for (const q of traffic) {
+      if (q.free) continue
+      const o = q.car.o
+      ghost.x = o.position.x
+      ghost.z = o.position.z
+      ghost.h = o.rotation.y
+      ghost.g = o.position.y
+      ghost.long = q.long
+      ghost.wide = q.wide
+      past(ghost, cos(ghost.h) * q.v, -sin(ghost.h) * q.v)
+    }
+    for (const b of loose) past(b, b.vx, b.vz)
+    for (const { b, hit } of parkedNear) if (b && !hit) past(b, 0, 0)
+    past(drive.body, drive.body.vx, drive.body.vz)
     p.deck = deckUnder(p.x, p.z, p.y)
     p.y = p.deck ? p.deck.y : floorAt(p.x, p.z)
-    p.phase += p.v * dt * 95
+    // the length of a stride fits the swing of the legs, so the feet do not slide
+    p.phase += (p.v * dt * 2 * PI) / max(0.016, 0.108 * sin(gait(p.v)))
+  }
+  // how far the legs swing at a speed
+  const gait = (v) => (v < WALK ? (v / WALK) * 0.48 : 0.48 + ((v - WALK) / (RUN - WALK)) * 0.5)
+  // knocked down, by a car or off your motorcycle: up again after a moment
+  function tumble(p, vx, vz, hard) {
+    const lie = 1.1 + min(1.2, hard * 2)
+    me.knock = { t0: time, x: p.x, y: p.y, z: p.z, vx: vx * 0.8, vz: vz * 0.8, a: atan2(vz, -vx), lie, hop: min(0.06, 0.012 + hard * 0.08), dive: false, quick: true }
+    // where that ends (knockPose in motion.js): not inside a house or in a canal
+    const far = (1 - Math.exp(-4 * lie)) / 4
+    let k = 1
+    while (k > 0.1 && solid(p.x + me.knock.vx * far * k, p.z + me.knock.vz * far * k, true, p.y, aloft(p))) k -= 0.15
+    me.knock.vx *= max(0, k)
+    me.knock.vz *= max(0, k)
+    p.x += me.knock.vx * far
+    p.z += me.knock.vz * far
+    p.h = me.knock.a
+    p.v = 0
+    p.prev = null
+    jolt(0.2 + hard * 0.5, vx, vz)
+    bump(min(0.4, 0.08 + hard * 0.4))
+  }
+  function drawMe(p, x, z, h, dt) {
+    const o = me.o,
+      k = clamp((p.v - WALK) / (RUN - WALK), 0, 1),
+      amp = gait(p.v)
+    o.position.set(x, groundY(x, z, p.y) + p.air + Math.abs(cos(p.phase)) * amp * 0.0036, z)
+    o.rotation.set(0, h, 0)
+    me.sit = 0
+    if (p.air > 0) {
+      me.swing += (0.55 - me.swing) * min(1, dt * 14)
+      me.lift += (0.8 - me.lift) * min(1, dt * 14)
+    } else {
+      // standing: a slow breath
+      me.swing = sin(p.phase) * amp + (p.v < 0.004 ? sin(time * 1.4) * 0.025 : 0)
+      me.lift = cos(p.phase) * amp
+    }
+    me.pitch += (-0.03 * (p.v / WALK > 0.3) - 0.17 * k - me.pitch) * min(1, dt * 8)
+    me.lean += (clamp(-p.turn * p.v * 0.28, -0.16, 0.16) - me.lean) * min(1, dt * 7)
+  }
+
+  // ---- F: getting in and out. You walk to the driver's door (on the right, as in Thailand), it opens, you sit
+  // down, it shuts; and the other way round. Any vehicle will do: your own, one you have left somewhere, or one from
+  // the traffic, whose driver then has to get out ----
+  const NAMES = { sedan: 'รถเก๋ง', pickup: 'รถกระบะ', van: 'รถตู้', songthaew: 'รถสองแถว', tuktuk: 'รถตุ๊กตุ๊ก', truck: 'รถบรรทุก', bike: 'มอเตอร์ไซค์', saleng: 'ซาเล้ง' }
+  // a point of a vehicle (along, to the right) on the board
+  const spot = (b, u, w) => [b.x + cos(b.h) * u + sin(b.h) * w, b.z - sin(b.h) * u + cos(b.h) * w]
+  const saddle = (k) => (k.name === 'bike' ? 0 : (k.name === 'saleng' ? 0.4 : 0.38) * LEN)
+  const boxOfCar = (q) => ({ x: q.car.o.position.x, z: q.car.o.position.z, h: q.car.o.rotation.y, g: q.car.o.position.y, long: q.long, wide: q.wide, unit: q.car, q })
+  // the vehicle within reach: { b: its body (or, in the traffic, its box, and q), far }
+  function within(p) {
+    let best = null
+    const look = (b, less = 0) => {
+      if (!b.unit.visible || Math.abs(b.g - p.y) > 0.07) return
+      const c = cos(b.h),
+        s = sin(b.h),
+        dx = p.x - b.x,
+        dz = p.z - b.z,
+        far = hypot(max(0, Math.abs(dx * c - dz * s) - b.long), max(0, Math.abs(dx * s + dz * c) - b.wide)) + less
+      if (far < (best ? best.far : 0.1)) best = { b, far }
+    }
+    look(drive.body)
+    for (const b of loose) look(b)
+    for (const { b, hit } of parkedNear) if (b && !hit) look(b)
+    // (one that drives past is not as easy to get hold of as the one that stands next to you)
+    for (const q of traffic) if (!q.free && q.v < 0.3) look(boxOfCar(q), q.v * 0.3)
+    return best
+  }
+  // where there is room to stand beside the driver's seat: a side (1 the right, -1 the left) times how far out, as a
+  // multiple of the usual step; 0: nowhere
+  function sideOf(b, prefer = 1) {
+    const [u, w] = b.unit.kind.seat,
+      others = traffic.filter((q) => q.car !== b.unit).map(boxOfCar)
+    // (motorcycles stand so close together in a row that you get on over the next one)
+    if (!b.unit.kind.thin) for (const o of [drive.body, ...loose, ...parkedNear.map((p) => p.b)]) if (o && o.unit !== b.unit && o.unit.visible) others.push(o)
+    // jammed in between other vehicles you still squeeze out, only a wall on both sides keeps the doors shut
+    for (const room of [true, false])
+      for (const s of [prefer, -prefer])
+        for (const far of [1, 1.3, 1.6]) {
+          const [x, z] = spot(b, u, w * s * far)
+          if (solid(x, z, true, b.g, aloft(b))) continue
+          if (!room || !others.some((o) => clash({ x, z, h: b.h, g: b.g, long: 0.012, wide: 0.012 }, o))) return s * far
+        }
+    return 0
+  }
+  function door() {
+    const d = drive
+    if (!d) return
+    if (d.act) {
+      // F again on the way there: never mind
+      if (d.act.stage === 'go') d.act = d.walker.auto = null
+      return
+    }
+    if (d.mode === 'car') {
+      // it stops first
+      d.stop = !d.stop
+      return
+    }
+    if (me.knock) return
+    const w = d.walker,
+      it = within(w)
+    if (!it) return tip(`เดินไปใกล้รถคันไหนก็ได้ แล้ว${touch ? 'แตะปุ่ม “ขึ้นรถ”' : 'กด F เพื่อขึ้นรถ'}`, 2200)
+    const { b } = it,
+      dx = w.x - b.x,
+      dz = w.z - b.z,
+      right = dx * sin(b.h) + dz * cos(b.h) > 0,
+      side = b.unit.kind.name === 'bike' ? sideOf(b, right ? 1 : -1) : sideOf(b)
+    if (!side) return tip('ประตูติด เปิดไม่ได้', 1600)
+    d.act = { way: 'in', stage: 'go', t: 0, b, q: b.q || b.c || null, side: Math.sign(side), far: Math.abs(side) }
+  }
+  // out of the car: it stands still now
+  function stepOut() {
+    const d = drive,
+      b = d.body,
+      { kind: k } = b.unit
+    d.stop = false
+    const side = k.name === 'bike' ? sideOf(b, -1) : sideOf(b)
+    if (!side) return tip('ประตูติด ขยับรถก่อน', 1500)
+    const [x, z] = spot(b, k.seat[0], saddle(k))
+    d.walker = newWalker(x, z, b.g, b.h)
+    d.moved = cut()
+    d.mode = 'foot'
+    d.act = { way: 'out', stage: 'open', t: 0, b, side: Math.sign(side), far: Math.abs(side) }
+    me.o.position.set(x, b.g, z)
+    keys.delete('hand')
+    tip('', 0)
+  }
+  // it is yours now: out of its lane, and whoever drove it stands in the road
+  function take(act) {
+    const d = drive,
+      { q, side } = act
+    let { b } = act
+    if (q) {
+      b = q.free || setFree(q)
+      loose.delete(b)
+      q.free = null
+      q.ln.cars.splice(q.ln.cars.indexOf(q), 1)
+      stolen.push({ q, ln: q.ln, extra: extras.delete(q) })
+      // (at once: your own body stands in the very same place)
+      traffic = traffic.filter((c) => c !== q)
+      awake = awake.filter((c) => c !== q)
+      b.c = null
+      b.unit.brake = b.unit.back = false
+      if (b.unit.rider) turnOut(b, side)
+    } else {
+      loose.delete(b)
+      letGo(b)
+      const i = strays.indexOf(b)
+      if (i >= 0) strays.splice(i, 1)
+    }
+    act.q = null
+    if (b !== d.body) {
+      // the one you came with stays where it is
+      const old = d.body
+      if (old.unit.visible) leaveBehind(old)
+      b.unit.signal = 0
+      b.unit.dead = false
+      b.unit.keepDents = true
+      d.body = act.b = Object.assign(newCar(b.unit, b.x, b.z, b.h, b.g), { down: b.down, fall: b.fall, lean: b.unit.lean })
+    }
+  }
+  function leaveBehind(old) {
+    const b = bodyOf(old.unit, old.x, old.z, old.h, old.g)
+    b.unit.keepDents = b.unit.brake = b.unit.back = false
+    b.unit.rider = false
+    b.down = old.down
+    b.fall = old.fall
+    strays.push(b)
+    loose.add(b)
+    // more than a handful: the furthest one is gone
+    if (strays.length > 5) {
+      strays.sort((p, q) => hypot(p.x - b.x, p.z - b.z) - hypot(q.x - b.x, q.z - b.z))
+      const gone = strays.pop()
+      loose.delete(gone)
+      gone.unit.visible = false
+      heal(gone.unit)
+      const i = stolen.findIndex(({ q, extra }) => extra && q.car === gone.unit)
+      if (i >= 0) home(stolen.splice(i, 1)[0])
+    }
+  }
+  // whoever drove it: pulled out, stumbles aside, then runs
+  const fled = []
+  function turnOut(b, side) {
+    let f = fled.find((r) => !r.u.visible)
+    if (!f) {
+      if (fled.length > 5) return
+      const u = walkers.add(0xffffff, 0x2b3a55)
+      if (!u) return
+      fled.push((f = { u }))
+    }
+    const k = b.unit.kind,
+      s = k.thin ? -side : side,
+      [x, z] = spot(b, k.seat[0] - 0.02, (k.seat[1] + 0.02) * s),
+      a = b.h - (PI / 2) * s
+    f.u.paint.set(k.name === 'bike' ? b.unit.trim : SHIRTS[Math.floor(Math.random() * SHIRTS.length)])
+    f.u.wear = 0
+    f.u.visible = true
+    Object.assign(f, { x, z, h: a + either(0.5), v: 0, y: b.g, t: time, turned: 0 })
+    f.u.o.position.set(x, b.g, z)
+    f.u.knock = { t0: time, x, y: b.g, z, vx: cos(a) * 0.12, vz: -sin(a) * 0.12, a: a + PI, lie: 0.9, hop: 0.01, dive: true, quick: true }
+  }
+  function runAway(dt) {
+    for (const f of fled) {
+      const { u } = f
+      if (!u.visible) continue
+      // (out of sight as well: knockPose only gets to those in the picture)
+      if (u.knock && time > u.knock.t0 + u.knock.lie + 0.6) delete u.knock
+      if (u.knock) {
+        // (gets up where it fell)
+        f.x = u.knock.x + u.knock.vx * 0.243
+        f.z = u.knock.z + u.knock.vz * 0.243
+        u.o.position.set(f.x, f.y, f.z)
+        continue
+      }
+      f.v = min(0.125, f.v + dt * 0.2)
+      const x = f.x + cos(f.h) * 0.03,
+        z = f.z - sin(f.h) * 0.03
+      if (solid(x, z, true, f.y)) f.h += (f.turned ||= Math.random() < 0.5 ? 1 : -1) * dt * 6
+      else {
+        f.x += cos(f.h) * f.v * dt
+        f.z -= sin(f.h) * f.v * dt
+      }
+      f.y = floorAt(f.x, f.z)
+      const p = (f.phase = (f.phase || 0) + (f.v * dt * 2 * PI) / 0.075)
+      u.o.position.set(f.x, f.y, f.z)
+      u.o.rotation.set(0, f.h, 0)
+      u.swing = sin(p) * 0.85
+      u.lift = cos(p) * 0.85
+      u.pitch = -0.14
+      if (time - f.t > 9 || hypot(f.x - focus[0], f.z - focus[1]) > 5) {
+        u.visible = false
+        u.pitch = 0
+      }
+    }
+  }
+  const ease3 = (f) => f * f * (3 - 2 * f),
+    part01 = (f) => clamp(f, 0, 1)
+  // the steps of getting in and out, once per frame
+  function acting(dt) {
+    const d = drive,
+      a = d.act,
+      p = d.walker,
+      o = me.o
+    a.t += dt
+    if (a.q?.free) a.b = a.q.free
+    const live = a.q && !a.q.free ? Object.assign(a.b, boxOfCar(a.q)) : a.b,
+      k = live.unit.kind,
+      swingDoor = a.side > 0 && !k.thin,
+      [sx, sz] = spot(live, k.seat[0], k.seat[1] * a.side * a.far),
+      [ix, iz] = spot(live, k.seat[0], saddle(k)),
+      facing = live.h + (PI / 2) * a.side,
+      // on the seat you sit lower than you stand
+      low = k.thin ? -0.002 : k.high > 1.7 ? -0.008 : -0.012
+    if (a.way === 'in' && a.stage === 'go') {
+      if (a.q) a.q.halt = time + 0.3 // the driver sees you coming and stops
+      if (a.t > 0.35 && ['up', 'down', 'left', 'right'].some((q) => keys.has(q))) return void (d.act = p.auto = null)
+      // round the vehicle, not through it
+      const c = cos(live.h), s = sin(live.h),
+        dx = p.x - live.x, dz = p.z - live.z,
+        u = dx * c - dz * s,
+        w = (dx * s + dz * c) * a.side,
+        e = u > k.seat[0] ? 1 : -1,
+        L = live.long + 0.02,
+        H = live.wide + 0.02
+      p.auto = [sx, sz]
+      if (w < live.wide + 0.002) p.auto = Math.abs(u) < live.long + 0.008 && w < 0 ? spot(live, e * L, min(w, -H) * a.side) : spot(live, e * L, H * a.side)
+      const off = hypot(p.x - sx, p.z - sz)
+      // held up by what stands beside it (a row of motorcycles, say): close enough will do
+      if (!a.seen || a.t - a.seen[2] > 0.3) {
+        a.stuck = !!a.seen && hypot(p.x - a.seen[0], p.z - a.seen[1]) < 0.012
+        a.seen = [p.x, p.z, a.t]
+        // no way through: round to the other side then
+        a.held = a.stuck && off > 0.045 ? (a.held || 0) + 1 : 0
+        const way = a.held === 3 && !a.turned && sideOf(live, -a.side)
+        if (way) Object.assign(a, { side: Math.sign(way), far: Math.abs(way), turned: true, held: 0, seen: null, t: 0.4 })
+      }
+      const there = off < 0.008 || (a.stuck && (off < 0.045 || (k.thin && hypot(p.x - ix, p.z - iz) < 0.075) || (a.held > 3 && off < 0.1)))
+      if (!there && a.t < 5) return
+      if (!there) {
+        d.act = p.auto = null
+        return tip('มีของขวางอยู่ เดินไปถึงรถไม่ได้', 1800)
+      }
+      p.auto = null
+      p.v = 0
+      take(a)
+      Object.assign(a, { stage: 'open', t: 0, from: p.h, on: [p.x, p.z] })
+      if (k.thin) a.t = 1
+      return
+    }
+    p.v = 0
+    if (a.way === 'in') {
+      if (a.stage === 'open') {
+        const f = min(1, a.t / 0.34),
+          to = k.thin ? 0 : ease3(f), // (onto a motorcycle from wherever you stand)
+          x = mix(a.on[0], sx, to),
+          z = mix(a.on[1], sz, to)
+        if (swingDoor) live.unit.door = ease3(f) * 1.1
+        p.h = a.from + wrap(facing - a.from) * ease3(f)
+        o.position.set(x, groundY(x, z, live.g), z)
+        o.rotation.set(0, p.h, 0)
+        me.swing = -0.5 * f
+        me.lift = 0
+        if (f === 1) Object.assign(a, { stage: 'sit', t: 0, from: p.h, on: k.thin ? a.on : [sx, sz] })
+      } else {
+        const f = ease3(min(1, a.t / (k.thin ? 0.38 : 0.46)))
+        o.position.set(mix(a.on[0], ix, f), live.g + low * f + (k.thin ? sin(f * PI) * 0.006 : 0), mix(a.on[1], iz, f))
+        p.h = a.from + wrap(live.h - a.from) * f
+        o.rotation.set(0, p.h, 0)
+        me.sit = f
+        me.swing = 0
+        live.down = 0
+        if (f === 1) {
+          me.visible = false
+          mount(live.unit)
+          bump(0.06)
+          d.moved = cut()
+          d.mode = 'car'
+          d.walker = d.act = null
+          d.camYaw += look.yaw
+          d.stop = false
+          look.yaw = look.pitch = 0
+          tip('', 0)
+        }
+      }
+      ;[p.x, p.z] = [o.position.x, o.position.z]
+      return
+    }
+    // out
+    if (a.stage === 'open') {
+      const f = min(1, a.t / (k.thin ? 0.01 : 0.26))
+      if (swingDoor) live.unit.door = ease3(f) * 1.1
+      if (f === 1) {
+        a.stage = 'stand'
+        a.t = 0
+        me.visible = true
+        live.unit.rider = false
+      }
+    } else {
+      const f = ease3(min(1, a.t / (k.thin ? 0.36 : 0.46)))
+      o.position.set(mix(ix, sx, f), live.g + low * (1 - f) + (k.thin ? sin(f * PI) * 0.006 : 0), mix(iz, sz, f))
+      p.h = live.h - wrap((PI / 2) * a.side) * f * (k.thin ? 0 : 0.8)
+      o.rotation.set(0, p.h, 0)
+      me.sit = 1 - f
+      me.swing = me.lift = me.pitch = me.lean = 0
+      if (f === 1) {
+        d.act = null
+        p.y = groundY(sx, sz, live.g)
+        p.deck = deckUnder(sx, sz, p.y)
+      }
+    }
+    ;[p.x, p.z] = [o.position.x, o.position.z]
+    if (a.stage === 'open') [p.x, p.z] = [ix, iz]
+    p.prev = null
   }
   // a knock moves the camera once, along the push, and it swings back to rest: no shaking, and not again before a
   // quarter of a second has passed (scraping along something would otherwise rattle the whole picture)
@@ -1144,48 +1469,52 @@ scene.add(headLamp, headLamp.target)
     const now = performance.now() / 1000
     if (now - lastBump < 0.09) return
     lastBump = now
-    bump(v)
+    v > 0.07 ? crunch(v) : bump(v)
   }
 
   // ---- getting in and out, starting and leaving ----
-  function door() {
-    const d = drive
-    if (!d) return
-    const c = d.body
-    if (d.mode === 'car') {
-      const sp = hypot(c.vx, c.vz)
-      if (sp > 0.08) return tip('ชะลอก่อนลงจากรถ', 1500)
-      // out on the driver's side (right, as in Thailand), or the other side if that is blocked
-      for (const s of [1, -1]) {
-        const x = c.x + sin(c.h) * 0.07 * s,
-          z = c.z + cos(c.h) * 0.07 * s
-        if (!solid(x, z, true, c.g, aloft(c))) {
-          d.mode = 'foot'
-          const y = groundY(x, z, c.g)
-          d.walker = { x, z, y, h: c.h, v: 0, phase: 0, deck: deckUnder(x, z, y), prev: null }
-          me.root.visible = true
-          keys.delete('hand')
-          return tip('', 0)
-        }
-      }
-      return tip('ประตูติด ขยับรถก่อน', 1500)
-    }
-    const w = d.walker
-    if (hypot(w.x - c.x, w.z - c.z) < 0.16 && Math.abs(w.y - c.g) < 0.07) {
-      d.mode = 'car'
-      d.walker = null
-      me.root.visible = false
-      look.yaw = 0
-      d.camYaw = c.h
-    } else tip('เดินไปใกล้รถแล้วกด F เพื่อขึ้นรถ', 1800)
+  // whoever sits on a motorcycle can be seen: that is you now
+  function mount(unit) {
+    unit.rider = true
+    if (unit.kind.name !== 'bike') return
+    unit.trim0 ??= unit.trim
+    unit.trim = 0x2f7fb8
   }
+  // R: the car as good as new, back on the road. On foot: it comes to where you are
   function reset() {
     const d = drive
-    if (!d || d.mode !== 'car') return
-    const s = spawnPoint(d.body.x, d.body.z, d.body.deck?.up || 0)
+    if (!d || d.act || me.knock) return
+    const car = d.mode === 'car',
+      at = car ? d.body : d.walker,
+      s = spawnPoint(at.x, at.z, at.deck?.up || 0, car ? null : at)
     if (!s) return
-    d.body = newCar(s.x, s.z, s.h, s.y)
-    d.camYaw = s.h
+    const { unit } = d.body
+    heal(unit)
+    unit.rider = false
+    if (car) mount(unit)
+    unit.visible = true
+    d.body = newCar(unit, s.x, s.z, s.h, s.y)
+    d.stop = false
+    if (car) d.camYaw = s.h
+    else tip('รถมาจอดรอแล้ว', 1800)
+  }
+  // thrown off the motorcycle: you get up on your own two feet
+  function fallOff(c) {
+    const d = drive,
+      hard = c.mine
+    c.mine = true
+    if (d.mode !== 'car') return
+    d.mode = 'foot'
+    d.stop = false
+    d.walker = newWalker(c.x, c.z, c.g, c.h)
+    me.visible = true
+    me.sit = 0
+    d.moved = cut()
+    tumble(d.walker, mix(c.vx, c.was[0], 0.6), mix(c.vz, c.was[1], 0.6), hard)
+  }
+  // the camera goes over smoothly from the car to you and back
+  function cut() {
+    return drive.cam ? { ...drive.cam, t: 0 } : null
   }
   let tipTimer = 0
   function tip(text, ms) {
@@ -1196,7 +1525,7 @@ scene.add(headLamp, headLamp.target)
   }
   // the busy road nearest a point, on the same level (up: how high above the ground you are): in its left lane, as
   // traffic keeps left, heading along it, and not on top of another car
-  function spawnPoint(px, pz, up = 0) {
+  function spawnPoint(px, pz, up = 0, keepOff = null) {
     let best = null
     for (const [ri, road] of roads.entries()) {
       if (!busy(ri) || road.length < 2) continue
@@ -1207,7 +1536,7 @@ scene.add(headLamp, headLamp.target)
     if (!best) return null
     const { ri } = best,
       road = roads[ri],
-      cars = lanes.flatMap((ln) => ln.cars).filter((q) => q.car.visible).map((q) => q.car.o.position)
+      cars = [...lanes.flatMap((ln) => ln.cars).filter((q) => q.car.visible).map((q) => q.car), ...strays.map((b) => b.unit)].map((u) => u.o.position)
     let first = null
     for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5]) {
       const n = clamp(best.n + k * 0.3, 0.3, road.length - 0.3),
@@ -1215,11 +1544,12 @@ scene.add(headLamp, headLamp.target)
         y = roadY(x, z) + lift[ri](n) + 0.15 * LV,
         s = { x, z, h, y }
       first ??= s
-      if (!solid(x, z, true, y, lift[ri](n) > STEP_UP) && !cars.some((p) => hypot(p.x - x, p.z - z) < 0.26 && Math.abs(p.y - y) < 0.06)) return s
+      if (!solid(x, z, true, y, lift[ri](n) > STEP_UP) && !cars.some((p) => hypot(p.x - x, p.z - z) < 0.26 && Math.abs(p.y - y) < 0.06) && !(keepOff && hypot(keepOff.x - x, keepOff.z - z) < 0.14)) return s
     }
     return first
   }
   const saved = {}
+  let mine = null // the red car you start with
   function shadowSize(n) {
     if (sun.shadow.mapSize.x === n) return
     sun.shadow.map?.dispose()
@@ -1230,15 +1560,24 @@ scene.add(headLamp, headLamp.target)
     if (tour) setTour(false)
     fly = null
     const s = spawnPoint(view.x, view.z)
-    if (!s) return
+    mine ??= sedans.add(0xc4201a)
+    if (!s || !mine) return
+    heal(mine)
+    mine.visible = mine.keepDents = true
     pause(false)
     startAudio()
     if (!pack) packCity()
+    if (!lettering.texture) lettering.start()
+    signFaces.visible = true
     drive = {
       mode: 'car',
-      body: newCar(s.x, s.z, s.h, s.y),
+      body: newCar(mine, s.x, s.z, s.h, s.y),
       walker: null,
+      act: null, // getting in or out
+      stop: false, // F was pressed at speed: it stops, then you get out
       horn: false,
+      cam: null,
+      moved: null,
       camYaw: s.h,
       camY: null,
       reach: null,
@@ -1251,10 +1590,9 @@ scene.add(headLamp, headLamp.target)
       shown: {},
     }
     focus = [s.x, s.z, 28]
-    ride.root.visible = true
     look.yaw = look.pitch = 0
     swing.t = -9
-    hits = 0
+    crashes = 0
     // tight, sharp shadows that follow you
     const sd = sun.position.clone().normalize(),
       right = new T.Vector3(0, 1, 0).cross(sd).normalize()
@@ -1291,6 +1629,8 @@ scene.add(headLamp, headLamp.target)
     renderer.compile(scene, chase)
     window.driveStep(1 / 60)
     flushFleets()
+    crowd.warm()
+    cloud.visible = true // (smoke: the same)
     renderer.render(scene, chase)
     if (pacer.soft) setTimeout(() => drive && tip('เบราว์เซอร์นี้ไม่ได้ใช้การ์ดจอ ภาพจึงช้า: เปิด “ใช้การเร่งกราฟิก” ในการตั้งค่าเบราว์เซอร์ แล้วเปิดใหม่', 12000), 1200)
   }
@@ -1302,8 +1642,13 @@ scene.add(headLamp, headLamp.target)
     focus = null
     react(time, 0)
     sendHome()
+    calm()
+    for (const f of fled) f.u.visible = false
     keys.clear()
-    ride.root.visible = me.root.visible = false
+    mine.visible = me.visible = false
+    delete me.knock
+    drift(99)
+    if (look.locked) document.exitPointerLock()
     headLamp.visible = false
     skyDome.visible = false
     scene.fog = null
@@ -1321,6 +1666,8 @@ scene.add(headLamp, headLamp.target)
     renderer.setPixelRatio(min(2, devicePixelRatio))
     pack.use(false)
     crowd.use(false)
+    signFaces.visible = false
+    signFaces.count = 0
     audio?.ctx.suspend()
     document.body.classList.remove('driving')
     tip('', 0)
@@ -1337,9 +1684,12 @@ scene.add(headLamp, headLamp.target)
     pack.use(false)
     pack.drop()
     pack = null
+    lettering.texture = null
+    signFaces.count = 0
     if (drive) {
       packCity()
       pack.use(true)
+      lettering.start()
     }
   })
   const haze = new T.Fog(0xe6e1d3, 6, 25)
@@ -1365,6 +1715,11 @@ scene.add(headLamp, headLamp.target)
       haze.near = 6 * k
       haze.far = 25 * k
     }
+    skyTint.top.value.copy(u.uTop.value)
+    skyTint.haze.value.copy(u.uHorizon.value)
+    skyTint.ground.value.set(dusk ? 0x15151c : 0x4a4a48)
+    skyTint.sun.value.copy(u.uSun.value)
+    skyTint.day.value = dusk ? 0 : 1
     scene.fog = haze
     headLamp.visible = dusk
     $('#drivesky').textContent = dusk ? '☀️' : '🌙'
@@ -1397,14 +1752,20 @@ scene.add(headLamp, headLamp.target)
         kmh: hypot(drive.body.vx, drive.body.vz) * MPU * 3.6,
         road: drive.body.road,
         traffic: Math.min(9, ...traffic.map((q) => hypot(q.car.o.position.x - drive.body.x, q.car.o.position.z - drive.body.z))),
-        hits,
+        hits: crashes,
         slip: drive.body.slip,
+        kind: drive.body.unit.kind.name,
+        damage: drive.body.unit.damage,
+        dents: drive.body.unit.dents,
+        act: drive.act?.stage ?? null,
+        loose: loose.size,
+        lying: !!me.knock,
         walker: drive.walker && { x: drive.walker.x, z: drive.walker.z, y: drive.walker.y, v: drive.walker.v },
         cells: pack?.cells(),
         moving: crowd.count,
         people: people.length,
-        knocked: [walkers, shoppers].reduce((n, f) => n + f.units.filter((u) => u.knock && !u.knock.dive).length, 0),
-        dived: [walkers, shoppers].reduce((n, f) => n + f.units.filter((u) => u.knock?.dive).length, 0),
+        knocked: walkers.units.filter((u) => u.knock && !u.knock.dive).length,
+        dived: walkers.units.filter((u) => u.knock?.dive).length,
         smooth: { fps: pacer.fps, late: pacer.late, script: pacer.script, gpu: pacer.gpu, level: pacer.level, every: pacer.every, beat: pacer.beat, card: pacer.card },
       },
     probe: (x, z) => ({ building: !!buildingAt(x, z), wet: wet(x, z), road: onRoad(x, z), outside: outside(x, z), deck: deckAt(x, z)?.y ?? null }),
@@ -1412,15 +1773,25 @@ scene.add(headLamp, headLamp.target)
     // up: on the bridge over that spot, if there is one
     place: (x, z, h, up = false) => {
       if (!drive) return
-      drive.body = newCar(x, z, h, (up && deckAt(x, z)?.y) || undefined)
+      drive.body = newCar(drive.body.unit, x, z, h, (up && deckAt(x, z)?.y) || undefined)
+      if (drive.walker) drive.walker = newWalker(...spot(drive.body, 0, 0.09), drive.body.g, h)
       drive.camYaw = h
-      drive.reach = drive.camY = null
+      drive.reach = drive.camY = drive.moved = null
     },
+    vehicles: () => awake.map((q) => ({ kind: q.car.kind.name, x: q.car.o.position.x, z: q.car.o.position.z, h: q.car.o.rotation.y, v: q.v, free: !!q.free, damage: q.car.damage })),
     quality: (r) => {
       pacer.pinned = r
       if (drive) pacer.apply()
     },
   }
+  // the last two steps of a body, and where it is in between
+  const keep = (o) => {
+    if (!o.prev) return void (o.prev = [o.x, o.z, o.h])
+    o.prev[0] = o.x
+    o.prev[1] = o.z
+    o.prev[2] = o.h
+  }
+  const between = (o, t) => (o.prev ? [mix(o.prev[0], o.x, t), mix(o.prev[1], o.z, t), lerpAngle(o.prev[2], o.h, t)] : [o.x, o.z, o.h])
   window.driveStep = function driveStep(step) {
     const d = drive
     // the frame's own timestamp (the same for everything drawn in it), not the moment this code happens to
@@ -1434,99 +1805,168 @@ scene.add(headLamp, headLamp.target)
       d.dusk = dusk
       atmosphere()
     }
-    const c = d.body
     d.frame++
-    d.horn = keys.has('horn')
-    if (d.frame % 3 === 1) nearTraffic(d.mode === 'foot' ? { ...d.walker } : { x: c.x, z: c.z, y: c.g })
-    nearPeople(c)
+    d.horn = keys.has('horn') && d.mode === 'car'
+    if (d.frame % 3 === 1) nearTraffic(d.mode === 'foot' ? d.walker : { x: d.body.x, z: d.body.z, y: d.body.g })
+    nearPeople(d.mode === 'foot' ? { x: d.walker.x, z: d.walker.z, g: d.walker.y } : d.body)
+    if (d.frame % 3 === 2) parkedAround(d.mode === 'foot' ? d.walker.x : d.body.x, d.mode === 'foot' ? d.walker.z : d.body.z)
+    park(frameDt)
+    stroll(frameDt)
+    if (d.mode === 'foot') {
+      // on foot you walk where the camera looks: the mouse turns the way you go
+      d.camYaw += look.yaw
+      look.yaw = 0
+      if (keys.has('hand') && !d.jumped && !d.act && !me.knock && !d.walker.air) d.walker.vy = 0.078
+    }
+    d.jumped = keys.has('hand')
     d.acc += frameDt
     let n = 0
     while (d.acc >= STEP && n < 40) {
-      c.prev = [c.x, c.z, c.h]
-      if (d.walker) d.walker.prev = [d.walker.x, d.walker.z, d.walker.h]
-      carStep(c, STEP)
-      if (people.length) hitPeople(c)
+      const b = d.body
+      keep(b)
+      b.was[0] = b.vx
+      b.was[1] = b.vz
+      if (d.walker) keep(d.walker)
+      for (const q of loose) keep(q)
+      carStep(b, STEP)
+      for (const q of loose) slide(q, STEP)
+      if (people.length) hitPeople(b)
       if (d.mode === 'foot') footStep(d.walker, STEP, d.camYaw)
+      if (typeof b.mine === 'number') fallOff(b)
       d.acc -= STEP
       n++
     }
     if (n === 40) d.acc = 0
-    if (people.length && d.mode === 'car') dodge(c)
+    // F was pressed on the way: it has come to a stop
+    if (d.stop && d.mode === 'car' && hypot(d.body.vx, d.body.vz) < 0.006) stepOut()
+    if (d.act) acting(frameDt)
+    const c = d.body,
+      { unit } = c,
+      spec = unit.kind,
+      foot = d.mode === 'foot'
+    if (people.length && !foot) dodge(c)
     const t = c.prev ? clamp(d.acc / STEP, 0, 1) : 1
-    const ip = (o) => (o.prev ? [mix(o.prev[0], o.x, t), mix(o.prev[1], o.z, t), lerpAngle(o.prev[2], o.h, t)] : [o.x, o.z, o.h])
-    const [x, z, h] = ip(c)
+    const [x, z, h] = between(c, t)
     // the car on the road, pitched along the slope, the body on its springs
     c.y = heightOf(c, x, z, ease(14))
     const fx = cos(h),
-      fz = -sin(h)
-    d.slope += (atan2(groundY(x + fx * 0.05, z + fz * 0.05, c.g, c.road) - groundY(x - fx * 0.05, z - fz * 0.05, c.g, c.road), 0.1) - d.slope) * ease(16)
-    const o = ride.root
-    o.position.set(x, c.y, z)
-    o.rotation.set(0, h, d.slope, 'YXZ')
-    ride.body.rotation.set(c.roll, 0, c.pitch)
-    for (const w of ride.wheels) {
-      w.spin.rotation.z = c.spin
-      w.pivot.rotation.y = w.front ? c.steer : 0
-    }
+      fz = -sin(h),
+      half = spec.long * 0.62
+    d.slope += (atan2(groundY(x + fx * half, z + fz * half, c.g, c.road) - groundY(x - fx * half, z - fz * half, c.g, c.road), 2 * half) - d.slope) * ease(16)
+    unit.o.position.set(x, c.y, z)
+    unit.o.rotation.set(0, h, d.slope, 'YXZ')
+    // (nobody on it: the motorcycle leans on its stand)
+    unit.lean = c.lean + (spec.name === 'bike' && !unit.rider && !c.down ? 0.17 : 0)
+    unit.pitch = c.pitch
+    unit.steer = c.steer * (spec.thin ? 0.7 : 1)
+    if (unit.door && !d.act) unit.door = max(0, unit.door - frameDt * 3.4)
     // brake lights, reversing lights, head lights at dusk
-    const back = c.vx * fx + c.vz * fz < -0.01 && keys.has('down')
-    ride.tailM.color.set(c.braking || (keys.has('down') && !back) ? 0xff2a1a : dusk ? 0x8a1410 : 0x4a0b0b)
-    ride.revM.color.set(back ? 0xffffff : 0x777777)
+    const back = c.vx * fx + c.vz * fz < -0.01 && keys.has('down') && !foot
+    unit.back = back
+    unit.brake = !foot && (c.braking || (keys.has('down') && !back))
     if (dusk) {
-      headLamp.intensity = d.mode === 'car' ? 1.6 : 0.8
-      headLamp.position.set(x + fx * 0.08, c.y + 0.03, z + fz * 0.08)
+      headLamp.intensity = foot ? 0.8 : 1.6
+      headLamp.position.set(x + fx * spec.long, c.y + 0.03, z + fz * spec.long)
       headLamp.target.position.set(x + fx * 1.4, c.y - 0.05, z + fz * 1.4)
       headLamp.target.updateMatrixWorld()
     }
     // skid marks under the rear wheels while they slide
-    if (c.slip > 0.07 && d.mode === 'car') {
-      const gy = groundY(x, z, c.g, c.road) + 0.0008
-      for (const [k, s] of [[0, 1], [1, -1]]) skidMark(k, x - fx * 0.05 + sin(h) * 0.035 * s, gy, z - fz * 0.05 + cos(h) * 0.035 * s, h)
+    if (c.slip > 0.07 && !foot) {
+      const gy = groundY(x, z, c.g, c.road) + 0.0008,
+        w = spec.thin ? 0 : spec.wide * 0.86
+      for (const [k, s] of spec.thin ? [[0, 0]] : [[0, 1], [1, -1]]) skidMark(k, x - fx * half + sin(h) * w * s, gy, z - fz * half + cos(h) * w * s, h)
     } else lastMark[0] = lastMark[1] = null
-    // you, walking
+    // you, on foot; and everybody else that a crash has set in motion
     let px = x,
       pz = z,
-      ph = h
-    const who = d.mode === 'car' ? c : d.walker
-    if (d.mode === 'foot') {
+      ph = h,
+      py = c.y
+    const who = foot ? d.walker : c
+    if (foot) {
       const w = d.walker
-      ;[px, pz, ph] = ip(w)
-      me.root.position.set(px, groundY(px, pz, w.y), pz)
-      me.root.rotation.set(0, ph, 0)
-      const sw = sin(w.phase) * min(1, w.v / 0.05) * 0.7
-      me.legs[0].rotation.z = sw
-      me.legs[1].rotation.z = -sw
-      me.arms[0].rotation.z = -sw * 0.8
-      me.arms[1].rotation.z = sw * 0.8
-      me.root.position.y += Math.abs(cos(w.phase)) * min(1, w.v / 0.05) * 0.002
-      const close = hypot(w.x - c.x, w.z - c.z) < 0.16 && Math.abs(w.y - c.g) < 0.07
-      if (close !== d.close) tip(close ? 'กด F เพื่อขึ้นรถ' : '', 0)
-      d.close = close
-    } else if (d.close) d.close = tip('', 0)
+      if (!d.act || d.act.stage === 'go') {
+        ;[px, pz, ph] = between(w, t)
+        drawMe(w, px, pz, ph, frameDt)
+        if (me.knock) knockPose(me)
+      } else ph = w.h
+      ;({ x: px, y: py, z: pz } = me.o.position)
+      // footsteps
+      const beat = Math.floor(w.phase / PI)
+      if (beat !== d.beat && w.v > 0.02 && !w.air) footfall(w.v)
+      d.beat = beat
+      if (d.frame % 8 === 0) {
+        const it = d.act || me.knock ? null : within(w),
+          text = !it ? '' : it.b !== c ? (touch ? 'แตะปุ่ม “ขึ้นรถ” เพื่อขึ้น' : 'กด F ขึ้น') + NAMES[it.b.unit.kind.name] : unit.damage > 0.62 ? `รถพังแล้ว · ${touch ? 'แตะ “เรียกรถ”' : 'กด R'} เรียกรถคันใหม่ หรือหาคันอื่น` : touch ? 'แตะปุ่ม “ขึ้นรถ” ได้เลย' : 'กด F เพื่อขึ้นรถ'
+        if (text !== d.close) tip((d.close = text), 0)
+      }
+    } else if (d.close) d.close = tip('', 0) || ''
+    if (!foot && unit.damage > 0.62 && !d.told) {
+      d.told = true
+      tip(touch ? 'เครื่องพังแล้ว · แตะ “ซ่อมรถ” หรือลงไปหารถคันใหม่' : 'เครื่องพังแล้ว · กด R ซ่อมรถ หรือ F ลงไปหารถคันใหม่', 6000)
+    } else if (unit.damage < 0.3) d.told = false
+    if (touch && d.frame % 8 === 0) {
+      const call = foot ? (hypot(d.walker.x - c.x, d.walker.z - c.z) > 0.8 || unit.damage > 0.62 ? 'เรียกรถ' : '') : unit.damage > 0.25 ? 'ซ่อมรถ' : ''
+      if (call !== d.call) {
+        callEl.textContent = d.call = call
+        callEl.classList.toggle('show', !!call)
+      }
+    }
+    runAway(frameDt)
+    drawLoose(frameDt, t)
+    smoulder(unit, frameDt)
+    for (const b of loose) smoulder(b.unit, frameDt)
+    drift(frameDt)
     focus[0] = px
     focus[1] = pz
     focus[2] = chase.far + 2
-    // camera: behind you, swinging round after the way you move; a drag looks around and drifts back.
+    // camera: behind you, swinging round after the way you move; the mouse looks around, and the view drifts back.
     // Placed straight from the smoothed angle and distance (no second chase of its own position, which lags
     // by a different amount each frame and makes the car wobble on screen)
-    const speed = d.mode === 'car' ? hypot(c.vx, c.vz) : d.walker.v
-    const moving = d.mode === 'car' ? speed > 0.05 : speed > 0.01
-    let aim = ph
-    if (d.mode === 'car' && speed > 0.15 && c.vx * fx + c.vz * fz > 0) aim = lerpAngle(h, atan2(-c.vz, c.vx), 0.5)
-    if (d.mode === 'car' || moving) d.camYaw = lerpAngle(d.camYaw, aim, ease(d.mode === 'car' ? 2.5 + speed * 3 : 1.6))
-    if (!look.drag && performance.now() - look.at > 1500 && moving) {
-      look.yaw *= 1 - ease(2)
-      look.pitch *= 1 - ease(2)
+    const speed = foot ? d.walker.v : hypot(c.vx, c.vz),
+      moving = speed > (foot ? 0.01 : 0.05),
+      idle = performance.now() - look.at > (look.locked ? 3200 : 1500) && !look.drag
+    if (foot) {
+      // (walking sideways brings the view round slowly; walking towards the camera does not)
+      if (moving && idle && !d.act && !me.knock) d.camYaw += sin(ph - d.camYaw) * min(1, speed / WALK) * 1.15 * frameDt
+    } else {
+      let aim = h
+      if (speed > 0.15 && c.vx * fx + c.vz * fz > 0) aim = lerpAngle(h, atan2(-c.vz, c.vx), 0.5)
+      // (not spun round with the car after a crash)
+      d.camYaw = lerpAngle(d.camYaw, aim, ease((2.5 + speed * 3) * (1 - 0.75 * c.daze)))
+      if (idle && moving) look.yaw *= 1 - ease(2)
     }
+    if (idle && moving) look.pitch *= 1 - ease(foot ? 0.7 : 2)
     const lookBack = keys.has('back') ? PI : 0
-    const yaw = d.camYaw + look.yaw + lookBack
-    const [back0, up0] = d.mode === 'car' ? CAMS[camMode] : [0.11, 0.032]
-    const dist = hypot(back0, up0) * camZoom * (d.mode === 'car' ? 1 + speed * 0.12 : 1),
-      pitch = clamp(atan2(up0, back0) + look.pitch, -0.1, 1.35),
-      flat = cos(pitch),
+    const yaw = d.camYaw + look.yaw + lookBack,
       dx = cos(yaw),
       dz = -sin(yaw)
-    const pivotY = (d.mode === 'car' ? c.y : me.root.position.y) + (d.mode === 'car' ? 0.045 : 0.04),
+    // how far back and how high: a lorry needs more room than a motorcycle. On foot just over the shoulder
+    const size = spec.long / sedans.long,
+      [b0, u0] = CAMS[camMode]
+    let back0 = foot ? [0.078, 0.104, 0.16][camMode] : b0 * (0.45 + 0.55 * size) * (1 + speed * 0.12),
+      up0 = foot ? [0.02, 0.028, 0.05][camMode] : u0 + (spec.high - 1.47) * LEN * 0.8,
+      pivotX = px + (foot ? dz * -0.0085 : 0),
+      pivotZ = pz + (foot ? dx * 0.0085 : 0),
+      pivotY = py + (foot ? 0.043 : 0.0225 + spec.high * LEN * 0.425)
+    if (d.moved) {
+      // from the car to you, or back: one smooth move
+      const f = min(1, (d.moved.t += frameDt / 0.55)),
+        g = ease3(f),
+        m = d.moved
+      pivotX = mix(m.x, pivotX, g)
+      pivotY = mix(m.y, pivotY, g)
+      pivotZ = mix(m.z, pivotZ, g)
+      back0 = mix(m.back, back0, g)
+      up0 = mix(m.up, up0, g)
+      if (f === 1) d.moved = null
+    }
+    d.cam = { x: pivotX, y: pivotY, z: pivotZ, back: back0, up: up0 }
+    const dist = hypot(back0, up0) * camZoom,
+      wish = atan2(up0, back0) + look.pitch,
+      // looking up, the camera stops at the ground and the view tilts on
+      pitch = clamp(wish, -0.12, 1.35),
+      tiltUp = clamp(pitch - wish, 0, 0.9),
+      flat = cos(pitch),
       high = aloft(who)
     // pulled in (quickly, not in one jump) when a building or the wall of a ramp stands between you and the camera,
     // and kept low while a bridge is overhead, so that you still see your car under it
@@ -1534,40 +1974,49 @@ scene.add(headLamp, headLamp.target)
       roof = Infinity
     for (let k = 1; k <= 10; k++) {
       const r = (dist * k) / 10,
-        qx = px - dx * flat * r,
-        qz = pz - dz * flat * r,
+        qx = pivotX - dx * flat * r,
+        qz = pivotZ - dz * flat * r,
         qy = pivotY + sin(pitch) * r
       const b = buildingAt(qx, qz),
         over = high ? null : deckAt(qx, qz)
       if (over && over.up > CLEAR) roof = min(roof, ((over.y - 0.045 - pivotY) / r) * dist)
       if ((b && !b.post && qy < b.top + 0.01) || (over && over.up > STEP_UP && over.up <= CLEAR && qy < over.y)) {
-        reach = max(0.05, (dist * (k - 1)) / 10)
+        reach = max(foot ? 0.035 : 0.05, (dist * (k - 1)) / 10)
         break
       }
     }
     d.reach = d.reach == null ? reach : d.reach + (reach - d.reach) * ease(reach < d.reach ? 22 : 2.5)
-    const cx = px - dx * flat * d.reach,
-      cz = pz - dz * flat * d.reach
+    const cx = pivotX - dx * flat * d.reach,
+      cz = pivotZ - dz * flat * d.reach
     const under = high ? (deckUnder(cx, cz, who.g ?? who.y)?.y ?? max(0, meshAt(cx, cz))) : max(0, meshAt(cx, cz)),
       cy = max(pivotY + min(sin(pitch) * d.reach, (roof * d.reach) / dist), under + 0.012)
-    d.camY = d.camY == null ? cy : d.camY + (cy - d.camY) * ease(cy < d.camY && roof < Infinity ? 20 : 12)
+    d.camY = d.camY == null ? cy : d.camY + (cy - d.camY) * ease(cy < d.camY && roof < Infinity ? 20 : foot ? 18 : 12)
     // a knock swings the camera once and back; a soft, smooth rumble on rough ground
     const tt = now / 1000,
       since = performance.now() / 1000 - swing.t,
       kick = since < 1 ? swing.size * 0.016 * Math.exp(-6 * since) * sin(since * 22) : 0,
-      rumble = d.mode === 'car' && !c.road ? min(speed, 1) * 0.0012 : 0
+      rumble = !foot && !c.road ? min(speed, 1) * 0.0012 : 0
     chase.position.set(cx + swing.x * kick, d.camY - Math.abs(kick) * 0.4 + (sin(tt * 37) + sin(tt * 23.7)) * rumble, cz + swing.z * kick)
-    v3.set(px + dx * 0.08, pivotY + 0.008, pz + dz * 0.08)
+    // what stands right in front of the camera (a street sign, a branch) is left out of the picture, but never a wall
+    // (nor the ground: it is never nearer than about the camera's height)
+    let clear = min(0.09, d.reach * 0.42, max(0.004, (d.camY - under) * 0.78))
+    for (let k = -2; k <= 2; k++) {
+      const b = buildingAt(cx + (dx * cos(k * 0.7) - dz * sin(k * 0.7)) * clear * 1.9, cz + (dz * cos(k * 0.7) + dx * sin(k * 0.7)) * clear * 1.9)
+      if (b && !b.post && b.top > d.camY - clear) clear = 0.004
+    }
+    chase.near = clear
+    v3.set(pivotX + dx * 0.08, pivotY + (foot ? 0.004 : 0.008) + Math.tan(tiltUp) * (d.reach + 0.08), pivotZ + dz * 0.08)
     chase.lookAt(v3)
     // wider on a tall (portrait) screen, and opening up with speed
     const portrait = clamp((1 - innerWidth / innerHeight) * 26, 0, 16)
-    d.fov += (58 + portrait + (d.mode === 'car' ? min(1, speed / 1.1) * 16 : 0) - d.fov) * ease(3)
+    d.fov += (58 + portrait + (foot ? part01((speed - WALK) / RUN) * 5 : min(1, speed / 1.1) * 16) - d.fov) * ease(3)
     chase.fov = d.fov
     chase.aspect = innerWidth / innerHeight
     chase.updateProjectionMatrix()
     chase.updateMatrixWorld()
     skyDome.position.copy(chase.position)
     skyDome.material.uniforms.uTime.value = time
+    wind.value = time
     // the sun and its shadow follow you: a small box, so shadows close by are sharp (snapped to the
     // shadow map's texels so they do not shimmer as you move)
     const SB = 4.5,
@@ -1596,15 +2045,16 @@ scene.add(headLamp, headLamp.target)
     view.z = pz
     view.yaw = PI / 2 - yaw
     // sound
-    sound(c.rpm, d.mode === 'car' ? c.load : 0, d.mode === 'car' ? c.slip : 0, speed, d.horn, d.mode === 'car')
+    sound(c.rpm, foot ? 0 : c.load, foot ? 0 : c.slip, speed, d.horn, !foot && !d.act && unit.damage < 0.65)
     // HUD: written only when a value changes, and the numbers at most a dozen times a second (each write makes the
     // page redo part of its layout)
     const kmh = Math.round(speed * MPU * 3.6),
       reversing = c.vx * fx + c.vz * fz < -0.01,
-      gear = d.mode !== 'car' ? (keys.has('run') ? 'วิ่ง' : 'เดิน') : reversing ? 'R' : kmh === 0 ? 'N' : String(c.gear + 1),
-      rpm = d.mode === 'car' ? Math.round(clamp((c.rpm - 600) / 6600, 0, 1) * 50) / 50 : 0,
+      gear = foot ? (speed > WALK * 1.25 ? 'วิ่ง' : 'เดิน') : reversing ? 'R' : kmh === 0 ? 'N' : String(c.gear + 1),
+      rpm = foot ? 0 : Math.round(clamp((c.rpm - 600) / 6600, 0, 1) * 50) / 50,
       rush = Math.round(clamp((speed - 0.5) / 0.6, 0, 1) * 20) / 20
     const shown = d.shown
+    if (shown.foot !== foot) hud.classList.toggle('foot', (shown.foot = foot))
     if (shown.kmh !== kmh && (now - (shown.at || 0) > 75 || !kmh)) {
       speedEl.textContent = shown.kmh = kmh
       shown.at = now
@@ -1615,8 +2065,10 @@ scene.add(headLamp, headLamp.target)
       if (shown.red !== rpm > 0.86) rpmEl.classList.toggle('red', (shown.red = rpm > 0.86))
     }
     if (shown.rush !== rush) rushEl.style.opacity = 0.35 + (shown.rush = rush) * 0.65
-    if (pacer.level < 4 || d.frame % 2) drawRadar(px, pz, yaw - lookBack, ph, speed)
+    if (pacer.level < 4 || d.frame % 2) drawRadar(px, pz, yaw - lookBack, ph, speed, foot ? c : null)
     if (d.frame % 20 === 0) whereAmI(px, pz, high ? who.deck.sp : null)
+    if (d.frame % 20 === 10) whatsNext(px, pz, foot ? d.camYaw : h)
+    drawSigns()
     if (d.frame % 30 === 0) writePerf()
   }
 }

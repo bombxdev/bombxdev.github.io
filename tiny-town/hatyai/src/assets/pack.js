@@ -8,46 +8,70 @@
 // the stencil, and what lies below (kerb, water bank, grass) skips the marked ones.
 const PACK = 4
 let pack = null
+// what only the driver sees (street signs, wires, shop boards ...): functions that put it together with frame(), called
+// once before the town is packed
+const dressing = []
 // ---- and everything that moves ----
-// Each box and each ball of every car, person and boat near you goes into one of four shared lists: a handful of
-// draw calls for the lot, instead of two for every part of every kind. Close to you they are complete and throw
-// shadows; further off they are drawn with their main parts only, and only inside the view
-const crowdMeshes = new Set()
+// Close to you every car and person is its detailed model, further off the plain one; and only what is in view is
+// written down. One draw call per kind and distance, for as many of them as there are
 {
-  const MOST = 5000,
-    CLOSE = 4.6
-  const pool = (geo, shadow) => {
-    const m = new T.InstancedMesh(geo, standard, MOST)
-    m.setColorAt(0, new T.Color())
-    m.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    m.instanceColor.setUsage(T.DynamicDrawUsage)
-    m.count = 0
-    m.castShadow = shadow
-    m.frustumCulled = m.visible = false
-    scene.add(m)
-    crowdMeshes.add(m)
-    return { m, at: m.instanceMatrix.array, col: m.instanceColor.array, n: 0 }
+  const CLOSE = 2.7
+  let built = false
+  function build() {
+    built = true
+    for (const k of kinds) {
+      k.shown = []
+      if (k.near && k.close) k.shown.push((k.fine = pool(k.near(), k.close, true)))
+      if (k.away) k.shown.push((k.rough = pool(k.plain, k.away, true)))
+      for (const p of k.shown) p.m.receiveShadow = true
+    }
   }
-  const close = { ball: pool(leaf, true), box: pool(cube, true) },
-    away = { ball: pool(leaf, false), box: pool(cube, false) },
-    pools = [close.ball, close.box, away.ball, away.box]
-  // what is left out at a distance: wheels, lamps, legs
-  for (const f of [sedans, songthaews]) {
-    f.tail = f.parts.length - 2
-    f.main = f === sedans ? [0, 1, 2] : [0, 1, 3, 4]
+  const put = (p, u, blink) => {
+    const o = p.n++ * JOINED,
+      { at } = p,
+      k = u.kind,
+      A = o + 16,
+      B = o + 20
+    at.set(u.o.matrix.elements, o)
+    at[A + 2] = u.pitch
+    at[A + 3] = u.lean
+    at[B + 1] = u.dentRow >= 0 ? u.dentRow * 16 + u.dents : 0
+    at[B + 2] = u.trim
+    at[B + 4] = u.paint.r
+    at[B + 5] = u.paint.g
+    at[B + 6] = u.paint.b
+    if (k.legs) {
+      at[A] = u.swing
+      at[A + 1] = u.lift
+      at[B] = u.wear
+      at[B + 3] = u.sit
+    } else {
+      at[A] = u.roll
+      at[A + 1] = u.steer
+      const turn = blink ? u.signal : 0
+      at[B] = (dusk ? LAMP.dusk : 0) | (u.brake ? LAMP.brake : 0) | (turn < 0 || turn === 2 ? LAMP.left : 0) | (turn > 0 ? LAMP.right : 0) | (u.back ? LAMP.back : 0) | (u.dead ? LAMP.dead : 0)
+      at[B + 3] = k.thin ? (u.rider ? 0 : -1) : -u.door
+    }
   }
-  for (const f of [walkers, shoppers]) {
-    f.main = [0, 1]
-    f.reach = 13
-  }
-  const LAMPS_ON = [2.6, 0.22, 0.12],
-    LAMPS_DUSK = [0.75, 0.06, 0.05],
-    BLINK = [2.4, 0.95, 0.1]
   crowd = {
     count: 0,
+    // every list drawn once with nothing in it, so that the card has it ready before the first of its kind turns up
+    warm() {
+      for (const k of kinds)
+        for (const { m, at } of k.shown) {
+          if (m.visible && m.count) continue
+          at.fill(0, 0, JOINED)
+          m.count = 1
+          m.visible = true
+        }
+      for (const m of pack.still.children) m.visible = true
+    },
     use(on) {
-      for (const p of pools) p.m.visible = on
-      for (const f of fleets) for (const m of f.meshes) on ? scene.remove(m) : scene.add(m)
+      if (!built) build()
+      for (const k of kinds) {
+        on ? scene.remove(k.map.m) : scene.add(k.map.m)
+        for (const { m } of k.shown) on ? scene.add(m) : scene.remove(m)
+      }
     },
     flush() {
       const [x, z, r] = focus,
@@ -60,76 +84,40 @@ const crowdMeshes = new Set()
         cz = e[14],
         slope = Math.tan((chase.fov * PI) / 360) * chase.aspect * 1.08,
         blink = time % 0.7 < 0.38,
-        back = hypot(x - cx, z - cz) // from the camera to you
-      for (const p of pools) p.n = 0
+        back = hypot(x - cx, z - cz), // from the camera to you
+        mine = drive.body.unit
       crowd.count = 0
-      for (const f of fleets) {
-        const reach = min(r, f.reach || r)
-        for (const u of f.units) {
+      for (const k of kinds) {
+        const reach = min(r, k.reach || r),
+          { fine, rough } = k
+        for (const p of k.shown) p.n = 0
+        for (const u of k.units) {
           const o = u.o,
             p = o.position
           if (!u.visible || Math.abs(p.x - x) > reach || Math.abs(p.z - z) > reach) continue
-          const by = Math.abs(p.x - x) < CLOSE && Math.abs(p.z - z) < CLOSE,
+          // (the parked ones are many: the detailed model only for those a few steps away)
+          const close = u.still ? 1.5 : CLOSE,
+            by = Math.abs(p.x - x) < close && Math.abs(p.z - z) < close,
             dx = p.x - cx,
             dz = p.z - cz,
-            along = dx * ux + dz * uz
-          if (!by && (along < 0 || Math.abs(dx * uz - dz * ux) > along * slope + 0.3)) continue
+            along = dx * ux + dz * uz,
+            across = Math.abs(dx * uz - dz * ux)
+          if ((!by || u.still) && (along < -0.4 || across > along * slope + 0.4)) continue
           // a car waiting right behind you stands where the camera is, and would fill the whole picture: left out
-          if (f.tail && along > -0.1 && along < back - 0.1 && Math.abs(dx * uz - dz * ux) < 0.08 && Math.abs(p.y - e[13]) < 0.2) continue
+          if (k.car && u !== mine && along > -0.1 && along < back - 0.1 && across < 0.08 && Math.abs(p.y - e[13]) < 0.2) continue
+          const p_ = by && fine && fine.n < fine.most ? fine : rough
+          if (!p_ || p_.n >= p_.most) continue
           if (u.knock) knockPose(u)
-          o.updateMatrix()
+          if (!u.still) o.updateMatrix()
           crowd.count++
-          const M = o.matrix.elements,
-            list = by || !f.main ? null : f.main,
-            set = by ? close : away
-          for (let q = 0, n = list ? list.length : f.parts.length; q < n; q++) {
-            const j = list ? list[q] : q,
-              t = f.meshes[j].geometry === leaf ? set.ball : set.box
-            if (t.n >= MOST) continue
-            const pos = f.base[j][0],
-              size = f.base[j][1],
-              sw = f.parts[j][8] ? f.parts[j][8] * u.swing : 0,
-              c = sw ? cos(sw) : 1,
-              s = sw ? sin(sw) : 0,
-              a = t.at,
-              i = t.n * 16,
-              k = t.n * 3
-            t.n++
-            // unit matrix x (move, swing, size) of the part
-            for (let v = 0; v < 3; v++) {
-              const m0 = M[v],
-                m1 = M[4 + v],
-                m2 = M[8 + v]
-              a[i + v] = (m0 * c + m1 * s) * size.x
-              a[i + 4 + v] = (m1 * c - m0 * s) * size.y
-              a[i + 8 + v] = m2 * size.z
-              a[i + 12 + v] = m0 * pos.x + m1 * pos.y + m2 * pos.z + M[12 + v]
-            }
-            a[i + 3] = a[i + 7] = a[i + 11] = 0
-            a[i + 15] = 1
-            let on = null
-            if (f.tail && j >= f.tail) {
-              const turn = j === f.tail ? -1 : 1
-              on = u.signal === turn ? (blink ? BLINK : null) : u.brake ? LAMPS_ON : dusk ? LAMPS_DUSK : null
-            }
-            if (on) {
-              t.col[k] = on[0]
-              t.col[k + 1] = on[1]
-              t.col[k + 2] = on[2]
-            } else {
-              const w = u.colors[j]
-              t.col[k] = w.r
-              t.col[k + 1] = w.g
-              t.col[k + 2] = w.b
-            }
-          }
+          put(p_, u, blink)
         }
-      }
-      for (const { m, n } of pools) {
-        m.count = n
-        if (!n) continue
-        upload(m.instanceMatrix, n * 16)
-        upload(m.instanceColor, n * 3)
+        for (const p of k.shown) {
+          const n = (p.m.count = p.n)
+          p.m.visible = n > 0
+          if (!n) continue
+          upload(p.data, n * JOINED)
+        }
       }
     },
   }
@@ -237,8 +225,11 @@ function packCity() {
       if (squared) sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb *= vColor.rgb;')
       if (key === 'details') {
         sh.uniforms.uDusk = windowGlow
+        sh.uniforms.uGrain = { value: grain }
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDtl;').replace('#include <project_vertex>', '#include <project_vertex>\nvDtl = (modelMatrix * vec4(transformed, 1.0)).xyz;')
         sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform float uDusk;')
+          .replace('#include <common>', '#include <common>\nuniform float uDusk;\nuniform sampler2D uGrain;\nvarying vec3 vDtl;')
+          .replace('#include <color_fragment>', `#include <color_fragment>\nif (vColor.a > 0.994 && vColor.a < 0.998) ${foliage('diffuseColor.rgb', 'vDtl', 'normalize(cross(dFdx(vDtl), dFdy(vDtl)))')}`)
           .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uDusk * (1.0 - vColor.a) * vec3(1.0, 0.58, 0.16);')
       }
     }
@@ -249,7 +240,7 @@ function packCity() {
   const packed = [floor] // what it stands in for
 
   // buildings: the same corners, a list of their own
-  const src = scene.children.find((m) => m.geometry?.attributes.wb),
+  const src = scene.children.find((m) => m.geometry?.attributes.wt),
     hIdx = new Uint32Array(src.geometry.index.count),
     hAt = byCell(src.geometry.index.array, src.geometry.attributes.position.array, hIdx, 0)
   packed.push(src)
@@ -262,6 +253,7 @@ function packCity() {
     ci = flats.reduce((n, m) => n + m.geometry.index.count, 0),
     cPos = new Float32Array(cv * 3),
     cCol = new Uint8Array(cv * 4),
+    cRd = new Float32Array(cv * 4),
     cIdx = new Uint32Array(ci),
     layers = []
   let v0 = 0,
@@ -270,8 +262,11 @@ function packCity() {
     const p = m.geometry.attributes.position.array,
       c = m.geometry.attributes.color?.array,
       n = p.length / 3,
-      own = m.material.color
+      own = m.material.color,
+      rd = m.geometry.attributes.rd?.array
+    if (rd) cRd.set(rd, v0 * 4)
     for (let i = 0; i < n; i++) {
+      if (!rd) cRd[(v0 + i) * 4 + 3] = KIND.plain
       const o = (v0 + i) * 3
       cPos[o] = p[i * 3]
       cPos[o + 1] = p[i * 3 + 1] + m.position.y
@@ -281,15 +276,18 @@ function packCity() {
       cCol[(v0 + i) * 4 + 2] = root(c ? c[i * 3 + 2] : own.b)
       cCol[(v0 + i) * 4 + 3] = 255
     }
-    layers.push(byCell(m.geometry.index.array, cPos.subarray(v0 * 3, (v0 + n) * 3), cIdx, i0, v0))
+    // (backwards: on the map what comes last lies on top, here the first one to paint a dot keeps it)
+    const list = m.geometry.index.array.slice()
+    for (let i = 0, j = list.length - 3; i < j; i += 3, j -= 3) for (let k = 0; k < 3; k++) [list[i + k], list[j + k]] = [list[j + k], list[i + k]]
+    layers.push(byCell(list, cPos.subarray(v0 * 3, (v0 + n) * 3), cIdx, i0, v0))
     v0 += n
     i0 += m.geometry.index.count
     packed.push(m)
   }
   const mark = { stencilWrite: true, stencilRef: 1, stencilFunc: T.NotEqualStencilFunc }
   const carpet = stretches(
-    geometry(attributes(cPos, cCol), cIdx),
-    material({ side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2, stencilZPass: T.ReplaceStencilOp, ...mark }, 'carpet', detail(new T.MeshLambertMaterial(), 0.12).onBeforeCompile),
+    geometry({ ...attributes(cPos, cCol), rd: new T.BufferAttribute(cRd, 4).onUpload(free) }, cIdx),
+    material({ side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2, stencilZPass: T.ReplaceStencilOp, ...mark }, 'carpet', surfaceMaterial().onBeforeCompile),
     2,
   )
 
@@ -325,36 +323,58 @@ function packCity() {
   const gGeo = geometry(attributes(gPos, gCol), gIdx)
   // the hills' depth goes in first, so that a road behind a hill stays hidden; their colour comes after the roads
   const ridge = stretches(gGeo, new T.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }), 1)
-  const ground = stretches(gGeo, material(mark, 'ground', detail(new T.MeshLambertMaterial(), 0.22).onBeforeCompile), 3)
+  const ground = stretches(gGeo, material(mark, 'ground', groundMaterial().onBeforeCompile), 3)
   ground.castShadow = true
   packed.push(board)
   if (hills) packed.push(hills)
 
   // details: every box, tree and post baked at its place, big things first in each cell, so that a far cell can
   // leave out what would be smaller than a couple of pixels
-  const moving = new Set([...fleets.flatMap((f) => f.meshes), lampMesh])
-  const sources = scene.children.filter((m) => m.isInstancedMesh && !moving.has(m) && !crowdMeshes.has(m))
-  packed.push(...sources)
+  const sources = scene.children.filter((m) => m.isInstancedMesh && !m.userData.moves)
+  packed.push(...sources, ...scene.children.filter((m) => m.userData.mapOnly))
+  faceCells.clear()
+  for (const make of dressing) make()
+  for (const [key, list] of batches) {
+    const own = key === glass || key === lamp,
+      at = new Float32Array(list.length * 16),
+      tint = new Float32Array(list.length * 3)
+    list.forEach(([matrix, color], i) => {
+      matrix.toArray(at, i * 16)
+      color.toArray(tint, i * 3)
+    })
+    sources.push({ geometry: own ? cube : key, material: own ? key : standard, count: list.length, instanceMatrix: { array: at }, instanceColor: { array: tint } })
+  }
+  batches.clear()
+  sources.forEach(({ geometry, material, count, instanceMatrix, instanceColor }, i) => {
+    // (a copy: the map keeps its own bright greens)
+    if (geometry.userData.leafy) sources[i] = { geometry, material, count, instanceMatrix, instanceColor: { array: mellow(instanceColor.array.slice()) } }
+  })
+  const crowns = leafage(sources.filter((m) => m.geometry === leaf))
+  still.add(crowns.mesh)
   const shapes = new Map()
   // the corners of a shape without the duplicates that carry texture and normals
   function corners(geo) {
     if (shapes.has(geo)) return shapes.get(geo)
     const p = geo.attributes.position.array,
       idx = geo.index ? geo.index.array : [...Array(p.length / 3).keys()],
+      own = geo.userData.painted && geo.attributes.color.array, // (the landmarks: a colour for every triangle)
       seen = new Map(),
       v = [],
+      c = [],
       list = []
     for (const i of idx) {
-      const key = [0, 1, 2].map((k) => Math.round(p[i * 3 + k] * 1e4)).join()
+      const at = [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]],
+        key = at.map((q) => Math.round(q * 1e4)).join() + (own ? own.subarray(i * 3, i * 3 + 3).join() : '')
       if (!seen.has(key)) {
         seen.set(key, v.length / 3)
-        v.push(p[i * 3], p[i * 3 + 1], p[i * 3 + 2])
+        v.push(...at)
+        if (own) c.push(own[i * 3], own[i * 3 + 1], own[i * 3 + 2])
       }
       list.push(seen.get(key))
     }
     const tris = []
     for (let i = 0; i < list.length; i += 3) if (list[i] !== list[i + 1] && list[i + 1] !== list[i + 2] && list[i] !== list[i + 2]) tris.push(list[i], list[i + 1], list[i + 2])
-    const s = { v: Float32Array.from(v), i: Uint16Array.from(tris) }
+    const s = { v: Float32Array.from(v), i: (v.length > 196605 ? Uint32Array : Uint16Array).from(tris), c: own && Float32Array.from(c) }
     shapes.set(geo, s)
     return s
   }
@@ -400,7 +420,7 @@ function packCity() {
       r = root(c[i * 3] * tint.r),
       g = root(c[i * 3 + 1] * tint.g),
       b = root(c[i * 3 + 2] * tint.b),
-      e = glow.get(m.material) ?? 255
+      e = glow.get(m.material) ?? (m.geometry.userData.leafy && c[i * 3 + 1] > c[i * 3] * 1.1 ? 254 : 255)
     for (let q = 0; q < n; q++) {
       const x = shape.v[q * 3],
         y = shape.v[q * 3 + 1],
@@ -412,9 +432,9 @@ function packCity() {
       dPos[w * 3] = X
       dPos[w * 3 + 1] = Y
       dPos[w * 3 + 2] = Z
-      dCol[w * 4] = r
-      dCol[w * 4 + 1] = g
-      dCol[w * 4 + 2] = b
+      dCol[w * 4] = shape.c ? root(shape.c[q * 3]) : r
+      dCol[w * 4 + 1] = shape.c ? root(shape.c[q * 3 + 1]) : g
+      dCol[w * 4 + 2] = shape.c ? root(shape.c[q * 3 + 2]) : b
       dCol[w * 4 + 3] = e
       grow(cell, X, Y, Z)
     }
@@ -425,6 +445,24 @@ function packCity() {
   }
   const details = stretches(geometry(attributes(dPos, dCol), dIdx), material({}, 'details'), 0)
   details.castShadow = true
+
+  // what sticks out of the fronts (in the walls' own material), and the wires
+  const partIdx = new Uint32Array(hung.f),
+    own = (a, n, norm) => new T.BufferAttribute(a, n, norm).onUpload(free),
+    partAt = byCell(hung.idx.subarray(0, hung.f), hung.pos, partIdx, 0),
+    parts = stretches(
+      geometry({ position: own(hung.pos.slice(0, hung.v * 3), 3), color: own(hung.col.slice(0, hung.v * 3), 3, true), wl: own(hung.wl.slice(0, hung.v * 2), 2), wt: own(hung.wt.slice(0, hung.v * 4), 4) }, partIdx),
+      houses.material,
+      0,
+    )
+  parts.castShadow = true
+  hung.start(1)
+  const linePos = Float32Array.from(wires.pos),
+    lineIdx = new Uint32Array(wires.idx.length),
+    lineAt = byCell(wires.idx, linePos, lineIdx, 0),
+    lines = stretches(geometry({ position: own(linePos, 3), run: own(Int8Array.from(wires.run), 4, true), thick: own(Float32Array.from(wires.thick), 1) }, lineIdx), wireMaterial(), 6)
+  lines.receiveShadow = false
+  for (const key of Object.keys(wires)) wires[key] = []
 
   scene.add(still)
   still.visible = false
@@ -443,7 +481,8 @@ function packCity() {
       far = cam.far,
       cl = (v, n) => clamp(Math.floor(v / PACK), 0, n - 1)
     cells.length = 0
-    for (const m of [houses, carpet, ridge, ground, details]) m.view.n = m.cast.n = 0
+    for (const m of [houses, carpet, ridge, ground, details, parts, lines]) m.view.n = m.cast.n = 0
+    lines.material.uniforms.uDot.value = 1 / renderer.domElement.height
     // things reach over the edge of their cell: look one cell further than the distance itself
     for (let j = cl(z - far + D / 2 - PACK, ROWS); j <= cl(z + far + D / 2 + PACK, ROWS); j++)
       for (let i = cl(x - far + W / 2 - PACK, COLS); i <= cl(x + far + W / 2 + PACK, COLS); i++) {
@@ -456,7 +495,9 @@ function packCity() {
         // the sun's shadow box: what stands in it or towards the sun from it
         if (box[o] < sx + reach && box[o + 1] > sx - reach && box[o + 4] < sz + reach && box[o + 5] > sz - reach) {
           push(houses.cast, hAt[c], hAt[c + 1])
-          push(details.cast, iAt[c * CLASSES], iAt[c * CLASSES + 3])
+          // (nothing smaller than a metre, and what sticks out of the fronts only close by)
+          push(details.cast, iAt[c * CLASSES], iAt[c * CLASSES + 2])
+          if (box[o] < sx + 3.2 && box[o + 1] > sx - 3.2 && box[o + 4] < sz + 3.2 && box[o + 5] > sz - 3.2) push(parts.cast, partAt[c], partAt[c + 1])
           push(ground.cast, rise[c], rise[c + 1])
         }
         let inside = true
@@ -478,8 +519,13 @@ function packCity() {
     for (const c of cells) {
       push(houses.view, hAt[c], hAt[c + 1])
       push(details.view, iAt[c * CLASSES], iAt[c * CLASSES + (dist[c] < 8 * fine ? 3 : dist[c] < 15 * fine ? 2 : 1)])
+      if (dist[c] < 7 * fine) push(parts.view, partAt[c], partAt[c + 1])
+      if (dist[c] < 10 * fine) push(lines.view, lineAt[c], lineAt[c + 1])
     }
+    crowns.look(cam, fine)
     ridge.visible = ridge.view.n > 0
+    parts.visible = parts.view.n > 0
+    lines.visible = lines.view.n > 0
     return cells.length
   }
   pack = {
@@ -494,7 +540,7 @@ function packCity() {
       scene.remove(still)
       for (const m of still.children) m.geometry.dispose()
     },
-    meshes: { houses, details, carpet, ridge, ground },
+    meshes: { houses, details, carpet, ridge, ground, parts, lines },
     cells: () => cells.length,
   }
 }

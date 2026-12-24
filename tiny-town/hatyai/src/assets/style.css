@@ -600,32 +600,81 @@ main {
 #drivehud .rpm span.red {
   background: #ff3b2f;
 }
+/* the street you are on, like the sign at its corner, and the next one that crosses it */
 #drivehud .place {
   position: fixed;
   z-index: 3;
   right: 26px;
   bottom: 128px;
   max-width: 46vw;
-  text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
   color: #fff;
-  text-shadow: 0 2px 6px #000c, 0 0 2px #000;
   opacity: 0;
   transform: translateY(8px);
   transition: opacity 0.5s, transform 0.5s;
+  pointer-events: none;
 }
 #drivehud .place.show {
   opacity: 1;
   transform: none;
 }
-#drivehud .place b {
+#drivehud .street {
+  text-align: center;
+  text-shadow: 0 2px 6px #000c, 0 0 2px #000;
+}
+#drivehud .street.sign {
+  padding: 5px 16px 6px;
+  border: 3px solid #4a2a22;
+  border-radius: 6px;
+  outline: 1.5px solid #ffffffd0;
+  outline-offset: -6px;
+  background: #1b46a8;
+  box-shadow: 0 4px 14px #0006;
+  text-shadow: none;
+}
+#drivehud .street b {
   display: block;
-  font: italic 800 26px/1.15 system-ui, sans-serif;
+  font: 800 22px/1.25 "Sarabun", "Leelawadee UI", "Thonburi", "Noto Sans Thai Looped", "Noto Sans Thai", system-ui, sans-serif;
+}
+#drivehud .street em {
+  display: block;
+  font: 600 11.5px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.04em;
+}
+#drivehud .street em:empty {
+  display: none;
 }
 #drivehud .place small {
   color: #fff;
   letter-spacing: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
+  text-shadow: 0 2px 6px #000c, 0 0 2px #000;
+}
+#drivehud .next {
+  visibility: hidden;
+  padding: 3px 10px;
+  border-radius: 9px;
+  background: #101713b3;
+  font: 700 13px/1.5 system-ui, sans-serif;
+}
+#drivehud .next.show {
+  visibility: visible;
+}
+#drivehud .next i {
+  margin-right: 0.45em;
+  font-style: normal;
+  opacity: 0.75;
+}
+#drivehud .next b {
+  margin-right: 0.45em;
+}
+#drivehud .next span {
+  color: #ffd34d;
+  font-variant-numeric: tabular-nums;
 }
 #drivehud .top {
   position: fixed;
@@ -670,7 +719,7 @@ main {
   position: fixed;
   z-index: 3;
   left: 50%;
-  top: 16%;
+  top: max(16%, 132px);
   transform: translateX(-50%);
   padding: 8px 16px;
   border-radius: 12px;
@@ -714,6 +763,16 @@ main {
 #drivehud .pads {
   display: none;
 }
+#drivehud .pads i {
+  font-style: normal;
+}
+#drivehud:not(.foot) .pads .foot,
+#drivehud.foot .pads .car {
+  display: none;
+}
+#drivehud.foot .speed .rpm {
+  visibility: hidden;
+}
 @media (pointer: coarse) {
   #drivehud .tip {
     top: 34%;
@@ -753,8 +812,19 @@ main {
     bottom: auto;
     max-width: 60vw;
   }
-  #drivehud .place b {
-    font-size: 18px;
+  #drivehud .street b {
+    font-size: 15px;
+  }
+  #drivehud .street em {
+    font-size: 9.5px;
+  }
+  #drivehud .street.sign {
+    padding: 3px 11px 4px;
+    border-width: 2px;
+    outline-offset: -4px;
+  }
+  #drivehud .next {
+    font-size: 11.5px;
   }
   #drivehud .place small {
     font-size: 12px;
@@ -803,5 +873,28 @@ main {
   #drivehud .pads button[data-k='up'] {
     height: 88px;
     background: #14685fe6;
+  }
+  #drivehud .pads .call {
+    position: absolute;
+    right: 0;
+    bottom: 104px;
+    width: 66px;
+    display: none;
+  }
+  #drivehud .pads .call.show {
+    display: block;
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  /* beside the steering buttons, not over the car */
+  #drivehud .speed {
+    right: auto;
+    left: 176px;
+    bottom: 14px;
+    transform: none;
+    text-align: left;
+  }
+  #drivehud .rpm {
+    width: 78px;
   }
 }

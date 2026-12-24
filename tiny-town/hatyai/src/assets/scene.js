@@ -143,6 +143,10 @@ function detail(mat, amount) {
 const windowGlow = { value: 0 }
 // street-lamp heads, drawn as soft glows at dusk
 const lampGlows = []
+// the posts of the lamps: on one side of a street they are the concrete poles of the power line (frontage.js)
+const lampSpots = []
+// poles and trunks, for whoever runs into them: { x, z, r: how thick, y: the height of the foot } (see world.js)
+const stakes = []
 const batches = new Map(),
   tmp = new T.Object3D()
 function frame(x = 0, z = 0, a = 0, y = 0, k = 1) {
@@ -169,7 +173,7 @@ box(0, -1, 0, W, 1.55, D, 0xb48152)
 box(0, -1.79, 0, W - 0.3, 0.17, D - 0.3, 0x654b42)
 {
   // the board's grass top (its own mesh, for the close-up texture)
-  const top = new T.Mesh(cube, detail(new T.MeshLambertMaterial({ color: 0x9eb66b, flatShading: true }), 0.22))
+  const top = new T.Mesh(cube, town.realScale ? groundMaterial({ color: 0x9eb66b }) : detail(new T.MeshLambertMaterial({ color: 0x9eb66b, flatShading: true }), 0.22))
   top.position.y = -0.125
   top.scale.set(W, 0.25, D)
   top.receiveShadow = true
@@ -230,7 +234,7 @@ const riverW = (i) => {
 const rivers = town.rivers.map(path),
   roads = town.roads.map(path),
   rails = (town.rails || []).map(path)
-rivers.forEach((r, i) => r.parts.forEach((p) => (p.hw = riverW(i)[0] / 2)))
+rivers.forEach((r, i) => r.parts.forEach((p) => ((p.hw = riverW(i)[0] / 2), (p.wi = i))))
 roads.forEach((r, i) => r.parts.forEach((p) => ((p.hw = roadW(i)[0] / 2), (p.ri = i))))
 rails.forEach((r) => r.parts.forEach((p) => (p.hw = 1.05 * RS)))
 const ponds = town.ponds || []
@@ -382,7 +386,7 @@ if (TR) {
   }
   geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   geo.computeVertexNormals()
-  const mesh = new T.Mesh(geo, detail(new T.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 0.22))
+  const mesh = new T.Mesh(geo, REAL ? groundMaterial({ vertexColors: true }) : detail(new T.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 0.22))
   mesh.castShadow = mesh.receiveShadow = true
   mesh.userData.hills = true
   scene.add(mesh)
@@ -486,6 +490,18 @@ function nearOther(x, z, ri, r) {
     return (dx - p.c * u) ** 2 + (dz + p.s * u) ** 2 < e * e && !overhead(p, u)
   })
 }
+// on the asphalt of the street itself: where it bends sharply, or comes back beside itself
+function inOwnLane(x, z, ri) {
+  const list = gridOf(streets).get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || [],
+    e = roadW(ri)[1] / 2 + 0.004
+  return list.some((p) => {
+    if (p.ri !== ri) return false
+    const dx = x - p.x,
+      dz = z - p.z,
+      u = clamp(dx * p.c - dz * p.s, 0, p.l)
+    return (dx - p.c * u) ** 2 + (dz + p.s * u) ** 2 < e * e
+  })
+}
 function near(x, z, segments, r) {
   const list = r <= PAD ? gridOf(segments).get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || [] : segments
   return list.some((p) => {
@@ -536,45 +552,79 @@ function meshAt(x, z) {
 // one buffer per layer height: the layers are painted in height order (bank, water, kerb, asphalt) instead of
 // by depth, so where pieces at slightly different ground levels overlap, the lower layer never shows through
 const ribbonLayers = new Map()
-let ribbonPos, ribbonCol, ribbonIdx
-// right: the half width on the right of the way's direction (a divided carriageway keeps its kerb on the
-// left, the outer side for left-hand traffic, so the median between the two carriageways stays open)
-function ribbon(route, width, height, color, right = width / 2) {
-  const left = width / 2,
-    // a round end or join is a circle that spans both edges
-    rr = (left + right) / 2,
-    shift = (right - left) / 2
-  const parts = route.parts
+// one layer of a road or canal. o.right: the half width on the right of the way's direction, a number or a function of
+// the distance along it (a divided carriageway keeps its kerb on the left, the outer side for left-hand traffic, so the
+// median between the two carriageways stays open); o.kind, o.half, o.gap, o.stops: what surface.js draws its lines
+// from; o.from: how far along the whole road this piece begins
+function ribbon(route, width, height, color, o = {}) {
+  const parts = route.parts,
+    L = route.length,
+    left = width / 2,
+    right = typeof o.right === 'function' ? o.right : () => o.right ?? width / 2,
+    { kind = KIND.plain, half = 0, gap = () => 9, stops = [], from = 0 } = o
   if (!parts.length) return
-  const pts = [[parts[0].x, parts[0].z]]
+  // the points along the middle: every bend; on a hill every few metres; and where the lines change
+  const steep = (x, z) => TR && roadBase(x, z) > 0,
+    list = [{ n: 0, bend: true }]
   for (const p of parts) {
     const n = TR ? Math.max(1, Math.ceil(p.l / 0.25)) : 1
-    for (let k = 1; k <= n; k++) pts.push([p.x + (p.c * p.l * k) / n, p.z - (p.s * p.l * k) / n])
+    for (let k = 1; k <= n; k++) list.push({ n: k === n ? p.end : p.start + (p.l * k) / n, bend: k === n })
   }
-  const closed = hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < 1e-3
+  for (const q of list) [q.x, q.z] = route.at(q.n)
+  for (const q of list) q.high = steep(q.x, q.z)
+  let since = 0
+  const kept = list.filter((q, i) => {
+    if (q.bend || q.high || list[i - 1].high || list[i + 1]?.high || q.n - since >= 1) {
+      since = q.n
+      return true
+    }
+  })
+  for (const { n, mark } of stops) if (n - from > 0.001 && n - from < L - 0.001) kept.push({ n: n - from, mark, stop: true })
+  kept.sort((p, q) => p.n - q.n || (p.stop ? 1 : 0) - (q.stop ? 1 : 0))
+  // (stops come in pairs where the marking changes: the first still belongs to the stretch before it)
+  let mark = stops.mark ?? 0
+  const pts = []
+  for (const q of kept) {
+    if (q.mark !== undefined) mark = q.mark
+    const [x, z] = q.x === undefined ? route.at(q.n) : [q.x, q.z]
+    pts.push({ x, z, n: q.n, mark })
+  }
+  const closed = hypot(pts[0].x - pts.at(-1).x, pts[0].z - pts.at(-1).z) < 1e-3 && pts.length > 2
   const nrm = []
   for (let i = 1; i < pts.length; i++) {
-    const dx = pts[i][0] - pts[i - 1][0],
-      dz = pts[i][1] - pts[i - 1][1],
-      L = hypot(dx, dz) || 1
-    nrm.push([-dz / L, dx / L])
+    const dx = pts[i].x - pts[i - 1].x,
+      dz = pts[i].z - pts[i - 1].z,
+      l = hypot(dx, dz)
+    nrm.push(l > 1e-6 ? [-dz / l, dx / l] : null)
   }
-  if (!ribbonLayers.has(height)) ribbonLayers.set(height, { pos: [], col: [], idx: [] })
-  ;({ pos: ribbonPos, col: ribbonCol, idx: ribbonIdx } = ribbonLayers.get(height))
-  const col = new T.Color(color),
-    base = ribbonPos.length / 3
+  // (two points at one place take the direction of their neighbours)
+  for (let i = 0; i < nrm.length; i++) nrm[i] ??= nrm[i - 1] ?? nrm.find(Boolean)
+  if (!ribbonLayers.has(height)) ribbonLayers.set(height, { pos: [], col: [], rd: [], fans: [], idx: [] })
+  const layer = ribbonLayers.get(height),
+    { pos, col, rd } = layer,
+    c = new T.Color(color),
+    base = pos.length / 3
+  const put = (x, y, z, across, along, near, what) => {
+    pos.push(x, y, z)
+    col.push(c.r, c.g, c.b)
+    rd.push(across, along, near, what + half)
+  }
   // every layer of a road (kerb, asphalt) gets the same level cross-section per centre point, so the
   // layers keep their order on slopes instead of the wider kerb poking through the asphalt
-  const lv = pts.map(([x, z]) => roadBase(x, z))
-  const fan = (x, z, y) => {
-    const c0 = ribbonPos.length / 3
-    ribbonPos.push(x, y, z)
-    ribbonCol.push(col.r, col.g, col.b)
-    for (let t = 0; t <= 16; t++) {
-      const an = (t / 16) * 2 * PI
-      ribbonPos.push(x + cos(an) * rr, y, z + sin(an) * rr)
-      ribbonCol.push(col.r, col.g, col.b)
-      if (t) ribbonIdx.push(c0, c0 + t + 1, c0 + t)
+  const lv = pts.map(({ x, z }) => roadBase(x, z))
+  // a round end or join: a circle that spans both edges, without lines on it
+  // (of a canal: how far from the middle, so that its wall goes round the bend; the ends are open)
+  const canal = kind === KIND.water
+  const fan = (x, z, y, rr, n, open) => {
+    const c0 = pos.length / 3,
+      N = rr < 0.13 ? 10 : 16,
+      what = canal && open ? kind + KIND.zebra : kind,
+      far = canal ? gap(n) : 9
+    put(x, y, z, canal ? 0 : 9, canal ? n : 0, far, what)
+    for (let t = 0; t <= N; t++) {
+      const an = (t / N) * 2 * PI
+      put(x + cos(an) * rr, y, z + sin(an) * rr, canal ? rr : 9, canal ? n : 0, far, what)
+      if (t) layer.fans.push(c0, c0 + t + 1, c0 + t)
     }
   }
   const joins = []
@@ -588,28 +638,31 @@ function ribbon(route, width, height, color, right = width / 2) {
     mz /= ml
     // short mitres only: a sharp bend gets a round join instead of a long spike past the asphalt
     const d = mx * b[0] + mz * b[1],
-      k = 1 / max(0.9, d)
+      k = 1 / max(0.9, d),
+      { x, z, n, mark } = pts[i],
+      r = right(n + from),
+      far = gap(n + from)
     if (d < 0.985) joins.push(i)
+    // (a carriageway that is cut short by its twin still counts from edge to edge, see surface.js)
     for (const sd of [-1, 1]) {
-      const h = sd > 0 ? right : left,
-        x = pts[i][0] + sd * mx * k * h,
-        z = pts[i][1] + sd * mz * k * h
-      ribbonPos.push(x, lv[i] + height, z)
-      ribbonCol.push(col.r, col.g, col.b)
+      const h = sd > 0 ? r : left
+      put(x + sd * mx * k * h, lv[i] + height, z + sd * mz * k * h, sd > 0 && r < half && !canal ? half : sd * h, n + from, far, kind + mark)
     }
     if (i) {
       const v = base + i * 2
-      ribbonIdx.push(v - 2, v, v - 1, v - 1, v, v + 1)
+      layer.idx.push(v - 2, v, v - 1, v - 1, v, v + 1)
     }
   }
   // round joins at bends, and round ends so a road meets the road it joins without a square notch
-  const centre = (i) => {
-    const n = nrm[Math.min(i, nrm.length - 1)]
-    return [pts[i][0] + n[0] * shift, pts[i][1] + n[1] * shift]
+  const round = (i) => {
+    const m = nrm[Math.min(i, nrm.length - 1)],
+      r = right(pts[i].n + from),
+      shift = (r - left) / 2
+    fan(pts[i].x + m[0] * shift, pts[i].z + m[1] * shift, lv[i] + height - 0.0005, (left + r) / 2, pts[i].n + from, pts[i].mark || i === 0 || i === pts.length - 1)
   }
-  for (const i of joins) if (i > 0 && i < pts.length - 1) fan(...centre(i), lv[i] + height - 0.0005)
+  for (const i of joins) if (i > 0 && i < pts.length - 1) round(i)
   if (closed) return
-  for (const i of [0, pts.length - 1]) fan(...centre(i), lv[i] + height - 0.0005)
+  for (const i of [0, pts.length - 1]) round(i)
 }
 // the level a road sits on at a centre point: the highest terrain within reach of its widest edge, plus a
 // clearance that fades in smoothly (no step at the foot of a hill), 0 on the flat board
@@ -626,17 +679,18 @@ const roadY = (x, z) => (REAL && TR ? roadBase(x, z) : hillAt(x, z))
 function flushRibbons() {
   const heights = [...ribbonLayers.keys()].sort((p, q) => p - q)
   heights.forEach((h, k) => {
-    const { pos, col, idx } = ribbonLayers.get(h)
+    const { pos, col, rd, fans, idx } = ribbonLayers.get(h)
     if (!idx.length) return
     const geo = new T.BufferGeometry()
     geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
     geo.setAttribute('color', new T.Float32BufferAttribute(col, 3))
-    geo.setIndex(idx)
+    geo.setAttribute('rd', new T.Float32BufferAttribute(rd, 4))
+    // the round joins first, so that the lines of a road run on over them
+    geo.setIndex(new T.BufferAttribute(Uint32Array.from([fans, idx].flat()), 1))
     geo.computeVertexNormals()
     // drawn after the ground and buildings, without writing depth: still hidden behind anything that stands
     // in front of it, while a higher layer always covers a lower one
-    const mat = detail(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, depthWrite: false }), 0.12)
-    const mesh = new T.Mesh(geo, mat)
+    const mesh = new T.Mesh(geo, surfaceMaterial({ depthWrite: false }))
     mesh.renderOrder = 1 + k
     mesh.receiveShadow = true
     mesh.userData.flat = h
@@ -644,8 +698,8 @@ function flushRibbons() {
   })
   ribbonLayers.clear()
 }
-function strip(route, width, height, color, right) {
-  if (REAL) return ribbon(route, width, height, color, right)
+function strip(route, width, height, color, o) {
+  if (REAL) return ribbon(route, width, height, color, o)
   for (const { x, z, l, a, c, s, start } of route.parts) {
     const line = frame(x, z, a)
     const hs = [0, 0.5, 1].map((f) => hillAt(x + c * l * f, z - s * l * f))
@@ -664,12 +718,80 @@ function strip(route, width, height, color, right) {
     if (start) line(0, hs[0] + height / 2, 0, width, height, width, color, disc)
   }
 }
+for (const p of ponds) {
+  const [x, z] = p.at
+  frame(x, z)(0, 0.045 / 2, 0, p.r[0] * 2 + 0.7, 0.045, p.r[1] * 2 + 0.7, 0xdcb07c, disc)
+  frame(x, z)(0, 0.065 / 2, 0, p.r[0] * 2 + 0.35, 0.065, p.r[1] * 2 + 0.35, 0x50bcac, disc)
+  frame(x, z)(0, 0.083 / 2, 0, p.r[0] * 2, 0.083, p.r[1] * 2, 0x129b99, disc)
+}
+// lakes, ponds, reservoirs and river banks mapped as areas
+const poolMaterial = REAL ? surfaceMaterial() : new T.MeshLambertMaterial({ color: 0x129b99 })
+const pools = (town.waterAreas || []).map(({ points }) => {
+  const ys = points.map(([x, z]) => hillAt(x, z))
+  const y = min(...ys) + 0.08 * LV
+  const shape = new T.Shape(points.map(([x, z]) => new T.Vector2(x, -z)))
+  const geo = new T.ShapeGeometry(shape)
+  geo.rotateX(-PI / 2)
+  if (REAL) {
+    const n = geo.attributes.position.count,
+      { r, g, b } = new T.Color(TONE.water)
+    geo.setAttribute('color', new T.Float32BufferAttribute(Array.from({ length: n }, () => [r, g, b]).flat(), 3))
+    geo.setAttribute('rd', new T.Float32BufferAttribute(Array.from({ length: n }, () => [0, 0, 9, KIND.water]).flat(), 4))
+  }
+  const mesh = new T.Mesh(geo, poolMaterial)
+  mesh.position.y = y
+  mesh.receiveShadow = true
+  mesh.userData.flat = 0.08 * LV
+  scene.add(mesh)
+  const edge = path([...points, points[0]])
+  edge.parts.forEach((p) => (p.hw = 0.1))
+  strip(edge, REAL ? 0.1 : 0.22, 0.06 * LV, REAL ? TONE.bank : 0xdcb07c)
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
+  for (const [x, z] of points) [x0, x1, z0, z1] = [min(x0, x), max(x1, x), min(z0, z), max(z1, z)]
+  return { points, edge, box: [x0, x1, z0, z1] }
+})
+water.push(...pools.flatMap((p) => p.edge.parts))
+// The canals of the town have walls (คลองเตย was rendered with cement against erosion), the streams outside it earth banks
+const walled = (ri) => /คลองเตย|สามสิบเมตร|คลอง ร\.|Ror/.test(town.riverNames?.[ri] || '')
+// where another water flows in, or a pond begins, there is no wall: the stretches [from, to] of a canal
+function openings(ri) {
+  const river = rivers[ri],
+    half = riverW(ri)[1] / 2,
+    list = []
+  let from = null
+  for (let n = 0; ; n = min(river.length, n + 0.06)) {
+    const [x, z, a] = river.at(n),
+      open =
+        inPool(x, z) ||
+        (gridOf(water).get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || []).some((p) => {
+          if (p.wi === ri || Math.abs(sin(p.a - a)) < 0.5) return false
+          const dx = x - p.x,
+            dz = z - p.z,
+            u = clamp(dx * p.c - dz * p.s, 0, p.l),
+            e = half + p.hw
+          return (dx - p.c * u) ** 2 + (dz + p.s * u) ** 2 < e * e
+        })
+    if (open) from ??= n
+    if (from !== null && (!open || n >= river.length)) {
+      list.push([from, n])
+      from = null
+    }
+    if (n >= river.length) return list
+  }
+}
 for (const [ri, river] of rivers.entries()) {
-  const [w0, w1, w2] = riverW(ri)
-  strip(river, w0, 0.045 * LV, 0xdcb07c)
-  strip(river, w1, 0.065 * LV, 0x50bcac)
-  strip(river, w2, 0.083 * LV, 0x129b99)
-  for (let i = 0; i < river.length * w2 * (REAL ? 0.3 : 0.8); i++) {
+  const [w0, w1, w2] = riverW(ri),
+    stone = walled(ri),
+    look = { kind: KIND.water, half: w1 / 2, gap: () => (stone ? 1 : 2), stops: [] }
+  for (const [a, b] of REAL ? openings(ri) : []) {
+    if (a > 0) look.stops.push({ n: a })
+    else look.stops.mark = KIND.zebra
+    look.stops.push({ n: a, mark: KIND.zebra }, { n: b }, { n: b, mark: 0 })
+  }
+  strip(river, w0, 0.045 * LV, REAL ? (stone ? TONE.coping : TONE.bank) : 0xdcb07c)
+  strip(river, w1, 0.065 * LV, REAL ? TONE.shallow : 0x50bcac, look)
+  strip(river, w2, 0.083 * LV, REAL ? TONE.water : 0x129b99, look)
+  for (let i = 0; !REAL && i < river.length * w2 * 0.8; i++) {
     const b = frame(...river.at(random() * river.length, (random() - 0.5) * w2 * 0.9))
     b(
       0,
@@ -682,32 +804,6 @@ for (const [ri, river] of rivers.entries()) {
     )
   }
 }
-for (const p of ponds) {
-  const [x, z] = p.at
-  frame(x, z)(0, 0.045 / 2, 0, p.r[0] * 2 + 0.7, 0.045, p.r[1] * 2 + 0.7, 0xdcb07c, disc)
-  frame(x, z)(0, 0.065 / 2, 0, p.r[0] * 2 + 0.35, 0.065, p.r[1] * 2 + 0.35, 0x50bcac, disc)
-  frame(x, z)(0, 0.083 / 2, 0, p.r[0] * 2, 0.083, p.r[1] * 2, 0x129b99, disc)
-}
-// lakes, ponds, reservoirs and river banks mapped as areas
-const pools = (town.waterAreas || []).map(({ points }) => {
-  const ys = points.map(([x, z]) => hillAt(x, z))
-  const y = min(...ys) + 0.08 * LV
-  const shape = new T.Shape(points.map(([x, z]) => new T.Vector2(x, -z)))
-  const geo = new T.ShapeGeometry(shape)
-  geo.rotateX(-PI / 2)
-  const mesh = new T.Mesh(geo, new T.MeshLambertMaterial({ color: 0x129b99 }))
-  mesh.position.y = y
-  mesh.receiveShadow = true
-  mesh.userData.flat = 0.08 * LV
-  scene.add(mesh)
-  const edge = path([...points, points[0]])
-  edge.parts.forEach((p) => (p.hw = 0.1))
-  strip(edge, REAL ? 0.1 : 0.22, 0.06 * LV, 0xdcb07c)
-  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
-  for (const [x, z] of points) [x0, x1, z0, z1] = [min(x0, x), max(x1, x), min(z0, z), max(z1, z)]
-  return { points, edge, box: [x0, x1, z0, z1] }
-})
-water.push(...pools.flatMap((p) => p.edge.parts))
 function inPool(x, z, pad = 0) {
   return pools.some(({ points, box }) => {
     if (x < box[0] - pad || x > box[1] + pad || z < box[2] - pad || z > box[3] + pad) return false
@@ -730,8 +826,26 @@ function grounded(ri) {
   while (sp.up(a) < 0.03) a += 0.05
   while (sp.up(b) < 0.03) b -= 0.05
   const cut = (from, to) => path([road.at(from), ...road.parts.filter((p) => p.start > from + 0.01 && p.start < to - 0.01).map((p) => [p.x, p.z]), road.at(to)].map(([x, z]) => [x, z]))
-  return [cut(0, a), cut(b, road.length)]
+  return [cut(0, a), Object.assign(cut(b, road.length), { from: b })]
 }
+// how far it is from the middle of one carriageway of a divided road to the middle of the other, along the way
+const between = roads.map((road, ri) => {
+  if (!REAL || town.roadOneway?.[ri] !== 2) return null
+  return table(0, road.length, 0.25, (n) => {
+    const [x, z, a] = road.at(n)
+    let gap = 9
+    for (const p of gridOf(streets).get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || []) {
+      if (p.ri === ri || town.roadOneway[p.ri] !== 2 || cos(p.a - a) > -0.5) continue
+      const dx = p.x - x,
+        dz = p.z - z,
+        u = clamp(-(dx * p.c - dz * p.s), 0, p.l),
+        ex = dx + p.c * u,
+        ez = dz - p.s * u
+      if (ex * sin(a) + ez * cos(a) > 0) gap = min(gap, hypot(ex, ez))
+    }
+    return gap
+  })
+})
 // the lanes of a one-way road, or the two sides of a street: the middle of the lane on the left (side -1) or
 // the right (+1), as a distance to the right of the road's own middle. The two carriageways of a divided road
 // are drawn wider than life: where they run close together the lanes move over, so that oncoming cars do not
@@ -739,24 +853,9 @@ function grounded(ri) {
 const laneOf = roads.map((road, ri) => {
   const w = roadW(ri)[1] / 4,
     sp = deckOf.get(ri),
-    divided = REAL && town.roadOneway?.[ri] === 2
-  if (!sp && !divided) return (side) => side * w
-  const right = divided
-    ? table(0, road.length, 0.25, (n) => {
-        const [x, z, a] = road.at(n)
-        let gap = Infinity
-        for (const p of gridOf(streets).get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || []) {
-          if (p.ri === ri || town.roadOneway[p.ri] !== 2 || cos(p.a - a) > -0.5) continue
-          const dx = p.x - x,
-            dz = p.z - z,
-            u = clamp(-(dx * p.c - dz * p.s), 0, p.l),
-            ex = dx + p.c * u,
-            ez = dz - p.s * u
-          if (ex * sin(a) + ez * cos(a) > 0) gap = min(gap, hypot(ex, ez))
-        }
-        return clamp(gap / 2 - 0.044, 0.018, w)
-      })
-    : () => w
+    apart = between[ri]
+  if (!sp && !apart) return (side) => side * w
+  const right = apart ? (n) => clamp(apart(n) / 2 - 0.044, 0.018, w) : () => w
   const at = (side, n) => {
     const r = right(n)
     return side > 0 ? r : max(min(-w, r - 0.09), 0.04 - 2 * w)
@@ -764,30 +863,120 @@ const laneOf = roads.map((road, ri) => {
   if (!sp) return at
   return (side, n) => (n <= sp.n0 || n >= sp.n1 ? at(side, n) : clamp(at(side, n), 0.044 - sp.left(n), sp.right(n) - 0.044))
 })
+// the stretches of the busier roads that lie inside a crossing, and how far any place on them is from the next one
+const mouths = REAL ? findMouths() : roads.map(() => [])
+const gapAt = (ri, n) => {
+  let far = 9
+  for (const [a, b] of mouths[ri]) far = min(far, n < a ? a - n : n > b ? n - b : -min(n - a, b - n))
+  return far
+}
+// what the surface of a road is drawn from (see ribbon)
+const surfaceOf = roads.map((road, ri) => {
+  if (!REAL) return {}
+  const [, asphalt] = roadW(ri),
+    minor = (town.roadClass?.[ri] || 'major') === 'minor',
+    way = town.roadOneway?.[ri],
+    kind = minor ? ((ri * 7919) % 100 < 62 ? KIND.soi : KIND.tar) : way === 2 ? KIND.divided : way ? KIND.oneway : KIND.street,
+    stops = [],
+    list = mouths[ri],
+    mark = (m) => (m[2] ? KIND.zebra : 0)
+  stops.mark = list.length ? mark(list[0]) : 0
+  list.forEach((m, i) => {
+    if (i) stops.push({ n: (list[i - 1][1] + m[0]) / 2 }, { n: (list[i - 1][1] + m[0]) / 2, mark: mark(m) })
+    stops.push({ n: m[0] }, { n: (m[0] + m[1]) / 2 }, { n: m[1] })
+  })
+  // (cut short where its twin runs close by: each carriageway ends in the middle between the two)
+  if (between[ri]) for (let n = 0.25; n < road.length; n += 0.25) stops.push({ n })
+  stops.sort((p, q) => p.n - q.n)
+  return { kind, half: asphalt / 2, stops, gap: list.length ? (n) => gapAt(ri, n) : undefined, right: between[ri] ? (n) => clamp(between[ri](n) / 2, 0.045, asphalt / 2) : undefined }
+})
+// where a street crosses a canal: a concrete railing on either side, as long as the water below it
+function bridgeRails(ri) {
+  const road = roads[ri],
+    edge = roadW(ri)[0] / 2 - 0.007,
+    deck = deckOf.get(ri),
+    STEP = 0.02,
+    TALL = 0.034,
+    WHITE = 0xd3cec1
+  const over = (n, side) => {
+    // (not along the median of a divided road, nor on a flyover)
+    if ((side > 0 && between[ri]?.(n) < 0.9) || (deck && deck.up(n) > 0.003)) return false
+    const [x, z, a] = road.at(n, side * edge)
+    if (inPool(x, z)) return true
+    return (gridOf(water).get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || []).some((p) => {
+      if (p.wi === undefined || Math.abs(sin(p.a - a)) < 0.4) return false
+      const dx = x - p.x,
+        dz = z - p.z,
+        u = clamp(dx * p.c - dz * p.s, 0, p.l)
+      return (dx - p.c * u) ** 2 + (dz + p.s * u) ** 2 < (riverW(p.wi)[1] / 2) ** 2
+    })
+  }
+  const rail = (n0, n1, side) => {
+    n0 = max(n0, 0.01)
+    n1 = min(n1, road.length - 0.01)
+    const N = max(1, Math.round((n1 - n0) / 0.1)),
+      // (none of it may stand on another street)
+      row = Array.from({ length: N + 1 }, (_, i) => {
+        const [x, z, a] = road.at(mix(n0, n1, i / N), side * edge)
+        return nearOther(x, z, ri, -0.004) ? null : [x, roadY(x, z) + 0.127 * LV, z, a]
+      })
+    row.forEach((p, i) => {
+      const q = row[i + 1]
+      if (!p || (!q && !row[i - 1])) return
+      const [x, y, z, a] = p,
+        k = q && row[i - 1] ? 1 : 1.6
+      frame(x, z, a, y)(0, TALL / 2, 0, 0.0055 * k, k > 1 ? TALL * 1.12 : TALL, 0.0055 * k, WHITE)
+      if (!q) return
+      const l = hypot(q[0] - x, q[2] - z),
+        b = frame((x + q[0]) / 2, (z + q[2]) / 2, atan2(z - q[2], q[0] - x), (y + q[1]) / 2)
+      b(0, TALL - 0.0025, 0, l, 0.0045, 0.0045, WHITE)
+      b(0, TALL * 0.55, 0, l, 0.0034, 0.0034, WHITE)
+    })
+  }
+  for (const side of [-1, 1]) {
+    let from = null
+    for (let n = 0; n <= road.length; n += STEP) {
+      const [x, z] = road.at(n)
+      if (from === null && !near(x, z, water, 0.4)) {
+        n += 0.25
+        continue
+      }
+      const now = n + STEP <= road.length && over(n, side)
+      if (now) from ??= n
+      else if (from !== null) {
+        if (n - from > 0.05) rail(from - 0.05, n + 0.05, side)
+        from = null
+      }
+    }
+  }
+}
 for (const [ri, road] of roads.entries()) {
   const [kerb, asphalt] = roadW(ri),
     cls = town.roadClass?.[ri] || 'major',
     minor = cls === 'minor',
-    deck = deckOf.get(ri)
-  // a divided carriageway keeps its kerb on the outer (left) side only, so the median between the two
-  // carriageways and the islands at roundabout entries stay green
+    deck = deckOf.get(ri),
+    own = surfaceOf[ri]
+  // a divided carriageway keeps its kerb on the outer (left) side only, and a kerb stone along the median between the
+  // two; the median and the islands at roundabout entries stay green
   for (const part of grounded(ri)) {
-    strip(part, kerb, 0.127 * LV, REAL ? 0xd9cdb5 : 0xe6cd9f, REAL && town.roadOneway?.[ri] === 2 ? asphalt / 2 : undefined)
-    strip(part, asphalt, (minor ? 0.144 : cls === 'mid' ? 0.147 : 0.15) * LV, minor ? 0x837a70 : 0x726960)
+    const from = part.from || 0
+    strip(part, kerb, 0.127 * LV, !REAL ? 0xe6cd9f : minor ? TONE.gutter : TONE.pave, {
+      ...own,
+      from,
+      kind: minor ? KIND.gutter : own.right ? KIND.median : KIND.pave,
+      right: own.right && ((n) => (own.right(n) < asphalt / 2 - 0.004 ? own.right(n) : asphalt / 2 + 0.0125)),
+    })
+    strip(part, asphalt, (minor ? 0.144 : cls === 'mid' ? 0.147 : 0.15) * LV, REAL ? (own.kind === KIND.soi ? TONE.concrete : minor ? TONE.tar : TONE.asphalt) : minor ? 0x837a70 : 0x726960, { ...own, from })
   }
-  const DK = REAL ? 0.3 : S < 1 ? 0.6 : 1
-  // centre line (lane line on one-way carriageways), left out inside junctions so crossings stay clean
-  const one = REAL && town.roadOneway?.[ri]
-  if (!minor)
+  const DK = S < 1 ? 0.6 : 1
+  // centre line, left out inside junctions so crossings stay clean (at true scale the lines are part of the surface)
+  if (!minor && !REAL)
     for (let n = 0.7 * DK; n < road.length - 0.4 * DK; n += 1.4 * DK) {
-      const up = lift[ri](n),
-        [x, z, a] = road.at(n, REAL && one ? (laneOf[ri](-1, n) + laneOf[ri](1, n)) / 2 : 0)
-      if (REAL && up < 0.02 && nearOther(x, z, ri, 0.04)) continue
-      frame(x, z, a, roadY(x, z) + (deck ? up : 0), DK)(
-        0, (0.155 * LV) / DK, 0, 0.54, 0.009, one ? 0.03 : 0.047, one ? 0xf4f1ea : 0xffebc2, cube, 0, 0, deck ? atan2(lift[ri](n + 0.1) - lift[ri](n - 0.1), 0.2) : 0,
-      )
+      const [x, z, a] = road.at(n)
+      frame(x, z, a, roadY(x, z), DK)(0, (0.155 * LV) / DK, 0, 0.54, 0.009, 0.047, 0xffebc2)
     }
-  for (let n = 0.25; n < road.length; n += 0.5) {
+  if (REAL) bridgeRails(ri)
+  for (let n = 0.25; !REAL && n < road.length; n += 0.5) {
     const [x, z, a] = road.at(n)
     if (!near(x, z, water, -0.2)) continue
     const b = frame(x, z, a, hillAt(x, z))
@@ -810,14 +999,17 @@ for (const sp of deckOf.values()) {
     THICK = 0.03,
     // the roadway is a mesh of its own that throws no shadow: from high above, where one dot of the shadow map is
     // as wide as a car, a slope would otherwise draw stripes of shadow on itself. The walls and the underside do
-    top = { pos: [], col: [] },
+    top = { pos: [], col: [], rd: [] },
     rest = { pos: [], col: [] },
-    colour = Object.fromEntries(Object.entries({ road: 0x726960, wall: 0xcfc6b8, rail: 0xe9e1d2, under: 0x9d968a }).map(([k, c]) => [k, new T.Color(c)]))
-  const quad = (a, b, c, d, k) => {
+    colour = Object.fromEntries(Object.entries({ road: TONE.asphalt, wall: 0xb9b4aa, rail: 0xcdc8be, under: 0x8f8b84 }).map(([k, c]) => [k, new T.Color(c)]))
+  // the roadway knows where on the road it lies, like the ribbons on the ground: from edge to edge of the asphalt
+  const { kind, half } = surfaceOf[sp.road]
+  const quad = (a, b, c, d, k, n0, n1) => {
     const to = k === 'road' ? top : rest
     for (const q of [a, b, c, a, c, d]) {
       to.pos.push(...q)
       to.col.push(colour[k].r, colour[k].g, colour[k].b)
+      if (to.rd) to.rd.push(q === a || q === b ? -half : half, q === a || q === d ? n0 : n1, gapAt(sp.road, q === a || q === d ? n0 : n1), kind + half)
     }
   }
   // across the deck at n: [bottom left, parapet, ..., bottom right] as points in space
@@ -836,7 +1028,7 @@ for (const sp of deckOf.values()) {
     else pts.push(at(r, y + ph), at(r + WALL, y + ph), at(r + WALL, lo))
     return pts
   }
-  const KIND = twin ? ['wall', 'rail', 'rail', 'road', 'wall'] : ['wall', 'rail', 'rail', 'road', 'rail', 'rail', 'wall'],
+  const FACES_ = twin ? ['wall', 'rail', 'rail', 'road', 'wall'] : ['wall', 'rail', 'rail', 'road', 'rail', 'rail', 'wall'],
     count = Math.ceil((sp.n1 - sp.n0) / STEP)
   let before = null,
     wasSolid = true
@@ -845,7 +1037,7 @@ for (const sp of deckOf.values()) {
       solid = sp.up(n) < CLEAR,
       here = row(n, wasSolid)
     if (before) {
-      KIND.forEach((k, j) => quad(before[j], here[j], here[j + 1], before[j + 1], k))
+      FACES_.forEach((k, j) => quad(before[j], here[j], here[j + 1], before[j + 1], k, max(sp.n0, n - STEP), n))
       if (!wasSolid) quad(before[0], before.at(-1), here.at(-1), here[0], 'under')
     }
     before = here
@@ -857,13 +1049,14 @@ for (const sp of deckOf.values()) {
     }
     wasSolid = solid
   }
-  const deckMat = detail(new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: T.DoubleSide }), 0.12)
+  const deckMat = { top: surfaceMaterial({ flatShading: true }), rest: detail(new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: T.DoubleSide }), 0.12) }
   for (const part of [top, rest]) {
     const geo = new T.BufferGeometry()
     geo.setAttribute('position', new T.Float32BufferAttribute(part.pos, 3))
     geo.setAttribute('color', new T.Float32BufferAttribute(part.col, 3))
+    if (part.rd) geo.setAttribute('rd', new T.Float32BufferAttribute(part.rd, 4))
     geo.computeVertexNormals()
-    const mesh = new T.Mesh(geo, deckMat)
+    const mesh = new T.Mesh(geo, part.rd ? deckMat.top : deckMat.rest)
     mesh.castShadow = part === rest
     mesh.receiveShadow = true
     scene.add(mesh)
@@ -1205,68 +1398,6 @@ function police(b) {
     b(x + 0.1, 0.57, 2.3, 0.12, 0.07, 0.2, 0x2b5cd6)
   }
 }
-// Wat Chue Chang (Chinese Mahayana temple): a white hall faced with ceramic tiles under tiers of red curved
-// roofs, a small pavilion on top, a green-roofed gate in front and a small white pagoda with green eaves.
-// Model units are metres; the front (gate side) is +z.
-let ccDims = [30, 37]
-function chuechang(b) {
-  const [W, D] = ccDims,
-    white = 0xf5f2ec,
-    red = 0xb8442c,
-    redD = 0x8e3324,
-    green = 0x2a9a5c,
-    tile = 0xd9d2c8,
-    z0 = -2.5,
-    BD = D - 6
-  b(0, 0.6, 0, W, 1.2, D, 0xe3ddd2)
-  // ground hall, two storeys, with tile panels, arched doors and red porch columns
-  b(0, 5.7, z0, W - 2, 9, BD, white)
-  for (const side of [-1, 1]) {
-    for (let x = -W / 2 + 4; x <= W / 2 - 4; x += 4) {
-      b(x, 4, z0 + side * (BD / 2 + 0.05), 1.8, 2.6, 0.1, redD)
-      b(x, 8, z0 + side * (BD / 2 + 0.05), 1.4, 1.4, 0.1, tile)
-    }
-    for (let z = z0 - BD / 2 + 4; z <= z0 + BD / 2 - 4; z += 4) {
-      b(side * ((W - 2) / 2 + 0.05), 4, z, 0.1, 2.6, 1.8, redD)
-      b(side * ((W - 2) / 2 + 0.05), 8, z, 0.1, 1.4, 1.4, tile)
-    }
-  }
-  for (let x = -W / 2 + 2; x <= W / 2 - 2; x += 4) b(x, 5.7, z0 + BD / 2 + 1.2, 0.7, 9, 0.7, red)
-  // first roof: a wide red eave with upturned corners
-  b(0, 10.5, z0, W + 3, 0.5, BD + 3, red)
-  b(0, 11.1, z0, W + 1, 0.7, BD + 1, red)
-  for (const s of [-1, 1]) for (const t of [-1, 1]) b(s * (W / 2 + 1.4), 11.2, z0 + t * (BD / 2 + 1.4), 1, 1.3, 1, red, cube, 0, PI / 4)
-  b(0, 11.6, z0, W - 1, 0.4, BD - 1, 0xe9e4da)
-  // upper hall and its hipped roof with a green and gold ridge
-  b(0, 15.4, z0, W - 8, 7.2, BD - 8, white)
-  for (let x = -(W - 8) / 2 + 3; x <= (W - 8) / 2 - 3; x += 3.5) b(x, 15.5, z0 + (BD - 8) / 2 + 0.05, 1.3, 2.4, 0.1, redD)
-  b(0, 19.2, z0, W - 4, 0.5, BD - 4, red)
-  b(0, 21.8, z0, W - 5, 4.6, BD - 5, red, cone)
-  b(0, 23.6, z0, 6, 0.5, 0.6, green)
-  for (const s of [-1, 1]) b(s * 3.4, 23.9, z0, 1.4, 1, 0.6, gold)
-  // the top pavilion
-  b(0, 25.6, z0, 6, 4, 6, white)
-  b(0, 27.8, z0, 8.4, 0.4, 8.4, red)
-  b(0, 29.4, z0, 7.6, 3, 7.6, red, cone)
-  b(0, 31.4, z0, 0.6, 1.6, 0.6, gold)
-  // front courtyard wall and the green gate
-  for (const s of [-1, 1]) b(s * (W / 4 + 3), 1.9, D / 2 - 0.4, W / 2 - 6, 1.4, 0.4, 0xe8e2d6)
-  for (const s of [-1, 1]) b(s * 3.4, 3, D / 2 - 0.6, 0.9, 4.2, 0.9, 0xe8e2d6)
-  b(0, 5.2, D / 2 - 0.6, 9.6, 0.5, 2.6, green)
-  b(0, 5.8, D / 2 - 0.6, 7.6, 0.7, 2, green)
-  b(0, 6.35, D / 2 - 0.6, 6.4, 0.35, 0.5, 0xd93a2b)
-  for (const s of [-1, 1]) b(s * 3.2, 6.6, D / 2 - 0.6, 0.8, 0.6, 0.5, gold)
-  // small white pagoda with green eaves in the courtyard
-  const px = W / 2 - 4,
-    pz = D / 2 - 3.5
-  for (let i = 0; i < 6; i++) {
-    const r = 2.6 - i * 0.28,
-      y = 1.2 + i * 1.5
-    b(px, y + 0.65, pz, r, 1.3, r, white, disc)
-    b(px, y + 1.38, pz, r + 1, 0.22, r + 1, green, disc)
-  }
-  b(px, 11, pz, 0.3, 1.6, 0.3, gold)
-}
 function clocktower(b) {
   const cream = 0xf5ecd8
   b(0, 0.25, 0, 2.2, 0.5, 2.2, 0xdcd3c4)
@@ -1298,22 +1429,6 @@ function fountain(b) {
   b(0, 0.95, 0, 0.36, 1.0, 0.36, ivory, disc)
   b(0, 1.48, 0, 1.3, 0.12, 1.3, ivory, disc)
   b(0, 1.53, 0, 1.1, 0.04, 1.1, 0x5dd8cf, disc)
-}
-function reclining(b) {
-  b(0, 0.3, 0, 8.6, 0.6, 4.6, ivory)
-  b(0, 0.62, 0, 8.2, 0.06, 4.2, 0xc8b48a)
-  // the reclining Buddha, head to the west
-  b(-2.9, 1.0, 0.2, 1.1, 0.7, 1.4, 0xc8102e)
-  b(-2.9, 1.35, 0.0, 0.42, 1.0, 0.42, gold)
-  b(-2.9, 1.95, 0.25, 1.1, 1.2, 1.1, gold, leaf)
-  b(-2.9, 2.65, 0.25, 0.45, 0.6, 0.45, gold, cone)
-  b(0.3, 1.25, 0.3, 5.6, 1.15, 1.5, gold)
-  b(0.3, 1.82, 0.3, 5.4, 0.12, 1.2, 0xe0912a)
-  b(3.3, 1.05, 0.3, 0.6, 0.85, 1.3, gold)
-  for (const s of [-1, 1]) for (const t of [-1, 1]) b(s * 3.9, 1.85, t * 2.0, 0.22, 2.5, 0.22, ivory)
-  roof(b, 3.1, 8.8, 4.8, 1.25, 0xcb3d1e)
-  roof(b, 3.9, 6.6, 3.4, 1.0, 0x17815d)
-  for (const s of [-1, 1]) b(s * 4.4, 4.5, 0, 0.26, 0.9, 0.24, gold, cone)
 }
 function airport(b) {
   b(0, 0.11, 4.2, 26.5, 0.06, 2.4, 0x55595e)
@@ -1367,20 +1482,6 @@ function university(b) {
   b(1.2, 1.35, 3.6, 5.2, 0.35, 0.3, navy)
   b(1.2, 1.35, 3.76, 1.6, 0.18, 0.03, 0xffffff)
 }
-function buddha(b) {
-  b(0, 0.6, 0, 4.4, 1.2, 3.4, ivory)
-  b(0, 1.35, 0, 3.8, 0.4, 2.9, 0xe7b04a, disc)
-  b(0, 1.9, 0.25, 3.5, 0.75, 2.1, gold, leaf)
-  b(0, 3.2, -0.15, 1.9, 2.3, 1.15, gold)
-  for (const s of [-1, 1]) b(s * 1.05, 2.9, 0.05, 0.5, 1.7, 0.75, gold)
-  b(0, 2.35, 0.7, 1.1, 0.3, 0.55, gold)
-  b(0.3, 3.3, 0.45, 0.45, 2.1, 0.06, 0xe0912a, cube, 0, 0, 0.32)
-  b(0, 4.75, -0.1, 1.05, 1.2, 1.0, gold, leaf)
-  b(0, 5.5, -0.1, 0.42, 0.75, 0.42, gold, cone)
-  for (const s of [-1, 1]) b(s * 0.55, 4.55, -0.1, 0.12, 0.6, 0.18, gold)
-  // steps down the hill toward the city
-  for (let i = 0; i < 4; i++) b(0, -0.2 - i * 0.35, 2.4 + i * 0.6, 1.6, 0.35, 0.6, 0xdcd3c4)
-}
 function floating(b) {
   b(0, 0.22, 2.9, 9.2, 0.14, 1.6, wood)
   for (let u = -4.4; u <= 4.4; u += 1.1) b(u, 0.05, 3.6, 0.12, 0.5, 0.12, 0x5e3524)
@@ -1409,8 +1510,8 @@ function stadium(b) {
   b(0, 0.155, 0, 1.2, 0.01, 1.2, 0xffffff, disc)
   for (const s of [-1, 1]) {
     b(s * 3.4, 0.4, 0, 0.06, 0.55, 1.2, 0xffffff)
-    for (let k = 0; k < 3; k++) b(0, 0.25 + k * 0.35, s * (3.55 + k * 0.38), 8.2, 0.5 + k * 0.35, 0.4, [0xd8d3c8, 0x2f5d8a, 0xc8b48a][k])
-    b(0, 1.75, s * 4.1, 8.4, 0.1, 1.4, 0xe9eef2)
+    for (let k = 0; k < 3; k++) b(0, 0.25 + k * 0.35, s * (3.55 + k * 0.38), 7.4, 0.5 + k * 0.35, 0.4, [0xd8d3c8, 0x2f5d8a, 0xc8b48a][k])
+    b(0, 1.75, s * 4.1, 7.6, 0.1, 1.4, 0xe9eef2)
     for (const t of [-1, 1]) {
       b(t * 5.0, 2.2, s * 3.3, 0.12, 4.4, 0.12, 0x9aa0a6)
       b(t * 5.0, 4.45, s * 3.3, 0.7, 0.35, 0.2, 'lamp')
@@ -1477,11 +1578,11 @@ const KINDS = {
   clocktower: { draw: clocktower, plaza: [4.4, 4.4, 0] },
   chuechang: { draw: chuechang, plaza: [30, 37, 0], bare: true },
   fountain: { draw: fountain, plaza: [7.6, 7.6, 0], bare: true },
-  reclining: { draw: reclining, plaza: [9.6, 6, 0] },
+  reclining: { draw: reclining, plaza: [48, 20, 0] },
   airport: { draw: airport, plaza: [28, 17, 0], color: 0xa5c870 },
   central: { draw: central, plaza: [11, 9, 0.6] },
   university: { draw: university, plaza: [10, 8.4, 0.4] },
-  buddha: { draw: buddha, plaza: [7, 7.4, 0.6] },
+  buddha: { draw: buddha, plaza: [40, 44, 6] },
   floating: { draw: floating, plaza: [9.6, 6.2, -0.3] },
   stadium: { draw: stadium, plaza: [11, 9.6, 0] },
   temple: { draw: temple, plaza: [5.9, 5.4, 0] },
@@ -1616,9 +1717,13 @@ for (const l of town.landmarks) {
   l._k = k
   const [pw, pd, pz] = K.plaza,
     b = frame(x, z, a),
-    y0 = l.inset ? 0.5 : l.kind === 'buddha' || TR ? hillAt(x, z) : 0
+    // the ground under it: on a hillside the highest spot, with a wall down to the lowest
+    under = l.kind === 'buddha' ? [-1, -0.5, 0, 0.5, 1].flatMap((i) => [-1, -0.5, 0, 0.5, 1].map((j) => ((u, w) => hillAt(x + cos(a) * u + sin(a) * w, z - sin(a) * u + cos(a) * w))((i * pw * k) / 2, (pz + (j * pd) / 2) * k))) : [hillAt(x, z)],
+    y0 = l.inset ? 0.5 : l.kind === 'buddha' || TR ? max(...under) : 0
   l._y = y0
   rects.push({ x, z, c: cos(a), s: sin(a), hw: (pw * k) / 2 + 0.25, hd: (pd * k) / 2 + 0.25, ou: 0, ow: pz * k })
+  // nothing grows between the statue and the city it looks over
+  if (l.kind === 'buddha') rects.push({ x, z, c: cos(a), s: sin(a), hw: 17 * k, hd: 34 * k, ou: 0, ow: 58 * k })
   if (l.inset) {
     // an out-of-scale picture-in-picture card, raised above whatever lies under it
     rects.push({ x, z, c: cos(a), s: sin(a), hw: (pw * k) / 2 + 1.2, hd: (pd * k) / 2 + 1.2, ou: 0, ow: pz * k })
@@ -1631,8 +1736,9 @@ for (const l of town.landmarks) {
     b(0, (y0 + t) / 2, pz * k, pw * k, y0 + t, pd * k, K.color || 0xe6cd9e)
   }
   if (l.kind === 'chuechang') {
-    // turn the model so its gate faces the nearest street (the footprint is 30 x 37 m)
-    const [qx, qz] = closest(x, z, streets),
+    // turn the model so its gate faces the street it belongs to (the footprint is 30 x 37 m)
+    const own = streets.filter((p) => town.roadNames?.[p.ri] === l.front),
+      [qx, qz] = closest(x, z, own.length ? own : streets),
       dx = qx - x,
       dz = qz - z,
       lx = dx * cos(a) - dz * sin(a),
@@ -1646,7 +1752,7 @@ for (const l of town.landmarks) {
     }
     l.yaw = (a * 180) / PI
   }
-  K.draw(frame(x, z, a, y0, k))
+  K.draw(frame(x, z, a, y0, k), [x, z, a, y0, k], (y0 - min(...under)) / k + 2)
 }
 window.tinyTownFit = fitLog
 
@@ -1662,6 +1768,60 @@ function built(x, z, r) {
     for (let j = Math.floor((z - r + D / 2) / OCC); j <= Math.floor((z + r + D / 2) / OCC); j++)
       if (i >= 0 && j >= 0 && i < occW && j < occD && occ[j * occW + i]) return true
   return false
+}
+// what covers each spot of 2 x 2 m: 1 a soi, 2 a street, 4 a building
+const PLOT = 0.05,
+  plotW = Math.ceil(W / PLOT),
+  plotD = Math.ceil(D / PLOT),
+  plot = new Uint8Array(REAL ? plotW * plotD : 0)
+const plotAt = (x, z) => {
+  const i = Math.floor((x + W / 2) / PLOT),
+    j = Math.floor((z + D / 2) / PLOT)
+  return i < 0 || j < 0 || i >= plotW || j >= plotD ? 0 : plot[j * plotW + i]
+}
+if (REAL)
+  for (const p of streets) {
+    const bit = town.roadClass?.[p.ri] === 'minor' ? 1 : 2,
+      x1 = p.x + p.c * p.l,
+      z1 = p.z - p.s * p.l,
+      e = p.hw,
+      cell = (v, half, n) => clamp(Math.floor((v + half) / PLOT), 0, n - 1)
+    for (let j = cell(min(p.z, z1) - e, D / 2, plotD); j <= cell(max(p.z, z1) + e, D / 2, plotD); j++)
+      for (let i = cell(min(p.x, x1) - e, W / 2, plotW); i <= cell(max(p.x, x1) + e, W / 2, plotW); i++) {
+        const dx = (i + 0.5) * PLOT - W / 2 - p.x,
+          dz = (j + 0.5) * PLOT - D / 2 - p.z,
+          u = clamp(dx * p.c - dz * p.s, 0, p.l)
+        if ((dx - p.c * u) ** 2 + (dz + p.s * u) ** 2 < e * e && !overhead(p, u)) plot[j * plotW + i] |= bit
+      }
+  }
+// mark the inside of an outline, row by row
+function fillPlot(pts, bit) {
+  let z0 = Infinity,
+    z1 = -Infinity,
+    cx = 0,
+    cz = 0
+  for (const [x, z] of pts) {
+    z0 = min(z0, z)
+    z1 = max(z1, z)
+    cx += x / pts.length
+    cz += z / pts.length
+  }
+  const set = (i, j) => {
+    if (i >= 0 && j >= 0 && i < plotW && j < plotD) plot[j * plotW + i] |= bit
+  }
+  set(Math.floor((cx + W / 2) / PLOT), Math.floor((cz + D / 2) / PLOT))
+  for (let j = Math.floor((z0 + D / 2) / PLOT); j <= Math.floor((z1 + D / 2) / PLOT); j++) {
+    const z = (j + 0.5) * PLOT - D / 2,
+      cuts = []
+    for (let i = 0, k = pts.length - 1; i < pts.length; k = i++) {
+      const [xi, zi] = pts[i],
+        [xk, zk] = pts[k]
+      if (zi > z !== zk > z) cuts.push(((xk - xi) * (z - zi)) / (zk - zi) + xi)
+    }
+    cuts.sort((p, q) => p - q)
+    for (let q = 0; q + 1 < cuts.length; q += 2)
+      for (let i = Math.ceil((cuts[q] + W / 2) / PLOT - 0.5); (i + 0.5) * PLOT - W / 2 < cuts[q + 1]; i++) set(i, j)
+  }
 }
 const buildingTops = []
 function insidePoly(points, x, z) {
@@ -1819,61 +1979,10 @@ if (REAL && town.buildings?.length) {
     if (pieces.length !== 1 || pieces[0] !== pts) pieces.length ? trimmed++ : dropped++
     for (const q of pieces) blds.push({ b, k, pts: q })
   })
-  let nv = 0,
-    ni = 0
   for (const { pts } of blds) {
-    const n = pts.length
-    nv += 5 * n + 6
-    ni += 12 * n + 3 * n + 12
-  }
-  const pos = new Float32Array(nv * 3),
-    col = new Uint8Array(nv * 3),
-    wb = new Float32Array(nv),
-    wk = new Uint8Array(nv),
-    wu = new Float32Array(nv),
-    idx = new Uint32Array(ni)
-  // wb: the building's ground level on wall vertices (windows are drawn from there), NO_WIN on roofs and sign bands
-  const NO_WIN = -1000
-  let wbase = NO_WIN,
-    wkind = 0,
-    wuv = 0
-  let v = 0,
-    f = 0
-  const put = (x, y, z, c) => {
-    pos.set([x, y, z], v * 3)
-    wb[v] = wbase
-    wk[v] = wkind
-    wu[v] = wuv
-    col[v * 3] = c.r * 255
-    col[v * 3 + 1] = c.g * 255
-    col[v * 3 + 2] = c.b * 255
-    return v++
-  }
-  const tri = (a, b, c) => {
-    idx[f++] = a
-    idx[f++] = b
-    idx[f++] = c
-  }
-  const shade = new T.Color()
-  blds.forEach(({ b, k, pts }) => {
-    const st = styles[b[0]] || styles[1],
-      h = ((b[1] / 10) * HS) / MPU
     footprints.push(pts)
-    const n = pts.length
-    let cx = 0,
-      cz = 0,
-      g0 = Infinity
-    for (const [x, z] of pts) {
-      cx += x / n
-      cz += z / n
-      g0 = min(g0, hillAt(x, z))
-      if (REAL) {
-        const i = Math.floor((x + W / 2) / OCC),
-          j = Math.floor((z + D / 2) / OCC)
-        if (i >= 0 && j >= 0 && i < occW && j < occD) occ[j * occW + i] = 1
-      }
-    }
-    // fill the occupancy grid: small footprints by their box, large ones cell by cell
+    fillPlot(pts, 4)
+    // the occupancy grid: small footprints by their box, large ones cell by cell
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
     for (const [x, z] of pts) [x0, x1, z0, z1] = [min(x0, x), max(x1, x), min(z0, z), max(z1, z)]
     const small = (x1 - x0) * (z1 - z0) < 0.5
@@ -1881,131 +1990,11 @@ if (REAL && town.buildings?.length) {
       for (let j = Math.floor((z0 + D / 2) / OCC); j <= Math.floor((z1 + D / 2) / OCC); j++)
         if (i >= 0 && j >= 0 && i < occW && j < occD && (small || insidePoly(pts, (i + 0.5) * OCC - W / 2, (j + 0.5) * OCC - D / 2)))
           occ[j * occW + i] = 1
-    const base = g0 - 0.01,
-      top = hillAt(cx, cz) + h
-    // roof height, for the drive camera (it is pulled in front of a building rather than into it)
-    pts.top = top
-    buildingTops.push([cx, cz, top])
-    const hash = (Math.imul(k + 1, 2654435761) >>> 0) / 4294967296
-    const wall = st.walls[Math.floor(hash * st.walls.length)],
-      roofC = st.roofs[Math.floor(((hash * 7919) % 1) * st.roofs.length)]
-    wbase = base
-    // 1: shophouse (shop fronts and awnings on the ground floor), 0: everything else
-    wkind = b[0] === 1 ? 1 : 0
-    // walls: the ring of corners closed by repeating the first one, each corner carrying its distance along
-    // the walls (wu), so window bays are laid out from the vertices (exact, no per-pixel guessing of the wall
-    // direction, which wobbled into speckles up close) and run on round the corners
-    const around = [...pts, pts[0]],
-      dist = [0]
-    for (let i = 1; i <= n; i++) dist.push(dist[i - 1] + hypot(around[i][0] - around[i - 1][0], around[i][1] - around[i - 1][1]))
-    const corners = (y, c) => around.map(([x, z], i) => ((wuv = dist[i]), put(x, y, z, c)))
-    const bot = corners(base, shade.copy(wall).multiplyScalar(0.86))
-    const ring = (lo, hi, c0, c1) => {
-      const a = lo === bot ? bot : corners(lo, c0),
-        b2 = corners(hi, c1)
-      for (let i = 0; i < n; i++) {
-        tri(a[i], a[i + 1], b2[i + 1])
-        tri(a[i], b2[i + 1], b2[i])
-      }
-    }
-    if (st.band) {
-      // a coloured sign band under the roof line (malls)
-      const bandC = new T.Color(st.band),
-        yb = top - min(h * 0.22, 0.12)
-      ring(bot, yb, null, wall)
-      wbase = NO_WIN
-      ring(yb, top, bandC, bandC)
-    } else ring(bot, top, null, wall)
-    wbase = NO_WIN
-    const rf = pts.map(([x, z]) => put(x, top, z, roofC))
-    if (REAL && (b[0] === 1 || b[0] === 2) && !(st.hip && n === 4) && (x1 - x0) * (z1 - z0) > 0.004 && hash > 0.3) {
-      const tx = cx + ((hash * 13) % 1 - 0.5) * (x1 - x0) * 0.4,
-        tz = cz + ((hash * 29) % 1 - 0.5) * (z1 - z0) * 0.4
-      frame(tx, tz, 0, top, 1)(0, 0.024, 0, 0.03, 0.036, 0.03, hash > 0.62 ? 0x2f6fa8 : 0xc9cdd1, disc)
-    }
-    const len = (a, b) => hypot(pts[a][0] - pts[b][0], pts[a][1] - pts[b][1])
-    if (st.hip && n === 4 && (x1 - x0) * (z1 - z0) < 0.5 && b[1] < 140) {
-      // hipped roof: a ridge along the long side, the typical Thai house and temple roof
-      let [A, B, C, Dd] = len(0, 1) + len(2, 3) >= len(1, 2) + len(3, 0) ? [0, 1, 2, 3] : [1, 2, 3, 0]
-      const mBC = [(pts[B][0] + pts[C][0]) / 2, (pts[B][1] + pts[C][1]) / 2],
-        mDA = [(pts[Dd][0] + pts[A][0]) / 2, (pts[Dd][1] + pts[A][1]) / 2]
-      const L = hypot(mBC[0] - mDA[0], mBC[1] - mDA[1]) || 1e-6,
-        ux = (mBC[0] - mDA[0]) / L,
-        uz = (mBC[1] - mDA[1]) / L,
-        short = (len(B, C) + len(Dd, A)) / 2,
-        hs = min(short / 2, L / 2),
-        rh = short * 0.34
-      const rC = put(mBC[0] - ux * hs, top + rh, mBC[1] - uz * hs, roofC),
-        rA = put(mDA[0] + ux * hs, top + rh, mDA[1] + uz * hs, roofC)
-      tri(rf[A], rf[B], rC)
-      tri(rf[A], rC, rA)
-      tri(rf[B], rf[C], rC)
-      tri(rf[C], rf[Dd], rA)
-      tri(rf[C], rA, rC)
-      tri(rf[Dd], rf[A], rA)
-    } else {
-      const faces = T.ShapeUtils.triangulateShape(pts.map(([x, z]) => new T.Vector2(x, z)), [])
-      for (const [a, b2, c] of faces) tri(rf[a], rf[b2], rf[c])
-    }
-  })
-  const geo = new T.BufferGeometry()
-  geo.setAttribute('position', new T.BufferAttribute(pos.subarray(0, v * 3), 3))
-  geo.setAttribute('color', new T.BufferAttribute(col.subarray(0, v * 3), 3, true))
-  geo.setAttribute('wb', new T.BufferAttribute(wb.subarray(0, v), 1))
-  geo.setAttribute('wk', new T.BufferAttribute(wk.subarray(0, v), 1))
-  geo.setAttribute('wu', new T.BufferAttribute(wu.subarray(0, v), 1))
-  geo.setIndex(new T.BufferAttribute(idx.subarray(0, f), 1))
-  geo.computeBoundingSphere()
-  const mat = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: T.DoubleSide })
-  // windows: a floor-by-floor pattern on every wall (dark glass by day, a random share lit at dusk).
-  // Floors are 3.3 m and window bays 3.2 m at true scale; far away the pattern fades to its average.
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uDusk = windowGlow
-    sh.uniforms.uFloor = { value: 3.3 / MPU }
-    sh.uniforms.uBay = { value: 3.2 / MPU }
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float wb, wk;\nattribute float wu;\nvarying float vWb, vWk, vWu;\nvarying vec3 vWP;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvWb = wb;\nvWk = wk;\nvWu = wu;\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;')
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uDusk, uFloor, uBay;\nvarying float vWb, vWk, vWu;\nvarying vec3 vWP;')
-      .replace(
-        '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>
-        if (vWb > -100.0) {
-          vec3 wn = normalize(cross(dFdx(vWP), dFdy(vWP)));
-          if (abs(wn.y) < 0.5) {
-            float u = vWu / uBay, fl = (vWP.y - vWb) / uFloor;
-            float fu = fract(u), fv = fract(fl);
-            float win = step(0.2, fu) * step(fu, 0.8) * step(0.36, fv) * step(fv, 0.84);
-            float aa = 1.0 - smoothstep(0.3, 0.7, max(fwidth(u), fwidth(fl)));
-            float id = fract(sin(dot(vec3(floor(u), floor(fl), floor(vWb * 97.0)), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-            float lit = step(0.45, id) * win;
-            float shadeW = mix(0.29, win, aa);
-            if (vWk > 0.5 && fl < 1.0) {
-              // shophouse ground floor: a roller-shutter shop front under a coloured awning, one per 4 m bay
-              float bay = floor(u * 0.8);
-              float h1 = fract(sin(bay * 91.7 + floor(vWb * 131.0)) * 43758.5453);
-              vec3 aw = h1 < 0.2 ? vec3(0.78, 0.2, 0.16) : h1 < 0.4 ? vec3(0.13, 0.52, 0.4) : h1 < 0.6 ? vec3(0.16, 0.4, 0.66) : h1 < 0.8 ? vec3(0.93, 0.62, 0.15) : vec3(0.92, 0.9, 0.84);
-              float stripe = step(0.5, fract(u * 4.0)) * (1.0 - smoothstep(0.25, 0.6, fwidth(u * 4.0))) + 0.5 * smoothstep(0.25, 0.6, fwidth(u * 4.0));
-              aw = mix(aw, vec3(0.96, 0.94, 0.9), stripe * step(0.5, h1) * 0.55);
-              float slat = mix(step(0.5, fract(u * 14.4)), 0.5, smoothstep(0.25, 0.6, fwidth(u * 14.4)));
-              vec3 front = mix(vec3(0.34, 0.3, 0.27), vec3(0.62, 0.6, 0.56), slat * 0.35);
-              float isAw = step(0.7, fv) * step(fv, 0.9);
-              vec3 c = mix(front, aw, isAw);
-              diffuseColor.rgb = mix(diffuseColor.rgb, c, aa * step(fv, 0.9));
-              totalEmissiveRadiance += uDusk * vec3(1.0, 0.78, 0.45) * step(0.6, h1) * step(fv, 0.7) * aa * 0.9;
-            } else {
-              diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.42 + vec3(0.05, 0.08, 0.11), shadeW * 0.75);
-              totalEmissiveRadiance += uDusk * vec3(1.0, 0.72, 0.36) * mix(0.16, lit * 1.1, aa);
-            }
-          }
-        }`,
-      )
   }
-  const mesh = new T.Mesh(geo, mat)
-  mesh.castShadow = mesh.receiveShadow = true
-  scene.add(mesh)
-  window.tinyTownBuildings = { count: town.buildings.length, pieces: blds.length, trimmed, dropped, vertices: v, triangles: f / 3 }
+  const { vertices, triangles } = raise(blds, styles, HS)
+  dressPlaces(1 / MPU)
+  drawCityMap()
+  window.tinyTownBuildings = { count: town.buildings.length, pieces: blds.length, trimmed, dropped, vertices, triangles }
 }
 // a footprint landmark's label sits on its tallest building
 for (const l of town.landmarks)
@@ -2139,6 +2128,7 @@ const signalPoles = []
       }
       placed.push(pole)
       signalPoles.push(pole)
+      stakes.push({ x, z, r: 0.006, y: pole.y })
       // a Thai signal: a 6.5 m pole with a mast arm and one black three-lamp head on a yellow backboard over
       // the lanes, so a driver sees one light per way in. Drawn about twice real size to read on the board.
       const b = frame(x, z, a, pole.y)
@@ -2172,7 +2162,8 @@ for (const l of town.landmarks)
     const a = ((l.yaw || 0) * PI) / 180,
       [x, z] = l.at
     const kk = l._k || 1,
-      top = [x + (cos(a) * 2.6 + sin(a) * -2.4) * kk, z + (-sin(a) * 2.6 + cos(a) * -2.4) * kk]
+      // (the cars come up from the front, on his right: the station stands beside the terrace)
+      top = [x + (cos(a) * -28 + sin(a) * -2) * kk, z + (-sin(a) * -28 + cos(a) * -2) * kk]
     const base = l.cable
     const yb = hillAt(...base),
       yt = l._y
@@ -2293,17 +2284,16 @@ for (const [ri, road] of roads.entries())
       // at true scale the poles stand on the pavement edge, inside the kerb strip, so shophouse fronts do not hide them
       const m = n + (side > 0 ? 2.8 * LS : 0),
         deck = deckOf.get(ri),
-        [x, z, a] = road.at(m, side * (roadW(ri)[0] / 2 + (REAL ? -0.03 : 0.22 * LS)))
+        // (at true scale: near the kerb, but never on the asphalt of a narrow street)
+        off = REAL ? max(roadW(ri)[0] / 2 - 0.03, roadW(ri)[1] / 2 + 0.0045) : roadW(ri)[0] / 2 + 0.22 * LS,
+        [x, z, a] = road.at(m, side * off)
       if (deck && deck.up(m) > 0.01 && m > deck.n0 && m < deck.n1) {
         if (side > 0 && deck.pair !== undefined) continue
         // on a bridge they stand on the parapet
         const [px, pz] = road.at(m, side > 0 ? deck.right(m) + 0.004 : -deck.left(m) - 0.004),
           y = roadY(px, pz) + deck.up(m) + 0.15 * LV
         lampGlows.push(px, y + 1.42 * LS, pz)
-        const b = frame(px, pz, a, y, LS)
-        b(0, 0.75, 0, 0.06, 1.5, 0.06, 0x3a4550)
-        b(0, 1.48, -side * 0.18, 0.06, 0.05, 0.4, 0x3a4550)
-        b(0, 1.42, -side * 0.34, 0.2, 0.1, 0.16, 'lamp')
+        lampPost(frame(px, pz, a, y, LS), side)
         continue
       }
       if (lift[ri](m) > 0.05 || deckAt(x, z)) continue
@@ -2312,7 +2302,7 @@ for (const [ri, road] of roads.entries())
         Math.abs(z) > D / 2 - 0.4 ||
         near(x, z, water, 0.15) ||
         near(x, z, tracks, 0.5) ||
-        (REAL ? nearOther(x, z, ri, 0.07) : near(x, z, streets, 0.07)) ||
+        (REAL ? nearOther(x, z, ri, 0.07) || inOwnLane(x, z, ri) : near(x, z, streets, 0.07)) ||
         !rects.every(({ x: cx, z: cz, c, s, hw, hd, ow }) => {
           const u = c * (x - cx) - s * (z - cz),
             w = s * (x - cx) + c * (z - cz) - ow
@@ -2323,11 +2313,24 @@ for (const [ri, road] of roads.entries())
       if (REAL && built(x, z, 0.0)) continue
       lots.push([x, z, 0.2 * LS])
       lampGlows.push(x, hillAt(x, z) + 1.42 * LS, z)
-      const b = frame(x, z, a, hillAt(x, z), LS)
-      b(0, 0.75, 0, 0.06, 1.5, 0.06, 0x3a4550)
-      b(0, 1.48, -side * 0.18, 0.06, 0.05, 0.4, 0x3a4550)
-      b(0, 1.42, -side * 0.34, 0.2, 0.1, 0.16, 'lamp')
+      const pole = REAL && side < 0
+      lampSpots.push({ x, z, y: hillAt(x, z), a, ri, side, m, pole })
+      lampPost(frame(x, z, a, hillAt(x, z), LS), side, pole)
+      if (REAL) stakes.push({ x, z, r: pole ? 0.0036 : 0.0024, y: hillAt(x, z) })
     }
+// slim and grey, as they are: a steel mast, or a lamp on an arm of a concrete power pole
+function lampPost(b, side, pole = false) {
+  if (!REAL) {
+    b(0, 0.75, 0, 0.06, 1.5, 0.06, 0x3a4550)
+    b(0, 1.48, -side * 0.18, 0.06, 0.05, 0.4, 0x3a4550)
+    b(0, 1.42, -side * 0.34, 0.2, 0.1, 0.16, 'lamp')
+    return
+  }
+  if (pole) b(0, 0.85, 0, 0.046, 1.7, 0.046, 0xb4b0a6)
+  else b(0, 0.74, 0, 0.026, 1.48, 0.026, 0x8d9498)
+  b(0, 1.47, -side * 0.19, 0.016, 0.016, 0.38, 0x8d9498)
+  b(0, 1.452, -side * 0.37, 0.05, 0.026, 0.12, 'lamp')
+}
 function urban(x, z) {
   const R = town.cityRadius
   if (!R) return 1
@@ -2372,7 +2375,8 @@ for (let i = 0; i < W * D * (REAL ? 3 : 1.13) && trees < (REAL ? 22000 : S < 1 ?
   const b = frame(x, z, 0, hillAt(x, z)),
     h = r * (1.5 + random() * 0.89)
   lots.push([x, z, r * 0.76])
-  b(0, h * 0.48, 0, 0.22 * TS, h, 0.22 * TS, wood)
+  if (REAL) stakes.push({ x, z, r: 0.075 * TS, y: hillAt(x, z) })
+  b(0, h * 0.48, 0, (REAL ? 0.15 : 0.22) * TS, h, (REAL ? 0.15 : 0.22) * TS, REAL ? 0x7f6047 : wood)
   b(
     0,
     h,
@@ -2397,7 +2401,7 @@ for (let i = 0; i < W * D * (REAL ? 3 : 1.13) && trees < (REAL ? 22000 : S < 1 ?
 flushRibbons()
 for (const [key, list] of batches) {
   const isMaterial = key === glass || key === lamp
-  const mesh = new T.InstancedMesh(isMaterial ? cube : key, isMaterial ? key : standard, list.length)
+  const mesh = new T.InstancedMesh(isMaterial ? cube : key, isMaterial ? key : key.userData.painted ? painted : standard, list.length)
   list.forEach(([matrix, color], i) => {
     mesh.setMatrixAt(i, matrix)
     mesh.setColorAt(i, color)
