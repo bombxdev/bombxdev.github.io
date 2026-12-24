@@ -1101,7 +1101,7 @@ const crowds = {
 }
 for (const l of town.landmarks) {
   const cr = crowds[l.kind]
-  if (!cr || (REAL && !l._model)) continue
+  if (!cr || l._market || (REAL && !l._model)) continue
   const a = ((l.yaw || 0) * PI) / 180,
     c = cos(a),
     sn = sin(a),

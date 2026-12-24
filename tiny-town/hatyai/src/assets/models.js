@@ -606,7 +606,8 @@ function sampan(s) {
     ], 0.18, 0x6d4a30, 0x8f6540, 0xb99a6a),
   )
   s.box(-1.62, 0.37, 0, 0.72, 0.04, 0.56, 0x9a7048).box(1.55, 0.36, 0, 0.6, 0.04, 0.5, 0x9a7048).box(0.1, 0.26, 0, 0.18, 0.04, 0.68, 0x9a7048)
-  // the paddle goes to and fro with the hands on it
+  // a second paddle lies in it; this one goes to and fro with the hands on it
+  s.bar([-1.02, 0.31, -0.17], [0.42, 0.3, -0.2], 0.016, 0.016, 0xc79a62, 0, 5).box(0.62, 0.305, -0.2, 0.44, 0.022, 0.16, 0xb5854d, 0, [1, 0.7, 0])
   s.as(PART.wheel, PADDLER, () => {
     s.bar([-1.1, 1.12, 0.2], [-0.86, 0.3, 0.52], 0.017, 0.017, 0xc79a62, 0, 5)
     s.box(-0.8, 0.09, 0.6, 0.03, 0.48, 0.17, 0xb5854d, 0, [1, 0.6, 0])
@@ -1065,6 +1066,8 @@ const movingShape = `
       swing(objectNormal.xz, iB.w);
       P = aHub.xyz + q;
     } else if (part == 8 && iB.w < -0.5) P = vec3(0.0);
+    // (a paddle that nobody holds lies in the boat)
+    else if (part == 1 && iB.w < -1.5) P = vec3(0.0);
     else if (part >= 9 && part <= 12) {
       // legs and arms of someone walking: the knee and the elbow bend as they come forward
       // (iB.w: sitting down)

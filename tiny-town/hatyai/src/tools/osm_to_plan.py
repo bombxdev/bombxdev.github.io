@@ -685,7 +685,9 @@ def main():
             {'kind': 'stadium', 'name': 'สนามกีฬาจิระนคร', 'caption': 'เหนือวงเวียนน้ำพุ', 'at': P(100.471806, 7.020231), 'yaw': -83.5},
             {'kind': 'university', 'name': 'มหาวิทยาลัยสงขลานครินทร์', 'caption': 'ม.อ. วิทยาเขตหาดใหญ่ ริมอ่างเก็บน้ำ', 'at': P(100.49727, 7.00925)},
             {'kind': 'buddha', 'name': 'พระพุทธมงคลมหาราช', 'caption': 'พระยืนทองเหลือง สูง 19.90 เมตร บนเขาคอหงส์ มีกระเช้าลอยฟ้า', 'at': P(100.51089, 7.04132), 'yaw': -51.7, 'cable': P(100.5040, 7.0428)},
-            {'kind': 'floating', 'name': 'ตลาดน้ำคลองแห', 'caption': 'ริมคลองแห ทางเหนือของเมือง', 'at': P(100.4738, 7.04617)},
+            {'kind': 'floating', 'name': 'ตลาดน้ำคลองแห', 'caption': 'ริมคลองแห ทางเหนือของเมือง', 'at': P(100.4738, 7.04617),
+             # its side at the water: the north bank, across from the temple (OSM way 1156247874)
+             'bank': [P(100.4746035, 7.0462508), P(100.4737223, 7.0460892), P(100.4731492, 7.0460237)]},
         ],
     }
     # v5: real building footprints, places, traffic lights; landmark models at real size

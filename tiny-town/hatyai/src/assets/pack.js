@@ -51,7 +51,7 @@ const dressing = []
       at[A + 1] = u.steer
       const turn = blink ? u.signal : 0
       at[B] = k.boat ? u.wear : (dusk ? LAMP.dusk : 0) | (u.brake ? LAMP.brake : 0) | (turn < 0 || turn === 2 ? LAMP.left : 0) | (turn > 0 ? LAMP.right : 0) | (u.back ? LAMP.back : 0) | (u.dead ? LAMP.dead : 0)
-      at[B + 3] = k.thin || k.boat ? (u.rider ? u.foot : -1) : -u.door
+      at[B + 3] = k.thin ? (u.rider ? u.foot : -1) : k.boat ? (u.rider ? 0 : u === drive?.body.unit ? -1 : -2) : -u.door
     }
   }
   // of the many of a kind those near enough to be seen at all, looked up again a few times a second (one kind at a time);
@@ -397,7 +397,7 @@ function packCity() {
   // details: every box, tree and post baked at its place, big things first in each cell, so that a far cell can
   // leave out what would be smaller than a couple of pixels
   const boxes = scene.children.filter((m) => m.isInstancedMesh && !m.userData.moves),
-    sources = boxes.filter((m) => m.geometry !== fenceBox)
+    sources = boxes.filter((m) => !m.geometry.userData.map)
   packed.push(...boxes, ...scene.children.filter((m) => m.userData.mapOnly))
   faceCells.clear()
   for (const make of dressing) make()
@@ -456,7 +456,7 @@ function packCity() {
       const o = i * 16,
         size = [hypot(a[o], a[o + 1], a[o + 2]), hypot(a[o + 4], a[o + 5], a[o + 6]), hypot(a[o + 8], a[o + 9], a[o + 10])],
         half = (Math.abs(a[o + 1]) + Math.abs(a[o + 5]) + Math.abs(a[o + 9])) / 2
-      if (a[o + 13] + half < -0.02) continue // the underside of the board
+      if (m.isInstancedMesh && a[o + 13] + half < -0.02) continue // the underside of the board
       const shape = corners(m.geometry === disc && max(size[0], size[2]) < 0.12 ? small : m.geometry),
         [s0, s1] = size.sort((p, q) => q - p),
         seen = Math.sqrt(s0 * s1),

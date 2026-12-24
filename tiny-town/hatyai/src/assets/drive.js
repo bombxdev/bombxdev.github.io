@@ -1791,6 +1791,25 @@ scene.add(headLamp, headLamp.target)
     p.push[1] *= less
     let x = clamp(p.x + (cos(p.h) * p.v + p.push[0]) * dt, 0.11 - W / 2, W / 2 - 0.11),
       z = clamp(p.z + (p.push[1] - sin(p.h) * p.v) * dt, 0.11 - D / 2, D / 2 - 0.11)
+    // boats push you aside
+    for (const b of boatsNear(x, z, 0.17)) {
+      const hit = hullsMeet({ x, z, h: 0, long: 0.009, wide: 0.009 }, b)
+      if (!hit) continue
+      x += hit.nx * hit.deep
+      z += hit.nz * hit.deep
+      const v = b.c ? b.v : hypot(b.vx, b.vz)
+      p.push[0] += hit.nx * v * 0.25
+      p.push[1] += hit.nz * v * 0.25
+    }
+    // the planks of a pier: along them, or up onto them
+    const planks = pierPush(x, z)
+    if (planks) {
+      const [nx, nz, deep] = planks,
+        top = pierAt(x, z)
+      x += nx * deep
+      z += nz * deep
+      if (want && top < LEVEL + 0.03 && -(mx * nx + mz * nz) / l > 0.3) return void upLadder(p, { x, z, nx, nz, top })
+    }
     // along the wall
     const off = shoreAt(x, z) + 0.011,
       wall = off > 0 && (!shore || shore.stone)
@@ -1831,7 +1850,10 @@ scene.add(headLamp, headLamp.target)
     }
   }
   function upLadder(p, l) {
-    p.rungs = { l, t: 0, from: p.swim.y, h: p.h, x: p.x, z: p.z }
+    // (a low platform is quickly done; over a railing it takes a swing of the legs)
+    const low = l.top !== undefined,
+      rail = !low && !!fenceAt(l.x + l.nx * 0.02, l.z + l.nz * 0.02, l.x - l.nx * 0.03, l.z - l.nz * 0.03)
+    p.rungs = { l, t: 0, from: p.swim.y, h: p.h, x: p.x, z: p.z, pace: low ? 1.8 : 1, hop: low ? 0.004 : rail ? 0.03 : 0.008 }
     p.swim = null
     p.v = p.phase = 0
     knocking(0.06)
@@ -1839,7 +1861,7 @@ scene.add(headLamp, headLamp.target)
   function rungStep(p, dt) {
     const r = p.rungs,
       { l } = r
-    r.t += dt
+    r.t += dt * r.pace
     // hands on the rail, up, and over the edge (over the railing too, where there is one)
     const grab = ease3(clamp(r.t / 0.25, 0, 1)),
       up = clamp((r.t - 0.2) / 1.5, 0, 1),
@@ -1848,7 +1870,7 @@ scene.add(headLamp, headLamp.target)
     p.x = mix(r.x, l.x + l.nx * off, grab)
     p.z = mix(r.z, l.z + l.nz * off, grab)
     p.h = r.h + wrap(atan2(l.nz, -l.nx) - r.h) * grab
-    p.y = mix(r.from, 0.0034, up) + sin(over * PI) * 0.03
+    p.y = mix(r.from, l.top ?? 0.0034, up) + sin(over * PI) * r.hop
     r.at = (up * 4.5) % 1
     if (Math.floor(up * 9) !== r.beat) {
       r.beat = Math.floor(up * 9)
@@ -3379,7 +3401,7 @@ scene.add(headLamp, headLamp.target)
     const size = spec.long / sedans.long,
       [b0, u0] = CAMS[camMode]
     let back0 = foot ? [0.078, 0.104, 0.16][camMode] : b0 * (0.45 + 0.55 * size) * (1 + speed * 0.12),
-      up0 = foot ? [0.02, 0.028, 0.05][camMode] : u0 + (spec.high - 1.47) * LEN * 0.8,
+      up0 = foot ? [0.02, 0.028, 0.05][camMode] : u0 + (spec.high - 1.47) * LEN * 0.8 + (spec.boat ? 0.036 : 0),
       pivotX = px + (foot ? dz * -0.0085 : 0),
       pivotZ = pz + (foot ? dx * 0.0085 : 0),
       pivotY = py + (foot ? 0.043 : 0.0225 + spec.high * LEN * 0.425)

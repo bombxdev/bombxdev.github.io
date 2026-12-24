@@ -1151,7 +1151,10 @@ const surfaceOf = roads.map((road, ri) => {
 // railings at the water: on the map they are boxes like everything else (of a shape of their own); for the driver they are
 // put together from this list, so that a car can break through them (water.js)
 const fences = [],
-  fenceBox = cube.clone()
+  fenceBox = cube.clone(),
+  // (shapes that only the map shows)
+  mapShapes = [fenceBox, leaf.clone(), disc.clone()]
+for (const g of mapShapes) g.userData.map = true
 // where a street crosses a canal: a concrete railing on either side, as long as the water below it
 function bridgeRails(ri) {
   const road = roads[ri],
@@ -1919,6 +1922,13 @@ for (const l of town.landmarks) {
     continue
   }
   l._model = true
+  if (REAL && l.bank) {
+    // the floating market follows its bank (market.js)
+    Object.assign(l, { _y: 0, _k: l.scale, _market: placeMarket(l) })
+    const m = l._market
+    rects.push({ x: m.x, z: m.z, c: cos(m.a), s: sin(m.a), hw: m.half + 0.1, hd: 0.24, ou: 0, ow: -0.08 })
+    continue
+  }
   let [x, z] = l.at,
     k = l.scale ?? S,
     a = ((l.yaw || 0) * PI) / 180

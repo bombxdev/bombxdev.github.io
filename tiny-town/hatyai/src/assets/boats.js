@@ -1,6 +1,6 @@
 // ---- boats: long-tails and paddled sampans that go up and down the canals, and the piers where they lie ----
 const longtails = vehicle('longtail', 3.5, 0.62, { most: 210, heavy: 1.1, top: 0.34, pull: 0.15, axles: 2, roll: 0.3, seat: [-2.32, 0.5], high: 1.05, close: 14, away: 46, car: false, boat: true, draught: 0.22 * LEN, keen: 1 }),
-  sampans = vehicle('sampan', 2.2, 0.42, { most: 190, heavy: 0.35, top: 0.064, pull: 0.12, axles: 1, roll: 0.3, seat: [-1.45, 0.41], high: 0.9, close: 14, away: 46, car: false, boat: true, draught: 0.13 * LEN, keen: 1.15, paddle: true })
+  sampans = vehicle('sampan', 2.2, 0.42, { most: 240, heavy: 0.35, top: 0.064, pull: 0.12, axles: 1, roll: 0.3, seat: [-1.45, 0.41], high: 0.9, close: 40, away: 46, car: false, boat: true, draught: 0.13 * LEN, keen: 1.15, paddle: true })
 const HULLS = [0xc83824, 0x2f7f58, 0x2a5fa8, 0xe0a52a, 0xf1f1ee, 0x1e84a6],
   AWNING = [0xf1f1ee, 0xf1f1ee, 0x2a5fa8, 0x2f7f58, 0xd98a2a]
 function newBoat(kind, wear, rnd = random) {
@@ -61,8 +61,9 @@ function afloat(b, x, z, h, v, dt) {
     k = u.kind,
     w = b.phase || 0
   b.rise = (b.rise || 0) + (clamp((v / k.top) * 0.075, -0.02, 0.075) - (b.rise || 0)) * (1 - Math.exp(-2 * dt))
-  b.bank = (b.bank || 0) + (clamp(-b.r * v * (k.paddle ? 0.3 : 1.1), -0.2, 0.2) - (b.bank || 0)) * (1 - Math.exp(-4 * dt))
-  const y = drive ? LEVEL - k.draught + (b.rise > 0 ? b.rise * 0.02 : 0) : 0.0012
+  b.bank = (b.bank || 0) + (clamp(-b.r * v * (k.paddle ? 0.3 : 0.9), -0.11, 0.11) - (b.bank || 0)) * (1 - Math.exp(-4 * dt))
+  // (at speed the whole hull comes up: the stern no deeper than before, and no water over the boards)
+  const y = drive ? LEVEL - k.draught + max(0, sin(b.rise)) * k.long * 0.8 + Math.abs(b.bank) * k.wide * 0.3 : 0.0012
   u.o.position.set(x, y + (drive ? 0.0011 * sin(time * 1.9 + w) + 0.0006 * sin(time * 3.1 + w * 3) : 0), z)
   u.o.rotation.set(0.02 * sin(time * 1.3 + w) + b.bank, h, 0.007 * sin(time * 1.6 + w * 2) + b.rise, 'YXZ')
 }
@@ -321,7 +322,7 @@ function onCourse(b, c, now, dt) {
   if (k.paddle) {
     b.stroke += dt * (b.v > 0.004 ? 4.4 : 0.6)
     u.roll = 0.36 * sin(b.stroke)
-  } else u.steer += (clamp(-b.r * 0.7, -0.6, 0.6) - u.steer) * min(1, dt * 4)
+  } else u.steer += (clamp(-b.r * 0.7, -0.42, 0.42) - u.steer) * min(1, dt * 4)
   afloat(b, b.x, b.z, b.h, b.v, dt)
   if (drive && Math.abs(b.x - focus[0]) < 6 && Math.abs(b.z - focus[1]) < 6) wake(b, b.x, b.z, b.h, b.v, dt)
 }
@@ -400,6 +401,8 @@ function boatNear(p, y, wet) {
   let best = null
   if (y < LEVEL - 0.08 || y > 0.02) return null
   for (const b of boatsNear(p.x, p.z, 0.3)) {
+    // (somebody is selling from it)
+    if (b.vendor) continue
     const dx = p.x - b.x,
       dz = p.z - b.z,
       c = cos(b.h),
@@ -588,6 +591,8 @@ function buildPiers() {
           f(u + (along ? e : 0), y0 - 0.0011, d + (along ? 0 : e), along ? wide / count - 0.0012 : wide, 0.0022, along ? deep : deep / count - 0.0012, k % 3 === 1 ? 0x8f6f4c : PLANK)
         }
         for (const e of [d0 + 0.005, d1 - 0.003]) f(u, y0 - 0.0045, e, wide, 0.0046, 0.004, PILE)
+        // (from further away the planks are one board)
+        f(u, y0 - 0.0021, d, wide, 0.0022, deep, 0x7d6143)
         const posts = max(1, Math.round(wide / 0.085))
         for (let k = 0; k <= posts; k++)
           for (const e of p.stone ? [d1 - 0.004] : [d0 + 0.006, d1 - 0.004]) f(mix(u0 + 0.004, u1 - 0.004, k / posts), y0 / 2 - 0.066 + (y0 === PIER_Y ? 0.006 : 0), e, 0.0062, y0 + 0.132 + (y0 === PIER_Y ? 0.012 : 0), 0.0062, PILE)
@@ -608,7 +613,7 @@ function buildPiers() {
     }
     // a roof over some of them: a small sala
     const [u0, u1, d0, d1] = parts.at(-1)
-    p.sala = !p.stone ? i % 2 === 0 : p.course.wide > 0.6 && i % 3 === 0
+    p.sala = p.market ? false : !p.stone ? i % 2 === 0 : p.course.wide > 0.6 && i % 3 === 0
     if (p.sala) {
       const u = (u0 + u1) / 2,
         d = (d0 + d1) / 2,
@@ -619,6 +624,7 @@ function buildPiers() {
       f(u, PIER_Y + 0.0942, d, w + 0.026, 0.0034, 0.005, 0xe9e2d2)
       f(u, PIER_Y + 0.0135, d0 + 0.008, w - 0.02, 0.003, 0.012, 0x8f6f4c)
     }
+    if (p.market) return
     // tyres along the edge, and two posts to tie up at
     for (const e of [0.25, 0.75]) f(mix(u0, u1, e), PIER_Y - 0.004, d1 + 0.0018, 0.0132, 0.0132, 0.004, 0x1b1c20, disc, PI / 2)
     for (const e of [0.06, 0.94]) f(mix(u0, u1, e), PIER_Y + 0.008, d1 - 0.004, 0.0052, 0.018, 0.0052, 0x4a3423)
@@ -643,15 +649,6 @@ function buildPiers() {
       if (Math.abs(near_ - ua) > 0.01) fences.push({ ...r, p: post(near_), q: null, gate: true, end: true })
       if ((ub - far_) * toward > 0.01) fences.push({ ...r, p: post(far_), gate: true, end: true })
       r.out = true
-    }
-    // from the water you climb up here as well
-    for (const e of [0.3, 0.7]) {
-      const [x, z] = at(mix(u0, u1, e), d1),
-        l = { x, z, nx: p.s, nz: p.c, top: PIER_Y },
-        key = cellKey(Math.floor(x), Math.floor(z))
-      ladders.push(l)
-      if (!ladderCells.has(key)) ladderCells.set(key, [])
-      ladderCells.get(key).push(l)
     }
     // the boat that waits there
     const kind = i % 5 < 3 ? longtails : sampans,
