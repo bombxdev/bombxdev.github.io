@@ -300,6 +300,26 @@ function straightOn(t) {
   const h = lineAt(t.ln, max(0.01, t.d - 0.12))[2]
   return t.k.lanes.some((o) => o.ln.road !== t.ln.road && !o.end && o.ln.L - o.d > 0.3 && Math.abs(wrapped(lineAt(o.ln, o.d + 0.12)[2] - h)) < STRAIGHT)
 }
+// a slip road may run so close beside the street it comes to that two cars have no room there side by side. How long
+// before the turn does that begin?
+function leadIn({ k, ln, d }, at) {
+  let lead = LEAD_IN
+  for (const o of k.lanes) {
+    const X = o.ln
+    if (X.road === ln.road || o.start) continue
+    const reach = (ln.thin ? 0.0122 : 0.033) + (X.thin ? 0.0122 : 0.033) + 0.02
+    for (let b = lead; b < 1.5 && at - b > 0.06; b += 0.04) {
+      const about = o.d - (d - at + b)
+      if (about < 0) break
+      const [x, z, h] = lineAt(ln, at - b),
+        [e] = fix(X, x, z, about),
+        [u, w, way] = lineAt(X, e)
+      if (hypot(u - x, w - z) > reach || cos(way - h) < 0.7) break
+      lead = b + 0.06
+    }
+  }
+  return max(LEAD_IN, min(lead, at - 0.02))
+}
 function connect(t, to, d0, back = false) {
   const { ln, k, end } = t,
     pass = to === ln && !end
@@ -307,13 +327,13 @@ function connect(t, to, d0, back = false) {
   if (to === ln && end && d0 < 0.05) {
     const line = []
     for (let d = t.d - LEAD_IN; d < t.d + 0.3; d += STEP_K) line.push(...lineAt(ln, d < t.d ? d : d - t.d).slice(0, 2))
-    return { t, k, to, turn: 0, back, pass, at: t.d - 0.001, d0: 0, dm: 0.12, v: 9, gate: null, over: [], joins: false, path: Float32Array.from(line), from: t.d - LEAD_IN, end: t.d + 0.3 }
+    return { t, k, to, turn: 0, back, pass, at: t.d - 0.001, d0: 0, dm: 0.12, v: 9, gate: null, over: [], along: [], join: null, joins: false, path: Float32Array.from(line), from: t.d - LEAD_IN, end: t.d + 0.3 }
   }
   const
     A = lineAt(ln, max(0.01, t.d - 0.1)),
     B = lineAt(to, pass ? t.d + 0.1 : min(to.L, d0 + 0.1)),
     turn = back ? -PI : pass ? 0 : wrapped(B[2] - A[2]),
-    K = { t, k, to, turn, back, pass, at: t.d - 0.01, d0: t.d, dm: t.d, v: 9, gate: null, over: [], joins: false }
+    K = { t, k, to, turn, back, pass, at: t.d - 0.01, d0: t.d, dm: t.d, v: 9, gate: null, over: [], along: [], join: null, joins: false }
   if (back) {
     K.at = max(0.05, t.d - 0.2)
     K.v = 0.062
@@ -331,8 +351,9 @@ function connect(t, to, d0, back = false) {
   // the way itself: along the lane, then as steer() will swing the car into the other one
   const path = [],
     v = min(K.v, 0.3),
-    slow = 1 - min(1, v / 0.18)
-  for (let d = K.at - LEAD_IN; d < K.at - 0.001; d += STEP_K) path.push(...lineAt(ln, d).slice(0, 2))
+    slow = 1 - min(1, v / 0.18),
+    lead = end && !back ? leadIn(t, K.at) : LEAD_IN
+  for (let d = K.at - lead; d < K.at - 0.001; d += STEP_K) path.push(...lineAt(ln, d).slice(0, 2))
   let [x, z, h] = lineAt(ln, K.at)
   if (pass) for (let d = K.at; d < K.at + 0.1; d += STEP_K) path.push(...lineAt(ln, d).slice(0, 2))
   else {
@@ -363,7 +384,7 @@ function connect(t, to, d0, back = false) {
     }
   }
   K.path = Float32Array.from(path)
-  K.from = K.at - LEAD_IN
+  K.from = K.at - lead
   K.end = K.from + (path.length / 2 - 1) * STEP_K
   // (out: from there on it is clear of all the other lanes)
   K.out = pass ? K.at : K.from
@@ -374,21 +395,37 @@ function connect(t, to, d0, back = false) {
   for (const o of k.lanes) {
     const X = o.ln
     if (X === ln || (X === to && !pass)) continue
-    o.line ??= linePoints(o)
-    const beside = X.road === ln.road && X.dir === ln.dir,
+    const line = lead > LEAD_IN ? linePoints(o, lead + 0.2) : (o.line ??= linePoints(o)),
+      beside = X.road === ln.road && X.dir === ln.dir,
       reach = (ln.thin ? 0.0122 : 0.033) + (X.thin ? 0.0122 : 0.033) + (beside ? 0.004 : 0.02)
     let best = Infinity,
       at = 0,
       on = 0,
-      close = -1
-    for (let i = 0; i < path.length; i += 2)
-      for (let j = 0; j < o.line.length; j += 3) {
-        const q = (path[i] - o.line[j]) ** 2 + (path[i + 1] - o.line[j + 1]) ** 2
-        if (q < best) [best, at, on] = [q, i / 2, o.line[j + 2]]
-        if (close < 0 && q < reach * reach) close = i / 2
+      close = -1,
+      far = -1,
+      in0 = 0,
+      in1 = 0
+    for (let i = 0; i < path.length; i += 2) {
+      let least = Infinity,
+        d = 0
+      for (let j = 0; j < line.length; j += 3) {
+        const q = (path[i] - line[j]) ** 2 + (path[i + 1] - line[j + 1]) ** 2
+        if (q < least) [least, d] = [q, line[j + 2]]
       }
+      if (least < best) [best, at, on] = [least, i / 2, d]
+      if (least > reach * reach) continue
+      if (close < 0) [close, in0] = [i / 2, d]
+      ;[far, in1] = [i / 2, d]
+    }
     if (best > 0.03 ** 2) continue
-    K.over.push({ t: o, ln: X, d: on, s: K.from + at * STEP_K })
+    const x = { t: o, ln: X, d: on, s: K.from + at * STEP_K }
+    if (lead > LEAD_IN && in1 - in0 > 0.2 && far - close > 10) {
+      // not just across, but along that street for a while
+      Object.assign(x, { d: in0, s: K.from + close * STEP_K, d2: in1, s2: K.from + far * STEP_K })
+      K.along.push(x)
+      at = far
+    }
+    K.over.push(x)
     gate = min(gate, K.from + (close - 1) * STEP_K)
     K.out = max(K.out, K.from + at * STEP_K + reach)
   }
@@ -410,24 +447,26 @@ function connect(t, to, d0, back = false) {
     if (K.joins) {
       if (Math.abs(turn) < STRAIGHT && (!o || o.start)) gate = min(gate, t.d - 0.17)
       else if (o) {
-        o.line ??= linePoints(o)
-        const reach = (ln.thin ? 0.0122 : 0.033) * 2 + 0.016
+        const line = lead > LEAD_IN ? linePoints(o, lead + 0.2) : (o.line ??= linePoints(o)),
+          reach = (ln.thin ? 0.0122 : 0.033) * 2 + 0.016
         search: for (let i = 0; i < path.length; i += 2)
-          for (let j = 0; j < o.line.length; j += 3)
-            if ((path[i] - o.line[j]) ** 2 + (path[i + 1] - o.line[j + 1]) ** 2 < reach * reach) {
+          for (let j = 0; j < line.length; j += 3)
+            if ((path[i] - line[j]) ** 2 + (path[i + 1] - line[j + 1]) ** 2 < reach * reach) {
               gate = min(gate, K.from + (i / 2 - 1) * STEP_K)
+              if (K.dm - line[j + 2] > 0.5) K.along.push((K.join = { t: o, ln: to, d: line[j + 2], s: K.from + (i / 2) * STEP_K, d2: K.dm, s2: K.end }))
               break search
             }
       }
     }
   }
   if (gate < Infinity) K.gate = max(gate, K.from)
+  if (K.along.length) k.reach = max(k.reach || 0, lead)
   return K
 }
 // a lane near a knot as points: x, z, how far along
-function linePoints({ ln, d }) {
+function linePoints({ ln, d }, back = 0.5) {
   const out = []
-  for (let e = max(-0.02, d - 0.5); e <= min(ln.L + 0.02, d + 0.5); e += 0.03) {
+  for (let e = max(-0.02, d - back); e <= min(ln.L + 0.02, d + 0.5); e += 0.03) {
     const [x, z] = lineAt(ln, e)
     out.push(x, z, e)
   }
@@ -468,9 +507,13 @@ function zonesOf(ln) {
     for (const o of t.k.lanes) {
       if (o.ln === ln || o.start) continue
       for (const K of waysOf(o)) {
-        for (const x of K.over) if (x.ln === ln) add(x.d)
+        for (const x of K.over)
+          if (x.ln === ln) {
+            add(x.d)
+            if (x.d2) add(x.d2)
+          }
         if (K.to === ln && !t.start && !K.back) {
-          lo = min(lo, K.d0 - 0.08)
+          lo = min(lo, (K.join?.d ?? K.d0) - 0.08)
           hi = max(hi, K.dm)
         }
       }
@@ -528,20 +571,20 @@ const held = (q, xd, time) =>
   q.ln.stops.some((st) => st.d > q.d - 0.06 && st.d < xd + 0.05 && lightOf(st.cl, st.phase, time) !== 'G' && !(q.v > 0.05 && q.v * q.v > 1.1 * max(st.d - q.d, 0.001)))
 // who comes past the spot xd of a lane between `enter` and `leave` seconds from now?
 // mine: my own standing at the knot, for those who have to wait their turn there like me; push: how long I have been
-// waiting: after a while it is enough if the others can still slow down for me
-function comes(ln, xd, enter, leave, K, mine, push, time, deep = 0) {
+// waiting: after a while it is enough if the others can still slow down for me. until: a whole stretch, from xd to there
+function comes(ln, xd, enter, leave, K, mine, push, time, deep = 0, until = xd) {
   const { k } = K,
     t = ln.knots.find((t) => t.k === k),
     asks = t && (t.end || !!t.pass)
   for (let i = ln.cars.length - 1; i >= 0; i--) {
     const q = ln.cars[i],
       far = xd - q.d
-    if (far < -0.35) break
+    if (q.d > until + 0.35) break
     if (q.on?.some((e) => e.K.k === k)) continue // (one of those on their way over the knot: ask() has looked at them)
     const reach = q.long + 0.045
-    if (Math.abs(far) < reach) {
+    if (far < reach && q.d < until + reach) {
       // on the very spot: will it have moved on?
-      if (q.v * enter < far + reach && !(push > 20 && q.stuck > 12)) return q
+      if (q.v * enter < until - q.d + reach && !(push > 20 && q.stuck > 12)) return q
       continue
     }
     if (far < 0) continue
@@ -637,8 +680,8 @@ function ask(c, time) {
         }
       for (const x of K.over)
         // (a lane that leads away from here: only what is still on the spot)
-        if (comes(x.ln, x.d, when(x.s - 0.05), when(x.s + 0.05 + len), K, mine, push, time, x.t.start ? 9 : 0)) return null
-      if (K.joins && comes(K.to, K.dm, when(K.at + c.long), when(K.end + c.long) + 0.7, K, mine, push, time)) return null
+        if (comes(x.ln, x.d, when(x.s - 0.05), when((x.s2 ?? x.s) + 0.05 + len), K, mine, push, time, x.t.start ? 9 : 0, x.d2 ?? x.d)) return null
+      if (K.join ? comes(K.to, K.join.d, when(K.join.s - 0.05), when(K.end + c.long) + 0.7, K, mine, push, time, 0, K.dm) : K.joins && comes(K.to, K.dm, when(K.at + c.long), when(K.end + c.long) + 0.7, K, mine, push, time)) return null
       if (youAreComing(c, K, off - nose, top)) return null
     }
     // beyond it: where would I have to stop?
@@ -806,6 +849,19 @@ function wayAhead(c, time, dt) {
     if (g < tail - 0.03 && g - nose > v * v * 1.1 - 0.01) stop = min(stop, g)
   }
   if (stop < Infinity) acc = min(acc, follow(v, c.pace, max(0.002, stop - nose + 0.035)))
+  // on my way along another street before I am in it: behind whoever drives there
+  if (K?.along.length && c.on.some((e) => e.K === K))
+    for (const y of K.along) {
+      const my = y.d + nose - y.s,
+        { cars } = y.ln
+      if (nose < y.s - 0.4 || nose > y.s2 + 0.05) continue
+      for (let i = cars.length - 1; i >= 0; i--) {
+        const q = cars[i]
+        if (q.d < my - HL * 0.5) continue
+        if (q.d - q.long < y.d2 + 0.1) acc = min(acc, follow(v, c.pace, max(0.002, q.d - q.long - my), q.v))
+        break
+      }
+    }
   if (c.prev) {
     const g = c.prev,
       p = g.car.o.position,
@@ -829,14 +885,23 @@ function wayAhead(c, time, dt) {
   while (ln.knots[c.tk]?.d < d - 0.15) c.tk++
   for (let i = c.tk; i < ln.knots.length; i++) {
     const t = ln.knots[i]
-    if (t.d - d > 0.9) break
+    if (t.d - d > 0.9 + (t.k.reach || 0)) break
+    if (t.d - d > 0.9 && !t.k.on.length) continue
     for (const e of t.k.on) {
       const g = e.c
       if (g === c || e.from === ln || g.ln === ln) continue
       // (two on their way over the same knot have been told that they can)
       if (c.on?.some((o) => o.K.k === t.k)) continue
       const x = e.K.over.find((x) => x.ln === ln),
-        at = pos(e)
+        at = pos(e),
+        y = e.K.along.find((y) => y.ln === ln)
+      if (y && at > y.s - 0.04) {
+        // it drives along my lane: I am behind it, or else it has let me pass
+        const room = y.d + (at - y.s) * ((y.d2 - y.d) / (y.s2 - y.s)) - 2 * g.long - nose
+        if (room > -0.12 && at < y.s2 + 2 * g.long) acc = min(acc, follow(v, c.pace, max(0.002, room), g.v))
+        continue
+      }
+      if (t.d - d > 0.9 && !y) continue
       if (x) {
         const past = x.s + 0.05 + 2 * g.long - at,
           room = x.d - 0.06 - nose

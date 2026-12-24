@@ -488,6 +488,9 @@ function driveLanes(time, dt) {
       steer(c, step)
       c.d += c.v * cos(c.turn) * step
       c.s += c.v * sin(c.turn) * step
+      // (two that have come to a stop in each other: the one behind rolls back)
+      const f = c.fore
+      if (f && c.v < 0.01 && f.v < 0.01 && c.d > 0.12 && f.d - c.d < c.long + f.long + 0.005 && Math.abs(f.s - c.s) < c.wide + f.wide - 0.001 && Math.abs(c.turn) < 0.3 && !f.free) c.d -= 0.014 * step
       if (c.offX || c.offZ) {
         // (what is left over from a turn: see hop)
         const less = Math.exp(-step * 3)
