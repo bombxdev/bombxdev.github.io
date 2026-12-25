@@ -732,7 +732,7 @@ for (const [ri, road] of roads.entries()) {
         const m = (start + time * speed) % (2 * len),
           n = a0 + (m < len ? m : 2 * len - m),
           [x, z, a] = road.at(n, side * off)
-        obj.o.position.set(x, 0.13 * LV + up(n) + hillAt(x, z) + 0.016 * PS * Math.abs(sin(time * 5 + i)), z)
+        obj.o.position.set(x, 0.13 * LV + up(n) + hillAt(x, z) + (drive ? 0 : 0.016 * PS * Math.abs(sin(time * 5 + i))), z)
         obj.o.rotation.set(0, a + (m < len ? 0 : PI), 0)
         obj.swing = sin(time * 5 + i) * 0.5
         obj.lift = cos(time * 5 + i) * 0.5
@@ -747,7 +747,7 @@ for (const [ri, road] of roads.entries()) {
       const q = (i / count + (time * speed) / road.length) % 1
       const n = (side === 1 ? q : 1 - q) * road.length
       const [x, z, a] = road.at(n, side * (kerb / 2 - 0.12 * (S < 1 ? 1 : 2.1)))
-      obj.o.position.set(x, 0.13 * LV + up(n) + hillAt(x, z) + 0.016 * PS * Math.abs(sin(time * 8 + i)), z)
+      obj.o.position.set(x, 0.13 * LV + up(n) + hillAt(x, z) + (drive ? 0 : 0.016 * PS * Math.abs(sin(time * 8 + i))), z)
       obj.o.rotation.y = a + (side === 1 ? 0 : PI)
       obj.swing = sin(time * 8 + i) * 0.57
       obj.lift = cos(time * 8 + i) * 0.57

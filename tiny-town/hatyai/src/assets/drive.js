@@ -1764,6 +1764,8 @@ scene.add(headLamp, headLamp.target)
           mx = at.x - p.x
           mz = at.z - p.z
           want = 1e-5
+          // (in the air nobody turns round for somebody he has flown past)
+          if (b.flies && mx * cos(p.h) - mz * sin(p.h) < 0.6 * hypot(mx, mz)) (mx = cos(p.h)), (mz = -sin(p.h))
           if (b.pre > 0) {
             const far = hypot(mx, mz) / MAN - b.reach - 0.1
             if (far < 0.42) (b.pre = 0), (b.near = max(far, -0.16))
@@ -2306,6 +2308,8 @@ scene.add(headLamp, headLamp.target)
     // round to the nearest one in front of you
     let target = null,
       best = 0.08
+    // (in the middle of a leap only at somebody who is in its way)
+    const front = inAir(p) && p.v > 0.06 ? 0.8 : -0.2
     for (const u of people) {
       if (u.knock && !u.knock.reel && !u.knock.up) continue
       const { x, y, z } = u.o.position,
@@ -2314,7 +2318,7 @@ scene.add(headLamp, headLamp.target)
         l = hypot(dx, dz) || 1,
         ahead = (dx * cos(p.h) - dz * sin(p.h)) / l
       if (Math.abs(p.y + p.air - y) > ARMS) continue
-      if (ahead > -0.2 && l * (1.6 - 0.6 * ahead) < best) [target, best] = [u, l * (1.6 - 0.6 * ahead)]
+      if (ahead > front && l * (1.6 - 0.6 * ahead) < best) [target, best] = [u, l * (1.6 - 0.6 * ahead)]
     }
     let kind
     // (on the roof of a car, with nobody in front of you, you stamp on it; in the air both knees are up already)
@@ -2350,9 +2354,12 @@ scene.add(headLamp, headLamp.target)
     b.t += dt * (b.stuck > 0 ? 0.25 : 1)
     b.stuck = max(0, (b.stuck || 0) - dt)
     b.job.t = b.t
-    if (!b.done && b.t >= b.hit) {
-      b.done = true
-      if (land(p, b)) {
+    if (!b.done) {
+      // (a leap with the foot ahead: it stays out for a while, and whoever comes in its way gets it)
+      const lands = b.t >= b.hit ? land(p, b) : b.flies && b.t > b.hit * 0.5 && land(p, b, true)
+      b.done = lands || b.t >= b.hit + (b.flies ? 0.24 : 0)
+      if (lands) {
+        b.t = max(b.t, b.hit)
         buzz(18)
         b.stuck = 0.06
       }
@@ -2393,7 +2400,8 @@ scene.add(headLamp, headLamp.target)
     return null
   }
   // it lands: on people first, or else on what stands there. True: it hit something
-  function land(p, b) {
+  // early: only for somebody the foot really gets to already
+  function land(p, b, early = false) {
     if (b.kind === 'stamp') return stamp(p)
     const fx = cos(p.h),
       fz = -sin(p.h),
@@ -2406,7 +2414,7 @@ scene.add(headLamp, headLamp.target)
         dx = x - p.x,
         dz = z - p.z,
         l = hypot(dx, dz) || 1
-      if (l > (b.reach + (u === b.target ? 0.42 : 0.12)) * MAN || (dx * fx + dz * fz) / l < (u === b.target ? 0.6 : kick ? 0.7 : 0.85)) continue
+      if (l > (b.reach + (early ? 0 : u === b.target ? 0.42 : 0.12)) * MAN || (dx * fx + dz * fz) / l < (u === b.target ? 0.6 : kick ? 0.7 : 0.85)) continue
       if (Math.abs(p.y + p.air - y) > ARMS) continue
       hit = true
       const hard = 1 + min(0.5, p.v * 3)
@@ -2420,7 +2428,7 @@ scene.add(headLamp, headLamp.target)
       jolt(kick ? 0.09 : 0.05, fx, fz)
       return true
     }
-    const at = before(p, (b.reach + 0.25) * MAN)
+    const at = !early && before(p, (b.reach + 0.25) * MAN)
     if (!at) return false
     if (at.b) batter(at.b, at.x, at.z, fx, fz, kick)
     else {

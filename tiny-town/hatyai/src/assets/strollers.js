@@ -154,7 +154,7 @@ function stroll(dt) {
     s.amp += ((go > 0.3 ? 0.5 + 0.35 * run : 0) - s.amp) * min(1, dt * 8)
     if (s.y === null || (drive.frame + i) % 6 === 0) s.y = floorAt(x, z)
     const f = s.gone * STROLL.stride
-    u.o.position.set(x, s.y + 0.016 * PS * Math.abs(sin(f)) * s.amp * 2, z)
+    u.o.position.set(x, s.y, z)
     u.o.rotation.set(0, s.h, 0)
     u.swing = sin(f) * s.amp
     u.lift = cos(f) * s.amp

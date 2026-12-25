@@ -9,6 +9,8 @@ const acts = (() => {
     free = [...Array(MOST_LIVE).keys()].reverse(),
     soft = (f) => (f <= 0 ? 0 : f >= 1 ? 1 : f * f * (3 - 2 * f)),
     round = (a) => atan2(sin(a), cos(a)),
+    // each limb, its middle, its end, the tip of that, and how high they lie on the ground at least
+    LIMBS = [['armR', 'foreR', 'handR', 'tipsR', 0.045], ['armL', 'foreL', 'handL', 'tipsL', 0.045], ['thighR', 'shinR', 'footR', 'toesR', 0.075], ['thighL', 'shinL', 'footL', 'toesL', 0.075]],
     LEGS = [['thighR', 'footR', 1, 2, bone.toesR * 3], ['thighL', 'footL', -1, 0, bone.toesL * 3]] // leg, foot, side, where its steps stand in clips.down, its ball
 
   // ---- turns as an axis times an angle: how far a is turned from b, and a turn by so much on top of what is there
@@ -601,6 +603,15 @@ const acts = (() => {
 
   // ---- once a frame: the posture of somebody with a line of their own ----
   const want = posture(), pose = posture(), modes = [2, 2]
+  // a limb that has got into the ground is lifted out of it
+  function above(limb, middle, end, tip, low) {
+    const s = bone[limb] * 3, m = bone[middle] * 3, e = bone[end] * 3, t = bone[tip] * 3, y = P[e + 1] + max(0, low - P[e + 1], 0.02 - P[t + 1])
+    if (P[m + 1] >= 0.05 && y === P[e + 1]) return
+    const x = P[e], z = P[e + 2], px = P[m] - (P[s] + x) / 2, pz = P[m + 2] - (P[s + 2] + z) / 2
+    reach(limb, x, y, z, [px, max(P[m + 1], 0.06) - (P[s + 1] + y) / 2 + 0.05, pz])
+    // (still in it: the middle goes up, whatever it takes)
+    if (P[m + 1] < 0.045) reach(limb, x, y, z, [px * 0.35, 0.3, pz * 0.35])
+  }
   function update(u, now, dt, size) {
     const a = u.act, { sex } = u,
       j = a.job
@@ -703,6 +714,8 @@ const acts = (() => {
         }
       })
     if (j?.hands) j.hands(sex, u, size)
+    // getting up: no hand, elbow, knee or foot sinks into the ground on the way
+    if (key === 'rise') for (const l of LIMBS) above(...l)
     a.P0.set(a.P)
     a.P.set(P)
     const { x, y, z } = u.o.position

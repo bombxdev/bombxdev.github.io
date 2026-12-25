@@ -57,10 +57,6 @@ const cast = (() => {
     both('cheer', 24, (f, sex) => {
       const p = him(sex, sex ? 'standF' : 'stand', 0),
         a = sin(f * 4 * PI), b = sin(f * 4 * PI + 0.9)
-      put(p, 'armR', 2.5 + 0.25 * a, 0.42, 0.2)
-      put(p, 'foreR', 0.75 - 0.4 * a)
-      put(p, 'armL', 2.45 + 0.25 * b, 0.42, 0.2)
-      put(p, 'foreL', 0.8 - 0.4 * b)
       put(p, 'chest', 0.12)
       put(p, 'head', 0.1)
       lay(p, sex)
@@ -69,6 +65,10 @@ const cast = (() => {
       lay(p, sex)
       reach('thighR', ...r)
       reach('thighL', ...l)
+      // (wide apart, beside the head and not in front of it, now one higher and now the other)
+      const k = bodies[sex].hip / bodies[0].hip
+      reach('armR', 0.12 - 0.05 * a, (1.69 + 0.11 * a) * k, (0.4 - 0.05 * a) * k, [0.25, -0.5, 1])
+      reach('armL', 0.12 - 0.05 * b, (1.69 + 0.11 * b) * k, (-0.4 + 0.05 * b) * k, [0.25, -0.5, -1])
       return grip2(keep(p), 1, 1)
     }, { loop: true, fps: 16 })
     // face down in the water: one arm after the other comes out over the side and goes in ahead; the body rolls with it
