@@ -613,6 +613,21 @@ main {
   box-shadow: 0 3px 10px #36261233;
   font: 700 20px/40px system-ui, sans-serif;
 }
+#starts .by {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  max-width: calc(100% - 62px);
+  padding: 2px 8px 3px;
+  border-radius: 0 9px 0 0;
+  background: #fffdf3cc;
+  color: #4d625e;
+  letter-spacing: 0;
+  font: 500 9.5px/1.4 system-ui, sans-serif;
+}
+#starts .by a {
+  color: inherit;
+}
 #starts .spots {
   grid-area: spots;
   display: flex;
@@ -779,6 +794,31 @@ main {
 .driving #labels .pin.minor,
 .driving #stop {
   display: none !important;
+}
+/* how far on one wheel: below the motorcycle, never on top of who rides it */
+#drivehud .feat {
+  position: fixed;
+  z-index: 3;
+  left: 50%;
+  bottom: max(26px, 6%);
+  transform: translate(-50%, 8px);
+  padding: 7px 15px 8px;
+  border-radius: 999px;
+  background: #101713b3;
+  color: #fff;
+  font: 800 19px/1.2 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+}
+#drivehud .feat.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+#drivehud .feat.best {
+  color: #ffd34d;
 }
 /* speed haze at the edges (its own layer: changing it does not restyle the page) */
 #drivehud .rush {
@@ -1060,6 +1100,64 @@ main {
   #drivehud .keys.show ~ .tip {
     top: max(30%, 214px);
   }
+}
+/* what is left of you after a beating: a bar under the map, only while something is missing */
+#drivehud .life {
+  position: fixed;
+  z-index: 3;
+  left: 42px;
+  bottom: 9px;
+  width: 160px;
+  height: 7px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #101713cc;
+  opacity: 0;
+  transition: opacity 0.4s;
+  pointer-events: none;
+}
+#drivehud .life.show {
+  opacity: 1;
+}
+#drivehud .life i {
+  display: block;
+  height: 100%;
+  background: #6fd08c;
+  transform-origin: 0 50%;
+  transition: transform 0.18s;
+}
+#drivehud .life.low i {
+  background: #e2574c;
+}
+/* the air you have left under water */
+#drivehud .breath {
+  bottom: 0;
+}
+#drivehud .breath i {
+  background: #7cc7ee;
+}
+#drivehud .sink {
+  display: none;
+}
+/* what people shout, above their heads */
+#drivehud .says {
+  position: fixed;
+  z-index: 2;
+  left: 0;
+  top: 0;
+  padding: 3px 11px 4px;
+  border-radius: 13px;
+  background: #fffdf3f2;
+  color: #193c39;
+  font: 700 15px/1.4 system-ui, sans-serif;
+  white-space: nowrap;
+  transform-origin: 50% 100%;
+  opacity: 0;
+  transition: opacity 0.12s;
+  pointer-events: none;
+}
+#drivehud .says.on {
+  opacity: 1;
 }
 /* how smoothly it runs (📶 or P): numbers to read out when it does not */
 #drivehud .perf {
@@ -1681,6 +1779,8 @@ main {
   display: none;
 }
 #drivehud.boat .acts .car [data-k='hand'],
+#drivehud.bike .acts .car [data-k='hand'],
+#drivehud:not(.bike) .acts [data-k='lift'],
 #drivehud:not(.foot) .acts .foot,
 #drivehud.foot .acts .car,
 #drivehud .acts .fish {
@@ -1712,6 +1812,23 @@ main {
     bottom: auto;
     width: 34px;
     height: 34px;
+  }
+  #drivehud .life {
+    left: 20px;
+    top: 133px;
+    bottom: auto;
+    width: 100px;
+    height: 6px;
+  }
+  #drivehud .breath {
+    top: 143px;
+  }
+  /* (between the tips and the rider, clear of the buttons) */
+  #drivehud .feat {
+    bottom: auto;
+    top: 48.5%;
+    padding: 4px 13px 5px;
+    font-size: 16px;
   }
   #drivespot svg {
     width: 21px;
@@ -2001,8 +2118,16 @@ main {
     bottom: 0;
   }
   /* (in the water there is nothing to strike, and nothing to leap from) */
-  #drivehud.swims .blows button:not(.get) {
+  #drivehud.swims .blows button:not(.get):not([data-k]) {
     visibility: hidden;
+  }
+  #drivehud.under .blows .get {
+    visibility: hidden;
+  }
+  #drivehud.under .blows .sink {
+    display: block;
+    left: 0;
+    top: 59px;
   }
   #drivehud .blows .get span {
     display: block;

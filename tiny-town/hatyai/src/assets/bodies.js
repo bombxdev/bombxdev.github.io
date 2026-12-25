@@ -7,7 +7,7 @@
 const GRAVITY = 9.8 / MPU
 function bodyOf(unit, x, z, h, g = floorAt(x, z)) {
   const { long, wide, heavy } = unit.kind
-  return { unit, long, wide, heavy, inertia: (heavy * (long * long + wide * wide)) / 3, x, z, h, g, vx: 0, vz: 0, r: 0, deck: deckUnder(x, z, g), t0: 0, wait: 0, brakes: true, c: null, down: 0, rest: 0 }
+  return { unit, long, wide, heavy, inertia: (heavy * (long * long + wide * wide)) / 3, x, z, h, g, vx: 0, vz: 0, r: 0, deck: deckUnder(x, z, g), t0: 0, wait: 0, brakes: true, c: null, down: 0, rest: 0, mad: null }
 }
 // do two boxes overlap? { nx, nz: which way a has to go, depth, px, pz: the place }
 function clash(a, b) {
@@ -188,6 +188,8 @@ function settle(b) {
   if (!c) return
   if (c.race) return rideAgain(c, b)
   c.free = null
+  b.mad = null
+  unit.back = false
   c.hit = 0
   c.v = 0
   c.stuck = 0
@@ -218,8 +220,9 @@ function railing(b, x0, z0, x1, z1) {
 }
 function slide(b, dt) {
   if (b.sea) return plunge(b, dt)
-  const sp = hypot(b.vx, b.vz)
-  if (sp < 0.0015 && Math.abs(b.r) < 0.02) {
+  const sp = hypot(b.vx, b.vz),
+    { mad } = b // (somebody furious at the wheel: rage.js)
+  if (sp < 0.0015 && Math.abs(b.r) < 0.02 && !mad?.gas) {
     b.vx = b.vz = b.r = 0
     b.rest += dt
     return
@@ -235,10 +238,18 @@ function slide(b, dt) {
     gF = GRAVITY * (down ? 0.5 : b.brakes ? 0.68 : 0.08) * dt,
     gL = GRAVITY * (down ? 0.5 : 0.8) * dt,
     k = sp > 1e-4 ? 1 / sp : 0
+  if (mad) vF += mad.gas * dt
   vF -= clamp(vF, -gF * (b.brakes ? Math.abs(vF) * k + 0.1 : 1), gF * (b.brakes ? Math.abs(vF) * k + 0.1 : 1))
-  vL -= clamp(vL, -gL * (Math.abs(vL) * k + 0.1), gL * (Math.abs(vL) * k + 0.1))
-  const gR = ((GRAVITY * 0.7 * b.long * 0.55) / (b.inertia / b.heavy)) * dt
-  b.r -= clamp(b.r, -gR, gR)
+  if (mad && !b.brakes) {
+    // the tyres roll where the front wheels point, as long as they hold
+    vL -= clamp(vL * (1 - Math.exp(-16 * dt)), -gL * 1.15, gL * 1.15)
+    const hold = (GRAVITY * 0.92) / max(0.02, Math.abs(vF))
+    b.r += (clamp((vF * Math.tan(mad.steer)) / b.unit.kind.axles, -hold, hold) - b.r) * (1 - Math.exp(-10 * dt))
+  } else {
+    vL -= clamp(vL, -gL * (Math.abs(vL) * k + 0.1), gL * (Math.abs(vL) * k + 0.1))
+    const gR = ((GRAVITY * 0.7 * b.long * 0.55) / (b.inertia / b.heavy)) * dt
+    b.r -= clamp(b.r, -gR, gR)
+  }
   b.h += b.r * dt
   b.unit.roll -= ((b.brakes || down ? 0.15 : 1) * vF * dt) / b.unit.kind.roll
   c = cos(b.h)
@@ -313,7 +324,21 @@ function drawLoose(dt, t = 1) {
     unit.brake = !!c
     // hazard lights
     unit.signal = c ? 2 : 0
-    if (unit.kind.name === 'bike') {
+    if (b.mad) {
+      // (its driver at work: the wheels turn, it dips and leans, a motorcycle goes down into the bend)
+      const { gas, steer, brake } = b.mad,
+        go = b.vx * cos(b.h) - b.vz * sin(b.h),
+        side = clamp((b.r * go) / GRAVITY, -0.9, 0.9)
+      unit.brake = brake
+      unit.back = gas < 0
+      unit.signal = 0
+      unit.steer += (steer - unit.steer) * (1 - Math.exp(-12 * dt))
+      if (unit.kind.name === 'bike') leanInto(unit, -Math.atan(side), dt)
+      else {
+        unit.lean += (side * 0.055 - unit.lean) * (1 - Math.exp(-6 * dt))
+        unit.pitch += ((brake && Math.abs(go) > 0.03 ? -0.035 : clamp(gas * 0.13, -0.03, 0.035)) - unit.pitch) * (1 - Math.exp(-6 * dt))
+      }
+    } else if (unit.kind.name === 'bike') {
       const to = b.down ? 1.38 * b.fall : c || b.rest < 0.2 ? 0 : -0.17
       unit.lean += (to - unit.lean) * (1 - Math.exp(-(b.down ? 9 : 5) * dt))
     } else {
@@ -346,24 +371,30 @@ function thrown(b, hard) {
   unit.rider = false
   b.brakes = true
   if (b.mine) return void (b.mine = hard) // that was you (drive.js)
+  if (!flies(b, hard, 0)) return void (b.alone = time + 4) // (nobody left to play them: back on their machine a little later)
+  if (unit.kind.name === 'bike') flies(b, hard, 1)
+}
+// seat 0: whoever rode it, 1: whoever sat behind
+function flies(b, hard, seat) {
+  const { unit } = b
+  if (seat && !riders.aboard(unit)[seat]) return true
   let r = thrownOff.find((q) => !q.u.visible)
   if (!r) {
-    const u = thrownOff.length < 8 && walkers.add(0xffffff, 0x2b3a55)
-    // (nobody left to play them: they will be back on their machine a little later)
-    if (!u) return void (b.alone = time + 4)
+    const u = thrownOff.length < 10 && walkers.add(0xffffff, 0x2b3a55)
+    if (!u) return false
     thrownOff.push((r = { u }))
   }
   const { u } = r,
-    sp = hypot(b.vx, b.vz) || 1
-  r.b = b
-  u.paint.set(unit.trim)
-  u.trim = 0x2b3a55
-  u.wear = 0
+    sp = hypot(b.vx, b.vz) || 1,
+    x = b.x - cos(b.h) * 0.014 * seat, z = b.z + sin(b.h) * 0.014 * seat
+  Object.assign(r, { b, seat })
+  riders.becomes(u, unit, seat)
   u.visible = true
   u.kind.age = 99
   u.o.rotation.order = 'XYZ'
-  u.o.position.set(b.x, b.g, b.z)
-  u.knock = { t0: time, x: b.x, y: b.g, z: b.z, vx: b.vx * 0.7 + (b.vx / sp) * hard * 0.5, vz: b.vz * 0.7 + (b.vz / sp) * hard * 0.5, a: atan2(b.vz, -b.vx), lie: 2.2 + Math.random() * 1.4, hop: min(0.06, 0.015 + hard * 0.09), dive: false }
+  u.o.position.set(x, b.g, z)
+  u.knock = { t0: time, x, y: b.g, z, vx: b.vx * (0.7 - 0.12 * seat) + (b.vx / sp) * hard * 0.5, vz: b.vz * (0.7 - 0.12 * seat) + (b.vz / sp) * hard * 0.5, a: atan2(b.vz, -b.vx) + 0.5 * seat, lie: 2.2 + Math.random() * 1.4, hop: min(0.06, 0.015 + hard * 0.09), dive: false }
+  return true
 }
 function follows(r) {
   const { u, b } = r,
@@ -371,7 +402,7 @@ function follows(r) {
     k = u.knock
   // (knockPose only gets to those in the picture: out of sight they get up all the same, or the motorcycle would lie
   // in the road for good and the traffic pile up behind it)
-  if (k && time > k.t0 + k.lie + 2.1) {
+  if (k && !k.own && time > k.t0 + k.lie + 2.1) {
     u.o.rotation.x = u.o.rotation.z = 0
     delete u.knock
   }
@@ -382,11 +413,14 @@ function follows(r) {
     if (openWater(x, z) < 0.012 && k) return void u.o.position.set(x, floorAt(x, z), z)
     u.visible = false
     delete u.knock
-    return void bail(b, x, z, u.paint)
+    return void bail(b, x, z, u)
   }
   // where knockPose brings them back to: beside their machine
-  if (u.knock) return void u.o.position.set(b.x + sin(b.h) * side * -0.02, b.g, b.z + cos(b.h) * side * -0.02)
-  u.visible = false
+  const back = r.seat ? 0.016 : 0
+  if (u.knock) return void u.o.position.set(b.x + sin(b.h) * side * -0.02 - cos(b.h) * back, b.g, b.z + cos(b.h) * side * -0.02 + sin(b.h) * back)
+  // (the two of them wait for each other)
+  if (loose.has(b) && thrownOff.some((q) => q !== r && q.b === b && q.u.visible && q.u.knock)) return
+  for (const q of thrownOff) if (q.b === b) q.u.visible = false
   if (loose.has(b)) remount(b)
 }
 function remount(b) {
@@ -427,6 +461,7 @@ function calm() {
     }
   noParking()
   noStrollers()
+  rage.cross.clear()
 }
 // vehicles you have taken from the traffic: { q, ln: the lane it came from, extra }; they go back when you are done
 const stolen = []

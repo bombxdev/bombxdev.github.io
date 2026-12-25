@@ -177,7 +177,7 @@ if (khlongHae) {
     const unit = newBoat(kind, wear, Math.random)
     if (!unit) return
     const [bx, bz] = at(u, w)
-    unit.rider = rider
+    unit.rider = unit.vendor = rider
     Object.assign(leaveAfloat(unit, bx, bz, h, 0, 0, 0, [bx, bz, h]), { berth: [bx, bz, h], vendor: rider })
   }
   for (let u = 0.06 - half; u < half - 0.42; u += 0.107) lie(sampans, ABOARD.roof | ABOARD.goods, u * gate, OUT[1] + 0.014 + sampans.long, a + PI / 2 + (Math.random() - 0.5) * 0.12, true)
@@ -238,7 +238,7 @@ if (khlongHae) {
       g.h = g.h === undefined ? way : g.h + wrapped(look - g.h) * min(1, dt * 3.5)
       const amp = 0.5 * min(1, go * 1.6),
         f = g.gone * STROLL.stride
-      obj.o.position.set(px, height(u, w) + 0.016 * PS * Math.abs(sin(f)) * amp * 2, pz)
+      obj.o.position.set(px, height(u, w) + (drive ? 0 : 0.016 * PS * Math.abs(sin(f)) * amp * 2), pz)
       obj.o.rotation.set(0, g.h, 0)
       obj.swing = sin(f) * amp
       obj.lift = cos(f) * amp

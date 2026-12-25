@@ -4,8 +4,7 @@
 // the bait in its own way (fish.js). Space strikes. Once it is hooked the pole is your only spring: hold to raise it,
 // let go to give way, A and D to lead the fish away from where it wants to go. Too tight and the line breaks, too
 // slack and it shakes the hook out.
-const MAN = 0.384 * PS, // one metre of a person
-  POLE = 3.7 * MAN, // from the hand to the tip
+const POLE = 3.7 * MAN, // from the hand to the tip
   BUTT = 0.45 * MAN, // and behind the hand
   SPRING = 0.045, // how far the tip gives until the line is as tight as it can bear
   HIGHEST = 1.4, // how far the pole goes up (radians)
@@ -41,6 +40,7 @@ function makeTackle() {
       // (under water they are lost in the murk, like everything else)
       const m = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, ...o })
       m.onBeforeCompile = (sh) => {
+        sh.uniforms.uMurky = murky
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vHigh;').replace('#include <project_vertex>', '#include <project_vertex>\nvHigh = (modelMatrix * vec4(transformed, 1.0)).y;')
         sh.fragmentShader = sh.fragmentShader
           .replace('#include <common>', `#include <common>\nvarying float vHigh;${SUNK}`)

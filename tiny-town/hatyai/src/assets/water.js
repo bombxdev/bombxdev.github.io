@@ -492,6 +492,7 @@ const waterClock = { value: 0 }
 // walls and banks: `lit` is what pack.js gives every material of the standing city
 function channelLook(sh) {
   sh.uniforms.uGrain = { value: grain }
+  sh.uniforms.uMurky = murky
   sh.vertexShader = sh.vertexShader
     .replace('#include <common>', '#include <common>\nattribute float run;\nvarying float vRun;\nvarying vec3 vDtl;')
     .replace('#include <project_vertex>', '#include <project_vertex>\nvRun = run;\nvDtl = (modelMatrix * vec4(transformed, 1.0)).xyz;')
@@ -535,13 +536,22 @@ function murkMaterial(o) {
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uGrain = { value: grain }
     sh.uniforms.uTime = waterClock
+    sh.uniforms.uMurky = murky
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vDtl;')
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvDtl = (modelMatrix * vec4(transformed, 1.0)).xyz;')
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vDtl;\nuniform sampler2D uGrain;\nuniform float uTime;')
-      .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb = ${MURK} * (0.72 + 0.56 * texture2D(uGrain, vDtl.xz * 0.22 + vec2(0.0, uTime * 0.0016)).g);`)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vDtl;\nuniform sampler2D uGrain;\nuniform float uTime, uMurky;')
+      .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb = ${MURK} * (0.72 + 0.56 * texture2D(uGrain, vDtl.xz * 0.22 + vec2(0.0, uTime * 0.0016)).g);
+        if (uMurky < 30.0) {
+          // seen by whoever is down there: mud and dead leaves, and the light that the ripples throw on them
+          vec4 mud = texture2D(uGrain, vDtl.xz * 2.7), bits = texture2D(uGrain, vDtl.xz * 11.0);
+          diffuseColor.rgb = vec3(0.21, 0.17, 0.1) * (0.45 + 0.8 * mud.g) * (0.8 + 0.4 * bits.r);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.06, 0.03), smoothstep(0.62, 0.72, bits.b) * 0.7);
+          float net = 1.0 - abs(texture2D(uGrain, vDtl.xz * 3.1 + vec2(0.021, 0.013) * uTime).r + texture2D(uGrain, vDtl.xz * 2.3 - vec2(0.012, 0.024) * uTime).g - 1.0);
+          diffuseColor.rgb += vec3(0.3, 0.34, 0.2) * pow(net, 14.0) * 0.55;
+        }`)
       // (seen from under a bridge, or from a boat, the sheet is lit the same)
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);\nvec3 nonPerturbedNormal = normal;')
   }
@@ -581,7 +591,8 @@ function openMap() {
   return t
 }
 function surfaceOfWater(o) {
-  const m = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, ...o })
+  // (in one go: drawn once for each side, pack.js would only show its first stretch from below)
+  const m = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true, ...o })
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uGrain: { value: grain }, uRipple: { value: ripples() }, uTime: waterClock, uTop: skyTint.top, uHaze: skyTint.haze, uSunAt: skyTint.sun, uDay: skyTint.day, uOpen: { value: openMap() } })
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDtl;').replace('#include <project_vertex>', '#include <project_vertex>\nvDtl = (modelMatrix * vec4(transformed, 1.0)).xyz;')
@@ -589,7 +600,15 @@ function surfaceOfWater(o) {
       .replace('#include <common>', '#include <common>\nvarying vec3 vDtl;\nuniform sampler2D uGrain, uRipple, uOpen;\nuniform float uTime, uDay;\nuniform vec3 uTop, uHaze, uSunAt;')
       .replace(
         '#include <opaque_fragment>',
-        `{
+        `if (cameraPosition.y < vDtl.y) {
+          // from below: straight up you see the sky through it, wobbling; further out it is a mirror of the murk
+          vec3 look = normalize(vDtl - cameraPosition);
+          vec4 a = texture2D(uRipple, vDtl.xz * 1.9 + vec2(0.006, 0.019) * uTime) * 2.0 - 1.0, b = texture2D(uRipple, vDtl.xz * 4.3 + vec2(-0.021, 0.034) * uTime) * 2.0 - 1.0;
+          float tilt = a.x * 0.16 + a.y * 0.1 + b.z * 0.12, pane = smoothstep(0.52, 0.74, look.y + tilt);
+          vec3 light = mix(uHaze, uTop, 0.35) * vec3(0.72, 0.95, 0.74), green = vec3(0.062, 0.11, 0.066) * mix(0.35, 1.0, uDay);
+          outgoingLight = mix(green * (1.0 + 2.2 * max(0.0, tilt)), light, pane) + uDay * vec3(0.9, 1.0, 0.7) * pow(max(dot(normalize(look + vec3(a.x, 0.0, a.y) * 0.25), uSunAt), 0.0), 40.0) * 0.8;
+          diffuseColor.a = 0.97;
+        } else {
           vec2 P = vDtl.xz;
           vec3 look = vDtl - cameraPosition;
           float far = length(look);

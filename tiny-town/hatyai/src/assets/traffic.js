@@ -17,6 +17,8 @@ function yourself() {
   if (b.unit.visible && !b.unit.kind.boat && !b.sea) out.push({ x: b.x, z: b.z, y: b.g, vx: b.vx, vz: b.vz, h: b.h, long: b.long, wide: b.wide, car: true, id: b })
   // (on the roof of a vehicle, or down in a canal, you are not in anybody's way)
   if (w && !w.on && w.y > -0.02) out.push({ x: w.x, z: w.z, y: w.y, vx: cos(w.h) * w.v, vz: -sin(w.h) * w.v, h: w.h, long: 0.012, wide: 0.012, car: false, id: w })
+  // (and those who lie or brawl on the street)
+  for (const r of brawl.all.values()) if (!r.k.gone && Math.abs(r.y) < 0.2 && asphaltAt(r.x, r.z)) out.push({ x: r.x, z: r.z, y: r.y, vx: 0, vz: 0, h: r.h, long: r.k.up ? 0.012 : 0.024, wide: r.k.up ? 0.012 : 0.024, car: false, id: r })
   for (const f of strays) if (!f.sea && Math.abs(f.x - focus[0]) < REACH && Math.abs(f.z - focus[1]) < REACH) out.push({ x: f.x, z: f.z, y: f.g, vx: f.vx, vz: f.vz, h: f.h, long: f.long, wide: f.wide, car: true, id: f })
   // (and a parked one that was pushed into the road)
   for (const { hit, b } of parked) if (hit) out.push({ x: b.x, z: b.z, y: b.g, vx: b.vx, vz: b.vz, h: b.h, long: b.long, wide: b.wide, car: true, id: b })

@@ -32,6 +32,12 @@ async function main() {
     // the vehicles you can start with, as pictures (start.js)
     const rides = {}
     for (const name of await readdir(file('assets/rides'))) rides[name.replace(/\.webp$/, '')] = 'data:image/webp;base64,' + (await readFile(file('assets/rides/' + name))).toString('base64')
+    // the figures of the people, how they move, and the one picture for all of them (folk.js; made by tools/people)
+    const people = {
+      about: JSON.parse(await read('assets/people/people.json')),
+      data: (await readFile(file('assets/people/people.bin'))).toString('base64'),
+      picture: 'data:image/webp;base64,' + (await readFile(file('assets/people/people.webp'))).toString('base64'),
+    }
     result =
       '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f1e4cb"><title>Tiny Town</title>\n<script>' +
       (await read('assets/fit.js')) +
@@ -41,14 +47,18 @@ async function main() {
       (await read('LICENSE')) +
       '\n' +
       (await read('assets/three-LICENSE.txt')) +
+      '\n' +
+      (await read('assets/people/CREDITS.txt')) +
       '</script>\n<script type="module">\nimport * as T from "data:text/javascript;base64,' +
       bytes.toString('base64') +
       '"\nconst town=' +
       JSON.stringify(data).replaceAll('<', '\\u003c') +
       '\nconst RIDE_PICS=' +
       JSON.stringify(rides) +
+      '\nconst PEOPLE=' +
+      JSON.stringify(people) +
       '\n' +
-      (await Promise.all(['facade', 'surface', 'landmarks', 'scene', 'models', 'motion', 'ways', 'traffic', 'pack', 'pacer', 'world', 'water', 'signs', 'frontage', 'planting', 'bodies', 'waves', 'boats', 'market', 'climb', 'parked', 'strollers', 'engine', 'course', 'race', 'start', 'fish', 'fishing', 'wild', 'drive'].map((name) => read(`assets/${name}.js`)))).join('\n') +
+      (await Promise.all(['facade', 'surface', 'landmarks', 'scene', 'models', 'motion', 'folk', 'figures', 'cast', 'acts', 'limp', 'riders', 'ways', 'traffic', 'pack', 'pacer', 'world', 'water', 'signs', 'frontage', 'planting', 'bodies', 'waves', 'boats', 'market', 'climb', 'parked', 'strollers', 'engine', 'course', 'race', 'start', 'fish', 'fishing', 'wild', 'fight', 'rage', 'drive'].map((name) => read(`assets/${name}.js`)))).join('\n') +
       '\n</script></body>'
   }
   await writeFile(output, result, { flag: 'wx' })

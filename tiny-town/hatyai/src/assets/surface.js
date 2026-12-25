@@ -12,8 +12,11 @@ const DEEP = '0.028'
 const LEVEL = -0.06,
   BED = -0.13,
   MURK = 'vec3(0.05, 0.066, 0.036)',
+  // (how fast: 62 seen from above; much less for whoever is down there with them)
+  murky = { value: 62 },
   SUNK = `
-  float sunk(float y) { return 1.0 - exp(-62.0 * max(0.0, ${LEVEL.toFixed(4)} - y)); }`
+  uniform float uMurky;
+  float sunk(float y) { return 1.0 - exp(-uMurky * max(0.0, ${LEVEL.toFixed(4)} - y)); }`
 // how much of a dot of width w lies in what the pattern paints (so that thin lines fade instead of flickering)
 const COVER = `
   float band(float x, float a, float b, float w) { return clamp((min(x + w * 0.5, b) - max(x - w * 0.5, a)) / w, 0.0, 1.0); }

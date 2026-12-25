@@ -94,6 +94,7 @@ function wildInk(sway = 0, bob = 0) {
   const m = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = waterClock
+    sh.uniforms.uMurky = murky
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vHigh;\nuniform float uTime;')
       .replace(
@@ -1049,6 +1050,55 @@ function plantsMove(dt, bother) {
   }
   return moved
 }
+// ---- small fish under water, only for whoever dives: a shoal that keeps out of your reach ----
+const FRY = 34,
+  fry = []
+function fryShape() {
+  return wildShape((g) => {
+    g.egg(0, 0, 0, 0.085, 0.034, 0.014, 0x4f5a44, 0xc9cbb4, 0, 8, 6)
+    for (const s of [-1, 1]) {
+      g.leaf([[-0.075, 0, 0], [-0.135, 0.038, 0], [-0.118, 0, 0], [-0.135, -0.038, 0]], 0x8a5a3a, [0, 0.4, s])
+      g.leaf([[0.02, 0.03, 0], [-0.045, 0.056, 0], [-0.055, 0.02, 0]], 0x6a5a40, [0, 0.4, s])
+      g.egg(0.056, 0.008, 0.011 * s, 0.006, 0.006, 0.004, 0x101010, 0x101010, 0, 5, 3)
+    }
+  })
+}
+function shoal(dt) {
+  const m = (wild.fry ||= herd(fryShape(), FRY)), p = drive.walker
+  m.count = 0
+  // (one of them, far down, so that the graphics card knows them before the first dive)
+  if (!p?.swim?.under) {
+    fry.length = 0
+    setDown(m, focus[0], -3, focus[1], 0, 1)
+    m.instanceMatrix.needsUpdate = true
+    return
+  }
+  while (fry.length < FRY) {
+    const school = fry.length % 4, a = school * 1.7 + 0.6 + either(0.25), r = 0.16 + 0.05 * school + either(0.03)
+    fry.push({ x: p.x + cos(a) * r, z: p.z + sin(a) * r, y: -0.1 + 0.022 * Math.random(), h: a, v: 0.02, school, k: 0.75 + Math.random() * 0.9, t: Math.random() * 9 })
+  }
+  for (const f of fry) {
+    f.t += dt
+    let dx = p.x - f.x, dz = p.z - f.z
+    const far = hypot(dx, dz), fright = far < 0.055 ? 1 : 0
+    // far behind: it turns up again ahead of you, where it is too dim to see it come
+    if (far > 0.62) {
+      const a = -p.h + either(1.3)
+      f.x = p.x + cos(a) * 0.52
+      f.z = p.z + sin(a) * 0.52
+      continue
+    }
+    const lead = fry[f.school],
+      to = fright ? atan2(dz, -dx) : f === lead || far > 0.4 ? atan2(-dz, dx) + 1.35 * sin(f.t * 0.23 + f.school) : atan2(-(lead.z - f.z) - 0.02 * sin(f.t), lead.x - f.x)
+    f.h += clamp(atan2(sin(to - f.h), cos(to - f.h)), -1, 1) * min(1, dt * (fright ? 9 : 1.6))
+    f.v += ((fright ? 0.12 : 0.02 + 0.012 * sin(f.t * 1.3)) - f.v) * min(1, dt * 5)
+    const x = f.x + cos(f.h) * f.v * dt, z = f.z - sin(f.h) * f.v * dt
+    if (shoreAt(x, z) > -0.03) f.h += dt * 5
+    else (f.x = x), (f.z = z)
+    setDown(m, f.x, clamp(f.y + 0.004 * sin(f.t * 0.6), BED + 0.008, LEVEL - 0.012), f.z, f.h + 0.16 * sin(f.t * (9 + f.v * 160)), f.k)
+  }
+  m.instanceMatrix.needsUpdate = true
+}
 const lane4 = [0, 0, 0]
 let wildAt = null
 function wildLife(now) {
@@ -1068,6 +1118,7 @@ function wildLife(now) {
   }
   if (!on) return
   if (!wild) wildShapes()
+  shoal(dt)
   const e = chase.matrixWorld.elements
   camera_.x = chase.position.x
   camera_.z = chase.position.z

@@ -440,7 +440,7 @@ function makeStart() {
   startEl.setAttribute('aria-modal', 'true')
   startEl.setAttribute('aria-label', 'เลือกจุดเริ่มขับ')
   startEl.innerHTML = `<div class="sheet"><header><h2></h2><small>แตะตรงไหนบนแผนที่ก็ได้ หรือเลือกสถานที่</small><button class="shut" aria-label="ปิด">✕</button></header>
-    <div class="map"><canvas></canvas><div class="zoom"><button aria-label="ขยาย">+</button><button aria-label="ย่อ">−</button></div></div>
+    <div class="map"><canvas></canvas><div class="zoom"><button aria-label="ขยาย">+</button><button aria-label="ย่อ">−</button></div><small class="by">© OpenStreetMap contributors · ท่าทางคน: <a href="https://accad.osu.edu/research/motion-lab/mocap-system-and-data" target="_blank" rel="noopener">Open Motion Project, ACCAD/The Ohio State University</a> (CC BY 3.0, ดัดแปลง)</small></div>
     <div class="spots"></div>
     <div class="rides" role="radiogroup" aria-label="รถที่จะขับ">${RIDES.map(([kind, name]) => `<button role="radio" data-ride="${kind}"><img alt="" src="${RIDE_PICS[kind]}"><span>${name}</span></button>`).join('')}</div>
     <div class="off"><p aria-live="polite"><b></b><span></span></p><button class="start">เริ่มขับ</button></div></div>`

@@ -1,0 +1,12 @@
+The people of the drive mode (assets/people)
+
+Bodies, faces, hair and clothes: MakeHuman, base mesh, targets and system assets.
+https://static.makehumancommunity.org/about/license.html
+Released under CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
+Changed: fewer triangles, clothes and body made one, new pictures and shading.
+
+Movements (walking, running, standing, punches, kicks, dodging, getting up, jumping):
+"Open Motion Project" by ACCAD/The Ohio State University.
+https://accad.osu.edu/research/motion-lab/mocap-system-and-data
+Licensed under a Creative Commons Attribution 3.0 Unported License, https://creativecommons.org/licenses/by/3.0/
+Changed: cut into short pieces, made to loop, and carried over to the figures above.

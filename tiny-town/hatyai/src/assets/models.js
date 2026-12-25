@@ -673,6 +673,9 @@ function motorbike(s, { basket = false } = {}) {
       s.box(0.36, 1.22, d * 0.29, 0.02, 0.08, 0.12, 0x1d1f22)
     })
   })
+  // pegs for the feet, and for those of whoever sits behind
+  s.bar([0.06, 0.27, -0.27], [0.06, 0.27, 0.27], 0.017, 0.017, 0x1d1f22, 0, 5)
+  s.bar([-0.36, 0.34, -0.22], [-0.36, 0.34, 0.22], 0.014, 0.014, 0x1d1f22, 0, 4)
   // it leans on this when nobody sits on it (to the left)
   if (!basket) s.as(PART.stand, [0, 0, 0], () => s.bar([-0.04, 0.27, -0.12], [-0.12, 0.055, -0.31], 0.016, 0.02, 0x2b2d31, 0, 4))
   s.as(PART.head, STEER_HEAD, () => s.box(0.51, 0.97, 0, 0.1, 0.13, 0.16, 0xe9eef2))
@@ -1015,6 +1018,8 @@ const movingShape = `
     if (part == 2) { swing(q.xz, -iA.y); swing(objectNormal.xz, -iA.y); }
     if (part == 19) { fork(q, iA.y); fork(objectNormal, iA.y); }
     P = aHub.xyz + q;
+    // (a paddle that nobody holds this way: another one lies in the boat)
+    if (part == 1 && iB.w < -1.5) P = vec3(0.0);
     if (part > 2) {
       // a motorcycle leans with its wheels
       swing(P.yz, iA.w);
@@ -1061,15 +1066,13 @@ const movingShape = `
         r += iB.w * mix(vec3(-0.06, -0.14, -0.12) * smoothstep(-0.62, -0.26, q.x), vec3(-0.07, -0.25, -0.16), shin);
       }
       P = aHub.xyz + r * 0.24;
-    } else if (part == 21 && iB.w > -0.5) P = vec3(0.0);
+    } else if (part == 21 && (iB.w > -0.5 || iB.w < -1.5)) P = vec3(0.0);
     else if (part == 7 && abs(iB.w) > 0.001) {
       vec3 q = P - aHub.xyz;
       swing(q.xz, iB.w);
       swing(objectNormal.xz, iB.w);
       P = aHub.xyz + q;
     } else if (part == 8 && iB.w < -0.5) P = vec3(0.0);
-    // (a paddle that nobody holds lies in the boat)
-    else if (part == 1 && iB.w < -1.5) P = vec3(0.0);
     else if (part >= 9 && part <= 12) {
       // legs and arms of someone walking: the knee and the elbow bend as they come forward
       // (iB.w: sitting down)
@@ -1190,7 +1193,7 @@ const movingPaint = `
 function movingMaterial(o = {}) {
   const m = new T.MeshLambertMaterial({ side: T.DoubleSide, ...o })
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uDents: { value: dentTable }, uTop: skyTint.top, uHaze: skyTint.haze, uFloorTint: skyTint.ground, uSunAt: skyTint.sun, uDay: skyTint.day, ...m.userData.uniforms })
+    Object.assign(sh.uniforms, { uMurky: murky, uDents: { value: dentTable }, uTop: skyTint.top, uHaze: skyTint.haze, uFloorTint: skyTint.ground, uSunAt: skyTint.sun, uDay: skyTint.day, ...m.userData.uniforms })
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n  attribute vec4 aCol;\n  varying vec3 vTint, vGlow;\n  varying float vShine, vHurt, vHigh;\n  varying vec3 vAt;' + movingVertex)
       .replace('#include <beginnormal_vertex>', movingShape + movingPaint)

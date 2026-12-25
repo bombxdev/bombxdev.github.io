@@ -21,10 +21,13 @@ const dressing = []
     built = true
     for (const k of kinds) {
       k.shown = []
+      // (people are drawn by cast.js)
+      if (k.legs) continue
       if (k.near && k.close) k.shown.push((k.fine = pool(k.near(), k.close, true)))
       if (k.away) k.shown.push((k.rough = pool(k.plain, k.away, true)))
       for (const p of k.shown) p.m.receiveShadow = true
     }
+    riders.build()
   }
   const put = (p, u, blink) => {
     const o = p.n++ * JOINED,
@@ -50,8 +53,9 @@ const dressing = []
       at[A] = u.roll
       at[A + 1] = u.steer
       const turn = blink ? u.signal : 0
-      at[B] = k.boat ? u.wear : (dusk ? LAMP.dusk : 0) | (u.brake ? LAMP.brake : 0) | (turn < 0 || turn === 2 ? LAMP.left : 0) | (turn > 0 ? LAMP.right : 0) | (u.back ? LAMP.back : 0) | (u.dead ? LAMP.dead : 0)
-      at[B + 3] = k.thin ? (u.rider ? u.foot : -1) : k.boat ? (u.rider ? 0 : u === drive?.body.unit ? -1 : -2) : -u.door
+      at[B] = k.boat ? (u.crewed ? u.wear & ~ABOARD.people : u.wear) : (dusk ? LAMP.dusk : 0) | (u.brake ? LAMP.brake : 0) | (turn < 0 || turn === 2 ? LAMP.left : 0) | (turn > 0 ? LAMP.right : 0) | (u.back ? LAMP.back : 0) | (u.dead ? LAMP.dead : 0)
+      // (crewed: whoever is aboard has been drawn already, as people, see riders.js)
+      at[B + 3] = u.crewed ? (k === salengs ? -1 : -2) : k.thin ? (u.rider ? u.foot : -1) : k.boat ? (u.rider ? 0 : -2) : -u.door
     }
   }
   // of the many of a kind those near enough to be seen at all, looked up again a few times a second (one kind at a time);
@@ -83,7 +87,17 @@ const dressing = []
           m.count = 1
           m.visible = true
         }
+      const { m, at } = riders.paddles.p
+      at.fill(0, 0, JOINED)
+      m.count = 1
+      m.visible = true
       for (const m of pack.still.children) m.visible = true
+      for (const l of figures.lists.flat()) {
+        if (l.m.visible) continue
+        l.words.fill(0, 0, 20)
+        l.g.instanceCount = 1
+        l.m.visible = true
+      }
     },
     use(on) {
       if (!built) build()
@@ -92,6 +106,10 @@ const dressing = []
         on ? scene.remove(k.map.m) : scene.add(k.map.m)
         for (const { m } of k.shown) on ? scene.add(m) : scene.remove(m)
       }
+      const { m } = riders.paddles.p
+      on ? scene.add(m) : scene.remove(m)
+      if (on) cast.prepare()
+      for (const { m } of figures.lists.flat()) on ? scene.add(m) : scene.remove(m)
     },
     flush() {
       const [x, z, r] = focus,
@@ -107,6 +125,8 @@ const dressing = []
         back = hypot(x - cx, z - cz), // from the camera to you
         mine = drive.body.unit
       crowd.count = 0
+      cast.begin(time, renderer.domElement.height)
+      riders.begin(time, renderer.domElement.height)
       for (const k of kinds) {
         const reach = min(r, k.reach || r),
           { fine, rough } = k
@@ -125,11 +145,23 @@ const dressing = []
           if ((!by || u.still) && (along < -0.4 || across > along * slope + 0.4)) continue
           // a car waiting right behind you stands where the camera is, and would fill the whole picture: left out
           if (k.car && u !== mine && along > -0.1 && along < back - 0.1 && across < 0.08 && Math.abs(p.y - e[13]) < 0.2) continue
+          if (k.legs) {
+            // (fell into the canal, and is still on the way back)
+            if (u.swam) {
+              if (time < u.swam || by) continue
+              u.swam = 0
+            }
+            if (u.knock && !brawl.fell(u)) knockPose(u)
+            crowd.count++
+            cast.show(u, hypot(dx, dz, p.y - e[13]))
+            continue
+          }
           const p_ = by && fine && fine.n < fine.most ? fine : rough
           if (!p_ || p_.n >= p_.most) continue
           if (u.knock) knockPose(u)
           if (!u.still) o.updateMatrix()
           crowd.count++
+          u.crewed = (k.thin || k.boat) && riders.show(u, hypot(dx, dz, p.y - e[13]))
           put(p_, u, blink)
         }
         for (const p of k.shown) {
@@ -139,6 +171,13 @@ const dressing = []
           upload(p.data, n * JOINED)
         }
       }
+      {
+        const { p } = riders.paddles, n = (p.m.count = p.n)
+        p.m.visible = n > 0
+        if (n) upload(p.data, n * JOINED)
+      }
+      acts.send(time)
+      figures.end()
     },
   }
 }
@@ -246,6 +285,7 @@ function packCity() {
       // (the piece of railing right in front of the camera would hide everything)
       if (key === 'rail') sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (dot(vViewPosition, vViewPosition) < 0.0075) discard;')
       if (key === 'details') {
+        sh.uniforms.uMurky = murky
         sh.uniforms.uDusk = windowGlow
         sh.uniforms.uGrain = { value: grain }
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDtl;').replace('#include <project_vertex>', '#include <project_vertex>\nvDtl = (modelMatrix * vec4(transformed, 1.0)).xyz;')

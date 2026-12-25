@@ -23,6 +23,7 @@ function someRivals() {
     const car = bikes.add(0xffffff, 0xffffff)
     if (!car) return null
     car.visible = false
+    car.solo = true
     car.o.rotation.order = 'YXZ'
     return { car, skill: 1, race: true, ln: null, long: bikes.long, wide: bikes.wide, v: 0, acc: 0, free: null, hit: 0, pass: 0, cross: 0, stuck: 0, wreck: false, turn: 0, on: [], exit: null, near: true, m: 0, w: 0, vw: 0, h: 0, y: 0, lastH: undefined, bias: 0, mood: 1, wait: 0, done: null, name: '', tag: TAGS[i], fellAt: -9 }
   }).filter(Boolean)

@@ -970,7 +970,8 @@ function hop(c, time) {
   c.past = K.k.cl
   c.pastAt = time + 5
   if (c.exit) c.ti = to.knots.indexOf(c.exit.t) + 1
-  else while (to.knots[c.ti] && (to.knots[c.ti].d < d + 0.03 || (to.knots[c.ti].k === K.k && !to.knots[c.ti].end))) c.ti++
+  // (never past the end of the street, however short it is: without a way out it would drive on through the houses)
+  else while (to.knots[c.ti] && !to.knots[c.ti].end && (to.knots[c.ti].d < d + 0.03 || to.knots[c.ti].k === K.k)) c.ti++
   let i = to.cars.findIndex((q) => q.d < d)
   if (i < 0) i = to.cars.length
   to.cars.splice(i, 0, c)
