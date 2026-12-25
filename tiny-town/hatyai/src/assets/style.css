@@ -795,13 +795,12 @@ main {
 .driving #stop {
   display: none !important;
 }
-/* speed haze at the edges (its own layer: changing it does not restyle the page) */
-/* how far on one wheel */
+/* how far on one wheel: below the motorcycle, never on top of who rides it */
 #drivehud .feat {
   position: fixed;
   z-index: 3;
   left: 50%;
-  bottom: 27%;
+  bottom: max(26px, 6%);
   transform: translate(-50%, 8px);
   padding: 7px 15px 8px;
   border-radius: 999px;
@@ -821,6 +820,7 @@ main {
 #drivehud .feat.best {
   color: #ffd34d;
 }
+/* speed haze at the edges (its own layer: changing it does not restyle the page) */
 #drivehud .rush {
   position: fixed;
   inset: 0;

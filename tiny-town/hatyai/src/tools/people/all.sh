@@ -6,6 +6,7 @@
 #   bvh/    Open Motion Project, ACCAD / The Ohio State University (CC BY 3.0): https://accad.osu.edu/research/motion-lab/mocap-system-and-data
 # needs Python 3 with numpy, scipy and pillow (PYTHON=… for another one); takes about two minutes
 set -e
+export PYTHONHASHSEED=0 # (the same figures every time)
 export PEOPLE_SOURCES="$(realpath "${1:?folder with the sources}")"
 cd "$(dirname "$0")"
 OUT="$(mktemp -d)"
