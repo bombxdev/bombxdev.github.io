@@ -21,6 +21,8 @@ const dressing = []
     built = true
     for (const k of kinds) {
       k.shown = []
+      // (people are drawn by cast.js)
+      if (k.legs) continue
       if (k.near && k.close) k.shown.push((k.fine = pool(k.near(), k.close, true)))
       if (k.away) k.shown.push((k.rough = pool(k.plain, k.away, true)))
       for (const p of k.shown) p.m.receiveShadow = true
@@ -84,6 +86,12 @@ const dressing = []
           m.visible = true
         }
       for (const m of pack.still.children) m.visible = true
+      for (const l of figures.lists.flat()) {
+        if (l.m.visible) continue
+        l.words.fill(0, 0, 20)
+        l.g.instanceCount = 1
+        l.m.visible = true
+      }
     },
     use(on) {
       if (!built) build()
@@ -92,6 +100,8 @@ const dressing = []
         on ? scene.remove(k.map.m) : scene.add(k.map.m)
         for (const { m } of k.shown) on ? scene.add(m) : scene.remove(m)
       }
+      if (on) cast.prepare()
+      for (const { m } of figures.lists.flat()) on ? scene.add(m) : scene.remove(m)
     },
     flush() {
       const [x, z, r] = focus,
@@ -107,6 +117,7 @@ const dressing = []
         back = hypot(x - cx, z - cz), // from the camera to you
         mine = drive.body.unit
       crowd.count = 0
+      cast.begin(time, renderer.domElement.height)
       for (const k of kinds) {
         const reach = min(r, k.reach || r),
           { fine, rough } = k
@@ -125,6 +136,12 @@ const dressing = []
           if ((!by || u.still) && (along < -0.4 || across > along * slope + 0.4)) continue
           // a car waiting right behind you stands where the camera is, and would fill the whole picture: left out
           if (k.car && u !== mine && along > -0.1 && along < back - 0.1 && across < 0.08 && Math.abs(p.y - e[13]) < 0.2) continue
+          if (k.legs) {
+            if (u.knock) knockPose(u)
+            crowd.count++
+            cast.show(u, hypot(dx, dz, p.y - e[13]))
+            continue
+          }
           const p_ = by && fine && fine.n < fine.most ? fine : rough
           if (!p_ || p_.n >= p_.most) continue
           if (u.knock) knockPose(u)
@@ -139,6 +156,7 @@ const dressing = []
           upload(p.data, n * JOINED)
         }
       }
+      figures.end()
     },
   }
 }

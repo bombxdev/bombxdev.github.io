@@ -4,8 +4,7 @@
 // the bait in its own way (fish.js). Space strikes. Once it is hooked the pole is your only spring: hold to raise it,
 // let go to give way, A and D to lead the fish away from where it wants to go. Too tight and the line breaks, too
 // slack and it shakes the hook out.
-const MAN = 0.384 * PS, // one metre of a person
-  POLE = 3.7 * MAN, // from the hand to the tip
+const POLE = 3.7 * MAN, // from the hand to the tip
   BUTT = 0.45 * MAN, // and behind the hand
   SPRING = 0.045, // how far the tip gives until the line is as tight as it can bear
   HIGHEST = 1.4, // how far the pole goes up (radians)
