@@ -358,12 +358,50 @@ const solids = (() => {
     }
     return false
   }
+  // does something large hide the view at a point? (what is thin or hangs out over a pavement does not count: the camera
+  // simply leaves that out of its picture)
+  function hides(x, y, z) {
+    for (const q of at(x, z)) {
+      if (q.lo > y || q.hi < y || (q.k === BOX && (q.fall || min(q.hu, q.hw) < 0.02)) || (q.k === ROUND && q.r < 0.02)) continue
+      if (q.k !== TRI) {
+        if (topOf(q, x, z) !== null) return true
+      } else {
+        // (a surface: near enough to one is behind it)
+        const h = over(q, x, z)
+        if (h !== null ? Math.abs(h - y) < 0.004 : Math.abs((x - q.v[0]) * q.nx + (y - q.v[1]) * q.ny + (z - q.v[2]) * q.nz) < 0.004 && inTri(q, x, y, z)) return true
+      }
+    }
+    // (under the tiles of a house, or in its eaves)
+    let under = false
+    homes(x, z, (fp) => {
+      if (under || !fp.pts.tiles || y < fp.top - 0.012 || y > fp.top + 0.3) return
+      for (const q of tilesOf(fp)) {
+        const h = over(q, x, z)
+        if (h !== null && y < h + 0.004 && (y > h - 0.006 || insideOf(fp, x, z))) return void (under = true)
+      }
+    })
+    return under
+  }
+  // is a point that lies in the plane of an upright triangle within its corners?
+  function inTri({ v, nx, ny, nz }, x, y, z) {
+    for (let i = 0; i < 9; i += 3) {
+      const j = (i + 3) % 9,
+        ax = v[j] - v[i],
+        ay = v[j + 1] - v[i + 1],
+        az = v[j + 2] - v[i + 2],
+        px = x - v[i],
+        py = y - v[i + 1],
+        pz = z - v[i + 2]
+      if ((ay * pz - az * py) * nx + (az * px - ax * pz) * ny + (ax * py - ay * px) * nz < 0) return false
+    }
+    return true
+  }
   return {
     clear() {
       cells.clear()
       count = 0
     },
-    box, round, thing, floor, ceiling, stuck, fit, out, hit, at, insideOf, isHoly,
+    box, round, thing, floor, ceiling, stuck, fit, hides, out, hit, at, insideOf, isHoly,
     get count() {
       return count
     },

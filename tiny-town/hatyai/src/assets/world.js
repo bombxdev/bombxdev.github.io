@@ -209,10 +209,10 @@ function stakeHit(b) {
       }
   return best
 }
-// is one closer to a point than r?
-function stakeNear(x, z, r) {
+// is one closer to a point than r? (y: for somebody at that height, who may be above its top; h: how high it is)
+function stakeNear(x, z, r, y = null) {
   for (let i = Math.floor((x - r) / SCELL); i <= Math.floor((x + r) / SCELL); i++)
     for (let j = Math.floor((z - r) / SCELL); j <= Math.floor((z + r) / SCELL); j++)
-      for (const q of stakesAt(i, j) || []) if (hypot(q.x - x, q.z - z) < r + q.r) return q
+      for (const q of stakesAt(i, j) || []) if (hypot(q.x - x, q.z - z) < r + q.r && (y === null || (y < q.y + (q.h || 0.1) && y > q.y - 0.05))) return q
   return null
 }

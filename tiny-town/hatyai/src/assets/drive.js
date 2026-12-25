@@ -499,6 +499,7 @@ scene.add(headLamp, headLamp.target)
     kick: 'M9 3.5V9.8Q9 11.3 7 12.2 4.3 13.3 4.3 15.7V17H19.7V15.4Q19.7 13.1 17 12.6 15 12.2 15 10.3V3.5M4.3 17V19.5H19.7V17',
     rod: 'M4 20.5L19 3.5M19 3.5V12.2M19 12.2A1.7 1.7 0 1 0 19.01 12.2M19 15.6V17.2A2.2 2.2 0 0 1 14.7 17.6',
     full: 'M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15',
+    rungs: 'M8 3.5V20.5M16 3.5V20.5M8 7H16M8 11H16M8 15H16M8 19H16',
     spot: 'M12 21Q5.5 14.4 5.5 9.6A6.5 6.5 0 0 1 18.5 9.6Q18.5 14.4 12 21ZM12 7.2A2.4 2.4 0 1 0 12.01 7.2',
   }
   const icon = (name) => `<svg viewBox="0 0 24 24"><path d="${ICONS[name]}"/></svg>`
@@ -867,6 +868,25 @@ scene.add(headLamp, headLamp.target)
       rctx.arc(R + u, R + v, 9, 0, 2 * PI)
       rctx.fill()
       rctx.stroke()
+    }
+    // on foot: where there is a way up onto a roof
+    if (car) {
+      rctx.lineCap = 'round'
+      for (const pass of [['#1c2622', 9], ['#ffd34d', 4]]) {
+        ;[rctx.strokeStyle, rctx.lineWidth] = pass
+        rctx.beginPath()
+        for (const q of ascents.near) {
+          const u = R + ((q.x - px) * cr - (q.z - pz) * sr) * k,
+            v = R + ((q.x - px) * sr + (q.z - pz) * cr) * k
+          if (hypot(u - R, v - R) > R - 20) continue
+          if (q.kind === 'ladder') {
+            for (const s of [-6, 6]) rctx.moveTo(u + s, v - 11), rctx.lineTo(u + s, v + 11)
+            for (const s of [-5, 1, 7]) rctx.moveTo(u - 6, v + s), rctx.lineTo(u + 6, v + s)
+          } else for (const [i, a, b] of [[0, -11, 9], [1, -4, 9], [1, -4, 3], [1, 3, 3], [1, 3, -3], [1, 10, -3], [1, 10, -10]]) i ? rctx.lineTo(u + a, v + b) : rctx.moveTo(u + a, v + b)
+        }
+        rctx.stroke()
+      }
+      rctx.lineCap = 'butt'
     }
     // north on the rim
     const na = rot - PI / 2
@@ -1540,7 +1560,7 @@ scene.add(headLamp, headLamp.target)
   // y: the height of the ground where you are, air: how far above it your feet are, vy: rising or falling; on: the
   // vehicle you stand on, climb: on your way up onto one; push: the speed that something moving has given you
   function newWalker(x, z, y, h) {
-    return { x, z, y, h, v: 0, real: 0, steep: 0, acc: 0, spin: 0, phase: 0, deck: deckUnder(x, z, y), air: 0, vy: 0, on: null, climb: null, push: [0, 0], ease: 0, dip: 0, touch: null, turn: 0, auto: null, prev: null, blow: null, swim: null, rungs: null, flung: false }
+    return { x, z, y, h, v: 0, real: 0, steep: 0, acc: 0, spin: 0, phase: 0, deck: deckUnder(x, z, y), air: 0, vy: 0, on: null, climb: null, push: [0, 0], ease: 0, dip: 0, touch: null, turn: 0, auto: null, prev: null, blow: null, swim: null, rungs: null, flung: false, steel: false, lean: 0 }
   }
   const inAir = (p) => p.air > 0 && !p.on
   const wrap = (a) => atan2(sin(a), cos(a))
@@ -1812,7 +1832,7 @@ scene.add(headLamp, headLamp.target)
     // (up a step, or down one, in a moment and not at once; on stairs a little softer)
     p.ease *= Math.exp((p.steep > 0.2 || p.steep < -0.2 ? -10 : -15) * dt)
     if (p.swim) return swimStep(p, dt, camYaw)
-    if (p.rungs) return rungStep(p, dt)
+    if (p.rungs) return p.rungs.q ? ironStep(p, dt) : rungStep(p, dt)
     if (p.on) carried(p, dt)
     if (me.knock) return
     if (p.climb) return climbing(p, dt)
@@ -1955,7 +1975,7 @@ scene.add(headLamp, headLamp.target)
     // (how fast you really get on: your legs do not run against a wall)
     p.real += (((p.x - ox) * cos(p.h) - (p.z - oz) * sin(p.h)) / dt - p.real) * min(1, dt * 14)
     // round a pole or a tree
-    const post = !up && !p.on && stakeNear(p.x, p.z, FOOT * 0.8)
+    const post = !up && !p.on && stakeNear(p.x, p.z, FOOT * 0.8, feet)
     if (post) {
       const dx = p.x - post.x,
         dz = p.z - post.z,
@@ -2044,6 +2064,8 @@ scene.add(headLamp, headLamp.target)
       else if (on.unit !== p.on?.b.unit) boardOn(p, on)
     }
     grounded(p)
+    // an iron ladder: walk against it and your hands take hold of it, or at its top walk back over the edge
+    if (want > 0.02 && !p.auto && !p.on && !p.deck && !me.knock && !act && !p.blow && (p.lean = takesHold(p, mx / l, mz / l) ? p.lean + dt : 0) > (p.v > WALK * 1.4 || p.air > 0 ? 0 : 0.1)) return grabRungs(p)
     // (how steep the way is that you go: from one step of a stair to the next)
     const far = hypot(p.x - ox, p.z - oz)
     if (p.air > 0 || p.on) p.steep *= 1 - min(1, dt * 6)
@@ -2073,6 +2095,7 @@ scene.add(headLamp, headLamp.target)
     // in the air, or the ground has just come to an end under you
     if (p.air > 0 || y < height - 0.02) p.air = max(1e-6, height - y)
     p.y = y
+    p.steel = !p.deck && !!solids.floor.by?.steel && y > 0.003 && y > meshAt(p.x, p.z) + 0.003
     const rose = y + p.air - height
     if (Math.abs(rose) > 0.0012) p.ease -= rose
     // too deep to stand in
@@ -2277,6 +2300,96 @@ scene.add(headLamp, headLamp.target)
     p.air = 0
     p.y = floorAt(p.x, p.z)
   }
+  // ---- the iron ladders of the houses (ascent.js): up and down them hand over hand, faster with Shift (down: you slide),
+  // off at the top onto the roof, and let go with the jump button wherever you like ----
+  const HOLD = 0.015 // how far beside it you still get hold of one
+  function takesHold(p, mx, mz) {
+    const y = p.y + p.air,
+      it = ascents.at(p.x, p.z, y, HOLD)
+    if (!it) return false
+    const { q, up } = it,
+      out = (p.x - q.x) * q.nx + (p.z - q.z) * q.nz,
+      into = -(mx * q.nx + mz * q.nz)
+    p.rung = it
+    return up ? into > 0.6 && out < ascents.REST + 0.004 && (p.vy > -0.4 || p.air <= 0) && y < q.top - q.rung : into < -0.6 && out > -0.012 && p.v < WALK * 1.35 && p.air <= 0
+  }
+  function grabRungs(p, it = p.rung) {
+    const { q, up } = it,
+      y = p.y + p.air
+    p.rungs = { q, how: 'on', t: 0, long: up ? 0.34 : 0.8, x: p.x, z: p.z, h: p.h, from: y, y: up ? clamp(y, q.y, q.top) : q.top - q.rung * 1.5, v: 0, at: 0, beat: 0, down: !up }
+    p.v = p.real = p.acc = p.spin = p.air = p.vy = p.lean = p.steep = p.turn = 0
+    p.push[0] = p.push[1] = 0
+    p.y = y
+    p.climb = p.blow = p.touch = p.prev = null
+    knocking(0.05)
+    if ((climbs_ = (climbs_ || 0) + 1) < 3) tip(touch ? 'ดันคันโยกขึ้น/ลงเพื่อไต่ · แตะ “กระโดด” = ปล่อยมือ' : 'W ขึ้น · S ลง · Shift เร็วขึ้น (ขาลง = รูดลง) · Space ปล่อยมือ', 4200)
+  }
+  let climbs_ = 0
+  function ironStep(p, dt) {
+    const r = p.rungs,
+      { q } = r,
+      out = ascents.REST
+    r.t += dt
+    if (r.how === 'on') {
+      // onto it; from the roof you turn round and feel for the rungs with your feet
+      const f = min(1, r.t / r.long),
+        g = ease3(f),
+        turn = wrap(q.h - r.h)
+      p.x = mix(r.x, q.x + q.nx * out, r.down ? ease3(min(1, f / 0.8)) : g)
+      p.z = mix(r.z, q.z + q.nz * out, r.down ? ease3(min(1, f / 0.8)) : g)
+      p.h = r.h + turn * (r.down ? ease3(min(1, f / 0.6)) : g)
+      p.y = mix(r.from, r.y, r.down ? ease3(clamp((f - 0.45) / 0.55, 0, 1)) : g)
+      if (f === 1) r.how = 'go'
+    } else if (r.how === 'go') {
+      const iy = (keys.has('up') ? 1 : 0) - (keys.has('down') ? 1 : 0) + stick.y,
+        fast = keys.has('run') || Math.abs(stick.y) > 0.94,
+        want = Math.abs(iy) < 0.25 ? 0 : iy > 0 ? (fast ? 0.047 : 0.031) : fast ? -0.15 : -0.034
+      r.v += clamp(want - r.v, -0.42 * dt, (want ? 0.3 : 0.6) * dt)
+      r.y += r.v * dt
+      p.h = q.h
+      if (keys.has('hand') && !drive.jumped) {
+        // let go
+        p.rungs = null
+        p.y = r.y
+        p.push = [q.nx * 0.05, q.nz * 0.05]
+        p.air = 1e-6
+        return grounded(p)
+      }
+      if (r.y <= q.y + 0.0004 && r.v <= 0) {
+        // the ground under your feet
+        p.rungs = null
+        p.y = r.y
+        p.dip = min(1, -r.v / 0.2)
+        p.steel = false
+        footfall(0.06 - r.v * 0.3)
+        return grounded(p)
+      }
+      if (r.y >= q.top) {
+        r.y = q.top
+        if (want > 0) Object.assign(r, { how: 'over', t: 0 })
+      }
+      p.y = r.y
+    } else {
+      // between the rails and onto the roof, at a walk
+      const d = out - WALK * 0.8 * r.t
+      p.x = q.x + q.nx * d
+      p.z = q.z + q.nz * d
+      p.y = q.top
+      p.v = p.real = WALK * 0.8
+      if (d < ascents.INSIDE) p.rungs = null
+      return
+    }
+    // whose turn it is: the foot that stands on a rung stays on it. Sliding down both hands and feet are on the rails
+    const slides = r.v < -0.06
+    r.slide = (r.slide || 0) + ((slides ? 1 : 0) - (r.slide || 0)) * min(1, dt * 12)
+    r.at = slides ? 0 : wrapped(0.25 + (p.y + 0.0117 - q.top - 0.4 * q.rung) / (2 * q.rung))
+    const beat = Math.floor((p.y - q.y) / q.rung)
+    if (beat !== r.beat && r.how === 'go') {
+      r.beat = beat
+      slides ? puff('bandpass', 2600, 0.05, 0.09) : puff('bandpass', 1500 + Math.random() * 500, 0.07, 0.05), slides || puff('lowpass', 260, 0.1, 0.06)
+    }
+  }
+  const wrapped = (v) => v - Math.floor(v)
   // knocked down, by a car, off your motorcycle or by somebody's fist: you fall as a body falls (limp.js), lie there for a
   // moment and get up. (vx, vz): what carries you along, hard: how hard it was; hit: where the push came in
   function tumble(p, vx, vz, hard, { hit = null, stay = 0.35 + min(1.1, hard * 1.6), tone = 0.3, lift = min(3.4, 0.4 + hard * 5), hurt = hard > 0.06 ? (hard - 0.05) * 125 : 0 } = {}) {
@@ -2376,7 +2489,17 @@ scene.add(headLamp, headLamp.target)
     a.give = 0
     a.ready = !p.on && time - (p.wary ?? -9) < 3.4
     a.hides = time < (p.hides || 0) ? 1 : 0
-    if (p.swim || p.rungs) {
+    if (p.rungs?.q && p.rungs.how !== 'over') {
+      const { at, slide = 0, q, how, t: since, long } = p.rungs,
+        // (you rise from rung to rung, not evenly)
+        part = wrapped((at - 0.25) * 2),
+        y = mix(p.was ?? p.y, p.y, t) + (how === 'go' ? (1 - slide) * q.rung * ((1 - cos(PI * part)) / 2 - part) : 0)
+      o.position.set(x, y, z)
+      o.rotation.set(0, h, 0)
+      a.job = p.rungs.down && how === 'on' && since < long * 0.3 ? null : { name: 'clip', clip: 'ladder', at, quick: how === 'on' ? 9 : 24 }
+      return
+    }
+    if (p.swim || (p.rungs && !p.rungs.q)) {
       const { swim: s } = p,
         // (treading water you stand in it, swimming you lie in it: turned about your chest)
         // (under it: along the way you go, head first)
@@ -2685,7 +2808,7 @@ scene.add(headLamp, headLamp.target)
     if (p.on) return { b: p.on.b, far: 0 }
     let best = null
     const look = (b, less = 0) => {
-      if (!b.unit.visible || b.sea || Math.abs(b.g - p.y) > 0.07) return
+      if (!b.unit.visible || b.sea || Math.abs(b.g - p.y - p.air) > 0.045) return
       const c = cos(b.h),
         s = sin(b.h),
         dx = p.x - b.x,
@@ -2739,6 +2862,10 @@ scene.add(headLamp, headLamp.target)
       it = w.swim ? null : within(w),
       boat = boatWithin(w)
     if (boat && !(it && it.far < boat.far)) return getAboard(boat.b)
+    if (!it && !w.swim && !w.climb && !w.on && !fishing) {
+      const rung = ascents.at(w.x, w.z, w.y + w.air, 0.034)
+      if (rung) return grabRungs(w, rung)
+    }
     if (w.swim) return tip(touch ? 'ว่ายไปที่เรือ บันไดเหล็ก หรือตลิ่ง' : 'ว่ายไปที่เรือ (กด F ขึ้นเรือ) บันไดเหล็ก หรือตลิ่ง', 2200)
     if (!it) return tip(`เดินไปใกล้รถคันไหนก็ได้ แล้ว${touch ? 'แตะปุ่ม “ขึ้นรถ”' : 'กด F เพื่อขึ้นรถ'}`, 2200)
     const { b } = it,
@@ -3671,6 +3798,7 @@ scene.add(headLamp, headLamp.target)
     lastFrame = ''
     // every shader is built, and one picture drawn, now at the click, not in the first seconds on the road
     wildLife(time)
+    ascents.start()
     renderer.compile(scene, chase)
     window.driveStep(1 / 60)
     flushFleets()
@@ -3691,6 +3819,7 @@ scene.add(headLamp, headLamp.target)
     react(time, 0)
     sendHome()
     calm()
+    ascents.hide()
     brawl.calm()
     noFeat()
     murk(false)
@@ -3909,6 +4038,7 @@ scene.add(headLamp, headLamp.target)
     nearPeople(d.mode === 'foot' ? { x: d.walker.x, z: d.walker.z, g: d.walker.y } : d.body)
     if (d.frame % 3 === 2) parkedAround(d.mode === 'foot' ? d.walker.x : d.body.x, d.mode === 'foot' ? d.walker.z : d.body.z)
     park(frameDt)
+    ascents.step(frameDt)
     stroll(frameDt)
     if (race) raceFrame(frameDt)
     brawl.hold()
@@ -4061,7 +4191,7 @@ scene.add(headLamp, headLamp.target)
           ring(px, pz, 0.02, 1.3, 0.4)
           spray(px, pz, 0.035, 3)
           puff('bandpass', 800, 0.08, 0.16, 0.03)
-        } else w.on ? knocking(w.v * 0.35) : footfall(w.v)
+        } else w.on ? knocking(w.v * 0.35) : w.steel ? (knocking(w.v * 0.12), footfall(w.v * 0.5)) : footfall(w.v)
       }
       d.beat = beat
       if (w.swim) py = w.swim.under ? w.swim.y + CHEST * 0.975 - 0.034 : LEVEL - 0.029 + clamp(w.swim.y + HANG - LEVEL, -0.03, 0.03) * 0.4
@@ -4075,7 +4205,8 @@ scene.add(headLamp, headLamp.target)
           it = (d.it = busy_ || w.swim ? null : within(w)),
           boat = (d.boat = busy_ ? null : boatWithin(w)),
           afloat_ = boat && !(it && it.far < boat.far),
-          text = afloat_ ? (touch ? 'แตะ “ลงเรือ” เพื่อขับ' : `กด F ${w.swim ? 'ขึ้น' : 'ลง'}`) + NAMES[boat.b.unit.kind.name] : !it ? '' : it.b !== c ? (touch ? 'แตะปุ่ม “ขึ้นรถ” เพื่อขึ้น' : 'กด F ขึ้น') + NAMES[it.b.unit.kind.name] : unit.damage > 0.62 ? `รถพังหนัก · ${touch ? 'แตะ “เรียกรถ”' : 'กด R'} เรียกรถคันใหม่ หรือหาคันอื่น` : touch ? 'แตะปุ่ม “ขึ้นรถ” ได้เลย' : 'กด F เพื่อขึ้นรถ'
+          rung = (d.rung = busy_ || it || boat || w.swim || w.climb || w.on ? null : ascents.at(w.x, w.z, w.y + w.air, 0.034)),
+          text = rung ? (rung.up ? (touch ? 'แตะ “ปีน” ขึ้นหลังคา' : 'กด F หรือเดินเข้าหาบันได เพื่อปีนขึ้นหลังคา') : touch ? 'แตะ “ไต่ลง” ลงบันได' : 'กด F หรือเดินไปที่บันได เพื่อไต่ลง') : afloat_ ? (touch ? 'แตะ “ลงเรือ” เพื่อขับ' : `กด F ${w.swim ? 'ขึ้น' : 'ลง'}`) + NAMES[boat.b.unit.kind.name] : !it ? '' : it.b !== c ? (touch ? 'แตะปุ่ม “ขึ้นรถ” เพื่อขึ้น' : 'กด F ขึ้น') + NAMES[it.b.unit.kind.name] : unit.damage > 0.62 ? `รถพังหนัก · ${touch ? 'แตะ “เรียกรถ”' : 'กด R'} เรียกรถคันใหม่ หรือหาคันอื่น` : touch ? 'แตะปุ่ม “ขึ้นรถ” ได้เลย' : 'กด F เพื่อขึ้นรถ'
         if (text !== d.close) tip((d.close = text), 0)
         if (bank !== d.bank) fishBtn.classList.toggle('show', (d.bank = bank))
         // (the first times you stand at the water you are told)
@@ -4106,11 +4237,11 @@ scene.add(headLamp, headLamp.target)
       if (foot) {
         const b = d.it?.b,
           own = b && (b === c || b.unit === unit),
-          does = d.act?.stage === 'go' ? 'stop' : d.boat && !(b && d.it.far < d.boat.far) ? 'boat' : b && !(own && unit.damage > 0.62) ? 'door' : unit.damage > 0.62 || hypot(d.walker.x - c.x, d.walker.z - c.z) > 0.8 ? 'call' : 'far'
+          does = d.act?.stage === 'go' ? 'stop' : d.boat && !(b && d.it.far < d.boat.far) ? 'boat' : d.rung ? (d.rung.up ? 'climb' : 'down') : b && !(own && unit.damage > 0.62) ? 'door' : unit.damage > 0.62 || hypot(d.walker.x - c.x, d.walker.z - c.z) > 0.8 ? 'call' : 'far'
         if (does !== getEl.dataset.does) {
           getEl.dataset.does = does
-          getEl.querySelector('path').setAttribute('d', ICONS[does === 'boat' ? 'boat' : 'car'])
-          getEl.lastElementChild.textContent = { stop: 'ยกเลิก', call: 'เรียกรถ', boat: 'ลงเรือ' }[does] || 'ขึ้นรถ'
+          getEl.querySelector('path').setAttribute('d', ICONS[does === 'boat' ? 'boat' : does === 'climb' || does === 'down' ? 'rungs' : 'car'])
+          getEl.lastElementChild.textContent = { stop: 'ยกเลิก', call: 'เรียกรถ', boat: 'ลงเรือ', climb: 'ปีน', down: 'ไต่ลง' }[does] || 'ขึ้นรถ'
           getEl.classList.toggle('near', does !== 'far')
         }
       }
@@ -4131,7 +4262,8 @@ scene.add(headLamp, headLamp.target)
       idle = performance.now() - look.at > (look.locked ? 3200 : 1500) && !look.drag
     if (foot) {
       // (walking sideways brings the view round slowly; walking towards the camera does not)
-      if (moving && idle && !d.act && !me.knock) d.camYaw += sin(ph - d.camYaw) * min(1, speed / WALK) * 1.15 * frameDt
+      if (d.walker.rungs?.q && idle) d.camYaw += clamp(wrap(d.walker.rungs.q.h - d.camYaw) * 2.4, -2.8, 2.8) * frameDt
+      else if (moving && idle && !d.act && !me.knock) d.camYaw += sin(ph - d.camYaw) * min(1, speed / WALK) * 1.15 * frameDt
     } else {
       let aim = h
       if (speed > 0.15 && c.vx * fx + c.vz * fz > 0) aim = lerpAngle(h, atan2(-c.vz, c.vx), 0.5)
@@ -4194,7 +4326,10 @@ scene.add(headLamp, headLamp.target)
     // pulled in (quickly, not in one jump) when a building or the wall of a ramp stands between you and the camera,
     // and kept low while a bridge is overhead, so that you still see your car under it
     let reach = dist,
-      roof = Infinity
+      roof = Infinity,
+      // (on foot the ground under the view is all that you could walk on from where you stand: stairs, a terrace, a roof)
+      tread = foot && !swims && !high ? who.y + who.air : null
+    const treadAt = (x, z) => max(solids.floor(x, z, tread + 0.02), max(0, meshAt(x, z)))
     for (let k = 1; k <= 10; k++) {
       const r = (dist * k) / 10,
         qx = pivotX - dx * flat * r,
@@ -4210,7 +4345,8 @@ scene.add(headLamp, headLamp.target)
         break
       }
       if (over && over.up > CLEAR) roof = min(roof, ((over.y - 0.045 - pivotY) / r) * dist)
-      if ((b && !b.post && qy < b.top + 0.01) || (over && over.up > STEP_UP && over.up <= CLEAR && qy < over.y)) {
+      if (tread !== null) tread = treadAt(qx, qz)
+      if ((b && !b.post && qy < b.top + 0.01) || (over && over.up > STEP_UP && over.up <= CLEAR && qy < over.y) || (tread !== null && solids.hides(qx, qy, qz))) {
         reach = max(foot ? 0.035 : 0.05, (dist * (k - 1)) / 10)
         break
       }
@@ -4218,7 +4354,7 @@ scene.add(headLamp, headLamp.target)
     d.reach = d.reach == null ? reach : d.reach + (reach - d.reach) * ease(reach < d.reach ? 22 : 2.5)
     const cx = pivotX - dx * flat * d.reach,
       cz = pivotZ - dz * flat * d.reach
-    const under = high ? (deckUnder(cx, cz, who.g ?? who.y)?.y ?? max(0, meshAt(cx, cz))) : diving ? BED - 0.002 : openWater(cx, cz, pivotY < -0.015 ? -1 : 0) > 0.012 ? LEVEL - 0.007 : max(0, meshAt(cx, cz)),
+    const under = tread !== null && openWater(cx, cz) <= 0.012 ? treadAt(cx, cz) : high ? (deckUnder(cx, cz, who.g ?? who.y)?.y ?? max(0, meshAt(cx, cz))) : diving ? BED - 0.002 : openWater(cx, cz, pivotY < -0.015 ? -1 : 0) > 0.012 ? LEVEL - 0.007 : max(0, meshAt(cx, cz)),
       cy = min(max(pivotY + min(sin(pitch) * d.reach, (roof * d.reach) / dist), under + 0.012), diving ? LEVEL - 0.006 : 99)
     d.camY = d.camY == null ? cy : d.camY + (cy - d.camY) * ease(cy < d.camY && roof < Infinity ? 20 : foot ? 18 : 12)
     // a knock swings the camera once and back; a soft, smooth rumble on rough ground

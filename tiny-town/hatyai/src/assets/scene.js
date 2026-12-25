@@ -2450,7 +2450,7 @@ const signalPoles = []
       }
       placed.push(pole)
       signalPoles.push(pole)
-      stakes.push({ x, z, r: 0.006, y: pole.y })
+      stakes.push({ x, z, r: 0.006, y: pole.y, h: 0.28 })
       // a Thai signal: a 6.5 m pole with a mast arm and one black three-lamp head on a yellow backboard over
       // the lanes, so a driver sees one light per way in. Drawn about twice real size to read on the board.
       const b = frame(x, z, a, pole.y)
@@ -2638,7 +2638,7 @@ for (const [ri, road] of roads.entries())
       const pole = REAL && side < 0
       lampSpots.push({ x, z, y: hillAt(x, z), a, ri, side, m, pole })
       lampPost(frame(x, z, a, hillAt(x, z), LS), side, pole)
-      if (REAL) stakes.push({ x, z, r: pole ? 0.0036 : 0.0024, y: hillAt(x, z) })
+      if (REAL) stakes.push({ x, z, r: pole ? 0.0036 : 0.0024, y: hillAt(x, z), h: 1.45 * LS })
     }
 // slim and grey, as they are: a steel mast, or a lamp on an arm of a concrete power pole
 function lampPost(b, side, pole = false) {
@@ -2697,7 +2697,7 @@ for (let i = 0; i < W * D * (REAL ? 3 : 1.13) && trees < (REAL ? 22000 : S < 1 ?
   const b = frame(x, z, 0, hillAt(x, z)),
     h = r * (1.5 + random() * 0.89)
   lots.push([x, z, r * 0.76])
-  if (REAL) stakes.push({ x, z, r: 0.075 * TS, y: hillAt(x, z) })
+  if (REAL) stakes.push({ x, z, r: 0.075 * TS, y: hillAt(x, z), h: h * 0.9 })
   b(0, h * 0.48, 0, (REAL ? 0.15 : 0.22) * TS, h, (REAL ? 0.15 : 0.22) * TS, REAL ? 0x7f6047 : wood)
   b(
     0,
