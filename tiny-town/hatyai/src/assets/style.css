@@ -613,6 +613,21 @@ main {
   box-shadow: 0 3px 10px #36261233;
   font: 700 20px/40px system-ui, sans-serif;
 }
+#starts .by {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  max-width: calc(100% - 62px);
+  padding: 2px 8px 3px;
+  border-radius: 0 9px 0 0;
+  background: #fffdf3cc;
+  color: #4d625e;
+  letter-spacing: 0;
+  font: 500 9.5px/1.4 system-ui, sans-serif;
+}
+#starts .by a {
+  color: inherit;
+}
 #starts .spots {
   grid-area: spots;
   display: flex;

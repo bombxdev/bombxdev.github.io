@@ -202,6 +202,7 @@ const cast = (() => {
     const id = u.seed ?? (u.seed = Math.floor(Math.random() * 1e6)),
       d = (k) => dice(id, k, 57),
       { wear } = u,
+      before = u.sex,
       sex = (u.sex = u.as?.sex ?? (wear & (WEAR.hair | WEAR.scarf | WEAR.skirt) ? 1 : 0)),
       scarf = !!(wear & WEAR.scarf),
       age = d(1) < 0.56 ? 0 : d(1) < 0.87 ? 1 : 2,
@@ -250,6 +251,8 @@ const cast = (() => {
       if (more & worn('helmet', 'cone')) l.on &= ~worn('cap')
       if (rest.tall) u.tall = rest.tall
     }
+    // (men and women have different ways of walking to choose from)
+    if (before !== sex) u.gait = undefined
     u.look = figures.write(l, u.look)
   }
 

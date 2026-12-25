@@ -2015,7 +2015,8 @@ scene.add(headLamp, headLamp.target)
         drive.life = max(0, drive.life - 11 * dt)
         drive.hurtAt = time
       }
-      const forced = !s.breath && drive.life < 25,
+      // (no air left and hardly any life: up you go, whatever you press)
+      const forced = (s.spent ||= !s.breath && drive.life < 25),
         up = forced || (keys.has('hand') && s.freed) ? 0.052 : 0,
         down = !forced && (keys.has('back') || s.duck > 0) ? (s.duck > 0 ? 0.07 : 0.05) : 0
       if (!keys.has('hand')) s.freed = true
@@ -2030,7 +2031,8 @@ scene.add(headLamp, headLamp.target)
       }
       if (chest > LEVEL - 0.011 && s.duck <= 0 && s.vy > 0) {
         // your head is out again
-        s.under = false
+        s.under = s.spent = false
+        s.held = keys.has('back')
         s.t = 0
         splash(p.x, p.z, 0.08, 0.01)
         puff('bandpass', 1300, 0.12, 0.35, 0.09)
@@ -2042,8 +2044,11 @@ scene.add(headLamp, headLamp.target)
       // up to the surface, and a slow swell
       s.vy += ((LEVEL - HANG + 0.0014 * sin(time * 1.9) - s.y) * 30 - s.vy * 6) * dt
       s.y += s.vy * dt
-      if ((s.dives || keys.has('back')) && s.t > 0.35) {
-        if (bottom < LEVEL - 0.045) {
+      if (!keys.has('back')) s.held = false
+      if ((s.dives || (keys.has('back') && !s.held)) && s.t > 0.35) {
+        if (s.breath < 0.3) {
+          if (s.dives) tip('หายใจก่อน', 900)
+        } else if (bottom < LEVEL - 0.045) {
           s.under = true
           s.freed = false
           s.duck = 0.62
@@ -2600,6 +2605,8 @@ scene.add(headLamp, headLamp.target)
     if (d.act) {
       // F again on the way there: never mind
       if (d.act.stage === 'go') d.act = d.walker.auto = null
+      // half in, or half out: the other way as soon as that is done
+      else d.act.again = true
       return
     }
     if (d.mode === 'car') {
@@ -2973,7 +2980,7 @@ scene.add(headLamp, headLamp.target)
       d.mode = 'car'
       d.walker = null
       d.camYaw += look.yaw
-      d.stop = false
+      d.stop = !!a.again
       d.body.bank = (d.body.bank || 0) + 0.1
       look.yaw = look.pitch = 0
       ring(o.position.x, o.position.z, 0.07, 1.8, 0.45)
@@ -2984,6 +2991,7 @@ scene.add(headLamp, headLamp.target)
     p.air = 0
     p.deck = null
     grounded(p)
+    if (a.again) door()
   }
   // your hands on the tiller or the paddle, and what the boat runs into
   function sailing(c, dt) {
@@ -3128,7 +3136,7 @@ scene.add(headLamp, headLamp.target)
           d.mode = 'car'
           d.walker = d.act = null
           d.camYaw += look.yaw
-          d.stop = false
+          d.stop = !!a.again
           look.yaw = look.pitch = 0
           tip('', 0)
           if (live.unit.kind.name === 'bike' && hints++ < 2) tip(hints === 1 ? `กด${touch ? 'ปุ่ม “ยกล้อ”' : ' Shift'} ค้างพร้อมเร่ง = ยกล้อ · ${touch ? 'แตะแตร' : 'E (แตร)'} 3 ครั้งติดกัน = ท้าแข่ง` : `${touch ? 'แตะแตร' : 'กด E (แตร)'} 3 ครั้งติดกัน = ท้าแข่งมอเตอร์ไซค์`, 5500)
@@ -3170,6 +3178,7 @@ scene.add(headLamp, headLamp.target)
     }
     ;[p.x, p.z] = [a.eye.x, a.eye.z]
     p.prev = null
+    if (!d.act && a.again) door()
   }
   const handleQ = new T.Quaternion(),
     handleP = new T.Vector3()

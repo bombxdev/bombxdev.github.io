@@ -87,18 +87,3 @@ def everything(M, W):
     C['duck'] = segment('Male2_E19_DodgeLeft', M, 0.45, 1.75, 20, grip=1.0); C['block'] = segment('Male2_E17_BlockMiddleHigh', M, 0.30, 1.45, 20, grip=1.0)
     C['rise'] = join(M, segment('Male1_A10_LieToCrouch', M, 2.05, 4.75, 15), segment('Male1_A7_Crouch', M, 3.75, 5.0, 15), blend=5); C['squat'] = segment('Male1_A7_Crouch', M, 2.6, 2.7, 10); C['flee'] = segment('Male1_C27_CrouchToRun', M, 1.10, 2.30, 20); C['jump'] = segment('Male1_C20_Run2Jump2Walk', M, 0.55, 2.35, 20, plant=False); C['leap'] = segment('Male1_B18_Walk2Leap2Walk', M, 2.75, 4.55, 20, plant=False); C['halt'] = segment('Male1_C02_RunToStand', M, 1.0, 2.7, 20)
     return C
-if __name__ == '__main__':
-    import sys
-    sys.argv = ['x', 'out']
-    from try5 import *
-    C = everything(figs[0].k, figs[1].k); tot = 0
-    for n, c in C.items(): tot += c.n; print(f'{n:8s} {c.n:4d} frames {c.fps:.0f}/s', 'loop' if c.loop else '')
-    print('frames', tot, 'bytes', tot * 132)
-    import pickle; pickle.dump({n: c.__dict__ for n, c in C.items()}, open('out/clips.pickle', 'wb'))
-    def V(names, pic):
-        J = []
-        for j, n in enumerate(names):
-            c = C[n]; g = 1 if n[-1] == 'F' or n in ('wait', 'watch', 'talk') else 0; a = 0.75
-            for i, f in enumerate(np.linspace(0, c.n - 1, 12).round().astype(int)): p, r = c.at(f); J.append((g, 1, base | HAIR[g], p, i * 11, -j * 20, a, r * [0, 1, 0]))
-        view(J, pic + '.json'); h = len(names); import subprocess; subprocess.run(['node', '../work/look1.cjs', pic + '.json', pic + '.png', '1800', str(int(1800 * 20 * h / 132)), f'60.5,{-10*(h-1)+8},260,60.5,{-10*(h-1)+8},0,{2*np.degrees(np.arctan(10*h/260)):.1f}'])
-    V(['jab', 'cross', 'hook', 'upper', 'kick', 'high', 'push', 'front', 'spin'], 'c1'); V(['guard', 'advance', 'duck', 'block', 'rise', 'flee', 'jump', 'leap', 'halt'], 'c2'); V(['stand', 'standF', 'look', 'wait', 'watch', 'talk'], 'c3')

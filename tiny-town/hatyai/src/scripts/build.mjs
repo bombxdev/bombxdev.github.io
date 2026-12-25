@@ -47,6 +47,8 @@ async function main() {
       (await read('LICENSE')) +
       '\n' +
       (await read('assets/three-LICENSE.txt')) +
+      '\n' +
+      (await read('assets/people/CREDITS.txt')) +
       '</script>\n<script type="module">\nimport * as T from "data:text/javascript;base64,' +
       bytes.toString('base64') +
       '"\nconst town=' +
