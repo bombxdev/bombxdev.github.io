@@ -319,7 +319,10 @@ function buddha(b, place, deep) {
   g.at(0, 1.1, 19, 0.13)
   standing(g, gilt, shade, bright, dark)
   g.at()
-  b(0, 0, 0, 1, 1, 1, 0xffffff, g.done())
+  const geo = g.done()
+  // (nobody climbs onto the statue or the small one before it: solids.js)
+  geo.userData.holy = (x, y, z) => (y > 7.45 && Math.abs(x) < 3.2 && Math.abs(z) < 3.2) || (y > 1.12 && Math.abs(x) < 0.6 && Math.abs(z - 19) < 0.45)
+  b(0, 0, 0, 1, 1, 1, 0xffffff, geo)
   staged.push({ kind: 'mongkol', place })
 }
 
@@ -380,7 +383,9 @@ function reclining(b, place) {
   // the soles of the feet and the toes
   for (let i = 0; i < 5; i++) g.box(17.1, 0.7 + i * 0.7, 0.4, 0.5, 0.55, 1.1, skin)
   g.at()
-  b(0, 0, 0, 1, 1, 1, 0xffffff, g.done())
+  const geo = g.done()
+  geo.userData.holy = () => true
+  b(0, 0, 0, 1, 1, 1, 0xffffff, geo)
   staged.push({ kind: 'naihall', place })
 }
 
@@ -511,9 +516,9 @@ function chuechang(b, place) {
     g.box(s * (W / 2 - 9.1), 0.3, gz, 3.6, 0.5, 0.5, 0xb9b2a4)
     g.eave(2.9, 4.6, 1.8, 3.4, 0.4, 0.8, 0.5, { x: s * (W / 2 - 9.1), z: gz, tiles: green, rim: 0xe6ebe6, under: 0x2f7a55, out: 0.3, horn: 0.14 })
   }
-  for (const s of [-1, 1]) for (const t of [-1, 1]) g.box(s * 2.5, 1.7, gz - 1.4 + t, 0.4, 3.3, 0.4, white)
-  g.eave(3.3, 7.6, 4.2, 3.6, 0.6, 1.5, 1, { z: gz - 1.4, tiles: green, rim: 0xe6ebe6, under: 0x2f7a55, out: 0.5, horn: 0.2 })
-  g.limb([[-1.8, 4.9, gz - 1.4, 0.2], [-0.9, 5.4, gz - 1.4, 0.24], [0, 5, gz - 1.4, 0.2], [0.9, 5.4, gz - 1.4, 0.24], [1.8, 4.9, gz - 1.4, 0.2]], 0xd9882c, 6)
+  for (const s of [-1, 1]) for (const t of [-1, 1]) g.box(s * 2.5, 2.05, gz - 1.4 + t, 0.4, 4, 0.4, white)
+  g.eave(4, 7.6, 4.2, 3.6, 0.6, 1.5, 1, { z: gz - 1.4, tiles: green, rim: 0xe6ebe6, under: 0x2f7a55, out: 0.5, horn: 0.2 })
+  g.limb([[-1.8, 5.6, gz - 1.4, 0.2], [-0.9, 6.1, gz - 1.4, 0.24], [0, 5.7, gz - 1.4, 0.2], [0.9, 6.1, gz - 1.4, 0.24], [1.8, 5.6, gz - 1.4, 0.2]], 0xd9882c, 6)
   b(0, 0, 0, 1, 1, 1, 0xffffff, g.done())
   staged.push({ kind: 'chuechang', place, wide: W, deep: D, front: f1, up, gate: gz })
 }

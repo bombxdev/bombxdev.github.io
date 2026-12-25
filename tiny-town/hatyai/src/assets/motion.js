@@ -1811,7 +1811,10 @@ function draw(t) {
   // (the town first: you may stand on the roof of a car that drives, and the camera follows you)
   for (const move of movers) if (!move.box || nearFocus(move.box, 16)) move(t)
   if (drive) driveStep()
-  else needle.setAttribute('transform', `rotate(${(view.yaw * 180) / PI})`)
+  else {
+    needle.setAttribute('transform', `rotate(${(view.yaw * 180) / PI})`)
+    seeSigns(view.zoom)
+  }
   flushFleets()
   present()
   placeLabels()

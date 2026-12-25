@@ -392,7 +392,7 @@ function shrubs(g, x0, x1, z, k, colors) {
   )
 }
 // lines of a name in the middle of a board from y0 to y1, as large as they fit into w. sizes: of the lines to each other
-function title(ink, kind, lines, x, y0, y1, z, w, color, { sizes = [1, 0.62, 0.62], most = 0.6, gap = 0.62, behind, ...o } = {}) {
+function title(ink, kind, lines, x, y0, y1, z, w, color, { sizes = [1, 0.62, 0.62], most = 0.6, gap = 1, behind, ...o } = {}) {
   const fit = lines.map((t, i) => (w * 1.1) / widthOf(kind, t, 1) / sizes[i]),
     rows = lines.reduce((n, _, i) => n + sizes[i], 0) + gap * lines.reduce((n, _, i) => n + (i ? sizes[i] : 0), 0),
     // (room for the marks above the letters and the tails under them)
@@ -2170,25 +2170,27 @@ const PLACES = {
     block(g, -w / 2, w / 2, y0, y1, 0, 0.2, band)
     title(ink, 'heavy', s.text, 0, y0, y1, 0.23, w - 0.8, face, { most: 1.1 })
   },
-  // the way into the university: the map has a roof over both roadways there. White, a blue edge with the name on it, a
-  // guard's booth between the lanes
-  psugate(g, ink, b, { wide: W, deep: D, lanes }, { hull, hold }) {
+  // a roof over the way in (the university, the city hall), as the map has it: white posts, the name along its edge on both
+  // sides. lanes: where the posts stand
+  gateway(g, ink, b, { wide: W, deep: D, lanes, text, tall: T = 6, edge, tiles }, { hull, hold }) {
     const white = 0xf1f1ec,
-      blue = 0x24508f
-    for (const [y0, y1, w, d, c] of [[6, 6.35, W, D, 0xd9d8d2], [6.35, 7.95, W + 0.5, D + 0.5, blue], [7.95, 8.25, W + 0.9, D + 0.9, white]]) block(hull, -w / 2, w / 2, y0, y1, -d / 2, d / 2, c)
-    hull.skin([[8.25, 0.5], [10, 0.12]].map(([y, q]) => [[-W * q, y, D * q], [W * q, y, D * q], [W * q, y, -D * q], [-W * q, y, -D * q]]), 0x3f6fa8)
+      e = T > 5 ? 1.6 : 1.1, // how high the edge is
+      top = T + 0.65 + e,
+      post = T > 5 ? 0.32 : 0.24
+    for (const [y0, y1, w, d, c] of [[T, T + 0.35, W, D, 0xd9d8d2], [T + 0.35, T + 0.35 + e, W + 0.5, D + 0.5, edge], [T + 0.35 + e, top, W + 0.9, D + 0.9, white]]) block(hull, -w / 2, w / 2, y0, y1, -d / 2, d / 2, c)
+    hull.skin([[top, 0.5], [top + min(1.75, D * 0.16), 0.12]].map(([y, q]) => [[-W * q, y, D * q], [W * q, y, D * q], [W * q, y, -D * q], [-W * q, y, -D * q]]), tiles)
     for (const x of lanes) for (const z of [-D / 2 + 0.7, D / 2 - 0.7]) {
-      block(g, x - 0.32, x + 0.32, 0, 6, z - 0.32, z + 0.32, white)
-      block(g, x - 0.4, x + 0.4, 0, 0.7, z - 0.4, z + 0.4, 0x8d8a84)
-      hold(x - 0.4, x + 0.4, z - 0.4, z + 0.4, 6)
+      block(g, x - post, x + post, 0, T, z - post, z + post, white)
+      block(g, x - post - 0.08, x + post + 0.08, 0, 0.7, z - post - 0.08, z + post + 0.08, 0x8d8a84)
+      hold(x - post - 0.08, x + post + 0.08, z - post - 0.08, z + post + 0.08, T)
     }
-    ink.words('book', UNIVERSITY, 0, 6.92, D / 2 + 0.25, 0.72, 0xf5e6b0, { deep: 0.06 })
-    ink.at(0, 0, 0, 1, PI)
-    ink.words('book', UNIVERSITY, 0, 6.92, D / 2 + 0.25, 0.72, 0xf5e6b0, { deep: 0.06 })
+    for (const turn of [0, PI]) {
+      ink.at(0, 0, 0, 1, turn)
+      ink.words('book', text[0], 0, T + 0.35 + e * 0.36, D / 2 + 0.25, e * 0.45, 0xf5e6b0, { deep: 0.06, wide: W - 0.8 })
+    }
     ink.at()
   },
 }
-const UNIVERSITY = 'มหาวิทยาลัยสงขลานครินทร์'
 function officeBoard(g, ink, s, { hold }, { wall, panel, face }) {
   if (s.on) {
     const { w, y0, y1 } = onWall(s, sizeOf('book', s.text, 0.72) + 1.4, s.text.length > 1 ? 1.8 : 1.3)
@@ -2222,10 +2224,11 @@ const INK = 0.7,
   HULL = 2.5,
   raised = [], // { place, solid, ink, hull, big }: the parts are geometries in metres, or nothing
   carBays = [], // where cars stand in the car parks before them: { x, z, h }
+  onMap = [], // their meshes on the map
   // the room they take: { x, z, c, s, x0, x1, z0, z1, y0, y1, ahead }, in units of the town, by cells of four. ahead: how
   // far before a board nothing else may stand, so that it can be read
   signAreas = new Map(),
-  AHEAD = { faculty: 5, school: 5, wat: 5, masjid: 5, shrine: 4, clinic: 5, arch: 4, post: 5, station: 5, fire: 5, office: 5, khoknao: 5, samankhun: 5, khlongrian: 4, riangate: 4, naigate: 4, parkwall: 6, parkgate: 5, busterminal: 6, yowowall: 5, saengthong: 5, hospital: 6, psugate: 4 }
+  AHEAD = { faculty: 5, school: 5, wat: 5, masjid: 5, shrine: 4, clinic: 5, arch: 4, post: 5, station: 5, fire: 5, office: 5, khoknao: 5, samankhun: 5, khlongrian: 4, riangate: 4, naigate: 4, parkwall: 6, parkgate: 5, busterminal: 6, yowowall: 5, saengthong: 5, hospital: 6, gateway: 13 }
 function claim(q) {
   const r = hypot(max(-q.x0, q.x1), max(-q.z0, q.z1 + q.ahead)) + 0.3
   for (let i = Math.floor((q.x - r) / 4); i <= Math.floor((q.x + r) / 4); i++)
@@ -2332,10 +2335,14 @@ function raiseSigns(metre) {
     const mesh = new T.Mesh(geo, painted)
     mesh.userData.mapOnly = true
     mesh.castShadow = key === 'solid' || key === 'hull'
+    mesh.userData.from = { solid: 1.8, ink: 6 }[key] || 0
+    onMap.push(mesh)
     mesh.receiveShadow = true
     scene.add(mesh)
   }
 }
+// (on the map: letters and small boards only once they are large enough to be seen)
+const seeSigns = (zoom) => onMap.forEach((m) => (m.visible = zoom > m.userData.from))
 // (called by packCity: signs.js)
 function setSigns() {
   for (const { place, solid, hull, ink, big } of raised) {

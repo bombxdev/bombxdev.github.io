@@ -69,7 +69,7 @@ const solids = (() => {
         const [i, j, k] = [shape.i[t] * 3, shape.i[t + 1] * 3, shape.i[t + 2] * 3]
         // (eyebrows and the like)
         if (max(Math.abs(p[i] - p[j]), Math.abs(p[i + 1] - p[j + 1]), Math.abs(p[i + 2] - p[j + 2]), Math.abs(p[i] - p[k]), Math.abs(p[i + 1] - p[k + 1]), Math.abs(p[i + 2] - p[k + 2])) < 0.003) continue
-        tri(!!holy && holy(t / 3), p[i], p[i + 1], p[i + 2], p[j], p[j + 1], p[j + 2], p[k], p[k + 1], p[k + 2])
+        tri(!!holy && [i, j, k].every((q) => holy(shape.v[q], shape.v[q + 1], shape.v[q + 2])), p[i], p[i + 1], p[i + 2], p[j], p[j + 1], p[j + 2], p[k], p[k + 1], p[k + 2])
       }
       return
     }
