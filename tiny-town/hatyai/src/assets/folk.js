@@ -115,6 +115,38 @@ const folk = (() => {
     }
     return (clips[name] = { name, n, sex, fps: o.fps || 30, q, r, long: n / (o.fps || 30), ...o })
   }
+  // the same movement with left and right exchanged
+  const OTHER = M.bones.map((b) => bone[b.replace(/[RL]$/, (e) => (e === 'R' ? 'L' : 'R'))]),
+    across = (b) => b && M.bones[OTHER[bone[b]]]
+  function mirror(name) {
+    const as = name + '<'
+    if (clips[as]) return clips[as]
+    const c = clips[name],
+      q = new Float32Array(c.q.length),
+      r = c.r.map((v, i) => (i % 3 === 2 ? -v : v))
+    for (let f = 0; f < c.n; f++)
+      for (let i = 0; i < N; i++) {
+        const o = (f * N + i) * 4, k = (f * N + OTHER[i]) * 4
+        q[o] = -c.q[k]
+        q[o + 1] = -c.q[k + 1]
+        q[o + 2] = c.q[k + 2]
+        q[o + 3] = c.q[k + 3]
+      }
+    return (clips[as] = { ...c, name: as, q, r, limb: across(c.limb), reach: c.reach && [c.reach[0], c.reach[1], -c.reach[2]], down: c.down && [c.down[2], c.down[3], c.down[0], c.down[1]] })
+  }
+  // and turned to the left by a, about the place where it began
+  function turnClip(c, a) {
+    const t = [0, sin(a / 2), 0, cos(a / 2)]
+    for (let f = 0; f < c.n; f++) {
+      const o = f * N * 4, x = c.r[f * 3], z = c.r[f * 3 + 2]
+      mul(TT, 0, t, 0, c.q, o)
+      c.q.set(TT, o)
+      c.r[f * 3] = x * cos(a) + z * sin(a)
+      c.r[f * 3 + 2] = z * cos(a) - x * sin(a)
+    }
+  }
+  // (getting up: he lies with his head ahead, and stands looking there)
+  turnClip(clips.rise, 1.39)
   // the posture of a movement at a moment (counted in its pictures, 0 … n), for this body
   function sample(c, t, out, sex) {
     let a = Math.floor(t),
@@ -347,5 +379,5 @@ const folk = (() => {
     return [P[i], P[i + 1], P[i + 2]]
   }
 
-  return { M, raw, N, WIDE, LINE, PAR, bone, bodies, clips, posture, put, grip, own, sample, blend, through, lay, keep, reach, lie, write, spot3, facing, G, P, mul, turnBy, between2, joint, below }
+  return { M, raw, N, WIDE, mirror, LINE, PAR, bone, bodies, clips, posture, put, grip, own, sample, blend, through, lay, keep, reach, lie, write, spot3, facing, G, P, mul, turnBy, between2, joint, below }
 })()

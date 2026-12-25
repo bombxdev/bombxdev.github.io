@@ -357,6 +357,7 @@ const cast = (() => {
       { x, z } = p,
       l = out
     if (u.act) {
+      u.h = r.y
       acts.update(u, last, dt, size)
       out.a = out.b = LIVE + u.line
       out.f = 0

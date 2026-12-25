@@ -4,8 +4,8 @@
 // leans into a bend and against the brakes; the head looks where its owner looks; one movement flows into the next; a
 // fist goes to what it is aimed at, and whoever is struck gives way with the blow.
 const acts = (() => {
-  const { N, LINE, bone, bodies, clips, posture, put, grip, sample, blend, through, lay, keep, reach, lie, write, G, P, mul } = folk,
-    { live, MOST_LIVE, LIVE } = figures,
+  const { N, LINE, bone, bodies, clips, posture, put, grip, sample, blend, between2, mirror, through, lay, keep, reach, lie, write, G, P, mul } = folk,
+    { live, MOST_LIVE, LIVE, rows } = figures,
     free = [...Array(MOST_LIVE).keys()].reverse(),
     soft = (f) => (f <= 0 ? 0 : f >= 1 ? 1 : f * f * (3 - 2 * f)),
     round = (a) => atan2(sin(a), cos(a)),
@@ -86,14 +86,47 @@ const acts = (() => {
       tip: [0, 0], roll: [0, 0], sink: [0, 0], yaw: [0, 0], nod: [0, 0], // leaning ahead and aside, hips down, the head
       feet: [0, 1].map(() => ({ on: false, x: 0, z: 0, h: 0, ox: 0, oz: 0, oh: 0, far: 0, step: -1, fx: 0, fz: 0, fh: 0, y: 0, g: 0 })),
       jolt: new Float32Array(12), // what a blow does to trunk and head: turns and their speeds
-      guard: [0, 0], ground: null, aim: null, give: 0, look: null,
+      guard: [0, 0], ready: false, side: 1, // fists up (ready: they should be); side: 1 with the left foot ahead, 0 with the right one
+      buckle: [0, 0], shaken: false,
+      cover: [0, 0], hides: 0, // arms before the face
+      P: new Float32Array(N * 3), P0: new Float32Array(N * 3), at: [0, 0, 0, 0, 1], // where the bones were in the last picture and in the one before; place, heading, size
+      ground: null, give: 0, look: null, limp: null,
     })
     u.line = a.line
     // (from where the others left off)
-    sample(clips[u.sex ? 'standF' : 'stand'], 0, a.shown, u.sex)
+    const { sex } = u
+    sample(clips[sex ? 'standF' : 'stand'], 0, a.shown, sex)
+    if (u.now !== undefined && u.now < LIVE)
+      for (const name in rows[sex]) {
+        const [first, n] = rows[sex][name]
+        if (u.now < first || u.now >= first + n) continue
+        sample(clips[name], u.now - first, a.shown, sex)
+        break
+      }
     a.last.q.set(a.shown.q)
     a.last.r.set(a.shown.r)
+    lay(a.shown, sex)
+    a.P.set(P)
+    a.P0.set(P)
+    a.key = '-'
     return a
+  }
+  // a bone of somebody, on the board. (Of those who have no line of their own: about there)
+  const HIGH = { head: 1.62, chest: 1.3, pelvis: 0.92 }
+  function mark(u, b, out = []) {
+    const { act: a } = u
+    if (!a) {
+      const { x, y, z } = u.o.position
+      out[0] = x
+      out[1] = y + (HIGH[b] || 1) * u.o.scale.x * 0.384 * (u.tall || 1)
+      out[2] = z
+      return out
+    }
+    const [x, y, z, h, size] = a.at, i = bone[b] * 3, c = cos(h) * size, s = sin(h) * size
+    out[0] = x + c * a.P[i] + s * a.P[i + 2]
+    out[1] = y + size * a.P[i + 1]
+    out[2] = z + c * a.P[i + 2] - s * a.P[i]
+    return out
   }
   function drop(u, now) {
     const a = u.act
@@ -110,8 +143,13 @@ const acts = (() => {
 
   // ---- on their feet: standing, strolling, walking, running, whatever goes with the speed ----
   const WAYS = [['stroll', 'walk', 'jog', 'run'], ['walkF', 'walk', 'runF']],
-    A1 = posture(), B1 = posture(), C1 = posture(),
-    contact = [true, true]
+    A1 = posture(), B1 = posture(), C1 = posture(), D1 = posture(),
+    contact = [true, true],
+    // the arms of one posture on the body of another
+    ARMS = ['clav', 'arm', 'fore', 'hand', 'fing', 'tips', 'thumb'].flatMap((b) => [bone[b + 'R'] * 4, bone[b + 'L'] * 4]),
+    over = (to, from, w) => {
+      for (const i of ARMS) between2(to.q, i, to.q, i, from.q, i, w)
+    }
   let ways = null
   const lined = () =>
     (ways ||= WAYS.map((list, sex) =>
@@ -141,9 +179,15 @@ const acts = (() => {
     }
     if (w > 0) a.phase += (a.v * dt) / stride
     a.idle += dt
+    const fists = soft(follow1(a.guard, a.ready ? 1 : 0, 9, dt))
     if (w < 1) {
       const c = clips[a.rest || (sex ? 'standF' : 'stand')]
       sample(c, a.idle * c.fps, C1, sex)
+    }
+    if (fists > 0.004) {
+      const c = a.side ? mirror('guard') : clips.guard
+      sample(c, a.idle * c.fps, D1, sex)
+      if (w < 1) blend(C1, D1, fists, C1)
     }
     if (w > 0) {
       sample(p.c, a.phase * p.c.n, A1, sex)
@@ -152,6 +196,7 @@ const acts = (() => {
     if (w <= 0) (out.q.set(C1.q), out.r.set(C1.r))
     else if (w >= 1) (out.q.set(A1.q), out.r.set(A1.r))
     else blend(C1, A1, w, out)
+    if (fists > 0.004 && w > 0) over(out, D1, fists * w * (s > 2.4 ? 0.35 : 0.85))
     a.walks = w
     const { down } = f < 0.5 ? p.c : q.c
     // (faster than in the recording a foot leaves the ground sooner)
@@ -210,7 +255,78 @@ const acts = (() => {
   // ---- what else there is to do: each writes a posture and gives back what it is called (a new name: a new movement,
   // and the old one flows into it) and how quickly
   const mine = (name, sex) => clips[sex && clips[name + 'F'] ? name + 'F' : name]
+  // recorded moves that lead somewhere: blows, getting up. The way they cover is taken out of the posture, and whoever
+  // moves the person takes it over (went); and it is worked out which foot stands when
+  const moves = new Map(),
+    E1 = posture(),
+    WALKS = ['pelvis', 'thighR', 'shinR', 'footR', 'toesR', 'thighL', 'shinL', 'footL', 'toesL'].map((b) => bone[b] * 4)
+  function moveOf(name) {
+    let m = moves.get(name)
+    if (m) return m
+    const c = name.endsWith('<') ? mirror(name.slice(0, -1)) : clips[name], { n } = c,
+      p = posture(),
+      track = [[], []]
+    for (let f = 0; f < n; f++) {
+      lay(sample(c, f, p, c.sex), c.sex)
+      LEGS.forEach(([, , , , b], k) => track[k].push([P[b], P[b + 1], P[b + 2]]))
+    }
+    const low = min(...track.flat().map((q) => q[1])),
+      stands = track.map((list) => list.map((q, f) => {
+        const a = list[max(0, f - 1)], b = list[min(n - 1, f + 1)]
+        return q[1] < low + 0.05 && (hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * c.fps) / (min(n - 1, f + 1) - max(0, f - 1)) < 0.75
+      }))
+    moves.set(name, (m = { name, c, stands, long: (n - 1) / c.fps, x: c.r[(n - 1) * 3], z: c.r[(n - 1) * 3 + 2] }))
+    return m
+  }
+  // how much of its way a move has covered between two moments, in metres: ahead, to the right
+  function went(name, t0, t1, sex) {
+    const m = moveOf(name), k = (soft(t1 / m.long) - soft(t0 / m.long)) * (bodies[sex].hip / bodies[m.c.sex].hip)
+    return [m.x * k, m.z * k]
+  }
+  // hand or foot goes to a place (in the figure's own space) as far as w: with the knuckles or the sole, not with the joint
+  function lead(limb, to, w) {
+    const s = limb.at(-1), arm = limb.startsWith('hand'), top = (arm ? 'arm' : 'thigh') + s,
+      i = bone[limb] * 3, j = bone[top] * 3,
+      x = to[0] - P[j], y = to[1] - P[j + 1], z = to[2] - P[j + 2], l = hypot(x, y, z) || 1,
+      tip = (arm ? 0.1 : 0.08) / l,
+      dx = to[0] - x * tip - P[i], dy = to[1] - y * tip - P[i + 1], dz = to[2] - z * tip - P[i + 2],
+      k = w * min(1, 0.36 / (hypot(dx, dy, dz) || 1))
+    reach(top, P[i] + dx * k, P[i + 1] + dy * k, P[i + 2] + dz * k)
+  }
   const JOBS = {
+    // clip: which move, t: how far into it (seconds), no: which one of many (a new number: it begins anew);
+    // aim(): where the fist or the foot is wanted, on the board, or nothing
+    move(a, j, sex, dt, out) {
+      const m = moveOf(j.clip), { c } = m, f = clamp(j.t * c.fps, 0, c.n - 1), k = (soft(f / (c.n - 1)) * bodies[sex].hip) / bodies[c.sex].hip,
+        // (on the run the legs go on running)
+        run = soft((Math.abs(a.v) - 1.1) / 1.4)
+      sample(c, f, out, sex)
+      out.r[0] -= m.x * k
+      out.r[2] -= m.z * k
+      contact[0] = m.stands[0][Math.round(f)]
+      contact[1] = m.stands[1][Math.round(f)]
+      a.walks = 0
+      if (run > 0 && !j.still) {
+        const [r, l] = contact
+        onFoot(a, sex, dt, E1)
+        if (run < 0.5) (contact[0] = r), (contact[1] = l)
+        // (the chest stays turned as the blow wants it)
+        const q = out.q
+        mul(T4, 0, [-E1.q[0], -E1.q[1], -E1.q[2], E1.q[3]], 0, q, 0)
+        between2(T4, 0, [0, 0, 0, 1], 0, T4, 0, run * 0.5)
+        for (const b of ['spine', 'chest']) mul(q, bone[b] * 4, T4, 0, q, bone[b] * 4)
+        for (const b of WALKS) between2(q, b, q, b, E1.q, b, run)
+        for (let i = 0; i < 3; i++) out.r[i] = mix(out.r[i], E1.r[i], run)
+      }
+      const w = c.hit ? soft((j.t - c.hit + 0.12) / 0.11) * (1 - soft((j.t - c.hit - 0.02) / 0.13)) : 0,
+        // (it does not go after what gives way)
+        at = w > 0 && j.aim && (j.t < c.hit || !j.met ? (j.met = j.aim()) : j.met)
+      j.hands = at && ((_, u, size) => {
+        const { x, y, z } = u.o.position, h = u.h ?? u.o.rotation.y, dx = (at[0] - x) / size, dz = (at[2] - z) / size
+        lead(c.limb, [dx * cos(h) - dz * sin(h), (at[1] - y) / size, dx * sin(h) + dz * cos(h)], w)
+      })
+      return j.clip + (j.no || 0)
+    },
     // f, run: 0 standing … 1 at full speed
     air(a, j, sex, dt, out) {
       through(LEAPS[0], j.f, A1)
@@ -250,9 +366,9 @@ const acts = (() => {
   }
 
   // ---- the feet: where the posture puts them, and where they really go ----
-  // contact: which of them stands. In a stride a foot that stands keeps its place until it is lifted. Whoever stands
-  // still and turns, or has just stopped, puts one foot after the other where it belongs. (What stands is the ball of the
-  // foot: the heel is lifted long before the foot leaves the ground)
+  // modes, one for each: 0 it is in the air; 1 it stands, in the middle of a stride, and keeps its place until it is
+  // lifted; 2 it stands, and when the body has turned or moved on it takes a step of its own, one foot after the other.
+  // (What stands is the ball of the foot: the heel is lifted long before the foot leaves the ground)
   const spots = [new Float32Array(4), new Float32Array(4)] // ahead, up, right, turned
   // (how high ankle and ball are when the foot is flat on the ground)
   const soles = bodies.map((b, sex) => {
@@ -261,7 +377,7 @@ const acts = (() => {
     lay(p, sex)
     return { ankle: P[bone.footR * 3 + 1], toe: P[bone.toesR * 3 + 1] }
   })
-  function plant(u, a, dt, size, still) {
+  function plant(u, a, dt, size, modes) {
     const { x: ox, y: oy, z: oz } = u.o.position,
       h = u.h ?? u.o.rotation.y,
       c = cos(h),
@@ -270,7 +386,10 @@ const acts = (() => {
       const F = a.feet[k], i = bone[foot] * 3, E = spots[k],
         ax = P[ball], ay = P[i + 1], az = P[ball + 2],
         X = ox + size * (c * ax + s * az), Z = oz + size * (c * az - s * ax)
-      let x = X, z = Z, turned = 0, lift = 0
+      const { ankle, toe } = soles[u.sex],
+        still = modes[k] === 2
+      let x = X, z = Z, turned = 0, lift = 0,
+        stands = modes[k] === 1
       if (!a.placed) (F.on = false), (F.step = -1), (F.ox = F.oz = F.oh = F.far = 0)
       if (still) {
         const other = a.feet[1 - k]
@@ -284,8 +403,13 @@ const acts = (() => {
             F.fh = F.h
           }
         } else if (F.step < 0) {
-          // it was in the air
-          if (a.placed) {
+          // it was in the air: down here, or where it belongs
+          if (a.placed && ay < ankle + 0.03 && hypot(F.ox, F.oz) < 0.09 * size) {
+            F.on = true
+            F.x = X + F.ox
+            F.z = Z + F.oz
+            F.h = h + F.oh
+          } else if (a.placed) {
             F.step = 0.25
             F.fx = X + F.ox
             F.fz = Z + F.oz
@@ -313,7 +437,7 @@ const acts = (() => {
         F.far = hypot(F.ox, F.oz) / size
       } else {
         F.step = -1
-        if (contact[k]) {
+        if (stands) {
           if (!F.on) {
             F.on = true
             F.x = X + F.ox
@@ -323,9 +447,9 @@ const acts = (() => {
           x = F.x
           z = F.z
           turned = round(F.h - h)
-          if (hypot(x - X, z - Z) / size > 0.2 + 0.03 * Math.abs(a.v) || Math.abs(turned) > 0.9) contact[k] = false
+          if (hypot(x - X, z - Z) / size > 0.2 + 0.03 * Math.abs(a.v) || Math.abs(turned) > 0.9) stands = false
         }
-        if (!contact[k]) {
+        if (!stands) {
           if (F.on) {
             F.on = false
             F.ox = F.x - X
@@ -346,7 +470,6 @@ const acts = (() => {
         } else (F.ox = x - X), (F.oz = z - Z), (F.oh = turned)
       }
       // (never through the ground, and what stands on it does not hover)
-      const { ankle, toe } = soles[u.sex]
       let high = ay + lift + max(0, ankle * 0.86 - ay, toe - P[ball + 1])
       if (still && F.step < 0) high = min(high, ankle + 0.07)
       // up on the kerb, down in the gutter
@@ -365,20 +488,55 @@ const acts = (() => {
     a.placed = true
   }
 
+  // the figure is turned to the left by `by` without anybody seeing it: what it shows is turned back by as much
+  function rebase(a, by) {
+    const t = [0, -sin(by / 2), 0, cos(by / 2)], c = cos(by), s = sin(by)
+    for (const p of [a.shown, a.last]) {
+      mul(T4, 0, t, 0, p.q, 0)
+      p.q.set(T4)
+      const [x, , z] = p.r
+      p.r[0] = x * c - z * s
+      p.r[2] = z * c + x * s
+    }
+    a.placed = false
+  }
+
+  // ---- a blow meets somebody: it goes (dx, dz) on the board, f: how hard (1: a good punch), high: how high up (metres)
+  function struck(u, dx, dz, f, high) {
+    const a = u.act, J = a.jolt, h = a.at[3],
+      x = dx * cos(h) - dz * sin(h), z = dx * sin(h) + dz * cos(h),
+      add = (o, k) => {
+        // (what hits the front of a head from the side turns it, too)
+        J[o + 3] += z * k * f
+        J[o + 4] -= z * k * f * 0.7
+        J[o + 5] -= x * k * f
+      }
+    if (high > 1.4) add(6, 10.5), add(0, 3.4)
+    else if (high > 1.12) add(0, 6), add(6, -3)
+    // (into the belly: you fold up)
+    else add(0, -5.5), add(6, -2)
+    a.buckle[1] += f * (high > 1.12 ? 2.4 : 4)
+    a.shaken = true
+  }
+
   // ---- once a frame: the posture of somebody with a line of their own ----
-  const want = posture(), pose = posture()
+  const want = posture(), pose = posture(), modes = [2, 2]
   function update(u, now, dt, size) {
     const a = u.act, { sex } = u,
       j = a.job
     let stands = true,
       key
+    modes[0] = modes[1] = 2
     if (j && j.name !== 'feet') {
       key = JOBS[j.name](a, j, sex, dt, want, contact)
       stands = !!j.stands
       if (!stands) a.placed = false
-      a.stood = true
-      a.walks = 0
-    } else key = onFoot(a, sex, dt, want)
+      if (!a.walks) a.stood = true
+      if (j.steps) contact.forEach((c, k) => (modes[k] = a.walks > 0.5 ? (c ? 1 : 0) : c ? 2 : 0))
+    } else {
+      key = onFoot(a, sex, dt, want)
+      if (a.walks >= 0.5) contact.forEach((c, k) => (modes[k] = c ? 1 : 0))
+    }
     if (key !== a.key) {
       if (a.key) swap(a, want, j?.quick || a.quick || 13)
       a.key = key
@@ -391,10 +549,12 @@ const acts = (() => {
     t.q.set(pose.q)
     t.r.set(pose.r)
     a.dt = dt
+    const hides = soft(follow1(a.cover, a.hides, a.hides ? 15 : 6, dt))
+    if (hides > 0.004) over(pose, sample(a.side ? mirror('block') : clips.block, 11, D1, sex), hides)
     // the feet belong to the upright body; then it leans
     if (stands) {
       lay(pose, sex)
-      plant(u, a, dt, size, j ? !j.steps : a.walks < 0.5)
+      plant(u, a, dt, size, modes)
     }
     // leaning: ahead when it goes off, back when it brakes, into the bend
     const lean = follow1(a.tip, a.lean?.[0] || 0, 9, dt), side = follow1(a.roll, a.lean?.[1] || 0, 8, dt)
@@ -406,16 +566,38 @@ const acts = (() => {
       r[1] = y * cos(lean) * cos(side)
       more(pose, 'neck', -side * 0.4, 0, lean * 0.45)
     }
+    // struck: chest and head are thrown about, and come home again on their springs
+    if (a.shaken) {
+      const J = a.jolt
+      let left = Math.abs(a.buckle[0]) + Math.abs(a.buckle[1]) * 0.1
+      for (let i = 0; i < 3; i++)
+        for (const [o, k, c] of SPRINGS) {
+          J[o + 3 + i] += (-k * J[o + i] - c * J[o + 3 + i]) * dt
+          J[o + i] = clamp(J[o + i] + J[o + 3 + i] * dt, -0.95, 0.95)
+          left = max(left, Math.abs(J[o + i]) + Math.abs(J[o + 3 + i]) * 0.1)
+        }
+      more(pose, 'spine', J[0] * 0.45, J[1] * 0.45, J[2] * 0.45)
+      more(pose, 'chest', J[0] * 0.55, J[1] * 0.55, J[2] * 0.55)
+      more(pose, 'neck', J[6] * 0.5, J[7] * 0.5, J[8] * 0.5)
+      more(pose, 'head', J[6] * 0.5, J[7] * 0.5, J[8] * 0.5)
+      follow1(a.buckle, 0, 7, dt)
+      if (left < 3e-3) {
+        a.shaken = false
+        J.fill(0)
+        a.buckle[0] = a.buckle[1] = 0
+      }
+    }
     // knees that give, and a foot that stands lower than you
     const low = stands ? min(0, a.feet[0].g, a.feet[1].g) : 0,
-      sink = follow1(a.sink, low, 14, dt) - 0.2 * a.give
+      give = min(1, a.give + max(0, a.buckle[0])),
+      sink = follow1(a.sink, low, 14, dt) - 0.2 * give
     if (sink < -1e-3) {
       pose.r[1] += sink
-      if (a.give > 0) {
-        pose.r[0] -= 0.05 * a.give
-        more(pose, 'pelvis', 0, 0, -0.32 * a.give)
-        more(pose, 'spine', 0, 0, -0.18 * a.give)
-        more(pose, 'neck', 0, 0, 0.3 * a.give)
+      if (give > 0) {
+        pose.r[0] -= 0.05 * give
+        more(pose, 'pelvis', 0, 0, -0.32 * give)
+        more(pose, 'spine', 0, 0, -0.18 * give)
+        more(pose, 'neck', 0, 0, 0.3 * give)
       }
     }
     // where the eyes go
@@ -435,10 +617,15 @@ const acts = (() => {
           folk.below(bone[foot])
         }
       })
-    if (j?.hands) j.hands(sex)
+    if (j?.hands) j.hands(sex, u, size)
+    a.P0.set(a.P)
+    a.P.set(P)
+    const { x, y, z } = u.o.position
+    a.at = [x, y, z, u.h ?? u.o.rotation.y, size]
     write(live.image.data, a.line * LINE)
     fresh = true
   }
+  const SPRINGS = [[0, 120, 11], [6, 190, 13]]
   let fresh = false
   // (after the last of them: over to the card)
   function send(now) {
@@ -447,5 +634,5 @@ const acts = (() => {
     fresh = false
   }
 
-  return { take, drop, update, send, lined, more, apart, turnMore, swap, follow1, soft, JOBS, LEGS }
+  return { take, drop, update, send, lined, more, apart, turnMore, swap, follow1, soft, struck, mark, moveOf, went, lead, over, rebase, JOBS, LEGS }
 })()
