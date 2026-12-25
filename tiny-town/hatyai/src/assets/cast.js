@@ -211,6 +211,7 @@ const cast = (() => {
     if (wear & WEAR.bag) l.on |= d(18) < 0.4 ? worn('carry') : sex ? worn('bag') : worn('pack', 'strap')
     u.tall = (sex ? 0.955 : 0.94) + 0.11 * d(19) + (sex ? 0 : 0.02 * d(20))
     Object.assign(l, u.as)
+    if (u.as?.tall) u.tall = u.as.tall
     u.look = figures.write(l, u.look)
   }
 
@@ -227,9 +228,32 @@ const cast = (() => {
     last = now
     fine = clamp(tall / 1080, 0.42, 1.25)
     figures.begin()
+    ;[near_, now_] = [now_, near_]
+    now_.length = 0
   }
   const ring = (at, n, t) => at + ((Math.floor(t) % n) + n) % n
-  const out = { a: 0, b: 0, f: 0 }
+  const out = { a: 0, b: 0, f: 0 },
+    turned = new T.Quaternion()
+  // those close by, as they stood in the last picture and as they stand in this one: they step round each other
+  let near_ = [],
+    now_ = []
+  const ROOM = 0.022 // (from shoulder to shoulder)
+  function aside(u, x, z, h) {
+    const c = cos(h), s = sin(h)
+    let want = 0, best = 9
+    for (const q of near_) {
+      if (q[3] === u) continue
+      const dx = q[0] - x, dz = q[1] - z
+      if (Math.abs(dx) > 0.075 || Math.abs(dz) > 0.075) continue
+      const ahead = dx * c - dz * s, off = dx * s + dz * c
+      if (ahead < -0.008 || ahead > 0.07 || Math.abs(off) > ROOM || ahead > best) continue
+      best = ahead
+      // (keep left, as the traffic does)
+      want = (off < -0.003 ? 1 : -1) * min(0.0125, (ROOM - Math.abs(off)) * 0.62)
+    }
+    u.side = (u.side || 0) + clamp((want - (u.side || 0)) * min(1, dt * 5), -0.016 * dt, 0.016 * dt)
+    return u.side
+  }
   // two lines of the picture and what lies between them
   function line(u, sex, size) {
     const p = u.o.position,
@@ -239,7 +263,7 @@ const cast = (() => {
     let v = 0,
       way = 0
     if (seen && dt > 0) {
-      const dx = p.x - u.px, dz = p.z - u.pz, h = u.o.rotation.y
+      const dx = p.x - u.px, dz = p.z - u.pz, h = u.h
       way = hypot(dx, dz) / size
       if (way > 1.2) way = 0
       v = way / dt
@@ -326,11 +350,37 @@ const cast = (() => {
       look(u)
       u.sig = u.paint.r * 7.3 + u.paint.g * 131.7 + u.paint.b * 1777.1 + u.trim * 0.013 + u.wear * 0.137 + (u.seed || 0) * 3.7
     }
-    const o = u.o,
-      size = o.scale.x * 0.384 * u.tall,
-      l = u.line >= 0 ? ((out.a = out.b = LIVE + u.line), (out.f = 0), out) : line(u, u.sex, size)
+    const { o } = u,
+      { rotation: r, position: p } = o,
+      size = o.scale.x * 0.384 * u.tall
+    let q = o.quaternion,
+      { x, z } = p,
+      l = out
+    if (u.act) {
+      acts.update(u, last, dt, size)
+      out.a = out.b = LIVE + u.line
+      out.f = 0
+      now_.push([x, z, 0, u])
+    } else {
+      const own = !u.knock && !r.x && !r.z && Math.floor(u.blow) !== 5
+      if (own && u.seen === frame - 1) {
+        // they turn like people, not like the needle of a compass
+        const d = atan2(sin(r.y - u.h), cos(r.y - u.h))
+        u.h += clamp(d * min(1, dt * 9), -5.5 * dt, 5.5 * dt)
+        if (Math.abs(d) > 0.02) q = turned.set(0, sin(u.h / 2), 0, cos(u.h / 2))
+      } else u.h = r.y
+      l = line(u, u.sex, size)
+      if (away < 2.2 && own) {
+        now_.push([x, z, 0, u])
+        if (u.sit < 0.5) {
+          const off = aside(u, x, z, u.h)
+          x += sin(u.h) * off
+          z += cos(u.h) * off
+        }
+      }
+    }
     let level = u.best ? 0 : away < 0.5 * fine ? 0 : away < 1.8 * fine ? 1 : away < 4.6 * fine ? 2 : 3
-    while (level < 4 && !figures.draw(level, u.sex, o.position.x, o.position.y, o.position.z, size, o.quaternion, l.a, l.b, l.f, u.look)) level++
+    while (level < 4 && !figures.draw(level, u.sex, x, p.y, z, size, q, l.a, l.b, l.f, u.look)) level++
   }
   return { prepare, begin, show, look, gaits: () => gaits, handsAt, sat, both, near, him, grip2, clock: () => [last, dt, frame] }
 })()

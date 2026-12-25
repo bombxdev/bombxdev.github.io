@@ -156,6 +156,7 @@ const dressing = []
           upload(p.data, n * JOINED)
         }
       }
+      acts.send(time)
       figures.end()
     },
   }

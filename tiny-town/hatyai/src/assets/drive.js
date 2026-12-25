@@ -1395,6 +1395,8 @@ scene.add(headLamp, headLamp.target)
   const heroKind = kind('hero', { far: FAR.person, near: hero, most: 1, scale: PS, legs: true, close: 1, away: 1 }),
     me = heroKind.add(0x2f7fb8, 0x2d3646)
   me.visible = false
+  me.best = true // (always drawn as finely as can be)
+  me.as = { sex: 0, tall: 1, shirt: 0x2f7fb8, pattern: 0, long: false, legs: 0x35455f, denim: 1, face: 0, skin: 0xcf976d, hair: 0x15110e, stout: 0, shoes: 0xe6e5e0, on: figures.BODY | figures.worn('upper', 'lower', 'shoes', 'hair2') }
   const WALK = 0.052,
     RUN = 0.155,
     FOOT = 0.011, // how wide you are
@@ -1406,7 +1408,7 @@ scene.add(headLamp, headLamp.target)
   // y: the height of the ground where you are, air: how far above it your feet are, vy: rising or falling; on: the
   // vehicle you stand on, climb: on your way up onto one; push: the speed that something moving has given you
   function newWalker(x, z, y, h) {
-    return { x, z, y, h, v: 0, phase: 0, deck: deckUnder(x, z, y), air: 0, vy: 0, on: null, climb: null, push: [0, 0], ease: 0, dip: 0, touch: null, turn: 0, auto: null, prev: null, blow: null, swim: null, rungs: null, flung: false }
+    return { x, z, y, h, v: 0, acc: 0, spin: 0, phase: 0, deck: deckUnder(x, z, y), air: 0, vy: 0, on: null, climb: null, push: [0, 0], ease: 0, dip: 0, touch: null, turn: 0, auto: null, prev: null, blow: null, swim: null, rungs: null, flung: false }
   }
   const inAir = (p) => p.air > 0 && !p.on
   const wrap = (a) => atan2(sin(a), cos(a))
@@ -1630,18 +1632,31 @@ scene.add(headLamp, headLamp.target)
       }
     }
     const l = hypot(mx, mz)
-    p.turn = 0
+    let d = 0
     if (want && l > 0) {
-      const d = wrap(atan2(-mz, mx) - p.h),
-        rate = (p.v > 0.08 ? 7 : 11) * dt
-      p.turn = clamp(d * 14, -7, 7)
-      p.h += clamp(d * min(1, dt * 14), -rate, rate)
+      d = wrap(atan2(-mz, mx) - p.h)
       // (hardly moves until it faces the way it wants to go)
-      want *= max(0.15, cos(clamp(d, -1.5, 1.5)))
+      want *= max(p.v > WALK * 1.4 ? 0.3 : 0.12, cos(clamp(d, -1.5, 1.5)))
       // through shallow water you wade
       if (p.y < LEVEL && !p.on) want *= 1 - 0.55 * clamp((LEVEL - p.y) / STAND, 0, 1)
     }
-    p.v += clamp(want - p.v, -0.7 * dt, 0.42 * dt)
+    // round it goes like something heavy on a spring: it starts and ends softly, and at a run it takes a bend
+    {
+      const k = p.v > WALK * 1.4 ? 8.5 : 12.5,
+        most = p.v > WALK * 1.4 ? 5.2 : 9.5
+      p.spin = clamp(p.spin + (d * k * k - p.spin * 2 * k) * dt, -most, most)
+      if (!d && Math.abs(p.spin) < 0.02) p.spin = 0
+      p.h += p.spin * dt
+      p.turn = p.spin
+    }
+    // and the speed too: it takes a moment until your legs push, and until they brake
+    {
+      const need = clamp((want - p.v) * 11, want < p.v * 0.5 ? -0.4 : -0.3, 0.27)
+      p.acc += clamp(need - p.acc, -3.4 * dt, 2.6 * dt)
+      if (Math.abs(want - p.v) < 0.0006 && Math.abs(p.acc) < 0.03) (p.v = want), (p.acc = 0)
+      else p.v = max(0, p.v + p.acc * dt)
+      if (!p.v && p.acc < 0) p.acc = 0
+    }
     // in the air: up, and down again
     if (inAir(p)) {
       p.vy -= FALL * dt
@@ -1759,8 +1774,6 @@ scene.add(headLamp, headLamp.target)
       else if (on.unit !== p.on?.b.unit) boardOn(p, on)
     }
     grounded(p)
-    // the length of a stride fits the swing of the legs, so the feet do not slide
-    p.phase += (p.v * dt * 2 * PI) / max(0.016, 0.108 * sin(gait(p.v)))
   }
   // the height of the ground where you are now, and your own above it
   function grounded(p) {
@@ -1925,8 +1938,6 @@ scene.add(headLamp, headLamp.target)
     p.air = 0
     p.y = floorAt(p.x, p.z)
   }
-  // how far the legs swing at a speed
-  const gait = (v) => (v < WALK ? (v / WALK) * 0.48 : 0.48 + ((v - WALK) / (RUN - WALK)) * 0.5)
   // knocked down, by a car or off your motorcycle: up again after a moment
   function tumble(p, vx, vz, hard) {
     const lie = 1.1 + min(1.2, hard * 2)
@@ -1973,10 +1984,20 @@ scene.add(headLamp, headLamp.target)
       up = x * sp + y * cp
     return v3.set(x * cp - y * sp, up * cl - z * sl, up * sl + z * cl).applyEuler(o.rotation).add(o.position)
   }
+  // the ground under one of your feet
+  const underfoot = (x, z) => (p0.on || p0.deck ? p0.y + p0.air : floorAt(x, z, undefined, p0.y + 0.012))
+  let p0 = null
   // t: how far between the last two steps
   function drawMe(p, t, dt) {
     const o = me.o,
-      [x, z, h] = between(p, t)
+      a = acts.take(me),
+      [x, z, h] = between(p, t),
+      metre = MAN
+    p0 = p
+    a.ground = underfoot
+    a.v = p.v / metre
+    a.job = a.look = null
+    a.give = 0
     if (p.swim || p.rungs) {
       const { swim: s } = p,
         // (treading water you stand in it, swimming you lie in it: turned about your chest)
@@ -1984,63 +2005,29 @@ scene.add(headLamp, headLamp.target)
         y = mix(p.was ?? p.y, p.y, t) + CHEST * (s ? 0.975 : 1)
       o.position.set(x - cos(h) * sin(lean) * CHEST, y - cos(lean) * CHEST, z + sin(h) * sin(lean) * CHEST)
       o.rotation.set(0, h, -lean, 'YXZ')
-      me.blow = s ? (s.lie > 0.45 ? 5 : 6) + min(0.999, s.at) : 7 + min(0.999, p.rungs.at || 0)
-      me.swing = me.lift = me.pitch = me.lean = me.sit = 0
+      a.job = s ? { name: 'swim', lie: s.lie, at: s.at, quick: 8 } : { name: 'clip', clip: 'ladder', at: p.rungs.at || 0, quick: 9 }
       return
     }
-    const k = clamp((p.v - WALK) / (RUN - WALK), 0, 1),
-      amp = gait(p.v)
     // (up a step, or down one, in a moment and not at once; your knees give when you land)
     p.ease *= Math.exp(-15 * dt)
-    p.dip = max(0, p.dip - dt * 4.5)
-    const give = p.dip * p.dip * (3 - 2 * p.dip)
+    p.dip = max(0, p.dip - dt * 3.4)
+    a.give = p.dip * p.dip * (3 - 2 * p.dip) * mix(1, 0.4, clamp((p.v - WALK) / (RUN - WALK), 0, 1))
     if (p.on) o.position.copy(aboard(p, t))
     else o.position.set(x, p.air > 0 ? mix(p.was ?? p.y + p.air, p.y + p.air, t) : groundY(x, z, p.y), z)
-    o.position.y += p.ease + Math.abs(cos(p.phase)) * amp * 0.0036 - give * 0.0035
+    o.position.y += p.ease
     o.rotation.set(0, h, 0)
-    me.sit = give * 0.45
     if (p.climb) {
-      // hands on the edge, one knee up after the other
-      const f = min(1, p.climb.t / p.climb.long),
-        rise = clamp((p.climb.edge - p.air - 0.043) / 0.0175, -1, 1),
-        arms = mix(PI / 2 + Math.asin(rise), 0.2, clamp((f - 0.72) / 0.28, 0, 1)),
-        knee = sin(PI * clamp((f - 0.12) / 0.8, 0, 1))
-      me.blow = 4 + clamp(arms / PI, 0, 0.99)
-      me.swing = 0.95 * knee
-      me.lift = 1.25 * knee
-      me.pitch += (-0.3 * knee - me.pitch) * min(1, dt * 12)
-      me.lean *= 1 - min(1, dt * 8)
+      const { t: at, long, edge, r0, r } = p.climb,
+        f = min(1, at / long)
+      a.job = { name: 'climb', f, ahead: (r0 - r * ease3(clamp((f - 0.36) / 0.64, 0, 1))) / metre, high: (edge - p.air) / metre, quick: 11 }
       return
     }
-    if (fishing) {
-      // (the pole and what it does to your arms: below, when the pole has moved)
-      const pull = fishing.phase === 'fight' ? min(1, fishing.tension) : 0
-      me.swing += ((fishing.phase === 'fight' ? 0.24 : 0.07) - me.swing) * min(1, dt * 6)
-      me.lift *= 1 - min(1, dt * 8)
-      me.pitch += (0.03 + 0.15 * pull - me.pitch) * min(1, dt * 6)
-      me.lean += (-0.1 * fishing.q * pull - me.lean) * min(1, dt * 6)
-      me.sit += 0.12 * pull
-      return
-    }
-    if (p.blow?.name === 'stamp') {
-      // the knee comes up, and the foot down on the metal
-      const f = p.blow.t / p.blow.hit,
-        knee = f < 0.68 ? ease3(f / 0.68) : max(0, 1 - (f - 0.68) / 0.32)
-      me.swing = 0.62 * knee
-      me.lift = 1.25 * knee
-    } else if (inAir(p) && !p.blow) {
-      me.swing += (0.55 - me.swing) * min(1, dt * 14)
-      me.lift += (0.8 - me.lift) * min(1, dt * 14)
-    } else {
-      // standing: a slow breath
-      me.swing = sin(p.phase) * amp + (p.v < 0.004 ? sin(time * 1.4) * 0.025 : 0)
-      me.lift = cos(p.phase) * amp
-    }
-    // (into a punch you lean forward, from a kick back)
-    const blow = p.blow
-    me.blow = blow?.pose ? blow.pose + min(0.999, blow.t / blow.long) : 0
-    me.pitch += ((blow?.pose ? (blow.t > blow.long * 0.7 ? 0 : blow.name === 'kick' ? 0.13 : -0.13) : -0.03 * (p.v / WALK > 0.3) - 0.17 * k) - me.pitch) * min(1, dt * (blow ? 16 : 8))
-    me.lean += (clamp(-p.turn * p.v * 0.28, -0.16, 0.16) - me.lean) * min(1, dt * 7)
+    if (inAir(p) && (p.vy > 0.02 || p.air > 0.007 || a.key === 'air')) a.job = { name: 'air', f: clamp(0.5 - p.vy / (2 * LEAP), 0, 1), run: clamp((p.v - WALK * 0.3) / (RUN * 0.5), 0, 1), quick: 16 }
+    // into the bend, forward when you set off, back when you stop
+    a.lean = [clamp(p.acc * 0.42, -0.17, 0.12), clamp(-p.spin * p.v * 0.42, -0.26, 0.26)]
+    // your eyes go where the camera looks, as far as a neck turns
+    const yaw = wrap(drive.camYaw + look.yaw - h)
+    a.look = p.auto || Math.abs(yaw) > 2.1 ? null : [yaw * (p.v > 0.01 ? 0.75 : 0.85), clamp(-look.pitch * 0.6, -0.35, 0.3)]
   }
   // ---- fists and feet: E / ต่อย, Q / เตะ. Whoever stands in front of you staggers, and falls at the third punch or the
   // first kick; metal gets a dent, a motorcycle goes over ----
@@ -3436,8 +3423,8 @@ scene.add(headLamp, headLamp.target)
         ph = me.o.rotation.y
       } else ph = w.h
       ;({ x: px, y: py, z: pz } = me.o.position)
-      // footsteps
-      const beat = Math.floor(w.phase / PI)
+      // footsteps, when a foot comes down (acts.js)
+      const beat = me.act ? Math.floor(me.act.phase * 2 + 0.94) : 0
       if (beat !== d.beat && w.v > 0.02 && !inAir(w)) {
         if (w.y < LEVEL && !w.on) {
           // through the water
@@ -3534,10 +3521,18 @@ scene.add(headLamp, headLamp.target)
     // how far back and how high: a lorry needs more room than a motorcycle. On foot just over the shoulder
     const size = spec.long / sedans.long,
       [b0, u0] = CAMS[camMode]
+    // (on foot the camera is not nailed to you: it comes after you softly, and you run a little ahead of it)
+    if (foot) {
+      const c = (d.trail ||= { x: [px, 0], z: [pz, 0] })
+      if (hypot(c.x[0] - px, c.z[0] - pz) > 0.12) (c.x = [px, 0]), (c.z = [pz, 0])
+      acts.follow1(c.x, px, 24, frameDt)
+      acts.follow1(c.z, pz, 24, frameDt)
+    } else d.trail = null
+    const [ex, ez] = foot ? [d.trail.x[0], d.trail.z[0]] : [px, pz]
     let back0 = foot ? [0.078, 0.104, 0.16][camMode] : b0 * (0.45 + 0.55 * size) * (1 + speed * 0.12),
       up0 = foot ? [0.02, 0.028, 0.05][camMode] : u0 + (spec.high - 1.47) * LEN * 0.8 + (spec.boat ? 0.036 : 0),
-      pivotX = px + (foot ? dz * -0.0085 : 0),
-      pivotZ = pz + (foot ? dx * 0.0085 : 0),
+      pivotX = ex + (foot ? dz * -0.0085 : 0),
+      pivotZ = ez + (foot ? dx * 0.0085 : 0),
       pivotY = py + (foot ? 0.043 : 0.0225 + spec.high * LEN * 0.425)
     const swims = foot && !!d.walker.swim
     if (swims) {
