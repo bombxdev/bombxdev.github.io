@@ -1380,7 +1380,11 @@ main {
   display: none;
 }
 #drivehud.fishing .tip {
-  top: 232px;
+  top: 86px;
+}
+#drivehud[data-fish='wait'] .tip,
+#drivehud[data-fish='fight'] .tip {
+  top: 238px;
 }
 #fishing button {
   pointer-events: auto;
@@ -1422,7 +1426,7 @@ main {
 }
 #fishing .say {
   left: 50%;
-  top: 188px;
+  top: 30px;
   max-width: min(560px, 90vw);
   width: max-content;
   padding: 7px 15px;
@@ -1432,6 +1436,11 @@ main {
   font-size: 15px;
   text-align: center;
   transform: translateX(-50%);
+}
+/* (below the glass with the float, or the bar) */
+#fishing[data-phase='wait'] .say,
+#fishing[data-phase='fight'] .say {
+  top: 188px;
 }
 /* how tight the line is, and what the fish has left */
 #fishing .pull {
@@ -2022,15 +2031,11 @@ main {
   #drivehud .fish svg {
     margin: 0;
   }
-  #drivehud.fishing .tip {
-    top: 236px;
-  }
   #fishing .bob {
     width: 132px;
     height: 132px;
   }
   #fishing .say {
-    top: 162px;
     font-size: 14px;
   }
   /* one large button: it throws, strikes and lifts */
@@ -2074,10 +2079,18 @@ main {
     top: 146px;
   }
   #fishing .say {
+    top: 142px;
+  }
+  #fishing[data-phase='wait'] .say,
+  #fishing[data-phase='fight'] .say {
     top: 270px;
   }
   #drivehud.fishing .tip {
-    top: 318px;
+    top: 200px;
+  }
+  #drivehud[data-fish='wait'] .tip,
+  #drivehud[data-fish='fight'] .tip {
+    top: 334px;
   }
   #fishing .kit {
     left: 10px;
@@ -2146,9 +2159,18 @@ main {
     width: min(340px, 42vw);
   }
   #fishing .say {
+    top: 14px;
+    max-width: 44vw;
+  }
+  #fishing[data-phase='wait'] .say,
+  #fishing[data-phase='fight'] .say {
     top: 132px;
   }
   #drivehud.fishing .tip {
+    top: 72px;
+  }
+  #drivehud[data-fish='wait'] .tip,
+  #drivehud[data-fish='fight'] .tip {
     top: 180px;
   }
   #fishing .kit {

@@ -308,7 +308,7 @@ function goFishing(seat, face) {
   }
   seat.hud.classList.add('fishing')
   fishEl.root.classList.add('show')
-  fishEl.root.dataset.phase = 'ready'
+  fishEl.root.dataset.phase = seat.hud.dataset.fish = 'ready'
   writeKit()
   hint()
 }
@@ -318,12 +318,13 @@ function packUp() {
   fishing = null
   tackle.group.visible = false
   seat.hud.classList.remove('fishing')
+  delete seat.hud.dataset.fish
   for (const el of [fishEl.root, fishEl.card, fishEl.book, fishEl.bob, fishEl.pull]) el.classList.remove('show')
   fishEl.big.classList.remove('on')
 }
 function phase(name) {
   const f = fishing
-  f.phase = fishEl.root.dataset.phase = name
+  f.phase = fishEl.root.dataset.phase = f.seat.hud.dataset.fish = name
   f.t = 0
   hint()
 }
@@ -716,9 +717,7 @@ function strikeNow(f) {
   seat.puff('highpass', 2400, 0.05, 0.2, 0.03)
   phase('lift')
   f.from = new T.Vector3(fl.x, LEVEL + fl.y, fl.z)
-  const book = f.kept
   hint(!v ? (f.empty ? 'เหยื่อหมดเกลี้ยง! เกี่ยวตัวใหม่แล้ว' : f.waited > 3 ? 'ยังไม่มีปลากิน' : '') : v.i < v.plan.length - 1 && step[2] < 0.5 ? 'เร็วไปนิด ปลายังแค่ตอด' : 'หลุด! เบ็ดไม่ติดปาก')
-  f.kept = book
 }
 function hooked(f, v) {
   const { fl, seat } = f,
@@ -964,14 +963,14 @@ function drawTackle(f, dt, foot, h, pixel) {
       const g = to01((f.tip.y - LEVEL) / max(0.001, f.tip.y - mouth.y))
       pb.lerpVectors(f.tip, mouth, g)
       layLine(f.tip, pa.copy(pb), loose, eye, pixel)
-      if (Math.random() < 0.2 && f.tension > 0.3) ring(pa.x, pa.z, 0.004, 0.5, 0.3)
+      if (Math.random() < 12 * dt && f.tension > 0.3) ring(pa.x, pa.z, 0.004, 0.5, 0.3)
     } else layLine(f.tip, mouth, loose, eye, pixel)
     hang(mouth, 0.8)
     bait.visible = false
     // near the surface its back shows
     mesh.visible = q.y > -0.03
     if (mesh.visible) {
-      q.beat += 0.3 + hypot(q.vx, q.vz) * 5
+      q.beat += (18 + hypot(q.vx, q.vz) * 300) * dt
       const v = hypot(q.vx, q.vz) > 0.004 ? atan2(-q.vz, q.vx) : q.go,
         air = q.jump ? 1 : 0
       lieAt(q, mouth, -cos(v), air ? cos((PI * q.jump.t) / q.jump.long) * -0.9 : -0.12, sin(v), 0.9, q.beat * (air ? 2.4 : 1), air ? 0.9 : 0)
@@ -988,7 +987,7 @@ function drawTackle(f, dt, foot, h, pixel) {
     } else end.copy(to)
     const calm = f.phase === 'land' ? 1 : 0.18 + 0.82 * Math.exp(-0.9 * f.t) + (sin(time * 1.1) > 0.82 ? 0.5 : 0),
       swing_ = f.phase === 'land' ? 0.35 * sin(f.t * 5) * (1 - g * 0.6) : 0.1 * Math.exp(-0.8 * f.t) * sin(f.t * 5)
-    q.beat += (0.18 + 0.3 * calm) * 0.9
+    q.beat += (9.7 + 16.2 * calm) * dt
     lieAt(q, end, swing_ * cos(h), -1, -swing_ * sin(h), q.s.junk ? 0 : 0.9 * calm, q.beat * 1.6, 0, h)
     if (f.phase === 'show') {
       // the line from the tip to the hand, and from there to the mouth
