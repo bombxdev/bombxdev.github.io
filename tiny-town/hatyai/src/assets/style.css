@@ -1361,13 +1361,329 @@ main {
     100% { opacity: 0; }
   }
 }
+/* ---- fishing (fishing.js) ---- */
+#fishing {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  color: #fff;
+  pointer-events: none;
+  display: none;
+  font: 600 14px/1.4 system-ui, sans-serif;
+}
+#fishing.show {
+  display: block;
+}
+#drivehud.fishing .speed,
+#drivehud.fishing .next,
+#drivehud.fishing .acts {
+  display: none;
+}
+#drivehud.fishing .tip {
+  top: 86px;
+}
+#drivehud[data-fish='wait'] .tip,
+#drivehud[data-fish='fight'] .tip {
+  top: 238px;
+}
+#fishing button {
+  pointer-events: auto;
+}
+/* the float, seen close up */
+#fishing .bob,
+#fishing .pull,
+#fishing .say,
+#fishing .card,
+#fishing .book {
+  position: absolute;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.22s, visibility 0.22s, transform 0.22s;
+}
+#fishing .show {
+  opacity: 1;
+  visibility: visible;
+}
+#fishing .bob {
+  left: 50%;
+  top: 18px;
+  width: 158px;
+  height: 158px;
+  border: 3px solid #f4eedd;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 8px 24px #0007;
+  transform: translateX(-50%) scale(0.86);
+}
+#fishing .bob.show {
+  transform: translateX(-50%);
+}
+#fishing canvas {
+  position: static;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#fishing .say {
+  left: 50%;
+  top: 30px;
+  max-width: min(560px, 90vw);
+  width: max-content;
+  padding: 7px 15px;
+  border-radius: 12px;
+  background: #101713cc;
+  font-weight: 700;
+  font-size: 15px;
+  text-align: center;
+  transform: translateX(-50%);
+}
+/* (below the glass with the float, or the bar) */
+#fishing[data-phase='wait'] .say,
+#fishing[data-phase='fight'] .say {
+  top: 188px;
+}
+/* how tight the line is, and what the fish has left */
+#fishing .pull {
+  left: 50%;
+  top: 92px;
+  width: min(400px, 78vw);
+  padding: 11px 14px 10px;
+  border-radius: 15px;
+  background: #101713cc;
+  transform: translateX(-50%);
+}
+#fishing .bar {
+  position: relative;
+  height: 15px;
+  container-type: inline-size;
+}
+#fishing .bar i {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #6d8b97 0 5%, #3fa55d 12% 58%, #e8c33d 72%, #d8412a 84% 100%);
+}
+#fishing .bar b {
+  position: absolute;
+  left: -3px;
+  top: -5px;
+  width: 6px;
+  height: 25px;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 0 0 2px #101713, 0 2px 8px #000a;
+  will-change: transform;
+}
+#fishing .words {
+  display: flex;
+  justify-content: space-between;
+  margin: 5px 1px 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffffffcc;
+}
+#fishing .pull.red .words span:last-child {
+  color: #ff8a74;
+}
+#fishing .pull.red {
+  background: #571a10e0;
+}
+#fishing .wind {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 7px;
+  font-size: 12px;
+  font-weight: 700;
+}
+#fishing .wind i {
+  flex: 1;
+  height: 6px;
+  border-radius: 4px;
+  background: #ffffff2e;
+  overflow: hidden;
+}
+#fishing .wind i b {
+  display: block;
+  height: 100%;
+  background: #8fd0e6;
+  transform-origin: left;
+}
+/* the bait, how deep it hangs, the book */
+#fishing .kit {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  display: flex;
+  gap: 8px;
+  transform: translateX(-50%);
+  transition: opacity 0.2s, visibility 0.2s;
+}
+#fishing[data-phase='fight'] .kit,
+#fishing[data-phase='land'] .kit,
+#fishing[data-phase='show'] .kit {
+  opacity: 0;
+  visibility: hidden;
+}
+#fishing .kit button {
+  min-width: 98px;
+  height: auto;
+  padding: 7px 13px 8px;
+  border: 0;
+  border-radius: 13px;
+  background: #101713cc;
+  color: #fff;
+  text-align: center;
+  cursor: pointer;
+}
+#fishing .kit button:hover {
+  background: #1d2a24e6;
+}
+#fishing .kit small {
+  display: block;
+  color: #ffffffb8;
+  font: 600 11.5px/1.35 system-ui, sans-serif;
+  letter-spacing: 0;
+}
+#fishing .kit b {
+  font: 800 15px/1.3 system-ui, sans-serif;
+  white-space: nowrap;
+}
+#fishing .big {
+  display: none;
+}
+/* what you have caught */
+#fishing .card {
+  right: max(26px, 7vw);
+  top: 50%;
+  width: min(380px, 92vw);
+  padding: 14px 18px 18px;
+  border-radius: 20px;
+  background: #101713f2;
+  box-shadow: 0 14px 44px #0008;
+  text-align: center;
+  transform: translateY(-50%) scale(0.94);
+}
+#fishing .card.show {
+  transform: translateY(-50%);
+}
+#fishing .card canvas {
+  height: auto;
+}
+#fishing .card em {
+  display: block;
+  min-height: 21px;
+  color: #ffd34d;
+  font: 800 15px/1.4 system-ui, sans-serif;
+}
+#fishing h2 {
+  margin: 0;
+  color: #fff;
+  font: 800 29px/1.3 "Sarabun", "Leelawadee UI", "Thonburi", system-ui, sans-serif;
+}
+#fishing .card p {
+  margin: 3px 0 0;
+}
+#fishing .card .size {
+  font-size: 15.5px;
+  font-weight: 700;
+}
+#fishing .card .note {
+  color: #ffffffc4;
+  text-wrap: balance;
+}
+#fishing .go {
+  display: flex;
+  gap: 8px;
+  margin-top: 13px;
+}
+#fishing .go button {
+  flex: 1;
+  height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 12px;
+  background: #ffffff24;
+  color: #fff;
+  font: 800 14.5px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+#fishing .go button:first-child {
+  background: #ffd34d;
+  color: #1a1d18;
+}
+#fishing .go button[hidden] {
+  display: none;
+}
+#fishing .book {
+  left: 50%;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  width: min(900px, 94vw);
+  max-height: min(760px, 90vh);
+  border-radius: 20px;
+  background: #101713f7;
+  box-shadow: 0 14px 54px #000a;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}
+#fishing .book header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 16px 9px 22px;
+}
+#fishing .book header button {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: #ffffff1f;
+  color: #fff;
+  font-size: 18px;
+  cursor: pointer;
+}
+#fishing .list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(186px, 1fr));
+  gap: 9px;
+  padding: 4px 16px 18px;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+#fishing .list div {
+  display: flex;
+  flex-direction: column;
+  padding: 9px 10px 10px;
+  border-radius: 14px;
+  background: #ffffff0f;
+  text-align: center;
+}
+#fishing .list .got {
+  background: #3b5a4b;
+}
+#fishing .list canvas {
+  height: auto;
+}
+#fishing .list b {
+  font: 800 15px/1.4 system-ui, sans-serif;
+}
+#fishing .list small {
+  color: #ffffffbf;
+  font: 600 12.5px/1.4 system-ui, sans-serif;
+  letter-spacing: 0;
+}
 /* the phone's controls (drive.js): a lever on the left, pedals or fists on the right */
 #drivehud .stick,
 #drivehud .acts {
   display: none;
 }
+#drivehud.boat .acts .car [data-k='hand'],
 #drivehud:not(.foot) .acts .foot,
-#drivehud.foot .acts .car {
+#drivehud.foot .acts .car,
+#drivehud .acts .fish {
   display: none;
 }
 #drivehud.foot .speed .rpm {
@@ -1684,6 +2000,10 @@ main {
     left: 59px;
     bottom: 0;
   }
+  /* (in the water there is nothing to strike, and nothing to leap from) */
+  #drivehud.swims .blows button:not(.get) {
+    visibility: hidden;
+  }
   #drivehud .blows .get span {
     display: block;
   }
@@ -1695,9 +2015,123 @@ main {
     background-color: #14685fe6;
     border-color: #ffffffb0;
   }
+  /* at the water: over them */
+  #drivehud.foot .acts .fish.show {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 12px;
+  }
+  #drivehud .fish button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 46px;
+    padding: 0 17px 0 12px;
+    border-radius: 23px;
+    background: #14685fe6;
+    border-color: #ffffffb0;
+    font-size: 15px;
+  }
+  #drivehud .fish svg {
+    margin: 0;
+  }
+  #fishing .bob {
+    width: 132px;
+    height: 132px;
+  }
+  #fishing .say {
+    font-size: 14px;
+  }
+  /* one large button: it throws, strikes and lifts */
+  #fishing .big {
+    display: block;
+    position: absolute;
+    right: calc(20px + env(safe-area-inset-right));
+    bottom: calc(34px + env(safe-area-inset-bottom));
+    width: 122px;
+    height: 122px;
+    padding: 0;
+    border: 3px solid #ffffff8c;
+    border-radius: 50%;
+    background: #14685fe6;
+    color: #fff;
+    font: 800 20px/1 system-ui, sans-serif;
+    box-shadow: 0 6px 20px #0006;
+    touch-action: none;
+    transition: transform 0.06s;
+  }
+  #fishing .big[data-phase='wait'] {
+    background: #b3541ee6;
+  }
+  #fishing .big[data-phase='load'],
+  #fishing .big[data-phase='fight'] {
+    background: #a8321fe6;
+  }
+  #fishing .big.on {
+    transform: scale(0.93);
+    filter: brightness(1.25);
+  }
 }
 /* upright there is no room between the radar and the buttons: below them */
 @media (pointer: coarse) and (orientation: portrait) {
+  #fishing .bob {
+    top: 136px;
+    width: 124px;
+    height: 124px;
+  }
+  #fishing .pull {
+    top: 146px;
+  }
+  #fishing .say {
+    top: 142px;
+  }
+  #fishing[data-phase='wait'] .say,
+  #fishing[data-phase='fight'] .say {
+    top: 270px;
+  }
+  #drivehud.fishing .tip {
+    top: 200px;
+  }
+  #drivehud[data-fish='wait'] .tip,
+  #drivehud[data-fish='fight'] .tip {
+    top: 334px;
+  }
+  #fishing .kit {
+    left: 10px;
+    right: 10px;
+    bottom: calc(182px + env(safe-area-inset-bottom));
+    justify-content: center;
+    gap: 6px;
+    transform: none;
+  }
+  #fishing .kit button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 7px 4px 8px;
+  }
+  #fishing .kit b {
+    font-size: 13.5px;
+  }
+  #fishing .card {
+    left: 10px;
+    right: 10px;
+    top: auto;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    width: auto;
+    padding: 8px 14px 14px;
+    transform: translateY(20px);
+  }
+  #fishing .card.show {
+    transform: none;
+  }
+  #fishing .card canvas {
+    width: 74%;
+    margin: 0 auto;
+  }
+  #fishing .list {
+    grid-template-columns: 1fr 1fr;
+    padding: 4px 10px 12px;
+  }
   #race .stand {
     top: 138px;
     left: 12px;
@@ -1719,6 +2153,67 @@ main {
   }
 }
 @media (pointer: coarse) and (orientation: landscape) {
+  #fishing .bob {
+    top: 12px;
+    width: 112px;
+    height: 112px;
+  }
+  /* (between the radar and the buttons at the top) */
+  #fishing .bob,
+  #fishing .pull,
+  #fishing .say {
+    left: calc(50% - 74px);
+  }
+  #fishing .pull {
+    top: 12px;
+    width: min(330px, 38vw);
+  }
+  #fishing .say {
+    top: 14px;
+    max-width: 46vw;
+  }
+  #fishing[data-phase='wait'] .say,
+  #fishing[data-phase='fight'] .say {
+    top: 132px;
+  }
+  #drivehud.fishing .tip {
+    top: 72px;
+  }
+  #drivehud[data-fish='wait'] .tip,
+  #drivehud[data-fish='fight'] .tip {
+    top: 180px;
+  }
+  #fishing .kit {
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    gap: 6px;
+  }
+  #fishing .kit button {
+    min-width: 0;
+    padding: 5px 11px 6px;
+  }
+  #fishing .kit b {
+    font-size: 13px;
+  }
+  #fishing .big {
+    width: 108px;
+    height: 108px;
+    bottom: calc(20px + env(safe-area-inset-bottom));
+  }
+  #fishing .card {
+    right: calc(20px + env(safe-area-inset-right));
+    width: min(320px, 44vw);
+    padding: 8px 14px 12px;
+  }
+  #fishing .card canvas {
+    width: 70%;
+    margin: 0 auto;
+  }
+  #fishing h2 {
+    font-size: 23px;
+  }
+  #fishing .go {
+    margin-top: 8px;
+  }
   #drivehud .stick {
     height: 68vh;
   }

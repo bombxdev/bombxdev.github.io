@@ -366,15 +366,11 @@ dressing.push(() => {
           continue
         }
         if (off < half) [x, z] = river.at(n, side * (off + 0.008))
-        const y = floorAt(x, z)
-        frame(x, z, a, y)(0, TALL / 2, 0, 0.0042, TALL, 0.0042, GREY)
-        if (last && Math.abs(last.off - off) < 0.05 && Math.abs(last.y - y) < 0.02) {
-          const l = hypot(x - last.x, z - last.z),
-            b = frame((x + last.x) / 2, (z + last.z) / 2, atan2(last.z - z, x - last.x), (y + last.y) / 2)
-          b(0, TALL - 0.002, 0, l, 0.0034, 0.0034, GREY)
-          b(0, TALL * 0.52, 0, l, 0.0024, 0.0024, GREY)
-        }
-        last = { x, z, y, off }
+        const y = max(0, floorAt(x, z))
+        // (the bars run on from the last post to this one)
+        if (last && Math.abs(last.off - off) < 0.05) fences.at(-1).q = [x, y, z]
+        fences.push({ p: [x, y, z], q: null, tall: TALL, thick: 0.0042, color: GREY })
+        last = { off }
       }
     }
   })

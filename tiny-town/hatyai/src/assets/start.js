@@ -1,9 +1,9 @@
 // ---- where to start driving: a map of the town to tap on, the places everybody knows, and what to drive ----
 // openStart(seat) shows it. seat: how drive.js uses it: { at: the point you look at, or null; ride: what you drove last;
 // near(x, z): the lane next to a point, as { x, z, h, y, ri }; go(place, ride); shut(): it is closed again }
-const RIDES = [['sedan', 'เก๋ง'], ['pickup', 'กระบะ'], ['bike', 'มอเตอร์ไซค์'], ['tuktuk', 'ตุ๊กตุ๊ก'], ['songthaew', 'สองแถว']],
+const RIDES = [['sedan', 'เก๋ง'], ['pickup', 'กระบะ'], ['bike', 'มอเตอร์ไซค์'], ['tuktuk', 'ตุ๊กตุ๊ก'], ['songthaew', 'สองแถว'], ['longtail', 'เรือหางยาว']],
   MAPINK = {
-    beyond: '#e6ddc5', land: '#f5f0de', park: '#d9e6bf', house: '#e3dbc6', water: '#a5d1e6', bank: '#79b3cf', rail: '#8d8778',
+    beyond: '#e6ddc5', land: '#f5f0de', park: '#d9e6bf', house: '#e3dbc6', water: '#a5d1e6', bank: '#79b3cf', sail: '#4aa7d2', pier: '#0f5f86', rail: '#8d8778',
     minor: ['#cfc5aa', '#ffffff'], mid: ['#bfb28e', '#ffffff'], major: ['#cf9a35', '#ffe092'], text: '#193c39', street: '#6b5f45', canal: '#1f6f93',
   }
 let startEl = null, // the panel, made when it is first asked for,
@@ -107,7 +107,13 @@ function makeStartMap(el) {
     trace(p, r)
     return [p, riverW(i)[0]]
   })
-  for (const { points } of pools) fill(whole.pools, points)
+  for (const { points, holes } of pools) for (const ring of [points, ...(holes || [])]) fill(whole.pools, ring)
+  // (where a boat can go)
+  whole.sail = courses.map((c) => {
+    const p = new Path2D()
+    for (let n = 0; n <= c.L; n += 0.4) p[n ? 'lineTo' : 'moveTo'](...c.river.at(c.from + n).slice(0, 2))
+    return [p, c.wide * 0.8]
+  })
   for (const { points } of town.grounds || []) fill(whole.parks, points)
   for (const r of rails) trace(whole.rails, r)
   // the hills: greener and shaded as they rise
@@ -243,7 +249,14 @@ function makeStartMap(el) {
       if (bank) {
         g.lineWidth = 1.6 * px
         g.stroke(whole.pools)
-      } else g.fill(whole.pools)
+      } else g.fill(whole.pools, 'evenodd')
+    }
+    if (startSeat?.ride === 'longtail') {
+      g.strokeStyle = MAPINK.sail
+      for (const [p, wide] of whole.sail) {
+        g.lineWidth = max(wide, 3.4 * px)
+        g.stroke(p)
+      }
     }
     // the streets: first the edge, then the surface, the small ones first
     if (seen.length)
@@ -458,8 +471,15 @@ function makeStart() {
   })
 }
 function pickRide(ride) {
+  const was = startSeat.ride
   startSeat.ride = ride
   for (const b of startEl.querySelectorAll('[data-ride]')) b.setAttribute('aria-checked', String(b.dataset.ride === ride))
+  // from the street into the water, or the other way round: the nearest place there
+  if (chosen && (was === 'longtail') !== (ride === 'longtail')) {
+    const { spot } = chosen
+    spot && !spot.here ? chooseSpot(spot) : pickStreet(chosen.x, chosen.z, spot)
+  }
+  inStart('header small').textContent = ride === 'longtail' ? 'แตะที่คลองเส้นไหนก็ได้ (สีฟ้าเข้มคือที่เรือไปถึง)' : 'แตะตรงไหนบนแผนที่ก็ได้ หรือเลือกสถานที่'
 }
 function chooseSpot(s, glide = true) {
   if (s.here) {
@@ -467,7 +487,7 @@ function chooseSpot(s, glide = true) {
     startMap.glide(chosen.x, chosen.z, max(startMap.k, 26))
     return
   }
-  const p = approach(s.x, s.z, s.from)
+  const p = startSeat.ride === 'longtail' ? startSeat.near(s.x, s.z) : approach(s.x, s.z, s.from)
   p ? settleOn(p, s) : pickStreet(s.x, s.z, s)
   if (glide) startMap.glide((s.x + chosen.x) / 2, (s.z + chosen.z) / 2, 42)
 }
@@ -486,9 +506,10 @@ function settleOn(p, spot) {
   if (u > startMap.w / 2 - 26 || v > startMap.h / 2 - 52) startMap.glide(p.x, p.z)
   for (const s of [startMap.here, ...startMap.spots]) s.b.setAttribute('aria-pressed', String(s === spot))
   // said in words: the street, and what is near it
-  const street = town.roadNames?.[p.ri] || '',
+  const river = p.river === undefined ? '' : town.riverNames?.[p.river] || 'ในคลอง',
+    street = river || town.roadNames?.[p.ri] || '',
     [name, near] = inStart('.off p').children
-  let by = spot && !spot.here ? spot.name : '',
+  let by = spot && !spot.here && !(river && hypot(spot.x - p.x, spot.z - p.z) > 5) ? spot.name : '',
     far = 7
   if (!by)
     for (const l of [...startMap.spots, ...(town.places || []).map((o) => ({ name: o.name, x: o.at[0], z: o.at[1] }))]) {

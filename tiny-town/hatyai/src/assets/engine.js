@@ -29,6 +29,8 @@ const ENGINES = {
   bike: { cyl: 1, hum: 4, idle: 1150, top: 6200, width: 0.16, rough: 0.16, deep: 0.18, body: [[140, 2, 0.8], [290, 2.5, 0.9]], dark: [480, 1050], breath: [0.09, 560], loud: 0.14 },
   // the same, older and slower, with a cart at its side
   saleng: { cyl: 1, hum: 4, idle: 1050, top: 5000, width: 0.18, rough: 0.24, deep: 0.22, body: [[130, 2, 0.8], [260, 2.5, 0.9]], dark: [460, 940], breath: [0.09, 520], rattle: 0.006, loud: 0.15 },
+  // the engine of an old car on the stern of a boat, with a short pipe and hardly a silencer: it chugs
+  longtail: { cyl: 4, hum: 4, idle: 780, top: 3500, width: 0.3, rough: 0.24, deep: 0.26, body: [[120, 2, 0.8], [260, 2.5, 0.9]], dark: [440, 900], breath: [0.09, 480], loud: 0.19 },
 }
 // the loops of a kind: [the puffs, the hum, the air that goes with them], at `ref` revs per minute
 const engineLoops = new Map()
@@ -247,6 +249,10 @@ const HORNS = {
   bike: { tones: [[466, 0.8], [932, 0.5]], ring: [2100, 9], cut: 3600, rise: 0.006, fall: 0.02, loud: 0.09 },
   // a rubber ball with a reed in it
   saleng: { tones: [[277, 1]], ring: [1150, 11], cut: 2400, rise: 0.012, fall: 0.05, bend: [1.16, 0.88], long: 0.3, loud: 0.11 },
+  // a small air horn, as every ferry has one
+  longtail: { tones: [[370, 1], [373, 0.8]], ring: [900, 6], cut: 2100, rise: 0.04, fall: 0.08, bend: [0.95, 1], hiss: 0.03, loud: 0.11 },
+  // no horn: a shout would do; a small bell
+  sampan: { tones: [[1320, 0.6], [1984, 0.3]], ring: [2600, 5], cut: 5200, rise: 0.003, fall: 0.12, long: 0.12, loud: 0.05 },
 }
 // a horn that sounds from now until stop(); shift: one is never quite like the next
 function hornVoice(ctx, out, name, loud = 1, shift = 1) {

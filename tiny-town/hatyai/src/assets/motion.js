@@ -805,6 +805,7 @@ if (REAL)
     if (ln.thin) for (const m of ln.mates) m.edge = ln
   }
 }
+// (a plan at true scale has boats of its own: boats.js)
 const boats = kind('boat', {
   most: 80,
   close: 0,
@@ -821,14 +822,14 @@ const boats = kind('boat', {
       [-1.29, 0.019, -0.37, 0.97, 0.018, 0.066, 0xacebe1],
     ], [3]),
 })
-for (const [ri, river] of rivers.entries()) {
+for (const [ri, river] of REAL ? [] : rivers.entries()) {
   if (S >= 1 ? ri >= 4 || river.length < 5 : river.length < 20) continue
   const w = riverW(ri)[2]
   for (const side of [-1, 1])
     for (let k = 0; k < (S < 1 ? max(1, Math.floor(river.length / 60)) : 1); k++) {
       const boat = boats.add(side === 1 ? gold : 0xd44b32)
       if (!boat) continue
-      if (S < 1) boat.o.scale.setScalar(REAL ? clamp(w * 0.2, 0.08, 0.14) : clamp(w * 0.42, 0.4, 0.75))
+      if (S < 1) boat.o.scale.setScalar(clamp(w * 0.42, 0.4, 0.75))
       const off = S < 1 ? side * w * 0.22 : side * 0.98,
         shift = k / max(1, Math.floor(river.length / 60))
       movers.push((time) => {
@@ -836,7 +837,7 @@ for (const [ri, river] of rivers.entries()) {
         const [x, z, a] = river.at((side > 0 ? q : 1 - q) * river.length, off)
         boat.o.position.set(x, 0.091 * LV + hillAt(x, z) + sin(time * 3) * 0.024 * LV, z)
         boat.o.rotation.y = a + (side === 1 ? 0 : PI)
-        boat.visible = !near(x, z, streets, REAL ? 0.15 : S < 1 ? 0.5 : 1.05)
+        boat.visible = !near(x, z, streets, S < 1 ? 0.5 : 1.05)
       })
     }
 }
@@ -1100,7 +1101,7 @@ const crowds = {
 }
 for (const l of town.landmarks) {
   const cr = crowds[l.kind]
-  if (!cr || (REAL && !l._model)) continue
+  if (!cr || l._market || (REAL && !l._model)) continue
   const a = ((l.yaw || 0) * PI) / 180,
     c = cos(a),
     sn = sin(a),

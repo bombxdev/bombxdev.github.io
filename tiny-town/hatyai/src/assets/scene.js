@@ -816,12 +816,14 @@ for (const p of ponds) {
   frame(x, z)(0, 0.065 / 2, 0, p.r[0] * 2 + 0.35, 0.065, p.r[1] * 2 + 0.35, 0x50bcac, disc)
   frame(x, z)(0, 0.083 / 2, 0, p.r[0] * 2, 0.083, p.r[1] * 2, 0x129b99, disc)
 }
-// lakes, ponds, reservoirs and river banks mapped as areas
+// lakes, ponds, reservoirs and rivers whose banks are mapped, as areas (holes: the islands in them)
 const poolMaterial = REAL ? surfaceMaterial() : new T.MeshLambertMaterial({ color: 0x129b99 })
-const pools = (town.waterAreas || []).map(({ points }) => {
+const pools = (town.waterAreas || []).map(({ name = '', points, holes = [] }) => {
   const ys = points.map(([x, z]) => hillAt(x, z))
   const y = min(...ys) + 0.08 * LV
-  const shape = new T.Shape(points.map(([x, z]) => new T.Vector2(x, -z)))
+  const outline = (pts) => pts.map(([x, z]) => new T.Vector2(x, -z)),
+    shape = new T.Shape(outline(points))
+  shape.holes = holes.map((h) => new T.Path(outline(h)))
   const geo = new T.ShapeGeometry(shape)
   geo.rotateX(-PI / 2)
   if (REAL) {
@@ -835,14 +837,17 @@ const pools = (town.waterAreas || []).map(({ points }) => {
   mesh.receiveShadow = true
   mesh.userData.flat = 0.08 * LV
   scene.add(mesh)
-  const edge = path([...points, points[0]])
-  edge.parts.forEach((p) => (p.hw = 0.1))
-  strip(edge, REAL ? 0.1 : 0.22, 0.06 * LV, REAL ? TONE.bank : 0xdcb07c)
+  const edges = [points, ...holes].map((ring) => {
+    const edge = path([...ring, ring[0]])
+    edge.parts.forEach((p) => (p.hw = 0.1))
+    strip(edge, REAL ? 0.1 : 0.22, 0.06 * LV, REAL ? TONE.bank : 0xdcb07c)
+    return edge
+  })
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
   for (const [x, z] of points) [x0, x1, z0, z1] = [min(x0, x), max(x1, x), min(z0, z), max(z1, z)]
-  return { points, edge, box: [x0, x1, z0, z1] }
+  return { name, points, holes, rings: [points, ...holes], edges, y, box: [x0, x1, z0, z1] }
 })
-water.push(...pools.flatMap((p) => p.edge.parts))
+water.push(...pools.flatMap((p) => p.edges.flatMap((e) => e.parts)))
 // The canals of the town have walls (คลองเตย was rendered with cement against erosion), the streams outside it earth banks
 const walled = (ri) => /คลองเตย|สามสิบเมตร|คลอง ร\.|Ror/.test(town.riverNames?.[ri] || '')
 // where another water flows in, or a pond begins, there is no wall: the stretches [from, to] of a canal
@@ -896,17 +901,177 @@ for (const [ri, river] of rivers.entries()) {
     )
   }
 }
-function inPool(x, z, pad = 0) {
-  return pools.some(({ points, box }) => {
+function inPool(x, z, pad = 0, list = pools) {
+  return list.some(({ rings, box }) => {
     if (x < box[0] - pad || x > box[1] + pad || z < box[2] - pad || z > box[3] + pad) return false
     let inside = false
-    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-      const [xi, zi] = points[i],
-        [xj, zj] = points[j]
-      if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside
-    }
+    for (const points of rings)
+      for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+        const [xi, zi] = points[i],
+          [xj, zj] = points[j]
+        if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside
+      }
     return inside
   })
+}
+// ---- waters that are really deep ----
+// On the map a water is a flat picture. For whoever drives, walks, rides a boat or swims, the ones on level ground are dug
+// out (water.js): their surface lies at LEVEL, below the street, and their bottom at BED. Those on the slopes stay flat.
+// `dug` knows where: the pieces of the canals (r: half the width of the opening) and the outlines of river and ponds
+const dug = { parts: [], pools: [], reaches: [], cells: new Map() }
+// a stretch of a route as a route of its own
+const stretchOf = (route, from, to) =>
+  path([route.at(from), ...route.parts.filter((p) => p.start > from + 0.01 && p.start < to - 0.01).map((p) => [p.x, p.z]), route.at(to)].map(([x, z]) => [x, z]))
+if (REAL) {
+  const level = (x, z) => meshAt(clamp(x, -W / 2, W / 2), clamp(z, -D / 2, D / 2)) <= 0
+  for (const [ri, river] of rivers.entries()) {
+    const [w0, w1] = riverW(ri),
+      stone = walled(ri),
+      r = (stone ? w1 : w0) / 2,
+      flat = (n) => [-r - 0.1, 0, r + 0.1].every((off) => level(...river.at(n, off))),
+      // (a canal that a street was laid over for good is a pipe: no water to be seen)
+      roofed = (n) => {
+        const [x, z] = river.at(n)
+        return nearStreet(x, z, 0)
+      }
+    const runs = (ok, least) => {
+      const list = []
+      let from = null
+      for (let n = 0; ; n = min(river.length, n + 0.1)) {
+        if (ok(n)) from ??= n
+        if (from !== null && (!ok(n) || n >= river.length)) {
+          if (n - from > least) list.push([from, n])
+          from = null
+        }
+        if (n >= river.length) return list
+      }
+    }
+    const pipes = runs(roofed, 2.6)
+    for (const [a, b] of runs((n) => flat(n) && !pipes.some(([p, q]) => n > p + 0.3 && n < q - 0.3), 0.8)) {
+      const reach = { ri, from: a, to: b, r, stone }
+      dug.reaches.push(reach)
+      for (const p of stretchOf(river, a, b).parts) dug.parts.push({ x: p.x, z: p.z, c: p.c, s: p.s, l: p.l, a: p.a, hw: r, r, stone, wi: ri, reach })
+    }
+  }
+  for (const p of pools) if (p.points.every(([x, z]) => level(x, z))) dug.pools.push(Object.assign(p, { deep: true, stone: /คลอง ร\./.test(p.name), r: 0.05 }))
+  // what is near each square of 1 x 1
+  const cell = (i, j) => {
+    const k = cellKey(i, j)
+    if (!dug.cells.has(k)) dug.cells.set(k, { parts: [], pools: [] })
+    return dug.cells.get(k)
+  }
+  const EDGE = 0.8
+  for (const p of dug.parts) {
+    const x1 = p.x + p.l * p.c,
+      z1 = p.z - p.l * p.s,
+      e = p.r + EDGE
+    for (let i = Math.floor(min(p.x, x1) - e); i <= Math.floor(max(p.x, x1) + e); i++)
+      for (let j = Math.floor(min(p.z, z1) - e); j <= Math.floor(max(p.z, z1) + e); j++) cell(i, j).parts.push(p)
+  }
+  for (const pool of dug.pools) {
+    const near = new Map()
+    for (const ring of pool.rings)
+      ring.forEach(([ax, az], q) => {
+        const [bx, bz] = ring[(q + 1) % ring.length],
+          // (no bank along the edge of the board: the river goes on there)
+          rim = (Math.abs(ax) > W / 2 - 0.02 && ax === bx) || (Math.abs(az) > D / 2 - 0.02 && az === bz)
+        for (let i = Math.floor(min(ax, bx) - EDGE); i <= Math.floor(max(ax, bx) + EDGE); i++)
+          for (let j = Math.floor(min(az, bz) - EDGE); j <= Math.floor(max(az, bz) + EDGE); j++) {
+            const k = cellKey(i, j)
+            if (!near.has(k)) near.set(k, [])
+            near.get(k).push([ax, az, bx, bz, rim])
+          }
+      })
+    const [x0, x1, z0, z1] = pool.box
+    for (let i = Math.floor(x0 - EDGE); i <= Math.floor(x1 + EDGE); i++)
+      for (let j = Math.floor(z0 - EDGE); j <= Math.floor(z1 + EDGE); j++) {
+        // (whether a point lies in the water is told from this one: how many banks there are in between)
+        const rx = i + 0.41373,
+          rz = j + 0.57319,
+          edges = near.get(cellKey(i, j)) || []
+        let inside = false
+        for (const ring of pool.rings) if (insidePoly(ring, rx, rz)) inside = !inside
+        if (edges.length || inside) cell(i, j).pools.push({ pool, edges, rx, rz, inside })
+      }
+  }
+}
+// how far it is from a point to the shore of the nearest dug-out water: below 0 over the water (9: there is none).
+// `shore` then tells which water that is
+let shore = null
+function shoreAt(x, z) {
+  const near = dug.cells.get(cellKey(Math.floor(x), Math.floor(z)))
+  let d = 9
+  shore = null
+  if (!near) return d
+  for (const p of near.parts) {
+    const dx = x - p.x,
+      dz = z - p.z,
+      u = clamp(dx * p.c - dz * p.s, 0, p.l),
+      e = hypot(dx - p.c * u, dz + p.s * u) - p.r
+    if (e < d) {
+      d = e
+      shore = p
+    }
+  }
+  for (const { pool, edges, rx, rz, inside } of near.pools) {
+    let far = 0.64,
+      within = inside
+    for (const [ax, az, bx, bz, rim] of edges) {
+      const ex = bx - ax,
+        ez = bz - az,
+        dx = x - ax,
+        dz = z - az,
+        u = clamp((dx * ex + dz * ez) / (ex * ex + ez * ez), 0, 1)
+      if (!rim) far = min(far, (dx - ex * u) ** 2 + (dz - ez * u) ** 2)
+      // does the way from the known point cross this piece of the bank?
+      const s0 = (rx - ax) * ez - (rz - az) * ex > 0,
+        s1 = dx * ez - dz * ex > 0
+      if (s0 !== s1) {
+        const mx = x - rx,
+          mz = z - rz
+        if ((ax - rx) * mz - (az - rz) * mx > 0 !== (bx - rx) * mz - (bz - rz) * mx > 0) within = !within
+      }
+    }
+    const e = (within ? -1 : 1) * Math.sqrt(far) - pool.r
+    if (e < d) {
+      d = e
+      shore = pool
+    }
+  }
+  return d
+}
+// the stretches [from, to] of a route that lie over dug-out water. left, right: how far it reaches to either side at n
+function overDug(route, left, right = left) {
+  const list = []
+  let from = null
+  for (let n = 0; ; n = min(route.length, n + 0.05)) {
+    const [x, z] = route.at(n),
+      over =
+        dug.cells.has(cellKey(Math.floor(x), Math.floor(z))) &&
+        [-1, -0.5, 0, 0.5, 1].some((k) => {
+          const [u, v] = route.at(n, k < 0 ? k * left(n) : k * right(n))
+          return shoreAt(u, v) < 0.03
+        })
+    if (over) from ??= n
+    if (from !== null && (!over || n >= route.length)) {
+      list.push([max(0, from - 0.05), min(route.length, n + 0.05)])
+      from = null
+    }
+    if (n >= route.length) return list
+  }
+}
+// the shape of a bank: how high the ground lies at the distance d from the shore. A wall goes straight down
+const SLOPE = [[0, 0], [0.018, -0.008], [0.05, -0.044], [0.066, -0.063], [0.1, -0.1], [0.15, BED]]
+function bankAt(d, stone) {
+  if (d >= 0) return 0
+  if (stone) return BED
+  for (let i = 1; i < SLOPE.length; i++)
+    if (-d < SLOPE[i][0]) {
+      const [a, y0] = SLOPE[i - 1],
+        [b, y1] = SLOPE[i]
+      return mix(y0, y1, (-d - a) / (b - a))
+    }
+  return BED
 }
 // what of a road lies on the ground: all of it, or the ends of one that runs up on a bridge
 function grounded(ri) {
@@ -917,8 +1082,7 @@ function grounded(ri) {
     b = sp.n1
   while (sp.up(a) < 0.03) a += 0.05
   while (sp.up(b) < 0.03) b -= 0.05
-  const cut = (from, to) => path([road.at(from), ...road.parts.filter((p) => p.start > from + 0.01 && p.start < to - 0.01).map((p) => [p.x, p.z]), road.at(to)].map(([x, z]) => [x, z]))
-  return [cut(0, a), Object.assign(cut(b, road.length), { from: b })]
+  return [stretchOf(road, 0, a), Object.assign(stretchOf(road, b, road.length), { from: b })]
 }
 // how far it is from the middle of one carriageway of a divided road to the middle of the other, along the way
 const between = roads.map((road, ri) => {
@@ -962,6 +1126,8 @@ const gapAt = (ri, n) => {
   for (const [a, b] of mouths[ri]) far = min(far, n < a ? a - n : n > b ? n - b : -min(n - a, b - n))
   return far
 }
+// where a divided road crosses dug-out water close beside its twin: the stretches where the deck reaches to the middle
+const medianOver = (ri) => overDug(roads[ri], () => roadW(ri)[0] / 2, (n) => min(between[ri](n), 0.9) / 2).filter(([a, b]) => between[ri]((a + b) / 2) < 0.9)
 // what the surface of a road is drawn from (see ribbon)
 const surfaceOf = roads.map((road, ri) => {
   if (!REAL) return {}
@@ -982,6 +1148,13 @@ const surfaceOf = roads.map((road, ri) => {
   stops.sort((p, q) => p.n - q.n)
   return { kind, half: asphalt / 2, stops, gap: list.length ? (n) => gapAt(ri, n) : undefined, right: between[ri] ? (n) => clamp(between[ri](n) / 2, 0.045, asphalt / 2) : undefined }
 })
+// railings at the water: on the map they are boxes like everything else (of a shape of their own); for the driver they are
+// put together from this list, so that a car can break through them (water.js)
+const fences = [],
+  fenceBox = cube.clone(),
+  // (shapes that only the map shows)
+  mapShapes = [fenceBox, leaf.clone(), disc.clone()]
+for (const g of mapShapes) g.userData.map = true
 // where a street crosses a canal: a concrete railing on either side, as long as the water below it
 function bridgeRails(ri) {
   const road = roads[ri],
@@ -1016,13 +1189,15 @@ function bridgeRails(ri) {
       const q = row[i + 1]
       if (!p || (!q && !row[i - 1])) return
       const [x, y, z, a] = p,
-        k = q && row[i - 1] ? 1 : 1.6
-      frame(x, z, a, y)(0, TALL / 2, 0, 0.0055 * k, k > 1 ? TALL * 1.12 : TALL, 0.0055 * k, WHITE)
+        end = !(q && row[i - 1]),
+        k = end ? 1.6 : 1
+      fences.push({ p: p.slice(0, 3), q: q ? q.slice(0, 3) : null, tall: TALL, thick: 0.0055, end, color: WHITE })
+      frame(x, z, a, y)(0, TALL / 2, 0, 0.0055 * k, k > 1 ? TALL * 1.12 : TALL, 0.0055 * k, WHITE, fenceBox)
       if (!q) return
       const l = hypot(q[0] - x, q[2] - z),
         b = frame((x + q[0]) / 2, (z + q[2]) / 2, atan2(z - q[2], q[0] - x), (y + q[1]) / 2)
-      b(0, TALL - 0.0025, 0, l, 0.0045, 0.0045, WHITE)
-      b(0, TALL * 0.55, 0, l, 0.0034, 0.0034, WHITE)
+      b(0, TALL - 0.0025, 0, l, 0.0045, 0.0045, WHITE, fenceBox)
+      b(0, TALL * 0.55, 0, l, 0.0034, 0.0034, WHITE, fenceBox)
     })
   }
   for (const side of [-1, 1]) {
@@ -1049,14 +1224,16 @@ for (const [ri, road] of roads.entries()) {
     deck = deckOf.get(ri),
     own = surfaceOf[ri]
   // a divided carriageway keeps its kerb on the outer (left) side only, and a kerb stone along the median between the
-  // two; the median and the islands at roundabout entries stay green
+  // two; the median and the islands at roundabout entries stay green. Over a canal there is no median: one bridge for both
+  const wide = own.right ? medianOver(ri) : []
   for (const part of grounded(ri)) {
     const from = part.from || 0
     strip(part, kerb, 0.127 * LV, !REAL ? 0xe6cd9f : minor ? TONE.gutter : TONE.pave, {
       ...own,
       from,
       kind: minor ? KIND.gutter : own.right ? KIND.median : KIND.pave,
-      right: own.right && ((n) => (own.right(n) < asphalt / 2 - 0.004 ? own.right(n) : asphalt / 2 + 0.0125)),
+      right: own.right && ((n) => (wide.some(([a, b]) => n >= a && n <= b) ? max(asphalt / 2 + 0.0125, between[ri](n) / 2 + 0.004) : own.right(n) < asphalt / 2 - 0.004 ? own.right(n) : asphalt / 2 + 0.0125)),
+      stops: wide.length ? Object.assign([...own.stops, ...wide.flatMap(([a, b]) => [{ n: a - 0.002 }, { n: a }, { n: b }, { n: b + 0.002 }])], { mark: own.stops.mark }) : own.stops,
     })
     strip(part, asphalt, (minor ? 0.144 : cls === 'mid' ? 0.147 : 0.15) * LV, REAL ? (own.kind === KIND.soi ? TONE.concrete : minor ? TONE.tar : TONE.asphalt) : minor ? 0x837a70 : 0x726960, { ...own, from })
   }
@@ -1745,6 +1922,13 @@ for (const l of town.landmarks) {
     continue
   }
   l._model = true
+  if (REAL && l.bank) {
+    // the floating market follows its bank (market.js)
+    Object.assign(l, { _y: 0, _k: l.scale, _market: placeMarket(l) })
+    const m = l._market
+    rects.push({ x: m.x, z: m.z, c: cos(m.a), s: sin(m.a), hw: m.half + 0.1, hd: 0.24, ou: 0, ow: -0.08 })
+    continue
+  }
   let [x, z] = l.at,
     k = l.scale ?? S,
     a = ((l.yaw || 0) * PI) / 180
@@ -2043,12 +2227,41 @@ function clearOfStreets(pts, top) {
         }
         pieces = next
       }
+  pieces = pieces.flatMap((q) => ashore(q, x0, x1, z0, z1))
   if (pieces.length === 1 && pieces[0] === pts) return pieces
   // what is left must still look like a building: no slivers or crumbs
   return pieces.filter((q) => {
     const a = polyArea(q)
     return a > 0.0006 && a / polyPerimeter(q) > 0.011
   })
+}
+// the part of an outline that stands on land: waters are drawn a little wider than life too
+function ashore(poly, x0, x1, z0, z1) {
+  const banks = new Set()
+  let lake = false
+  for (let i = Math.floor(x0 - 0.05); i <= Math.floor(x1 + 0.05); i++)
+    for (let j = Math.floor(z0 - 0.05); j <= Math.floor(z1 + 0.05); j++) {
+      const near = dug.cells.get(cellKey(i, j))
+      if (!near) continue
+      for (const p of near.parts) banks.add(p)
+      for (const { pool, edges } of near.pools) {
+        lake = true
+        for (const e of edges) {
+          const [ax, az, bx, bz] = e,
+            l = hypot(bx - ax, bz - az)
+          banks.add((e.part ||= { x: ax, z: az, c: (bx - ax) / l, s: -(bz - az) / l, l, hw: pool.r }))
+        }
+      }
+    }
+  if (!banks.size && !lake) return [poly]
+  let pieces = [poly]
+  for (const p of banks) {
+    const next = []
+    for (const q of pieces) overStreet(q, p, 0.006) ? next.push(...cutStreet(q, p, 0.006)) : next.push(q)
+    if (next.length > 12) break
+    pieces = next
+  }
+  return lake ? pieces.filter((q) => shoreAt(q.reduce((n, a) => n + a[0], 0) / q.length, q.reduce((n, a) => n + a[1], 0) / q.length) > 0) : pieces
 }
 if (REAL && town.buildings?.length) {
   const styles = (town.buildingStyles || []).map((st) => ({

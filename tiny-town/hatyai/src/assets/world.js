@@ -65,9 +65,15 @@ function deckUnder(x, z, y) {
   const d = deckAt(x, z)
   return d && y > d.y - STEP_UP ? d : null
 }
-const wet = (x, z) => near(x, z, water, -0.02) && !onRoad(x, z)
+// water: the people of the town keep out of all of it. You, and anything with wheels, can fall into the ones that are dug
+// out (water.js); those on the slopes are only a picture, and hold you back at their bank
+// (whether you are over one of the deep ones, shoreAt knows)
+const flatPools = pools.filter((p) => !p.deep),
+  wet = (x, z) => (shoreAt(x, z) < 0 || near(x, z, water, -0.02) || inPool(x, z, 0, flatPools)) && !onRoad(x, z),
+  shallow = (x, z) => shoreAt(x, z) > 0.04 && (near(x, z, water, -0.02) || inPool(x, z, 0, flatPools)) && !onRoad(x, z)
 const outside = (x, z) => Math.abs(x) > W / 2 - 0.1 || Math.abs(z) > D / 2 - 0.1
-// something that stops you at a point. y: the height you are at, up: you are on a bridge (its parapets hold you in)
+// something that stops you at a point. canals: true for all water, 1 for the shallow ones only. y: the height you are at,
+// up: you are on a bridge (its parapets hold you in)
 function solid(x, z, canals = true, y = 0, up = false) {
   if (outside(x, z)) return true
   const d = deckAt(x, z)
@@ -75,7 +81,7 @@ function solid(x, z, canals = true, y = 0, up = false) {
     if (y > d.y - STEP_UP) return false
     if (d.up < CLEAR) return true // the side wall of the ramp
   } else if (up) return true
-  return !!buildingAt(x, z) || (canals && wet(x, z))
+  return !!buildingAt(x, z) || (canals && (canals === 1 ? shallow(x, z) : wet(x, z)))
 }
 // what the way from a free point (ox, oz) to a blocked one (px, pz) has run into: the direction it pushes back
 function wallAt(ox, oz, px, pz, y = 0, up = false) {
@@ -146,9 +152,23 @@ function wallAt(ox, oz, px, pz, y = 0, up = false) {
   if (!n) push(-mx, -mz)
   return n || [0, 0]
 }
-// the surface under a point for something at height y: the bridge, the road, or the terrain (the flat board is at 0)
-const floorAt = (x, z, road = onRoad(x, z)) => (road ? roadY(x, z) + 0.15 * LV : max(0, meshAt(x, z)))
-const groundY = (x, z, y = 0, road) => deckUnder(x, z, y)?.y ?? floorAt(x, z, road)
+// the piers at the water, by square (boats.js)
+const pierCells = new Map()
+// the surface under a point for something at height y: the bridge, the road, the terrain (the flat board is at 0), the
+// planks of a pier, or the bank and the bottom of a canal. Whoever is down there has the streets that cross it overhead
+function floorAt(x, z, road = onRoad(x, z), y = 0) {
+  if (road && y > -0.02) return roadY(x, z) + 0.15 * LV
+  if (dug.cells.has(cellKey(Math.floor(x), Math.floor(z)))) {
+    const d = shoreAt(x, z)
+    if (d < 0 && (y <= -0.02 || !near(x, z, tracks, 0))) {
+      const { stone } = shore,
+        planks = pierAt(x, z)
+      return planks !== null && y > planks - 0.02 ? planks : stone ? BED : bankY(x, z) ?? bankAt(d, false)
+    }
+  }
+  return max(0, meshAt(x, z))
+}
+const groundY = (x, z, y = 0, road) => deckUnder(x, z, y)?.y ?? floorAt(x, z, road, y)
 // on a bridge, high enough that its parapets hold you in
 const aloft = (c) => !!c.deck && c.deck.up > STEP_UP
 // ---- poles and trunks: thinner than anything above, so they have a grid and a test of their own ----
