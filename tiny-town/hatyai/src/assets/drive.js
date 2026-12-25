@@ -3269,13 +3269,14 @@ scene.add(headLamp, headLamp.target)
   }
   const between = (o, t) => (o.prev ? [mix(o.prev[0], o.x, t), mix(o.prev[1], o.z, t), lerpAngle(o.prev[2], o.h, t)] : [o.x, o.z, o.h])
   // how much further the camera has to look down, so that the edge of the wall behind you does not hide you
-  function overWall(d, x, y, z, dx, dz, dist, dt) {
+  // (low, tail: how much lower and how much nearer to the wall the back of a sinking car lies)
+  function overWall(d, x, y, z, dx, dz, dist, dt, low = 0, tail = 0) {
     let need = 0
     if (y < -0.015 && dug.cells.has(cellKey(Math.floor(x), Math.floor(z)))) {
       const now = d.wish ?? 0.3
       for (let r = 0.012; r < dist; r += 0.012)
         if (shoreAt(x - dx * r, z - dz * r) > -0.004) {
-          need = clamp(atan2(0.012 - y, r) - now, 0, 0.95)
+          need = clamp(atan2(0.012 - y + low, max(r - tail, 0.03)) - now, 0, 0.95)
           break
         }
     }
@@ -3558,7 +3559,7 @@ scene.add(headLamp, headLamp.target)
     d.cam = { x: pivotX, y: pivotY, z: pivotZ, back: back0, up: up0 }
     const dist = hypot(back0, up0) * camZoom,
       // down in a canal: near the wall behind you the camera rises, to look over its edge
-      wish = atan2(up0, back0) + look.pitch + overWall(d, pivotX, pivotY, pivotZ, dx, dz, dist, frameDt),
+      wish = atan2(up0, back0) + look.pitch + overWall(d, pivotX, pivotY, pivotZ, dx, dz, dist, frameDt, ...(!foot && c.sea ? [0.03, spec.long * 0.6] : [])),
       // looking up, the camera stops at the ground and the view tilts on
       pitch = clamp(wish, -0.12, 1.35),
       tiltUp = clamp(pitch - wish, 0, 0.9),
