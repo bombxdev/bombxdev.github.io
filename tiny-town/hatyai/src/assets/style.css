@@ -1114,6 +1114,16 @@ main {
 #drivehud .life.low i {
   background: #e2574c;
 }
+/* the air you have left under water */
+#drivehud .breath {
+  bottom: 0;
+}
+#drivehud .breath i {
+  background: #7cc7ee;
+}
+#drivehud .sink {
+  display: none;
+}
 /* what people shout, above their heads */
 #drivehud .says {
   position: fixed;
@@ -1795,6 +1805,9 @@ main {
     width: 100px;
     height: 6px;
   }
+  #drivehud .breath {
+    top: 143px;
+  }
   #drivespot svg {
     width: 21px;
     height: 21px;
@@ -2083,8 +2096,13 @@ main {
     bottom: 0;
   }
   /* (in the water there is nothing to strike, and nothing to leap from) */
-  #drivehud.swims .blows button:not(.get) {
+  #drivehud.swims .blows button:not(.get):not([data-k]) {
     visibility: hidden;
+  }
+  #drivehud.under .blows .sink {
+    display: block;
+    left: 0;
+    top: 59px;
   }
   #drivehud .blows .get span {
     display: block;

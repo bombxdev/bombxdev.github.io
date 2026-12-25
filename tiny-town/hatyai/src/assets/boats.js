@@ -373,7 +373,9 @@ function strokes(b, dt, { on, rate, side = 0, back = false, trail = false }) {
   b.side = b.side || 1
   const f0 = ((b.stroke % 1) + 1) % 1
   if (on) {
-    const f1 = f0 + rate * dt * (back ? -1 : 1)
+    // (it does not go in before it is over on its side)
+    const wait = Math.abs(b.over - b.side) > 0.02 && (back ? f0 > 0.47 && f0 < 0.55 : f0 > 0.9),
+      f1 = wait ? f0 : f0 + rate * dt * (back ? -1 : 1)
     b.stroke += f1 - f0
     // out of the water: on which side next?
     if (back ? f0 >= 0.02 && f1 < 0.02 : f0 < 0.5 && f1 >= 0.5) {
@@ -393,8 +395,6 @@ function strokes(b, dt, { on, rate, side = 0, back = false, trail = false }) {
     dry = f > 0.47 && f < 0.985,
     to = !on && !trail && b.rest > 0.5 ? 0 : b.side
   if (dry) b.over += clamp(to - b.over, -dt * 4.6 * max(0.6, rate), dt * 4.6 * max(0.6, rate))
-  // (it does not go in before it is over on its side)
-  else if (on && Math.abs(b.over - b.side) > 0.02 && f < 0.05) b.stroke -= f + 0.02
   const u = b.unit
   u.stroke = b.stroke
   u.over = b.over

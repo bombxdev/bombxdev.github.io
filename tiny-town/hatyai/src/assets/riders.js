@@ -257,6 +257,7 @@ const riders = (() => {
     FEET = [0, 0.5, 1],
     LEANS = [-0.7, -0.45, -0.22, 0, 0.22, 0.45, 0.7],
     TILLS = 7,
+    ANGLES = 9,
     TILL = 0.9, // (from one side to the other)
     ROWS = 28
   const copy = (p, q) => (p.q.set(q.q), p.r.set(q.r))
@@ -284,6 +285,8 @@ const riders = (() => {
     both('bench', 16, (f, sex) => low(sex, 0.26, wave(f)), { loop: true, fps: 2 })
     both('bench2', 16, (f, sex) => low(sex, 0.26, wave(f), { arms: 2, feet: 0.44, d: 0.13 }), { loop: true, fps: 2 })
     both('row', ROWS, (f, sex) => row(sex, f), { loop: true, fps: 28 })
+    // the people who fish: the pole held low … high (wild.js)
+    both('angler', ANGLES, (f, sex) => angle(sex, 'one', 0.25 + 0.8 * f, 0, posture()))
     mirror('row').pair = 'rowF<'
     mirror('rowF')
     figures.EVERYBODY.push('row<')

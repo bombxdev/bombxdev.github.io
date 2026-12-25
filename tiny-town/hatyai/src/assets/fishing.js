@@ -40,6 +40,7 @@ function makeTackle() {
       // (under water they are lost in the murk, like everything else)
       const m = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, ...o })
       m.onBeforeCompile = (sh) => {
+        sh.uniforms.uMurky = murky
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vHigh;').replace('#include <project_vertex>', '#include <project_vertex>\nvHigh = (modelMatrix * vec4(transformed, 1.0)).y;')
         sh.fragmentShader = sh.fragmentShader
           .replace('#include <common>', `#include <common>\nvarying float vHigh;${SUNK}`)

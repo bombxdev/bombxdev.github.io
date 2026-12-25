@@ -101,6 +101,33 @@ const cast = (() => {
       }
       return p
     }, { loop: true, fps: 32 })
+    // breaststroke: arms stretched out ahead, spread wide to the sides, drawn in under the chest, and shot ahead again;
+    // the legs drawn up like a frog's meanwhile, and kicked out and together. (up is ahead here, ahead is down)
+    const HANDS_ = [[0, 0.03, 1.835, 0.075], [0.14, 0.05, 1.81, 0.13], [0.24, 0.1, 1.67, 0.5], [0.34, 0.2, 1.4, 0.6], [0.43, 0.36, 1.19, 0.4], [0.51, 0.33, 1.16, 0.12], [0.59, 0.24, 1.42, 0.07], [0.7, 0.06, 1.8, 0.07], [1, 0.03, 1.835, 0.075]],
+      FEET_ = [[0, -0.03, 0.075, 0.07], [0.38, -0.04, 0.09, 0.08], [0.5, -0.24, 0.32, 0.12], [0.6, -0.33, 0.5, 0.2], [0.665, -0.27, 0.43, 0.42], [0.74, -0.13, 0.2, 0.42], [0.83, -0.04, 0.09, 0.16], [0.9, -0.03, 0.075, 0.07], [1, -0.03, 0.075, 0.07]]
+    both('breast', 32, (f, sex) => {
+      const p = posture(), k = bodies[sex].hip / bodies[0].hip,
+        bump = (a, b, c) => acts.soft((f - a) / (b - a)) * (1 - acts.soft((f - b) / (c - b))),
+        up = bump(0.26, 0.5, 0.74), draw = bump(0.42, 0.61, 0.76)
+      p.r.set([-0.05 * draw, bodies[sex].hip, 0])
+      grip(p, 0.1)
+      // (chest and head come up for breath while the hands are drawn in; then the face goes down between the arms)
+      put(p, 'pelvis', -0.04 - 0.1 * draw)
+      put(p, 'spine', 0.06 + 0.2 * up)
+      put(p, 'chest', 0.08 + 0.2 * up)
+      put(p, 'neck', 0.08 + 0.34 * up)
+      put(p, 'head', 0.06 + 0.36 * up)
+      lay(p, sex)
+      const h = riders.track(HANDS_, f), l = riders.track(FEET_, f)
+      for (const [s, e] of [['R', 1], ['L', -1]]) {
+        reach('arm' + s, h[0] * k, h[1] * k, h[2] * e, [-0.25 - 0.5 * draw, -0.1, 1 * e])
+        reach('thigh' + s, l[0] * k, l[1] * k, l[2] * e, [0.85, 0.15, (0.35 + 0.5 * draw) * e])
+        // (toes pointed; for the kick they are turned out)
+        const out = bump(0.52, 0.64, 0.82)
+        folk.lie('foot' + s, [-0.55 + 0.35 * out, -1, 0], [0.1, 0.1 - 0.2 * out, e * 0 + 1])
+      }
+      return keep(p)
+    }, { loop: true, fps: 24 })
     // upright in it: the hands go to and fro under the surface, the feet tread
     both('tread', 32, (f, sex) => {
       const p = posture(), w = f * 2 * PI
@@ -288,7 +315,8 @@ const cast = (() => {
     let name = null,
       t = 0
     if (code > 4) {
-      if (code < 8) (name = code === 5 ? 'crawl' : code === 6 ? 'tread' : 'ladder'), (t = at * rows[sex][name][1])
+      if (code >= POSES.one) (name = 'angler'), (t = clamp((at * 2.4 - 0.65) / 0.8, 0, 0.999) * (rows[sex].angler[1] - 1))
+      else if (code < 8) (name = code === 5 ? 'crawl' : code === 6 ? 'tread' : 'ladder'), (t = at * rows[sex][name][1])
     } else if (u.sit > 0.5) (name = 'sit'), (t = last * 8 + (u.seed % 40))
     if (name) {
       const [r, n] = rows[sex][name]

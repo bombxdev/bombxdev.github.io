@@ -26,10 +26,12 @@ const skyDome = new T.Mesh(
       uDisc: { value: 1 },
       uNight: { value: 0 },
       uTime: { value: 0 },
+      // (under water: nothing but the water)
+      uDeep: { value: new T.Vector4(0, 0, 0, 0) },
     },
     vertexShader: `varying vec3 vDir;
       void main() { vDir = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; }`,
-    fragmentShader: `uniform sampler2D uGrain; uniform vec3 uTop, uHorizon, uGlow, uSun; uniform float uDisc, uNight, uTime;
+    fragmentShader: `uniform sampler2D uGrain; uniform vec3 uTop, uHorizon, uGlow, uSun; uniform float uDisc, uNight, uTime; uniform vec4 uDeep;
       varying vec3 vDir;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float fbm(vec2 p) {
@@ -57,6 +59,7 @@ const skyDome = new T.Mesh(
             col += vec3(star) * uNight * (1.0 - c) * smoothstep(0.1, 0.4, d.y) * 0.8;
           }
         }
+        if (uDeep.w > 0.5) col = uDeep.rgb;
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -117,6 +120,7 @@ scene.add(headLamp, headLamp.target)
     for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem('tinyTownVolume')) || {})) if (k in volume && v >= 0 && v <= 100) volume[k] = v
   } catch {}
   const loudness = (k) => (volume[k] / 70) ** 1.7
+  let dull = null
   function startAudio() {
     if (audio) return audio.ctx.resume()
     const AC = window.AudioContext || window.webkitAudioContext
@@ -127,7 +131,12 @@ scene.add(headLamp, headLamp.target)
       even = ctx.createDynamicsCompressor()
     Object.entries({ threshold: -15, knee: 14, ratio: 4, attack: 0.004, release: 0.2 }).forEach(([k, v]) => (even[k].value = v))
     master.gain.value = muted ? 0 : 0.55 * loudness('all')
-    master.connect(even)
+    // (under water everything sounds dull)
+    dull = ctx.createBiquadFilter()
+    dull.type = 'lowpass'
+    dull.frequency.value = 20000
+    master.connect(dull)
+    dull.connect(even)
     even.connect(ctx.destination)
     const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
     const nd = noise.getChannelData(0)
@@ -484,6 +493,7 @@ scene.add(headLamp, headLamp.target)
     hand: 'M12 5.5A6.5 6.5 0 1 0 12.01 5.5M10.4 15.5V8.5H12.7A2.1 2.1 0 0 1 12.7 12.8H10.4M4.3 5.5Q1 12 4.3 18.5M19.7 5.5Q23 12 19.7 18.5',
     fix: 'M14.8 5.2A4.3 4.3 0 0 0 9.5 10.8L4 16.3 7.7 20 13.2 14.5A4.3 4.3 0 0 0 18.8 9.2L16.2 11.8 13.2 11 12.3 8Z',
     lift: 'M7 20.5a3.6 3.6 0 1 0-.01 0M17.5 9.6a3.3 3.3 0 1 0-.01 0M7 16.9L10.6 9.9 14.4 5.4M10.6 9.9L6 8.6M13.6 3.2L16.9 6.4M12.6 20.5H21',
+    sink: 'M12 4V15.5M6.8 10.5L12 15.7 17.2 10.5M4 20.2Q6 18.4 8 20.2T12 20.2T16 20.2T20 20.2',
     jump: 'M12 16V4.5M6.8 9.5L12 4.3 17.2 9.5M5.5 20.2H18.5',
     fist: 'M6.5 11V8.2A1.45 1.45 0 0 1 9.4 8.2V7.3A1.45 1.45 0 0 1 12.3 7.3V7.6A1.45 1.45 0 0 1 15.2 7.6V8.4A1.4 1.4 0 0 1 18 8.4V13.5Q18 19 12.7 19H11.2Q7.6 19 6 15.6L5 12.9Q4.5 10.9 6.4 10.9H11.3A1.65 1.65 0 0 1 11.3 14.2H9.2M9.4 8.2V10.9M12.3 7.6V11M15.2 8.4V11',
     kick: 'M9 3.5V9.8Q9 11.3 7 12.2 4.3 13.3 4.3 15.7V17H19.7V15.4Q19.7 13.1 17 12.6 15 12.2 15 10.3V3.5M4.3 17V19.5H19.7V17',
@@ -498,11 +508,12 @@ scene.add(headLamp, headLamp.target)
     <div class="place"><div class="street"><b></b><em></em></div><small></small><div class="next"><i>แยกหน้า</i><b></b><span></span></div></div>
     <div class="speed"><b>0</b><small>กม./ชม.</small><i>1</i><span class="rpm"><span></span></span></div>
     <div class="top"><button id="drivefull" title="เต็มจอ">${icon('full')}</button><button id="driveperf" title="ความลื่นของภาพ (P)">📶</button><button id="drivesky" title="กลางวัน/แสงเย็น (N)">🌙</button><button id="drivemute" title="เสียง (M ปิด/เปิด)">🔊</button><button id="drivecam" title="ระยะกล้อง (V)">🎥</button><button id="driveexit" title="ออกจากโหมดขับ (Esc)">ออก</button></div>
-    <div class="keys"><b>รถ</b> W/↑ เร่ง · S/↓ เบรก/ถอย · A D เลี้ยว · Space เบรกมือ (ดริฟต์) · E แตร · R ซ่อม/ตั้งรถ<br><b>มอเตอร์ไซค์</b> W + Shift ค้าง = ยกล้อ (ผ่อน W หรือแตะ S กันหงายหลัง) · บีบแตร (E) 3 ครั้งติดกัน = ท้าแข่งกับคนแถวนั้น<br><b>F</b> ลงรถ / ขึ้นรถ (คันไหนก็ได้ที่ยืนใกล้ ๆ)<br><b>เรือ</b> F ลงเรือ (ที่ท่าน้ำ ริมตลิ่ง หรือว่ายไปหา) / ขึ้นฝั่ง · W S A D ขับหรือพาย<br><b>เดิน</b> W A S D · Shift วิ่ง · Space กระโดด / ปีนขึ้นรถ · E ต่อย · Q เตะ (บนหลังคา: กระทืบ) · R เรียกรถมาหา<br><b>ตกปลา</b> ยืนริมน้ำแล้วกด G · Space ค้างแล้วปล่อย = เหวี่ยง · ทุ่นจม = Space ตวัด · Space ค้าง = ยกคัน · A D พาปลา<br><b>กล้อง</b> คลิกแล้วเลื่อนเมาส์มองรอบ (Esc ปล่อยเมาส์) · ล้อเมาส์/V ระยะ · C มองหลัง · P ดูความลื่น<br><b>T</b> หรือคลิกเรดาร์ เริ่มใหม่ที่อื่น / เปลี่ยนรถ</div>
+    <div class="keys"><b>รถ</b> W/↑ เร่ง · S/↓ เบรก/ถอย · A D เลี้ยว · Space เบรกมือ (ดริฟต์) · E แตร · R ซ่อม/ตั้งรถ<br><b>มอเตอร์ไซค์</b> W + Shift ค้าง = ยกล้อ (ผ่อน W หรือแตะ S กันหงายหลัง) · บีบแตร (E) 3 ครั้งติดกัน = ท้าแข่งกับคนแถวนั้น<br><b>F</b> ลงรถ / ขึ้นรถ (คันไหนก็ได้ที่ยืนใกล้ ๆ)<br><b>เรือ</b> F ลงเรือ (ที่ท่าน้ำ ริมตลิ่ง หรือว่ายไปหา) / ขึ้นฝั่ง · W S A D ขับหรือพาย<br><b>เดิน</b> W A S D · Shift วิ่ง · Space กระโดด / ปีนขึ้นรถ · E ต่อย · Q เตะ (บนหลังคา: กระทืบ) · R เรียกรถมาหา<br><b>ว่ายน้ำ</b> W A S D · Shift ฟรีสไตล์ · Space ดำน้ำ · ใต้น้ำ: Space ขึ้น · C ลงลึก<br><b>ตกปลา</b> ยืนริมน้ำแล้วกด G · Space ค้างแล้วปล่อย = เหวี่ยง · ทุ่นจม = Space ตวัด · Space ค้าง = ยกคัน · A D พาปลา<br><b>กล้อง</b> คลิกแล้วเลื่อนเมาส์มองรอบ (Esc ปล่อยเมาส์) · ล้อเมาส์/V ระยะ · C มองหลัง · P ดูความลื่น<br><b>T</b> หรือคลิกเรดาร์ เริ่มใหม่ที่อื่น / เปลี่ยนรถ</div>
     <div class="perf"></div>
     <div class="sounds"><label>เสียงทั้งหมด<input type="range" min="0" max="100" data-v="all"></label><label>เสียงเครื่องยนต์<input type="range" min="0" max="100" data-v="engine"></label><button type="button"></button></div>
     <div class="tip"></div>
     <div class="life"><i></i></div>
+    <div class="life breath"><i></i></div>
     <div class="feat"></div>
     <div class="rush"></div>
     <div class="stick"><div class="base"><i></i><i></i><i></i><i></i><b></b></div></div>
@@ -510,7 +521,7 @@ scene.add(headLamp, headLamp.target)
       <div class="car row"><button data-a="reset" class="call">${icon('fix')}ซ่อมรถ</button><button data-k="hand">${icon('hand')}เบรกมือ</button><button data-k="lift">${icon('lift')}ยกล้อ</button><button data-k="horn">${icon('horn')}แตร</button><button data-a="door">${icon('car')}ลงรถ</button></div>
       <div class="car pedals"><button data-pedal="down" class="brake"><b>เบรก</b><small>ถอย</small></button><button data-pedal="up" class="gas"><b>เร่ง</b></button></div>
       <div class="foot fish"><button data-a="fish">${icon('rod')}<span>ตกปลา</span></button></div>
-      <div class="foot blows"><button data-a="car" class="get">${icon('car')}<span>ขึ้นรถ</span></button><button data-a="kick">${icon('kick')}เตะ</button><button data-a="punch">${icon('fist')}ต่อย</button><button data-k="hand">${icon('jump')}กระโดด</button></div>
+      <div class="foot blows"><button data-a="car" class="get">${icon('car')}<span>ขึ้นรถ</span></button><button data-a="kick">${icon('kick')}เตะ</button><button data-a="punch">${icon('fist')}ต่อย</button><button data-k="hand">${icon('jump')}กระโดด</button><button data-k="back" class="sink">${icon('sink')}ลงลึก</button></div>
     </div>`
   document.body.append(hud)
   const speedEl = hud.querySelector('.speed b'),
@@ -529,6 +540,8 @@ scene.add(headLamp, headLamp.target)
     callEl = hud.querySelector('[data-a="reset"]'),
     getEl = hud.querySelector('[data-a="car"]'),
     lifeEl = hud.querySelector('.life'),
+    breathEl = hud.querySelector('.breath'),
+    jumpEl = hud.querySelector(".blows [data-k='hand']"),
     fishBtn = hud.querySelector('.acts .fish'),
     doorEl = hud.querySelector('[data-a="door"]')
   // ---- the phone's controls, as in the racing games: a lever under the left thumb (it steers, and on foot you walk with
@@ -1952,7 +1965,7 @@ scene.add(headLamp, headLamp.target)
     CHEST = 0.0395
   function dive(p, height = p.y) {
     const hard = clamp(-p.vy * 2.4, 0, 0.8)
-    p.swim = { y: height, vy: p.vy * 0.8, lie: 0, at: 0, t: 0, next: 0.3 }
+    p.swim = { y: height, vy: p.vy * 0.8, lie: 0, at: 0, t: 0, next: 0.3, fast: 0, under: false, duck: 0, breath: 1, bubble: 0, freed: true, dives: false }
     if (hard > 0.1) splash(p.x, p.z, hard, 0.014)
     p.push = [p.push[0] + cos(p.h) * p.v, p.push[1] - sin(p.h) * p.v]
     p.air = p.vy = p.ease = p.dip = p.v = 0
@@ -1960,6 +1973,7 @@ scene.add(headLamp, headLamp.target)
     p.flung = false
     p.y = height
   }
+  let dives = 0
   function swimStep(p, dt, camYaw) {
     const s = p.swim,
       ix = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0),
@@ -1977,20 +1991,71 @@ scene.add(headLamp, headLamp.target)
       p.h += clamp(d * min(1, dt * 6), -3.4 * dt, 3.4 * dt)
       want *= max(0.1, cos(clamp(d, -1.5, 1.5)))
     }
-    // every stroke pulls a little, in between you glide
-    p.v += clamp(want * (1 + 0.14 * sin(s.at * 4 * PI)) - p.v, -0.045 * dt, 0.075 * dt)
-    s.lie += ((p.v > 0.012 ? min(1, p.v / 0.03) : 0) - s.lie) * min(1, dt * 3)
-    s.at = (s.at + dt * mix(0.55, 0.55 + p.v * 11, s.lie)) % 1
-    // up to the surface, and a slow swell
-    s.vy += ((LEVEL - HANG + 0.0014 * sin(time * 1.9) - s.y) * 30 - s.vy * 6) * dt
-    s.y += s.vy * dt
+    if (s.under) want = min(want, SWIM * 1.45)
+    s.fast += ((!s.under && want > SWIM * 1.25 ? 1 : 0) - s.fast) * min(1, dt * 3.2)
+    // every stroke pulls a little, in between you glide: twice in the crawl; in the breaststroke with the arms, and more
+    // with the kick
+    const f = s.at, beat = mix(1.15 * (sin(PI * clamp((f - 0.2) / 0.28, 0, 1)) + 1.35 * sin(PI * clamp((f - 0.62) / 0.24, 0, 1))) - 0.62, 0.14 * sin(f * 4 * PI), s.fast)
+    p.v += clamp(want * (1 + 0.55 * beat) - p.v, -0.034 * dt, 0.085 * dt)
+    s.lie += ((p.v > 0.012 || s.duck > 0 ? min(1, max(p.v / 0.03, s.duck > 0 ? 1 : 0)) : 0) - s.lie) * min(1, dt * 3)
+    s.at = (s.at + dt * mix(0.55, mix(0.36 + p.v * 9, 0.55 + p.v * 11, s.fast), s.lie)) % 1
+    const bottom = floorAt(p.x, p.z, undefined, -1),
+      chest = s.y + CHEST * 0.975
+    if (s.under) {
+      // down there: Space takes you up, C further down. You are a little lighter than the water
+      s.duck = max(0, s.duck - dt)
+      s.breath = max(0, s.breath - dt / 26)
+      if (!s.breath) {
+        drive.life = max(0, drive.life - 11 * dt)
+        drive.hurtAt = time
+      }
+      const forced = !s.breath && drive.life < 25,
+        up = forced || (keys.has('hand') && s.freed) ? 0.052 : 0,
+        down = !forced && (keys.has('back') || s.duck > 0) ? (s.duck > 0 ? 0.07 : 0.05) : 0
+      if (!keys.has('hand')) s.freed = true
+      s.vy += ((up - down + (up || down ? 0 : 0.0016)) - s.vy) * min(1, dt * 4.5)
+      s.y += s.vy * dt
+      const low = bottom + 0.0125 - CHEST * 0.975
+      if (s.y < low) (s.y = low), (s.vy = max(0, s.vy))
+      if ((s.bubble -= dt) < 0) {
+        s.bubble = Math.random() < 0.6 ? 0.07 : 0.8 + Math.random()
+        const h = 0.017 * (0.4 + 0.6 * s.lie)
+        mote(p.x + cos(p.h) * h + either(0.002), chest + 0.004, p.z - sin(p.h) * h + either(0.002), either(0.003), 0.03 + Math.random() * 0.012, either(0.003), 0.0012 + Math.random() * 0.0016, 0xd8efe2, 0.35 + (LEVEL - chest) * 20, 0, 0.55)
+      }
+      if (chest > LEVEL - 0.011 && s.duck <= 0 && s.vy > 0) {
+        // your head is out again
+        s.under = false
+        s.t = 0
+        splash(p.x, p.z, 0.08, 0.01)
+        puff('bandpass', 1300, 0.12, 0.35, 0.09)
+        if (s.breath < 0.25) puff('bandpass', 900, 0.14, 0.7, 0.2)
+      }
+    } else {
+      s.breath = min(1, s.breath + dt / 3)
+      s.duck = 0
+      // up to the surface, and a slow swell
+      s.vy += ((LEVEL - HANG + 0.0014 * sin(time * 1.9) - s.y) * 30 - s.vy * 6) * dt
+      s.y += s.vy * dt
+      if ((s.dives || keys.has('back')) && s.t > 0.35) {
+        if (bottom < LEVEL - 0.045) {
+          s.under = true
+          s.freed = false
+          s.duck = 0.62
+          s.bubble = 0
+          splash(p.x, p.z, 0.12, 0.012)
+          foam(p.x, p.z, 0.02, 1.4, 0.7)
+          if (dives++ < 2) tip(touch ? 'ค้าง “ขึ้น” = โผล่ขึ้นมาหายใจ · ค้าง “ลงลึก” = ดำลึกลงไป' : 'ค้าง Space = ขึ้นมาหายใจ · ค้าง C = ดำลึกลงไป', 4200)
+        } else if (s.dives) tip('ตรงนี้น้ำตื้นไป ดำไม่ได้', 1400)
+      }
+    }
+    s.dives = false
     const less = Math.exp(-2.6 * dt)
     p.push[0] *= less
     p.push[1] *= less
     let x = clamp(p.x + (cos(p.h) * p.v + p.push[0]) * dt, 0.11 - W / 2, W / 2 - 0.11),
       z = clamp(p.z + (p.push[1] - sin(p.h) * p.v) * dt, 0.11 - D / 2, D / 2 - 0.11)
     // boats push you aside
-    for (const b of boatsNear(x, z, 0.17)) {
+    for (const b of s.under && chest < LEVEL - 0.026 ? [] : boatsNear(x, z, 0.17)) {
       const hit = hullsMeet({ x, z, h: 0, long: 0.009, wide: 0.009 }, b)
       if (!hit) continue
       x += hit.nx * hit.deep
@@ -2006,7 +2071,7 @@ scene.add(headLamp, headLamp.target)
         top = pierAt(x, z)
       x += nx * deep
       z += nz * deep
-      if (want && top < LEVEL + 0.03 && -(mx * nx + mz * nz) / l > 0.3) return void upLadder(p, { x, z, nx, nz, top })
+      if (want && !s.under && top < LEVEL + 0.03 && -(mx * nx + mz * nz) / l > 0.3) return void upLadder(p, { x, z, nx, nz, top })
     }
     // along the wall
     const off = shoreAt(x, z) + 0.011,
@@ -2016,12 +2081,18 @@ scene.add(headLamp, headLamp.target)
       x -= nx * min(off, 0.02)
       z -= nz * min(off, 0.02)
       if (shoreAt(x, z) > -0.005) [x, z] = [p.x, p.z]
-      const rungs = want && ladderNear(x, z, 0.036)
+      const rungs = want && !s.under && ladderNear(x, z, 0.036)
       if (rungs && -(mx * rungs.nx + mz * rungs.nz) / l > 0.3) return void upLadder(p, rungs)
     }
     p.x = x
     p.z = z
     const ground = floorAt(x, z, undefined, -1)
+    if (s.under) {
+      p.y = s.y
+      // (up the bank, until the water is too shallow for it)
+      if (ground > LEVEL - 0.034) s.under = false
+      return
+    }
     if (s.y < ground) {
       s.y = ground
       s.vy = max(0, s.vy)
@@ -2181,11 +2252,13 @@ scene.add(headLamp, headLamp.target)
     if (p.swim || p.rungs) {
       const { swim: s } = p,
         // (treading water you stand in it, swimming you lie in it: turned about your chest)
-        lean = s ? mix(0.2, 1.38, ease3(s.lie)) : 0.06,
+        // (under it: along the way you go, head first)
+        tip_ = s?.under ? clamp(atan2(-s.vy, max(0.02, p.v)), -1.15, 1.15) : 0,
+        lean = s ? mix(0.2, 1.38 + (s.deep = (s.deep || 0) + (tip_ + (s.under ? 0.12 : 0) - (s.deep || 0)) * (1 - Math.exp(-7 * dt))), ease3(s.lie)) : 0.06,
         y = mix(p.was ?? p.y, p.y, t) + CHEST * (s ? 0.975 : 1)
       o.position.set(x - cos(h) * sin(lean) * CHEST, y - cos(lean) * CHEST, z + sin(h) * sin(lean) * CHEST)
       o.rotation.set(0, h, -lean, 'YXZ')
-      a.job = s ? { name: 'swim', lie: s.lie, at: s.at, quick: 8 } : { name: 'clip', clip: 'ladder', at: p.rungs.at || 0, quick: 9 }
+      a.job = s ? { name: 'swim', lie: s.lie, at: s.at, fast: s.fast, quick: 8 } : { name: 'clip', clip: 'ladder', at: p.rungs.at || 0, quick: 9 }
       return
     }
     // (up a step, or down one, in a moment and not at once; your knees give when you land)
@@ -3530,6 +3603,23 @@ scene.add(headLamp, headLamp.target)
     }
   })
   const haze = new T.Fog(0xe6e1d3, 6, 25)
+  // the camera under water: green and dim, and nothing to be seen further off than some fifteen metres
+  let deepNow = false
+  function murk(on) {
+    if (on === deepNow) return
+    const { uDeep } = skyDome.material.uniforms
+    murky.value = on ? 6 : 62
+    uDeep.value.w = 0
+    if (!on) atmosphere()
+    else {
+      haze.color.set(dusk ? 0x0f1c17 : 0x3c5a41)
+      haze.near = 0
+      haze.far = 0.5
+      uDeep.value.set(haze.color.r, haze.color.g, haze.color.b, 1)
+    }
+    deepNow = on
+    if (dull) dull.frequency.setTargetAtTime(on ? 420 : 20000, dull.context.currentTime, 0.05)
+  }
   atmosphere = () => {
     const u = skyDome.material.uniforms,
       k = chase.far / 26
@@ -3558,6 +3648,7 @@ scene.add(headLamp, headLamp.target)
     skyTint.sun.value.copy(u.uSun.value)
     skyTint.day.value = dusk ? 0 : 1
     scene.fog = haze
+    deepNow = false
     headLamp.visible = dusk
     $('#drivesky').textContent = dusk ? '☀️' : '🌙'
   }
@@ -3686,7 +3777,8 @@ scene.add(headLamp, headLamp.target)
       d.camYaw += look.yaw
       look.yaw = 0
       lookAbout()
-      if (keys.has('hand') && !d.jumped && !d.act && !me.knock && !d.walker.climb && !inAir(d.walker)) leap(d.walker)
+      if (keys.has('hand') && !d.jumped && d.walker.swim && !d.act) d.walker.swim.dives = !d.walker.swim.under
+      else if (keys.has('hand') && !d.jumped && !d.act && !me.knock && !d.walker.climb && !inAir(d.walker)) leap(d.walker)
     }
     d.jumped = keys.has('hand')
     if (d.walker?.blow) me.knock ? (d.walker.blow = null) : striking(d.walker, frameDt)
@@ -3824,7 +3916,7 @@ scene.add(headLamp, headLamp.target)
         } else w.on ? knocking(w.v * 0.35) : footfall(w.v)
       }
       d.beat = beat
-      if (w.swim) py = LEVEL - 0.029 + clamp(w.swim.y + HANG - LEVEL, -0.03, 0.03) * 0.4
+      if (w.swim) py = w.swim.under ? w.swim.y + CHEST * 0.975 - 0.034 : LEVEL - 0.029 + clamp(w.swim.y + HANG - LEVEL, -0.03, 0.03) * 0.4
       else if (w.rungs) py = w.y
       // (the camera takes a jump softly)
       d.eyes = d.eyes == null || Math.abs(d.eyes - py) > 0.2 ? py : d.eyes + (py - d.eyes) * ease(inAir(w) || w.climb ? 7 : 14)
@@ -3904,7 +3996,7 @@ scene.add(headLamp, headLamp.target)
       look.yaw *= 1 - ease(1.6)
       look.pitch *= 1 - ease(1.6)
     }
-    const lookBack = keys.has('back') ? PI : 0
+    const lookBack = keys.has('back') && !d.walker?.swim ? PI : 0
     const yaw = d.camYaw + look.yaw + lookBack,
       dx = cos(yaw),
       dz = -sin(yaw)
@@ -3924,7 +4016,8 @@ scene.add(headLamp, headLamp.target)
       pivotX = ex + (foot ? dz * -0.0085 : 0),
       pivotZ = ez + (foot ? dx * 0.0085 : 0),
       pivotY = py + (foot ? 0.043 : 0.0225 + spec.high * LEN * 0.425)
-    const swims = foot && !!d.walker.swim
+    const swims = foot && !!d.walker.swim,
+      diving = swims && d.walker.swim.under && d.walker.swim.y + CHEST < LEVEL - 0.013
     if (swims) {
       back0 *= 1.35
       up0 *= 1.25
@@ -3963,6 +4056,11 @@ scene.add(headLamp, headLamp.target)
         over = high ? null : deckAt(qx, qz)
       // (a bridge over the canal you are in)
       if (pivotY < -0.015 && onRoad(qx, qz) && openWater(qx, qz, -1)) roof = min(roof, ((-THICK_DECK - 0.005 - pivotY) / r) * dist)
+      // (down there the walls of the canal are in the way)
+      if (diving && shoreAt(qx, qz) > -0.006) {
+        reach = max(0.03, (dist * (k - 1)) / 10)
+        break
+      }
       if (over && over.up > CLEAR) roof = min(roof, ((over.y - 0.045 - pivotY) / r) * dist)
       if ((b && !b.post && qy < b.top + 0.01) || (over && over.up > STEP_UP && over.up <= CLEAR && qy < over.y)) {
         reach = max(foot ? 0.035 : 0.05, (dist * (k - 1)) / 10)
@@ -3972,8 +4070,8 @@ scene.add(headLamp, headLamp.target)
     d.reach = d.reach == null ? reach : d.reach + (reach - d.reach) * ease(reach < d.reach ? 22 : 2.5)
     const cx = pivotX - dx * flat * d.reach,
       cz = pivotZ - dz * flat * d.reach
-    const under = high ? (deckUnder(cx, cz, who.g ?? who.y)?.y ?? max(0, meshAt(cx, cz))) : openWater(cx, cz, pivotY < -0.015 ? -1 : 0) > 0.012 ? LEVEL - 0.007 : max(0, meshAt(cx, cz)),
-      cy = max(pivotY + min(sin(pitch) * d.reach, (roof * d.reach) / dist), under + 0.012)
+    const under = high ? (deckUnder(cx, cz, who.g ?? who.y)?.y ?? max(0, meshAt(cx, cz))) : diving ? BED - 0.002 : openWater(cx, cz, pivotY < -0.015 ? -1 : 0) > 0.012 ? LEVEL - 0.007 : max(0, meshAt(cx, cz)),
+      cy = min(max(pivotY + min(sin(pitch) * d.reach, (roof * d.reach) / dist), under + 0.012), diving ? LEVEL - 0.006 : 99)
     d.camY = d.camY == null ? cy : d.camY + (cy - d.camY) * ease(cy < d.camY && roof < Infinity ? 20 : foot ? 18 : 12)
     // a knock swings the camera once and back; a soft, smooth rumble on rough ground
     const tt = now / 1000,
@@ -4000,7 +4098,8 @@ scene.add(headLamp, headLamp.target)
       v3.lerp(shoot.set(a.ax, a.ay, a.az), g)
       clear = mix(clear, min(clear, 0.016), g)
     }
-    chase.near = clear
+    chase.near = diving || chase.position.y < LEVEL ? min(clear, 0.006) : clear
+    murk(chase.position.y < LEVEL - 0.0004 && openWater(chase.position.x, chase.position.z, -1) > 0)
     chase.lookAt(v3)
     // wider on a tall (portrait) screen, and opening up with speed
     const portrait = clamp((1 - innerWidth / innerHeight) * 26, 0, 16)
@@ -4059,6 +4158,17 @@ scene.add(headLamp, headLamp.target)
     brawl.talk()
     if (shown.foot !== foot) hud.classList.toggle('foot', (shown.foot = foot))
     if (shown.bike !== (spec.name === 'bike')) hud.classList.toggle('bike', (shown.bike = spec.name === 'bike'))
+    const breath = swims ? Math.round(d.walker.swim.breath * 50) * 2 : 100
+    if (shown.breath !== breath) {
+      breathEl.classList.toggle('show', breath < 100)
+      breathEl.classList.toggle('low', breath < 25)
+      breathEl.firstChild.style.transform = `scaleX(${(shown.breath = breath) / 100})`
+    }
+    if (shown.under !== !!(swims && d.walker.swim.under)) {
+      hud.classList.toggle('under', (shown.under = !!(swims && d.walker.swim.under)))
+      jumpEl.lastChild.textContent = shown.under ? 'ขึ้น' : swims ? 'ดำน้ำ' : 'กระโดด'
+    }
+    if (shown.swims !== !!swims) jumpEl.lastChild.textContent = swims ? 'ดำน้ำ' : 'กระโดด'
     if (shown.swims !== !!swims) hud.classList.toggle('swims', (shown.swims = !!swims))
     if (shown.boat !== !!spec.boat) {
       hud.classList.toggle('boat', (shown.boat = !!spec.boat))

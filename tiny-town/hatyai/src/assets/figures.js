@@ -148,7 +148,7 @@ const figures = (() => {
     varyings = `varying vec3 vTint, vTwo, vAt; varying vec2 vUv2; varying vec2 vArm; varying vec3 vShirt; varying float vSleeve, vMode, vAo, vHigh, vDenim, vPattern, vShine;`
   const material = new T.MeshLambertMaterial({ side: T.DoubleSide })
   material.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, uniforms, { uTop: skyTint.top, uHaze: skyTint.haze, uFloorTint: skyTint.ground, uSunAt: skyTint.sun, uDay: skyTint.day })
+    Object.assign(sh.uniforms, uniforms, { uMurky: murky, uTop: skyTint.top, uHaze: skyTint.haze, uFloorTint: skyTint.ground, uSunAt: skyTint.sun, uDay: skyTint.day })
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + varyings + shape)
       .replace('#include <beginnormal_vertex>', move + '\n  vDenim = 0.0;' + dye)

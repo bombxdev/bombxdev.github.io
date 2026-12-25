@@ -348,11 +348,13 @@ const acts = (() => {
       a.leapt = j.run > 0.35 // (down again on the right foot, and on)
       return 'air'
     },
-    // lie: 0 upright in the water … 1 on the way; at: how far through the stroke
+    // lie: 0 upright in the water … 1 on the way; at: how far through the stroke; fast: 0 breaststroke … 1 crawl
     swim(a, j, sex, dt, out) {
-      const c = mine('crawl', sex), t = mine('tread', sex)
+      const c = mine('crawl', sex), t = mine('tread', sex), b = mine('breast', sex), w = soft(j.fast || 0)
       sample(t, j.at * t.n, A1, sex)
-      sample(c, j.at * c.n, B1, sex)
+      if (w > 0.995) sample(c, j.at * c.n, B1, sex)
+      else if (w < 0.005) sample(b, j.at * b.n, B1, sex)
+      else blend(sample(b, j.at * b.n, C1, sex), sample(c, j.at * c.n, D1, sex), w, B1)
       blend(A1, B1, soft((j.lie - 0.25) / 0.5), out)
       return 'swim'
     },

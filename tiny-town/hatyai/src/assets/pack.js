@@ -285,6 +285,7 @@ function packCity() {
       // (the piece of railing right in front of the camera would hide everything)
       if (key === 'rail') sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (dot(vViewPosition, vViewPosition) < 0.0075) discard;')
       if (key === 'details') {
+        sh.uniforms.uMurky = murky
         sh.uniforms.uDusk = windowGlow
         sh.uniforms.uGrain = { value: grain }
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDtl;').replace('#include <project_vertex>', '#include <project_vertex>\nvDtl = (modelMatrix * vec4(transformed, 1.0)).xyz;')

@@ -1193,7 +1193,7 @@ const movingPaint = `
 function movingMaterial(o = {}) {
   const m = new T.MeshLambertMaterial({ side: T.DoubleSide, ...o })
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uDents: { value: dentTable }, uTop: skyTint.top, uHaze: skyTint.haze, uFloorTint: skyTint.ground, uSunAt: skyTint.sun, uDay: skyTint.day, ...m.userData.uniforms })
+    Object.assign(sh.uniforms, { uMurky: murky, uDents: { value: dentTable }, uTop: skyTint.top, uHaze: skyTint.haze, uFloorTint: skyTint.ground, uSunAt: skyTint.sun, uDay: skyTint.day, ...m.userData.uniforms })
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n  attribute vec4 aCol;\n  varying vec3 vTint, vGlow;\n  varying float vShine, vHurt, vHigh;\n  varying vec3 vAt;' + movingVertex)
       .replace('#include <beginnormal_vertex>', movingShape + movingPaint)
