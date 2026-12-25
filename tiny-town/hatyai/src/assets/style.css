@@ -979,6 +979,40 @@ main {
   font: 700 15px system-ui, sans-serif;
   box-shadow: 0 4px 14px #0004;
 }
+/* how loud: everything, and the engines by themselves */
+#drivehud .sounds {
+  position: fixed;
+  z-index: 5;
+  right: 18px;
+  top: 62px;
+  display: none;
+  width: 236px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #101713e6;
+  color: #fff;
+  font: 600 14px/1.3 system-ui, sans-serif;
+  box-shadow: 0 8px 24px #0006;
+}
+#drivehud .sounds.show {
+  display: grid;
+  gap: 12px;
+}
+#drivehud .sounds input {
+  display: block;
+  width: 100%;
+  height: 26px;
+  margin: 2px 0 0;
+  accent-color: #ffd34d;
+  touch-action: none;
+}
+#drivehud .sounds button {
+  height: 38px;
+  border-radius: 11px;
+  background: #ffffff24;
+  color: #fff;
+  font: 700 14px system-ui, sans-serif;
+}
 #drivehud .keys {
   position: fixed;
   z-index: 3;
@@ -1426,6 +1460,10 @@ main {
     min-width: 38px;
     height: 38px;
     padding: 0 9px;
+  }
+  #drivehud .sounds {
+    right: 10px;
+    top: 56px;
   }
   #drivehud .top button svg {
     display: block;

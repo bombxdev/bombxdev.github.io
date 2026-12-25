@@ -1,82 +1,96 @@
 // ---- what the engines sound like ----
 // Nothing is recorded: an engine is worked out the way it makes its noise. Every cylinder blows a puff of gas into the
-// exhaust once in two turns of the crank, no two puffs quite the same; that is written down once as a loop of a second
-// or two and played as fast as the engine turns. The exhaust pipe, the silencer and the body then colour it, and they
-// stay as they are at any speed, which is why a real engine growls when it is slow and sings when it is fast.
-// cyl: how many cylinders. idle, top: revs per minute, standing and at the most. width: how long a puff lasts (of the time
-// to the next one). rough: how uneven the cylinders are. pipe: [the length of the exhaust, how much comes back from its end].
-// body: what rings along: [tone in Hz, dB, Q]. bass: what is taken off the rumble, in dB. dark: how high the tones go, idling and flat out. knock: the hard clatter
-// of a diesel [how loud, tone in Hz]. breath: the air it draws in when you put your foot down [how loud, tone in Hz].
-// rattle: loose metal (a cart, an old loading bed). loud: evens the kinds out against each other
+// exhaust once in two turns of the crank, no two puffs quite the same. Behind a good silencer such a puff is round, not
+// sharp, and the faster they follow each other the more they melt into one tone. So there are two loops of a second or
+// two, played as fast as the engine turns: the single puffs, which you hear when it stands, and the hum they become.
+// The silencer and the body then colour it, and they stay as they are at any speed.
+// It is meant to be good company: deep and soft, louder only while it really pushes, and never sharp, because you hear it
+// all the time. (Nothing here is above some 1200 Hz, and an engine turns at 3500 at the most.)
+// cyl: how many cylinders. hum: into how many puffs per two turns they melt. idle, top: revs per minute, standing and at
+// the most. width: how long a puff lasts (of the time to the next one). rough: how uneven the cylinders are. deep: how much
+// stronger every second puff of the hum is, which puts a note an octave lower under it.
+// body: what rings along, softly: [tone in Hz, dB, Q]. dark: how high the tones go, rolling along and pushing.
+// breath: the air it draws in when it pushes [how loud, tone in Hz]. rattle: loose metal (a cart, an old loading bed).
+// loud: evens the kinds out against each other
 const ENGINES = {
   // a soft straight six: even, round and deep
-  sedan: { cyl: 6, idle: 720, top: 5900, width: 0.42, rough: 0.17, pipe: [3.4, 0.26], body: [[125, 3, 0.9], [260, 4, 1], [540, 2, 1], [1500, -4, 0.8]], dark: [1100, 3900], bass: -7, knock: [0.05, 2300], breath: [0.2, 480], loud: 0.38 },
-  // the one-ton pickup: a four-cylinder turbo diesel
-  pickup: { cyl: 4, idle: 760, top: 3900, width: 0.24, rough: 0.1, pipe: [3, 0.3], body: [[105, 4, 1], [215, 4, 1.2], [430, 3, 1.2], [1200, -2, 0.8]], dark: [1100, 3000], bass: -7, knock: [0.17, 1900], breath: [0.12, 560], loud: 0.5 },
+  sedan: { cyl: 6, hum: 6, idle: 640, top: 3400, width: 0.46, rough: 0.16, deep: 0.24, body: [[95, 2, 0.8], [230, 2, 0.8]], dark: [380, 820], breath: [0.12, 400], loud: 0.155 },
+  // the one-ton pickup: a four-cylinder turbo diesel, well wrapped up
+  pickup: { cyl: 4, hum: 4, idle: 720, top: 3000, width: 0.38, rough: 0.16, deep: 0.2, body: [[90, 2, 0.8], [210, 2, 0.8]], dark: [380, 780], breath: [0.12, 420], loud: 0.2 },
   // the same with a silencer that does its work
-  van: { cyl: 4, idle: 700, top: 3700, width: 0.32, rough: 0.08, pipe: [4, 0.28], body: [[92, 4, 1], [185, 4, 1.2], [350, 2, 1.2], [1000, -4, 0.8]], dark: [850, 2400], bass: -6, knock: [0.1, 1650], breath: [0.11, 440], loud: 0.6 },
+  van: { cyl: 4, hum: 4, idle: 680, top: 2800, width: 0.44, rough: 0.14, deep: 0.18, body: [[85, 2, 0.8], [190, 2, 0.8]], dark: [340, 680], breath: [0.08, 400], loud: 0.2 },
   // an old diesel that has carried people all its life
-  songthaew: { cyl: 4, idle: 680, top: 3500, width: 0.2, rough: 0.2, pipe: [2.6, 0.34], body: [[112, 4, 1.1], [240, 4, 1.4], [560, 3.5, 1.4], [1400, -1, 0.8]], dark: [1250, 3300], bass: -8, knock: [0.25, 2100], breath: [0.1, 640], rattle: 0.03, loud: 0.56 },
+  songthaew: { cyl: 4, hum: 4, idle: 660, top: 2800, width: 0.34, rough: 0.26, deep: 0.26, body: [[100, 2, 0.8], [240, 2.5, 0.9]], dark: [420, 860], breath: [0.1, 460], rattle: 0.004, loud: 0.215 },
   // a big six-cylinder diesel, felt more than heard
-  truck: { cyl: 6, idle: 520, top: 2300, width: 0.3, rough: 0.1, pipe: [5.5, 0.34], body: [[72, 5, 0.9], [150, 5, 1.1], [300, 3, 1.2], [900, -3, 0.8]], dark: [800, 2300], bass: -4, knock: [0.2, 1350], breath: [0.16, 380], rattle: 0.02, loud: 0.56 },
-  // the little three-cylinder of a tuk-tuk behind a small hollow silencer
-  tuktuk: { cyl: 3, idle: 900, top: 6200, width: 0.2, rough: 0.16, pipe: [1.5, 0.4], body: [[170, 4, 1.3], [370, 6, 1.8], [820, 4, 1.6], [2200, -3, 0.8]], dark: [1500, 4500], bass: -9, knock: [0.07, 2600], breath: [0.07, 900], rattle: 0.02, loud: 0.4 },
-  // one cylinder of 110 cc: putters when it stands, hums when it goes
-  bike: { cyl: 1, idle: 1350, top: 7800, width: 0.09, rough: 0.12, pipe: [0.95, 0.32], body: [[140, 4, 1.1], [310, 6, 1.5], [720, 4, 1.4], [2400, -4, 0.8]], dark: [1700, 4800], bass: -8, knock: [0.05, 3000], breath: [0.05, 1000], loud: 0.56 },
-  // the same, older, with a cart full of loose things at its side
-  saleng: { cyl: 1, idle: 1250, top: 6600, width: 0.11, rough: 0.2, pipe: [1.15, 0.36], body: [[120, 4, 1.1], [255, 6, 1.6], [600, 4, 1.5], [2100, -3, 0.8]], dark: [1500, 4000], bass: -7, knock: [0.08, 2500], breath: [0.05, 850], rattle: 0.05, loud: 0.64 },
+  truck: { cyl: 6, hum: 6, idle: 500, top: 2000, width: 0.4, rough: 0.16, deep: 0.2, body: [[80, 2, 0.8], [180, 3, 0.8]], dark: [340, 680], breath: [0.1, 340], loud: 0.21 },
+  // the little three-cylinder of a tuk-tuk: it says its own name when it stands
+  tuktuk: { cyl: 3, hum: 6, idle: 840, top: 3800, width: 0.3, rough: 0.2, deep: 0.2, body: [[150, 2, 0.8], [310, 2.5, 0.9]], dark: [480, 980], breath: [0.09, 520], rattle: 0.003, loud: 0.14 },
+  // a motorcycle: putters when it stands, sings softly when it goes
+  bike: { cyl: 1, hum: 4, idle: 1150, top: 6200, width: 0.16, rough: 0.16, deep: 0.18, body: [[140, 2, 0.8], [290, 2.5, 0.9]], dark: [480, 1050], breath: [0.09, 560], loud: 0.14 },
+  // the same, older and slower, with a cart at its side
+  saleng: { cyl: 1, hum: 4, idle: 1050, top: 5000, width: 0.18, rough: 0.24, deep: 0.22, body: [[130, 2, 0.8], [260, 2.5, 0.9]], dark: [460, 940], breath: [0.09, 520], rattle: 0.006, loud: 0.15 },
 }
-// the loops of a kind: [the puffs, the noise that goes with each of them], at `ref` revs per minute
+// the loops of a kind: [the puffs, the hum, the air that goes with them], at `ref` revs per minute
 const engineLoops = new Map()
 function engineLoop(ctx, name) {
   if (engineLoops.has(name)) return engineLoops.get(name)
   let seed = 4057 + Object.keys(ENGINES).indexOf(name) * 911
   // (the same engine every time)
   const some = () => ((seed = (seed * 48271) % 2147483647) / 2147483647) * 2 - 1,
-    { cyl, idle, top, width, rough } = ENGINES[name],
-    RATE = 22050,
+    { cyl, hum, idle, top, width, rough, deep } = ENGINES[name],
+    RATE = 11025, // (nothing in it is higher than 2000 Hz)
     ref = Math.sqrt(idle * top),
     turn = 120 / ref, // two turns of the crank, in seconds: every cylinder fires once
-    turns = Math.ceil(1.9 / turn),
+    turns = Math.ceil(2.6 / turn),
     n = Math.round(turns * turn * RATE),
-    puffs = new Float32Array(n),
-    grit = new Float32Array(n),
-    // each cylinder has its own strength, and its own place in the row
-    own = Array.from({ length: cyl }, () => [1 + some() * rough * 1.4, some() * rough * 0.12]),
-    gap = (turn * RATE) / cyl,
-    long = Math.ceil(gap * width),
-    wild = cyl === 1 ? 0.12 : 0.07 + rough * 0.25
-  let sum = 0
-  for (let k = 0; k < turns * cyl; k++) {
-    const [strong, late] = own[k % cyl],
-      a = strong * (1 + some() * wild),
-      from = (k + late + some() * (0.008 + rough * 0.05)) * gap
-    // the valve opens: up fast, down slowly, and a little suction after it
-    const i0 = Math.ceil(from)
-    for (let i = 0; i < long * 1.9; i++) {
-      const x = (i + i0 - from) / long,
-        at = (((i0 + i) % n) + n) % n
-      const p = x < 1 ? 3.6 * x ** 0.5 * (1 - x) ** 2.4 : -0.32 * sin((PI * (x - 1)) / 0.9)
-      puffs[at] += a * p
-      // the hiss and the knock: hardest right at the start
-      const e = Math.exp(-x * 7) * min(1, x * 30)
-      grit[at] += a * e * some()
+    // something that wanders slowly between -1 and 1 and comes back to where it was
+    wander = () => {
+      const w = [1, 2, 3, 5].map((k) => [k * 2 * PI, some() * PI, 1 / k ** 0.4])
+      return (at) => w.reduce((v, [k, f, a]) => v + a * sin(k * at + f), 0) * 0.45
     }
+  // a row of round puffs: many in two turns, each long (of the way to the next one), uneven: how much they differ,
+  // second: how much stronger every second one is
+  const row = (many, long, uneven, second = 0) => {
+    const out = new Float32Array(n),
+      gap = (turn * RATE) / many,
+      len = gap * long,
+      own = Array.from({ length: many }, (_, k) => [1 + (k % 2 ? second : -second) + some() * uneven, some() * uneven * 0.1]),
+      swell = wander(),
+      sway = wander()
+    let sum = 0,
+      power = 0
+    for (let k = 0; k < turns * many; k++) {
+      const [strong, late] = own[k % many],
+        at = k / (turns * many),
+        // (no two bangs are quite the same: without that it would be an organ, not an engine)
+        a = strong * (1 + 0.06 * swell(at) + some() * 0.15),
+        from = (k + late + 0.03 * sway(at) + some() * 0.022) * gap,
+        i0 = Math.ceil(from)
+      for (let i = 0; i < len; i++) {
+        const x = (i + i0 - from) / len,
+          y = 1 - x
+        out[(((i0 + i) % n) + n) % n] += a * x * x * y * y * y
+      }
+    }
+    for (const v of out) sum += v
+    for (let i = 0; i < n; i++) power += (out[i] -= sum / n) ** 2
+    const even = 0.25 / Math.sqrt(power / n)
+    for (let i = 0; i < n; i++) out[i] *= even
+    return out
   }
-  for (let i = 0; i < n; i++) sum += puffs[i]
-  let most = 0
-  for (let i = 0; i < n; i++) most = max(most, Math.abs((puffs[i] -= sum / n)))
-  for (let i = 0; i < n; i++) puffs[i] /= most
   const buffer = (data) => {
       const b = ctx.createBuffer(1, n, RATE)
       b.getChannelData(0).set(data)
       return b
     },
-    made = { ref, puffs: buffer(puffs), grit: buffer(grit) }
+    puffs = row(cyl, width, rough),
+    air = new Float32Array(n)
+  for (let i = 0; i < n; i++) air[i] = some() * (0.6 + clamp(puffs[i], -0.4, 0.6))
+  const made = { ref, puffs: buffer(puffs), hum: buffer(row(hum, 0.66, rough * 0.6, deep)), air: buffer(air) }
   engineLoops.set(name, made)
   return made
 }
-// an engine that runs: set(how fast 0..1, how hard it pulls 0..1, how loud, the time, how much its load is shaken 0..1, how
+// an engine that runs: set(how fast 0..1, how hard it pushes 0..1, how loud, the time, how much its load is shaken 0..1, how
 // much higher or lower it sounds because it comes or goes) as often as you like
 function engineVoice(ctx, out, name) {
   const E = ENGINES[name] || ENGINES.sedan,
@@ -105,54 +119,112 @@ function engineVoice(ctx, out, name) {
       for (let i = 1; i < nodes.length; i++) nodes[i - 1].connect(nodes[i])
       return nodes.at(-1)
     },
-    puffs = play(loop.puffs),
-    grit = play(loop.grit),
-    end = gain(0),
-    // the exhaust: what comes back from its far end, upside down and softer
+    parts = [play(loop.puffs), play(loop.hum), play(loop.air)],
+    [puffs, hum, air] = parts,
+    single = gain(1),
+    melted = gain(0),
     into = gain(1),
-    pipe = ctx.createDelay(0.1),
-    back = gain(-E.pipe[1])
-  pipe.delayTime.value = (2 * E.pipe[0]) / 480
-  chain(puffs, into)
-  chain(into, pipe, filter('lowpass', 520), back, into)
-  // the silencer takes the edge off, twice
-  const soft1 = filter('lowpass', E.dark[0], 0.6),
-    soft2 = filter('lowpass', E.dark[0] * 2.4, 0.6)
-  chain(into, filter('lowshelf', 120, 0.7, E.bass), ...E.body.map(([f, dB, q]) => filter('peaking', f, q, dB)), soft1, soft2, gain(E.loud), end)
-  const knock = gain(0),
-    breath = gain(0)
-  chain(grit, filter('bandpass', E.knock[1], 0.9), knock, end)
-  chain(grit, filter('bandpass', E.breath[1], 0.8), breath, end)
+    end = gain(0),
+    // the silencer: takes the edge off, twice
+    soft1 = filter('lowpass', E.dark[0], 0.55),
+    soft2 = filter('lowpass', E.dark[0] * 1.5, 0.55)
+  chain(puffs, single, into)
+  chain(hum, melted, into)
+  chain(into, ...E.body.map(([f, dB, q]) => filter('peaking', f, q, dB)), soft1, soft2, gain(E.loud), end)
+  const breath = gain(0)
+  chain(air, filter('bandpass', E.breath[1], 0.6), filter('lowpass', E.breath[1] * 1.4, 0.5), breath, end)
   // no rumble below what a loudspeaker can do: it would only make it buzz
-  chain(end, filter('highpass', 45, 0.7), out)
-  puffs.start(t0)
-  grit.start(t0)
+  chain(end, filter('highpass', 42, 0.7), out)
   let rattle = null
-  if (E.rattle) chain(grit, filter('bandpass', 3400, 2.2), (rattle = gain(0)), end)
+  if (E.rattle) chain(air, filter('bandpass', 1900, 1.6), (rattle = gain(0)), end)
+  for (const s of parts) s.start(t0)
   const ease = (p, v, t, s) => p.setTargetAtTime(v, t, s)
   return {
     name,
     set(fast, pull, loud, t = ctx.currentTime, shake = 0, shift = 1) {
-      const rpm = mix(E.idle, E.top, fast),
-        rate = (rpm / loop.ref) * shift
-      ease(puffs.playbackRate, rate, t, 0.035)
-      ease(grit.playbackRate, rate, t, 0.035)
-      // foot down: brighter and fuller; let go: it hums along
-      const open = mix(E.dark[0], E.dark[1], clamp(fast * 0.55 + pull * 0.3 * (0.35 + fast), 0, 1))
-      ease(soft1.frequency, open, t, 0.06)
-      ease(soft2.frequency, open * 2.4, t, 0.06)
-      ease(knock.gain, E.knock[0] * (0.55 + 0.45 * pull) * (1.25 - 0.55 * fast), t, 0.05)
-      ease(breath.gain, E.breath[0] * pull * (0.25 + 0.75 * fast), t, 0.07)
-      if (rattle) ease(rattle.gain, E.rattle * clamp(shake * 2.2, 0.25, 1), t, 0.1)
-      // (a slow engine moves less air, so left to itself it would be hardly heard)
-      ease(end.gain, loud * (0.3 + 0.1 * fast + 0.5 * pull) * (0.55 + 0.9 * (1 - fast) ** 3), t, 0.07)
+      const rate = (mix(E.idle, E.top, fast) / loop.ref) * shift,
+        // how far the puffs have melted into a tone
+        one = clamp((fast - 0.06) / 0.34, 0, 1)
+      for (const s of parts) ease(s.playbackRate, rate, t, 0.05)
+      ease(single.gain, 1 - 0.62 * one, t, 0.08)
+      ease(melted.gain, one, t, 0.08)
+      // pushing: a little brighter and fuller; rolling along: it only hums
+      const open = mix(E.dark[0], E.dark[1], clamp(fast * 0.4 + pull * 0.6, 0, 1))
+      ease(soft1.frequency, open, t, 0.12)
+      ease(soft2.frequency, open * 1.5, t, 0.12)
+      ease(breath.gain, E.breath[0] * (0.3 + 0.7 * pull) * (0.3 + 0.7 * fast), t, 0.15)
+      if (rattle) ease(rattle.gain, E.rattle * clamp(shake * 2.2, 0.2, 1), t, 0.1)
+      // (standing it moves little air: left to itself it would be hardly heard)
+      ease(end.gain, loud * (0.52 + 0.48 * pull) * (1 + 0.9 * (1 - one)), t, 0.14)
     },
     stop(t = ctx.currentTime) {
       ease(end.gain, 0, t, 0.05)
-      puffs.stop(t + 0.4)
-      grit.stop(t + 0.4)
+      for (const s of parts) s.stop(t + 0.4)
       puffs.onended = () => end.disconnect()
     },
+  }
+}
+// your own: what you hear is not the pedal but how hard the engine really pushes. It swells when you set off, and while you
+// roll along with your foot down it settles to a hum
+function ownEngine(ctx, out, name) {
+  // it runs in the street, not inside your head: a little of it comes back from the left and from the right
+  const near = ctx.createGain(),
+    walls = ctx.createChannelMerger(2)
+  near.connect(out)
+  for (const [k, late] of [0.013, 0.019].entries()) {
+    const way = ctx.createDelay(0.05),
+      dull = ctx.createBiquadFilter(),
+      less = ctx.createGain()
+    way.delayTime.value = late
+    dull.type = 'lowpass'
+    dull.frequency.value = 600
+    less.gain.value = 0.34
+    near.connect(way)
+    way.connect(dull)
+    dull.connect(less)
+    less.connect(walls, 0, k)
+  }
+  walls.connect(out)
+  const voice = engineVoice(ctx, near, name)
+  let push = 0,
+    used = 0
+  voice.drive = (c, dt, loud, t = ctx.currentTime) => {
+    const want = (c.shift > 0 ? 0.45 : 1) * c.load * clamp(0.2 + Math.abs(c.accel) / 0.22, 0, 1)
+    push += (want - push) * min(1, dt * (want > push ? 5 : 3.2))
+    used += ((c.load > 0.5 ? 1 : 0) - used) * min(1, dt * (c.load > 0.5 ? 0.28 : 0.7))
+    voice.set(clamp((c.rpm - 850) / 6150, 0, 1), push * (1 - 0.4 * used), loud * (1 - 0.32 * used), t, c.speed * (c.road ? 1 : 2))
+  }
+  return voice
+}
+// the tyres on the road and the air that rushes by: soft, and the faster you go the more it covers the engine
+function roadNoise(ctx, out, noise) {
+  const band = (f) => {
+      const s = ctx.createBufferSource(),
+        g = ctx.createGain(),
+        cut = [0, 1].map(() => {
+          const b = ctx.createBiquadFilter()
+          b.type = 'lowpass'
+          b.frequency.value = f
+          b.Q.value = 0.5
+          return b
+        })
+      s.buffer = noise
+      s.loop = true
+      g.gain.value = 0
+      s.connect(cut[0])
+      cut[0].connect(cut[1])
+      cut[1].connect(g)
+      g.connect(out)
+      s.start(0, Math.random() * noise.duration)
+      return [g.gain, cut.map((b) => b.frequency)]
+    },
+    [tyres] = band(170),
+    [air, cuts] = band(420)
+  return (speed, road, t = ctx.currentTime) => {
+    const v = clamp(speed, 0, 1.3)
+    tyres.setTargetAtTime(min(0.3, v * (road ? 0.16 : 0.5)), t, 0.2)
+    air.setTargetAtTime(min(0.12, v * v * 0.075), t, 0.3)
+    for (const f of cuts) f.setTargetAtTime(330 + 260 * v, t, 0.3)
   }
 }
 // ---- horns ----
@@ -214,7 +286,7 @@ function hornVoice(ctx, out, name, loud = 1, shift = 1) {
   if (H.hiss) {
     const n = ctx.createBufferSource(),
       g = ctx.createGain()
-    n.buffer = engineLoop(ctx, 'truck').grit
+    n.buffer = engineLoop(ctx, 'truck').air
     n.loop = true
     n.playbackRate.value = 1.7
     g.gain.value = H.hiss * 6

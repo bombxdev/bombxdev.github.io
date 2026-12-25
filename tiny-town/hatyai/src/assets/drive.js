@@ -111,6 +111,12 @@ scene.add(headLamp, headLamp.target)
   // ---- sound: engines (engine.js), tyres, wind, bumps and horns (Web Audio) ----
   let audio = null,
     muted = localStorage.getItem('tinyTownMute') === '1'
+  // how loud: 0 .. 100, everything and the engines by themselves (70 is how it is meant; the button with the loudspeaker)
+  const volume = { all: 70, engine: 70 }
+  try {
+    for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem('tinyTownVolume')) || {})) if (k in volume && v >= 0 && v <= 100) volume[k] = v
+  } catch {}
+  const loudness = (k) => (volume[k] / 70) ** 1.7
   function startAudio() {
     if (audio) return audio.ctx.resume()
     const AC = window.AudioContext || window.webkitAudioContext
@@ -120,7 +126,7 @@ scene.add(headLamp, headLamp.target)
       // (many things at once: turned down gently together, instead of crackling)
       even = ctx.createDynamicsCompressor()
     Object.entries({ threshold: -15, knee: 14, ratio: 4, attack: 0.004, release: 0.2 }).forEach(([k, v]) => (even[k].value = v))
-    master.gain.value = muted ? 0 : 0.55
+    master.gain.value = muted ? 0 : 0.55 * loudness('all')
     master.connect(even)
     even.connect(ctx.destination)
     const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
@@ -157,28 +163,28 @@ scene.add(headLamp, headLamp.target)
       tyreBand = filter('bandpass', 1250, 5)
     loop().connect(tyreBand)
     tyreBand.connect(tyreGain)
-    const windGain = gain(master),
-      windLow = filter('lowpass', 300, 0.6)
-    loop().connect(windLow)
-    windLow.connect(windGain)
-    // (worked out now, not when the first one of a kind comes past)
-    for (const name in ENGINES) engineLoop(ctx, name)
-    audio = { ctx, master, tyreGain, windGain, noise, own: null, horn: null, others: [], beat: 0 }
+    const engines = gain(master, loudness('engine')),
+      road = roadNoise(ctx, master, noise)
+    // (worked out soon, one after the other, not when the first one of a kind comes past)
+    Object.keys(ENGINES).forEach((name, i) => setTimeout(() => engineLoop(ctx, name), 400 + i * 150))
+    audio = { ctx, master, engines, tyreGain, road, noise, own: null, horn: null, others: [], beat: 0, last: 0 }
   }
   const HEAR = 1.6 // how far off you hear the others (about 65 m)
   function sound(c, foot, running, speed, horn) {
     if (!audio) return
-    const { ctx, master, tyreGain, windGain, others } = audio,
+    const { ctx, master, engines, tyreGain, others } = audio,
       t = ctx.currentTime,
+      dt = clamp(t - audio.last, 0, 0.1),
       { name } = c.unit.kind
+    audio.last = t
     // yours
     if (audio.own && (!running || audio.own.name !== name)) {
       audio.own.stop()
       audio.own = null
     }
     if (running) {
-      audio.own ||= engineVoice(ctx, master, name)
-      audio.own.set(clamp((c.rpm - 850) / 6900, 0, 1), c.shift > 0 ? 0.1 : c.load, 1, t, speed * (c.road ? 1 : 2))
+      audio.own ||= ownEngine(ctx, engines, name)
+      audio.own.drive({ rpm: c.rpm, load: c.load, shift: c.shift, accel: c.accel || 0, speed, road: c.road }, dt, 1, t)
     }
     // and the nearest three of the others, going past
     if (audio.beat++ % 3 === 0) {
@@ -197,7 +203,7 @@ scene.add(headLamp, headLamp.target)
         for (const q of near)
           if (!others.some((o) => o.q === q)) {
             const side = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain()
-            side.connect(master)
+            side.connect(engines)
             others.push({ q, side, voice: engineVoice(ctx, side, q.car.kind.name) })
           }
       }
@@ -216,7 +222,7 @@ scene.add(headLamp, headLamp.target)
       }
     }
     tyreGain.gain.setTargetAtTime(foot ? 0 : clamp((c.slip - 0.06) * 0.9, 0, 0.15), t, 0.05)
-    windGain.gain.setTargetAtTime(min(0.1, speed * speed * 0.09), t, 0.25)
+    audio.road(foot ? 0 : speed, foot || c.road, t)
     if (horn) audio.horn ||= hornVoice(ctx, master, name)
     else if (audio.horn) {
       audio.horn.stop()
@@ -421,8 +427,16 @@ scene.add(headLamp, headLamp.target)
   function setMute(on) {
     muted = on
     localStorage.setItem('tinyTownMute', on ? '1' : '0')
-    if (audio) audio.master.gain.value = on ? 0 : 0.55
-    $('#drivemute').textContent = on ? '🔇' : '🔊'
+    setVolume()
+  }
+  function setVolume() {
+    if (audio) {
+      audio.master.gain.value = muted ? 0 : 0.55 * loudness('all')
+      audio.engines.gain.value = loudness('engine')
+    }
+    $('#drivemute').textContent = muted || !volume.all ? '🔇' : volume.all < 40 ? '🔉' : '🔊'
+    soundEl.querySelector('button').textContent = muted ? 'เปิดเสียง' : 'ปิดเสียงทั้งหมด'
+    for (const bar of soundEl.querySelectorAll('input')) bar.value = volume[bar.dataset.v]
   }
 
   // ---- HUD: radar, speedometer with gear and rev bar, street name, buttons, touch controls ----
@@ -444,9 +458,10 @@ scene.add(headLamp, headLamp.target)
   hud.innerHTML = `<canvas id="radar" width="400" height="400" title="แตะเพื่อเริ่มใหม่ที่อื่น (T)"></canvas><button id="drivespot" aria-label="เริ่มใหม่ที่อื่น" title="เริ่มใหม่ที่อื่น (T)">${icon('spot')}</button>
     <div class="place"><div class="street"><b></b><em></em></div><small></small><div class="next"><i>แยกหน้า</i><b></b><span></span></div></div>
     <div class="speed"><b>0</b><small>กม./ชม.</small><i>1</i><span class="rpm"><span></span></span></div>
-    <div class="top"><button id="drivefull" title="เต็มจอ">${icon('full')}</button><button id="driveperf" title="ความลื่นของภาพ (P)">📶</button><button id="drivesky" title="กลางวัน/แสงเย็น (N)">🌙</button><button id="drivemute" title="เสียง (M)">🔊</button><button id="drivecam" title="ระยะกล้อง (V)">🎥</button><button id="driveexit" title="ออกจากโหมดขับ (Esc)">ออก</button></div>
+    <div class="top"><button id="drivefull" title="เต็มจอ">${icon('full')}</button><button id="driveperf" title="ความลื่นของภาพ (P)">📶</button><button id="drivesky" title="กลางวัน/แสงเย็น (N)">🌙</button><button id="drivemute" title="เสียง (M ปิด/เปิด)">🔊</button><button id="drivecam" title="ระยะกล้อง (V)">🎥</button><button id="driveexit" title="ออกจากโหมดขับ (Esc)">ออก</button></div>
     <div class="keys"><b>รถ</b> W/↑ เร่ง · S/↓ เบรก/ถอย · A D เลี้ยว · Space เบรกมือ (ดริฟต์) · E แตร · R ซ่อม/ตั้งรถ<br><b>มอเตอร์ไซค์</b> บีบแตร (E) 3 ครั้งติดกัน = ท้าแข่งกับคนแถวนั้น<br><b>F</b> ลงรถ / ขึ้นรถ (คันไหนก็ได้ที่ยืนใกล้ ๆ)<br><b>เดิน</b> W A S D · Shift วิ่ง · Space กระโดด / ปีนขึ้นรถ · E ต่อย · Q เตะ (บนหลังคา: กระทืบ) · R เรียกรถมาหา<br><b>กล้อง</b> คลิกแล้วเลื่อนเมาส์มองรอบ (Esc ปล่อยเมาส์) · ล้อเมาส์/V ระยะ · C มองหลัง · P ดูความลื่น<br><b>T</b> หรือคลิกเรดาร์ เริ่มใหม่ที่อื่น / เปลี่ยนรถ</div>
     <div class="perf"></div>
+    <div class="sounds"><label>เสียงทั้งหมด<input type="range" min="0" max="100" data-v="all"></label><label>เสียงเครื่องยนต์<input type="range" min="0" max="100" data-v="engine"></label><button type="button"></button></div>
     <div class="tip"></div>
     <div class="rush"></div>
     <div class="stick"><div class="base"><i></i><i></i><i></i><i></i><b></b></div></div>
@@ -464,6 +479,7 @@ scene.add(headLamp, headLamp.target)
     tipEl = hud.querySelector('.tip'),
     keysEl = hud.querySelector('.keys'),
     perfEl = hud.querySelector('.perf'),
+    soundEl = hud.querySelector('.sounds'),
     radar = hud.querySelector('#radar'),
     rctx = radar.getContext('2d')
   // on a phone there are no keys to name in the hints, but buttons
@@ -587,7 +603,18 @@ scene.add(headLamp, headLamp.target)
   getEl.onclick = () => (getEl.dataset.does === 'call' ? reset() : door())
   $('#driveexit').onclick = () => leave()
   radar.onclick = $('#drivespot').onclick = () => chooseStart()
-  $('#drivemute').onclick = () => setMute(!muted)
+  $('#drivemute').onclick = () => soundEl.classList.toggle('show')
+  soundEl.querySelector('button').onclick = () => setMute(!muted)
+  for (const bar of soundEl.querySelectorAll('input')) {
+    bar.oninput = () => {
+      volume[bar.dataset.v] = +bar.value
+      localStorage.setItem('tinyTownVolume', JSON.stringify(volume))
+      muted ? setMute(false) : setVolume()
+    }
+    // (else the arrow keys would move it while you drive)
+    bar.onchange = bar.onpointerup = () => bar.blur()
+  }
+  addEventListener('pointerdown', (e) => e.target.closest?.('.sounds, #drivemute') || soundEl.classList.remove('show'), true)
   $('#drivecam').onclick = () => cycleCam()
   $('#drivesky').onclick = () => light(!dusk)
   $('#driveperf').onclick = () => showPerf()
