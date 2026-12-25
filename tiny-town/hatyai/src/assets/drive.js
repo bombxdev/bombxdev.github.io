@@ -1488,6 +1488,11 @@ scene.add(headLamp, headLamp.target)
   // how far you got on one wheel, and your best
   let best = +localStorage.getItem('tinyTownWheelie') || 0
   const featEl = hud.querySelector('.feat')
+  // what the jump button does just now
+  function jumps(text, down) {
+    jumpEl.lastChild.textContent = text
+    jumpEl.querySelector('path').setAttribute('d', ICONS[down ? 'sink' : 'jump'])
+  }
   function feat(c) {
     if (c.lands) {
       bump(min(0.5, c.lands * 0.13))
@@ -1511,10 +1516,10 @@ scene.add(headLamp, headLamp.target)
       } else feat.until = time
       c.rode = 0
     }
-    if (feat.on && feat.until && time > feat.until) {
-      featEl.className = 'feat'
-      feat.on = false
-    }
+  }
+  function noFeat() {
+    featEl.className = 'feat'
+    feat.on = false
   }
   // ---- you, on foot ----
   const heroKind = kind('hero', { far: FAR.person, near: hero, most: 1, scale: PS, legs: true, close: 1, away: 1 }),
@@ -1993,9 +1998,8 @@ scene.add(headLamp, headLamp.target)
     }
     if (s.under) want = min(want, SWIM * 1.45)
     s.fast += ((!s.under && want > SWIM * 1.25 ? 1 : 0) - s.fast) * min(1, dt * 3.2)
-    // every stroke pulls a little, in between you glide: twice in the crawl; in the breaststroke with the arms, and more
-    // with the kick
-    const f = s.at, beat = mix(1.15 * (sin(PI * clamp((f - 0.2) / 0.28, 0, 1)) + 1.35 * sin(PI * clamp((f - 0.62) / 0.24, 0, 1))) - 0.62, 0.14 * sin(f * 4 * PI), s.fast)
+    // every stroke pulls a little, in between you glide
+    const f = s.at, beat = mix(strokePush(f), strokePush(f, true), s.fast)
     p.v += clamp(want * (1 + 0.55 * beat) - p.v, -0.034 * dt, 0.085 * dt)
     s.lie += ((p.v > 0.012 || s.duck > 0 ? min(1, max(p.v / 0.03, s.duck > 0 ? 1 : 0)) : 0) - s.lie) * min(1, dt * 3)
     s.at = (s.at + dt * mix(0.55, mix(0.36 + p.v * 9, 0.55 + p.v * 11, s.fast), s.lie)) % 1
@@ -3551,6 +3555,8 @@ scene.add(headLamp, headLamp.target)
     sendHome()
     calm()
     brawl.calm()
+    noFeat()
+    murk(false)
     for (const f of fled) f.u.visible = f.sea = false
     boatsHome()
     keys.clear()
@@ -3607,8 +3613,12 @@ scene.add(headLamp, headLamp.target)
   let deepNow = false
   function murk(on) {
     if (on === deepNow) return
+    // (no name signs down there)
+    $('#labels').style.visibility = on ? 'hidden' : ''
     const { uDeep } = skyDome.material.uniforms
     murky.value = on ? 6 : 62
+    // (from below the surface hides the undersides of the streets as well)
+    if (pack) pack.meshes.surface.material.stencilFunc = on ? T.AlwaysStencilFunc : T.NotEqualStencilFunc
     uDeep.value.w = 0
     if (!on) atmosphere()
     else {
@@ -3648,7 +3658,7 @@ scene.add(headLamp, headLamp.target)
     skyTint.sun.value.copy(u.uSun.value)
     skyTint.day.value = dusk ? 0 : 1
     scene.fog = haze
-    deepNow = false
+    deepNow = null
     headLamp.visible = dusk
     $('#drivesky').textContent = dusk ? '☀️' : '🌙'
   }
@@ -3869,7 +3879,8 @@ scene.add(headLamp, headLamp.target)
     // (the bars of a motorcycle turn far when it creeps, hardly at all when it leans into a bend at speed; and for a
     // moment the other way, which is what tips it over)
     if (!spec.boat) unit.steer = spec.thin ? c.steer * 0.7 + (spec.name === 'bike' && unit.rider ? clamp(c.rv * 0.035, -0.09, 0.09) : 0) : c.steer
-    if (spec.name === 'bike' && (c.rode || c.lands || feat.on)) feat(c)
+    if (spec.name === 'bike' && (c.rode || c.lands)) feat(c)
+    if (feat.on && (feat.until ? time > feat.until : !(c.th > 0))) noFeat()
     if (!foot) seated(c, frameDt)
     if (unit.door && !d.act) unit.door = max(0, unit.door - frameDt * 3.4)
     // brake lights, reversing lights, head lights at dusk
@@ -4166,9 +4177,9 @@ scene.add(headLamp, headLamp.target)
     }
     if (shown.under !== !!(swims && d.walker.swim.under)) {
       hud.classList.toggle('under', (shown.under = !!(swims && d.walker.swim.under)))
-      jumpEl.lastChild.textContent = shown.under ? 'ขึ้น' : swims ? 'ดำน้ำ' : 'กระโดด'
+      jumps(shown.under ? 'ขึ้น' : swims ? 'ดำน้ำ' : 'กระโดด', !shown.under && swims)
     }
-    if (shown.swims !== !!swims) jumpEl.lastChild.textContent = swims ? 'ดำน้ำ' : 'กระโดด'
+    if (shown.swims !== !!swims) jumps(swims ? 'ดำน้ำ' : 'กระโดด', swims)
     if (shown.swims !== !!swims) hud.classList.toggle('swims', (shown.swims = !!swims))
     if (shown.boat !== !!spec.boat) {
       hud.classList.toggle('boat', (shown.boat = !!spec.boat))

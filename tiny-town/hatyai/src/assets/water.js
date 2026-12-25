@@ -591,7 +591,8 @@ function openMap() {
   return t
 }
 function surfaceOfWater(o) {
-  const m = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, ...o })
+  // (in one go: drawn once for each side, pack.js would only show its first stretch from below)
+  const m = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true, ...o })
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uGrain: { value: grain }, uRipple: { value: ripples() }, uTime: waterClock, uTop: skyTint.top, uHaze: skyTint.haze, uSunAt: skyTint.sun, uDay: skyTint.day, uOpen: { value: openMap() } })
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDtl;').replace('#include <project_vertex>', '#include <project_vertex>\nvDtl = (modelMatrix * vec4(transformed, 1.0)).xyz;')

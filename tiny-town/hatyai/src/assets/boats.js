@@ -752,6 +752,9 @@ function buildPiers() {
 }
 dressing.push(buildPiers)
 // ---- whoever has to swim ashore: thrown out of a boat, or out of a car that sinks ----
+// how much of its speed a stroke gives at each moment f of it (0…1; nought on average): the crawl pulls twice, evenly; the
+// breaststroke with the arms, and more with the kick, and glides in between
+const strokePush = (f, crawl) => (crawl ? 0.14 * sin(f * 4 * PI) : 1.15 * (sin(PI * clamp((f - 0.2) / 0.28, 0, 1)) + 1.35 * sin(PI * clamp((f - 0.62) / 0.24, 0, 1))) - 0.44)
 // f: { u, x, z, h, y, t }. One picture further; true: it is out of the water
 function swimAshore(f, dt) {
   const [ax, az] = ashoreFrom(f.x, f.z),
@@ -760,14 +763,17 @@ function swimAshore(f, dt) {
   f.h += wrapped(atan2(-az, ax) - f.h) * min(1, dt * 2)
   f.up ??= null
   if (f.up === null) {
+    // (some crawl, most swim like a frog)
+    const crawl = (u.seed || 0) % 3 === 0
+    f.at = ((f.at || 0) + dt * (crawl ? 0.8 : 0.62)) % 1
     if (d < -0.014) {
-      f.x += ax * 0.03 * dt
-      f.z += az * 0.03 * dt
+      const v = 0.03 * (1 + 0.6 * strokePush(f.at, crawl)) * dt
+      f.x += ax * v
+      f.z += az * v
     } else f.up = 0
-    f.at = ((f.at || 0) + dt * 0.8) % 1
     u.o.position.set(f.x - cos(f.h) * 0.03, LEVEL - 0.009, f.z + sin(f.h) * 0.03)
     u.o.rotation.set(0, f.h, -1.3, 'YXZ')
-    u.blow = 5 + f.at
+    u.blow = (crawl ? 5 : 13) + f.at
     if (Math.random() < dt * 2.5) ring(f.x, f.z, 0.02, 1.4, 0.3)
     return false
   }

@@ -1808,6 +1808,13 @@ main {
   #drivehud .breath {
     top: 143px;
   }
+  /* (between the tips and the rider, clear of the buttons) */
+  #drivehud .feat {
+    bottom: auto;
+    top: 48.5%;
+    padding: 4px 13px 5px;
+    font-size: 16px;
+  }
   #drivespot svg {
     width: 21px;
     height: 21px;
@@ -2097,6 +2104,9 @@ main {
   }
   /* (in the water there is nothing to strike, and nothing to leap from) */
   #drivehud.swims .blows button:not(.get):not([data-k]) {
+    visibility: hidden;
+  }
+  #drivehud.under .blows .get {
     visibility: hidden;
   }
   #drivehud.under .blows .sink {

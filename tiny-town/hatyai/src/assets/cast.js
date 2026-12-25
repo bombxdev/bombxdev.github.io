@@ -315,7 +315,8 @@ const cast = (() => {
     let name = null,
       t = 0
     if (code > 4) {
-      if (code >= POSES.one) (name = 'angler'), (t = clamp((at * 2.4 - 0.65) / 0.8, 0, 0.999) * (rows[sex].angler[1] - 1))
+      if (code === 13) (name = 'breast'), (t = at * rows[sex].breast[1])
+      else if (code >= POSES.one) (name = 'angler'), (t = clamp((at * 2.4 - 0.65) / 0.8, 0, 0.999) * (rows[sex].angler[1] - 1))
       else if (code < 8) (name = code === 5 ? 'crawl' : code === 6 ? 'tread' : 'ladder'), (t = at * rows[sex][name][1])
     } else if (u.sit > 0.5) (name = 'sit'), (t = last * 8 + (u.seed % 40))
     if (name) {
