@@ -55,7 +55,7 @@ const dressing = []
       const turn = blink ? u.signal : 0
       at[B] = k.boat ? (u.crewed ? u.wear & ~ABOARD.people : u.wear) : (dusk ? LAMP.dusk : 0) | (u.brake ? LAMP.brake : 0) | (turn < 0 || turn === 2 ? LAMP.left : 0) | (turn > 0 ? LAMP.right : 0) | (u.back ? LAMP.back : 0) | (u.dead ? LAMP.dead : 0)
       // (crewed: whoever is aboard has been drawn already, as people, see riders.js)
-      at[B + 3] = u.crewed ? -2 : k.thin ? (u.rider ? u.foot : -1) : k.boat ? (u.rider ? 0 : -2) : -u.door
+      at[B + 3] = u.crewed ? (k === salengs ? -1 : -2) : k.thin ? (u.rider ? u.foot : -1) : k.boat ? (u.rider ? 0 : -2) : -u.door
     }
   }
   // of the many of a kind those near enough to be seen at all, looked up again a few times a second (one kind at a time);

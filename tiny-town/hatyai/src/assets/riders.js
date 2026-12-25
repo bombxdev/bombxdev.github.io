@@ -26,12 +26,13 @@ const riders = (() => {
     return [x + (hub ? hub[0] : 0), y + (hub ? hub[1] : 0), z]
   }
   // a hand closes round a rod: at: where (the figure's own metres), along: which way the rod runs on the side of the
-  // thumb, over: which way the fingers go across it, pole: where the elbow points
-  function hold(s, at, along, over, pole) {
+  // thumb, over: which way the fingers go across it, pole: where the elbow points; slant: how far across the palm it lies
+  function hold(s, at, along, over, pole, slant = 0) {
     const d = unit3(along), k = dot3(over, d),
-      u = unit3([over[0] - d[0] * k, over[1] - d[1] * k, over[2] - d[2] * k]),
-      h = cross3(u, d),
-      e = s === 'R' ? 0.026 : -0.026 // (the rod lies in the palm)
+      u0 = unit3([over[0] - d[0] * k, over[1] - d[1] * k, over[2] - d[2] * k]),
+      h = cross3(u0, d),
+      e = s === 'R' ? 0.026 : -0.026, // (the rod lies in the palm)
+      u = slant ? u0.map((v, i) => v * cos(slant) + d[i] * sin(slant)) : u0
     const far = reach('arm' + s, at[0] - u[0] * 0.082 + h[0] * e, at[1] - u[1] * 0.082 + h[1] * e, at[2] - u[2] * 0.082 + h[2] * e, pole)
     lie('hand' + s, u, h)
     return far
@@ -290,7 +291,7 @@ const riders = (() => {
 
   // ---- who is aboard: drawn by lot once, and then it is always the same people ----
   const HELMETS = [0xf1f1ee, 0xf1f1ee, 0x17191c, 0x17191c, 0x24272c, 0xb3261e, 0x1f3f77, 0xd86a92, 0xe0a52a, 0x55595e, 0x8fb8c9],
-    somebody = (paint, trim, wear, seed, as) => ({ paint: new T.Color(paint), trim, wear, seed, as, look: null, sex: 0, tall: 1 })
+    somebody = (paint, trim, wear, seed, as) => ({ paint: new T.Color(paint), trim, wear, seed, as, look: undefined, sex: 0, tall: 1 })
   function aboard(u) {
     const { kind: k } = u,
       sig = u.paint.r * 7.3 + u.paint.g * 131.7 + u.paint.b * 1777.1 + u.trim * 0.013 + (u.wear || 0) * 0.137 + (u.solo ? 1 : 0)
@@ -474,11 +475,157 @@ const riders = (() => {
     else folk.blend(sample(m, f, A2, sex), sample(c, f, B2, sex), w, out)
     return 'row'
   }
-  // where you sit: the vehicle's own place and turn, for your figure
-  function sit(o, u) {
+  // where you sit: the vehicle's own place and turn, for your figure. (level: as if it did not lean)
+  function sit(o, u, level = false) {
+    const { lean, pitch } = u
+    if (level) u.lean = u.pitch = 0
     stand(u, [0, 0, u.kind.name === 'saleng' ? SALENG_SIDE : 0], turned, spot_)
+    u.lean = lean
+    u.pitch = pitch
     o.position.copy(spot_)
     o.quaternion.copy(turned)
   }
-  return { SIZE, K, astride, behind, sideways, tiller, row, way, low, prepare, fork, hold, STEERS, FEET, LEANS, SHAFT, LOWER, aboard, begin, show, build, paddles, sit, stand, shaft, soft, TILL }
+
+  // ---- getting on, getting in, and out again. f: 0 you stand beside it … 1 you sit. j.from: where your feet are, ahead
+  // and to the right of the middle of the vehicle (its own metres), and how you are turned against it; j.side: 1 from the
+  // right, -1 from the left; j.tall: how large you are drawn (on a motorcycle you grow into it a little)
+  // a smooth way through several places: keys [when, numbers …]
+  function track(keys, f, out = []) {
+    const n = keys.length
+    let i = 0
+    while (i < n - 2 && f >= keys[i + 1][0]) i++
+    const a = keys[max(0, i - 1)], b = keys[i], c = keys[i + 1], d = keys[min(n - 1, i + 2)], h = c[0] - b[0],
+      t = clamp((f - b[0]) / h, 0, 1), t2 = t * t, t3 = t2 * t
+    for (let k = 1; k < b.length; k++) {
+      const p = i ? ((c[k] - a[k]) * h) / (c[0] - a[0]) : 0, q = i < n - 2 ? ((d[k] - b[k]) * h) / (d[0] - b[0]) : 0
+      out[k - 1] = (2 * t3 - 3 * t2 + 1) * b[k] + (3 * t2 - 2 * t3) * c[k] + (t3 - 2 * t2 + t) * p + (t3 - t2) * q
+    }
+    return out
+  }
+  const S0 = posture(), E0 = posture(), V1 = [], V2 = [], V3_ = [], V4 = []
+  // hands on their way to where they will hold on, as far as w
+  function toward3(s, at, w, pole) {
+    if (w <= 0) return
+    const i = bone['hand' + s] * 3
+    reach('arm' + s, mix(P[i], at[0], w), mix(P[i + 1], at[1], w), mix(P[i + 2], at[2], w), pole)
+  }
+  function legs2(inner, outer, a, b, side, k, knee) {
+    for (const [s, v] of [[inner, a], [outer, b]]) {
+      const e = s === 'R' ? 1 : -1
+      reach('thigh' + s, v[0] * k, v[1] * k, v[2] * side * k, [knee[0], knee[1], knee[2] * e])
+      // (toes down while it is in the air)
+      lie('foot' + s, [-(v[3] || 0), -1, 0], [0, 0, 1])
+    }
+  }
+  // onto a motorcycle: a step up to it, hands on the bars, the leg over the seat
+  acts.JOBS.mount = (a, j, sex, dt, out) => {
+    const { f, side, from: [x, z, turn] } = j, k = LEN / (MAN * j.tall), w = z * side,
+      h = bodies[sex].hip / k, g = 0.082 / k
+    copy(E0, astride(sex, { foot: 1, steer: j.steer || 0 }, A2))
+    const [ex, ey, ez] = E0.r, m = K[sex],
+      last = side < 0 ? [[(PEG[0] - 0.045), PEG[1] + 0.088 / m, -PEG[2], 0], [-0.02, 0.125 / m, 0.335, 0.42]] : [[-0.02, 0.125 / m, -0.335, 0.42], [(PEG[0] - 0.045), PEG[1] + 0.088 / m, PEG[2], 0]]
+    sample(clips[sex ? 'standF' : 'stand'], 0, S0, sex)
+    folk.blend(S0, E0, soft((f - 0.08) / 0.8), out)
+    const lift = sin(PI * clamp((f - 0.12) / 0.8, 0, 1))
+    acts.more(out, 'chest', -0.2 * side * lift, 0, -0.22 * lift)
+    acts.more(out, 'spine', -0.16 * side * lift, 0, -0.16 * lift)
+    acts.turnMore(out.q, 0, -0.1 * side * lift, turn * (1 - soft(f / 0.3)), 0)
+    const r = track([[0, x, h, w], [0.24, mix(x, -0.16, 0.7), h, 0.42], [0.52, -0.2, h + 0.05, 0.17], [0.76, -0.2, h + 0.04, 0.05], [1, ex / m, ey / m, (ez * side) / m]], f, V1)
+    out.r[0] = r[0] * k
+    out.r[1] = r[1] * k
+    out.r[2] = r[2] * side * k
+    grip(out, 0.3 + 0.6 * soft(f / 0.4))
+    lay(out, sex)
+    // the leg nearer to the machine goes over it, the other one stays on the ground
+    const over = track([[0, x, g, w - 0.1, 0], [0.2, mix(x, -0.2, 0.5), g, 0.3, 0.2], [0.36, -0.62, 0.5, 0.36, 0.8], [0.52, -0.78, 1.0, 0.12, 0.9], [0.66, -0.56, 1.0, -0.16, 0.7], [0.84, -0.1, 0.52, -0.38, 0.4], [1, ...last[0]]], f, V2),
+      stay = track([[0, x, g, w + 0.1, 0], [0.09, mix(x, -0.05, 0.6), g + 0.05, mix(w + 0.1, 0.4, 0.6), 0.2], [0.18, -0.05, g, 0.4, 0], [0.5, -0.05, g + 0.03, 0.4, 0.25], [0.86, -0.03, g + 0.02, 0.36, 0.3], [1, ...last[1]]], f, V3_)
+    legs2(side < 0 ? 'R' : 'L', side < 0 ? 'L' : 'R', over, stay, side, k, [0.85, 0.4, 0.45])
+    // the near hand first, the other one when you are over it
+    const near = side < 0 ? 'L' : 'R'
+    for (const [s, e] of SIDES) {
+      const g3 = fork([GRIP[0] - 0.09, GRIP[1] + 0.045, GRIP[2] * e], j.steer || 0, STEER_HEAD).map((v) => v * k)
+      toward3(s, g3, s === near ? soft((f - 0.06) / 0.2) : soft((f - 0.34) / 0.3), [-0.42, -0.62, 0.72 * e])
+    }
+    keep(out)
+    return 'mount'
+  }
+  // into the cab of a car: hips (along, up), its floor, and the door: rear and front edge, how high, how far out
+  const CABS = {
+    sedan: [-0.02, 0.5, 0.26, -0.28, 0.62, 0.95, 0.87], pickup: [0.22, 0.86, 0.52, -0.1, 0.86, 1.1, 0.93], van: [0.95, 0.98, 0.5, 0.62, 1.6, 1.2, 0.94],
+    songthaew: [0.36, 0.84, 0.48, 0.05, 0.98, 1, 0.88], tuktuk: [0.62, 0.72, 0.36, 0.36, 1.16, 0.88, 0.66], truck: [2.1, 1.42, 0.95, 1.9, 2.8, 1.5, 1.05],
+  }
+  // a place on the door, so far from its hinge, when it stands open by so much (as in the shader)
+  const onDoor = (name, far, open, y = 0) => {
+    const [, , , , x1, y1, half] = CABS[name], c = cos(open), s = sin(open)
+    return [x1 - far * c + 0.04 * s, y1 + y, half + far * s + 0.04 * c]
+  }
+  acts.JOBS.getin = (a, j, sex, dt, out) => {
+    const { f, side, from: [x, z, turn] } = j, k = LEN / (MAN * j.tall), w = z * side,
+      [cx, cy, fl, , , , half] = CABS[j.car], h = bodies[sex].hip / k, g = 0.082 / k
+    sample(clips[sex ? 'standF' : 'stand'], 0, S0, sex)
+    E0.q.fill(0)
+    for (let i = 3; i < E0.q.length; i += 4) E0.q[i] = 1
+    put(E0, 'pelvis', 0.2)
+    put(E0, 'spine', -0.1)
+    put(E0, 'chest', -0.06)
+    folk.blend(S0, E0, soft(f), out)
+    const [bend, yaw] = track([[0, 0.05, turn * side], [0.3, 0.42, 0.95], [0.56, 0.95, 0.4], [0.8, 0.5, 0.1], [1, 0, 0]], f, V4)
+    acts.more(out, 'chest', 0, 0, -bend * 0.36)
+    acts.more(out, 'spine', 0, 0, -bend * 0.36)
+    acts.more(out, 'neck', 0, 0, -bend * 0.1)
+    acts.turnMore(out.q, 0, 0, 0, -bend * 0.3)
+    acts.turnMore(out.q, 0, 0, yaw * side, 0)
+    const r = track([[0, x, h, w], [0.3, cx + 0.1, h - 0.02, half + 0.26], [0.56, cx + 0.02, cy + 0.24, half - 0.12], [0.8, cx, cy + 0.05, 0.44], [1, cx, cy, 0.38]], f, V1)
+    out.r[0] = r[0] * k
+    out.r[1] = r[1] * k
+    out.r[2] = r[2] * side * k
+    grip(out, 0.4)
+    lay(out, sex)
+    const inner = track([[0, x, g, w - 0.1, 0], [0.12, x, g, w - 0.1, 0.1], [0.28, cx + 0.38, fl + 0.24, half + 0.08, 0.2], [0.44, cx + 0.62, fl + 0.1, 0.33, 0], [1, cx + 0.62, fl + 0.1, 0.3, 0]], f, V2),
+      outer = track([[0, x, g, w + 0.1, 0], [0.07, mix(x, cx + 0.12, 0.5), g + 0.06, mix(w + 0.1, half + 0.36, 0.5), 0.2], [0.15, cx + 0.12, g, half + 0.36, 0], [0.62, cx + 0.12, g + 0.02, half + 0.36, 0.3], [0.78, cx + 0.5, fl + 0.24, half + 0.06, 0.3], [0.92, cx + 0.62, fl + 0.12, 0.52, 0], [1, cx + 0.62, fl + 0.1, 0.48, 0]], f, V3_)
+    legs2(side < 0 ? 'R' : 'L', side < 0 ? 'L' : 'R', inner, outer, side, k, [0.8, 0.6, 0.3])
+    // one hand on the door, the other one goes to the wheel
+    if (side > 0 && j.car !== 'truck') toward3('R', onDoor(j.car, 0.42, j.open, 0.02).map((v) => v * k), soft(f / 0.15), [-0.3, -0.9, 0.5])
+    toward3(side < 0 ? 'R' : 'L', [(cx + 0.42) * k, (cy + 0.36) * k, 0.22 * side * k], soft((f - 0.34) / 0.3), [-0.3, -0.9, -0.5 * side])
+    keep(out)
+    return 'getin'
+  }
+  // a hand to the handle, on your feet. j.at(): where it is, on the board
+  acts.JOBS.handle = (a, j, sex, dt, out) => {
+    sample(clips[sex ? 'standF' : 'stand'], 0, out, sex)
+    acts.more(out, 'spine', 0, 0.1, -0.1)
+    j.hands = (_, u, size) => {
+      const [X, Y, Z] = j.at(), { x, y, z } = u.o.position, h = u.h ?? u.o.rotation.y, dx = (X - x) / size, dz = (Z - z) / size
+      toward3('L', [dx * cos(h) - dz * sin(h), (Y - y) / size, dx * sin(h) + dz * cos(h)], j.w, [-0.3, -0.9, -0.4])
+    }
+    return 'handle'
+  }
+  // on your feet with a fishing pole: the hand is where the pole is (fishing.js), the other one hangs, holds the bait, or
+  // helps. e: how far up it points, q: to the left
+  function angle(sex, pose, e, q, out) {
+    sample(clips[sex ? 'standF' : 'stand'], 0, out, sex)
+    const pulls = pose === 'both', high = highOf(e),
+      at = handAt(pose, true, high),
+      d = [cos(e) * cos(q), sin(e), -cos(e) * sin(q)],
+      over = [sin(e) * cos(q), -cos(e), -sin(e) * sin(q)]
+    if (pulls) {
+      // (against the weight of a fish: knees bent, leaning back)
+      out.r[1] -= 0.05
+      acts.turnMore(out.q, 0, 0, 0, 0.1)
+      acts.more(out, 'chest', 0, 0, 0.06)
+      acts.more(out, 'neck', 0, 0, -0.12)
+    } else acts.more(out, 'neck', 0, 0, -0.1)
+    grip(out, 0.85, pose === 'one' ? 0.3 : 0.7)
+    lay(out, sex)
+    if (pulls) for (const [s, e2] of SIDES) reach('thigh' + s, s === 'R' ? -0.16 : 0.2, 0.08, 0.14 * e2, [1, 0.2, 0.35 * e2])
+    hold('R', at, d, over, [-0.45, -0.85, 0.55], 0.5)
+    if (pose === 'bait') toward3('L', handAt('bait', false, high), 1, [-0.4, -0.9, -0.4])
+    else if (pulls) hold('L', at.map((v, i) => v - d[i] * 0.25), d, [over[0], over[1], over[2] - 0.6], [-0.4, -0.7, -0.75], 0.4)
+    return keep(out)
+  }
+  acts.JOBS.angle = (a, j, sex, dt, out) => {
+    angle(sex, j.pose, j.e, j.q || 0, out)
+    return 'angle' + j.pose
+  }
+  return { SIZE, K, astride, behind, sideways, tiller, row, way, low, prepare, fork, hold, STEERS, FEET, LEANS, SHAFT, LOWER, aboard, begin, show, build, paddles, sit, stand, shaft, soft, TILL, CABS, onDoor, angle, track }
 })()

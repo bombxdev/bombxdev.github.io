@@ -5,7 +5,7 @@ const HULLS = [0xc83824, 0x2f7f58, 0x2a5fa8, 0xe0a52a, 0xf1f1ee, 0x1e84a6],
   AWNING = [0xf1f1ee, 0xf1f1ee, 0x2a5fa8, 0x2f7f58, 0xd98a2a]
 function newBoat(kind, wear, rnd = random) {
   const one = (list) => list[Math.floor(rnd() * list.length)]
-  return kind === longtails ? longtails.add(one(HULLS), one(AWNING), wear) : sampans.add(one([0xc83824, 0x2a5fa8, 0x2f7f58, 0xe0a52a]), one([0x3a6ea8, 0x8a4a3a, 0x4a7a4a, 0xf1f1ee, 0x6a5a8a]), wear)
+  return kind === longtails ? longtails.add(one(HULLS), one(AWNING), wear) : sampans.add(one([0xc83824, 0x2a5fa8, 0x2f7f58, 0xe0a52a]), one([0x3a6ea8, 0xb3403a, 0x4a7a4a, 0xf1f1ee, 0x6a5a8a]), wear)
 }
 // ---- the stretches of water where they go ----
 // room: how far a hull may go from the middle, to the left and to the right, every quarter of a unit

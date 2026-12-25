@@ -509,6 +509,54 @@ const acts = (() => {
     a.placed = true
   }
 
+  // the figure's own space is another one from now on: it sits on something that moves, or gets up from it. What it shows
+  // stays where it is in the picture, and flows from there into whatever comes next
+  const RF = new Float32Array(8), QF = [0, 0, 0, 1]
+  function reframe(u, size = u.o.scale.x * 0.384 * (u.tall || 1)) {
+    const a = u.act, F = a.frame, { position: p, quaternion: q } = u.o
+    if (F) {
+      QF[0] = -q.x
+      QF[1] = -q.y
+      QF[2] = -q.z
+      QF[3] = q.w
+      mul(RF, 0, QF, 0, F, 3)
+      folk.turnBy(RF, 4, QF, 0, (F[0] - p.x) / size, (F[1] - p.y) / size, (F[2] - p.z) / size)
+      const [dx, dy, dz] = [RF[4], RF[5], RF[6]], k = F[7] / size
+      for (const s of [a.last, a.shown]) {
+        mul(T4, 0, RF, 0, s.q, 0)
+        s.q.set(T4)
+        folk.turnBy(RF, 4, RF, 0, s.r[0] * k, s.r[1] * k, s.r[2] * k)
+        s.r[0] = RF[4] + dx
+        s.r[1] = RF[5] + dy
+        s.r[2] = RF[6] + dz
+        lay(s, u.sex)
+        ;(s === a.last ? a.P0 : a.P).set(P)
+      }
+    }
+    a.at = [p.x, p.y, p.z, u.o.rotation.y, size]
+    a.placed = false
+    framed(a, u.o, size)
+  }
+  const framed = (a, { position: p, quaternion: q }, size) => {
+    const F = (a.frame ||= new Float64Array(8))
+    F[0] = p.x
+    F[1] = p.y
+    F[2] = p.z
+    F[3] = q.x
+    F[4] = q.y
+    F[5] = q.z
+    F[6] = q.w
+    F[7] = size
+  }
+  // nobody has seen it for a while: the next posture is there at once
+  function fresh_(u) {
+    const a = take(u)
+    a.key = null
+    a.off.fill(0)
+    a.vel.fill(0)
+    a.jump = a.placed = false
+  }
+
   // the figure is turned to the left by `by` without anybody seeing it: what it shows is turned back by as much
   function rebase(a, by) {
     const t = [0, -sin(by / 2), 0, cos(by / 2)], c = cos(by), s = sin(by)
@@ -556,6 +604,11 @@ const acts = (() => {
       j = a.job
     let stands = true,
       key
+    // (jump: its place in the picture is reckoned from somewhere else since the last one)
+    if (a.jump) {
+      a.jump = false
+      reframe(u, size)
+    }
     modes[0] = modes[1] = 2
     if (j && j.name !== 'feet') {
       key = JOBS[j.name](a, j, sex, dt, want, contact)
@@ -652,6 +705,7 @@ const acts = (() => {
     a.P.set(P)
     const { x, y, z } = u.o.position
     a.at = [x, y, z, u.h ?? u.o.rotation.y, size]
+    framed(a, u.o, size)
     write(live.image.data, a.line * LINE)
     fresh = true
   }
@@ -664,5 +718,5 @@ const acts = (() => {
     fresh = false
   }
 
-  return { take, drop, update, send, lined, more, apart, turnMore, swap, follow1, soft, struck, mark, moveOf, went, lead, over, rebase, JOBS, LEGS }
+  return { take, drop, update, send, lined, more, apart, turnMore, swap, follow1, soft, struck, mark, moveOf, went, lead, over, rebase, reframe, anew: fresh_, JOBS, LEGS }
 })()

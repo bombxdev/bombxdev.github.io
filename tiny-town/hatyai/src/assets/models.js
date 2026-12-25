@@ -1015,6 +1015,8 @@ const movingShape = `
     if (part == 2) { swing(q.xz, -iA.y); swing(objectNormal.xz, -iA.y); }
     if (part == 19) { fork(q, iA.y); fork(objectNormal, iA.y); }
     P = aHub.xyz + q;
+    // (a paddle that nobody holds this way: another one lies in the boat)
+    if (part == 1 && iB.w < -1.5) P = vec3(0.0);
     if (part > 2) {
       // a motorcycle leans with its wheels
       swing(P.yz, iA.w);
@@ -1068,8 +1070,6 @@ const movingShape = `
       swing(objectNormal.xz, iB.w);
       P = aHub.xyz + q;
     } else if (part == 8 && iB.w < -0.5) P = vec3(0.0);
-    // (a paddle that nobody holds lies in the boat)
-    else if (part == 1 && iB.w < -1.5) P = vec3(0.0);
     else if (part >= 9 && part <= 12) {
       // legs and arms of someone walking: the knee and the elbow bend as they come forward
       // (iB.w: sitting down)

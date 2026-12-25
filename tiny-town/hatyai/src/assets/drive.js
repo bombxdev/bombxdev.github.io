@@ -2089,6 +2089,8 @@ scene.add(headLamp, headLamp.target)
       [x, z, h] = between(p, t),
       metre = MAN
     p0 = p
+    me.tall = 1
+    helmet(null)
     a.ground = underfoot
     a.v = p.v / metre
     a.job = a.look = null
@@ -2492,6 +2494,8 @@ scene.add(headLamp, headLamp.target)
     d.moved = cut()
     d.mode = 'foot'
     d.act = null
+    if (me.visible) acts.take(me).jump = true
+    else acts.anew(me)
     me.visible = true
     delete me.knock
     b.unit.rider = false
@@ -2630,8 +2634,8 @@ scene.add(headLamp, headLamp.target)
   // whoever is in the water, or stands beside one, can get into it
   const boatWithin = (p) => (p.on || p.air > 0.02 || p.climb ? null : boatNear(p, p.swim ? p.swim.y : p.y, !!p.swim)),
     steering = () => drive.mode === 'car' && !!drive.body.unit.kind.boat
-  // where you sit in it (the place of your feet if you stood there)
-  const helm = (unit) => v3.set(unit.kind.seat[0], unit.kind.seat[1] - 0.0245, 0).applyEuler(unit.o.rotation).add(unit.o.position)
+  // where you step in and out: on its floor, before the seat at the stern
+  const helm = (unit) => (riders.stand(unit, unit.kind.paddle ? [-0.95, 0.2, 0] : [-1.75, 0.3, 0], handleQ, v3), v3)
   function getAboard(b) {
     const d = drive,
       w = d.walker,
@@ -2730,7 +2734,8 @@ scene.add(headLamp, headLamp.target)
       [sx, sz] = spot(c, unit.kind.seat[0], side * (c.wide + 0.018))
     d.walker = newWalker(sx, sz, LEVEL - HANG - 0.006, c.h)
     dive(d.walker)
-    me.sit = me.blow = 0
+    acts.take(me).jump = true
+    me.tall = 1
     splash(sx, sz, 0.25, 0.012)
     tip(touch ? 'ว่ายน้ำอยู่ · แตะ “ลงเรือ” เพื่อขึ้นเรืออีกครั้ง' : 'ว่ายน้ำอยู่ · กด F ใกล้เรือเพื่อขึ้นเรืออีกครั้ง', 3500)
   }
@@ -2763,26 +2768,30 @@ scene.add(headLamp, headLamp.target)
       g = ease3(f),
       into = a.way === 'in',
       to = into ? helm(d.body.unit).toArray() : a.to,
-      turn = into ? d.body.h : atan2(a.from[2] - a.to[2], a.to[0] - a.from[0])
-    // (up a wall: first the hands and the knees, then over)
-    const go = a.up ? ease3(clamp((f - 0.4) / 0.6, 0, 1)) : g,
-      rise = a.up ? ease3(min(1, f / 0.75)) : f
+      turn = into ? d.body.h : atan2(a.from[2] - a.to[2], a.to[0] - a.from[0]),
+      m = still(),
+      // up over an edge: first the hands and one knee, then the rest of you
+      over = a.up || a.wet
+    const go = over ? ease3(clamp((f - 0.4) / 0.6, 0, 1)) : g,
+      rise = over ? ease3(min(1, f / 0.75)) : f
+    if (!a.begun) {
+      a.begun = m.jump = true
+      me.tall = 1
+    }
     o.position.set(mix(a.from[0], to[0], go), mix(a.from[1], to[1], rise) + a.high * 4 * f * (1 - f), mix(a.from[2], to[2], go))
     p.h = a.h + wrap(turn - a.h) * (into ? g : min(1, f * 2))
-    o.rotation.set(0, p.h, a.wet ? a.lie * (1 - min(1, f * 2.5)) : 0, 'YXZ')
-    me.sit = into ? ease3(clamp((f - 0.45) / 0.55, 0, 1)) : 1 - min(1, f * 3)
-    me.swing = 0.55 * sin(PI * f)
-    me.lift = 0.8 * sin(PI * f)
-    me.pitch = me.lean = 0
-    me.blow = a.up && f < 0.85 ? 4 + mix(0.75, 0.15, f / 0.85) : 0
+    o.rotation.set(0, p.h, 0, 'YXZ')
+    m.job = over
+      ? { name: 'climb', f, ahead: clamp((hypot(to[0] - o.position.x, to[2] - o.position.z) / MAN) * 0.6, 0.15, 0.5), high: (to[1] + (a.wet ? 0.011 : 0) - o.position.y) / MAN, quick: 11 }
+      : { name: 'air', f: f * 0.92, run: 0.3, quick: 15 }
     ;[p.x, p.z] = [o.position.x, o.position.z]
     p.prev = null
     if (f < 1) return
     d.act = null
-    me.swing = me.lift = me.blow = 0
     knocking(0.08)
     if (into) {
       const { kind } = d.body.unit
+      m.jump = true
       d.moved = cut()
       d.mode = 'car'
       d.walker = null
@@ -2791,26 +2800,13 @@ scene.add(headLamp, headLamp.target)
       d.body.bank = (d.body.bank || 0) + 0.1
       look.yaw = look.pitch = 0
       ring(o.position.x, o.position.z, 0.07, 1.8, 0.45)
-      tip(kind.paddle ? (touch ? 'แตะ “เร่ง” ค้างไว้เพื่อพาย · ซ้ายมือบังคับหัวเรือ' : 'กด W ค้างไว้เพื่อพาย · A D เลี้ยว · S พายถอย · F ขึ้นฝั่ง') : touch ? 'แตะ “เร่ง” · ซ้ายมือคุมหางเสือ · “ขึ้นฝั่ง” เมื่อจอดเทียบท่า' : 'W เร่งเครื่อง · A D คุมหางเสือ · S ถอย · F ขึ้นฝั่ง', 5000)
+      tip(kind.paddle ? (touch ? 'แตะ “เร่ง” ค้างไว้เพื่อพาย · ซ้ายมือบังคับหัวเรือ' : 'กด W ค้างไว้เพื่อพาย · Shift พายแรง · A D เลี้ยว · S พายถอย · F ขึ้นฝั่ง') : touch ? 'แตะ “เร่ง” · ซ้ายมือคุมหางเสือ · “ขึ้นฝั่ง” เมื่อจอดเทียบท่า' : 'W เร่งเครื่อง · A D คุมหางเสือ · S ถอย · F ขึ้นฝั่ง', 5000)
       return
     }
-    me.sit = 0
     p.y = a.to[1]
     p.air = 0
     p.deck = null
     grounded(p)
-  }
-  // you, sitting at the stern
-  function atHelm(c) {
-    const { unit } = c,
-      { paddle } = unit.kind
-    me.visible = true
-    me.o.position.copy(helm(unit))
-    me.o.rotation.copy(unit.o.rotation)
-    me.sit = 1
-    me.swing = me.lift = me.lean = 0
-    me.pitch = paddle ? -0.16 - 0.14 * (unit.roll / 0.42) : -0.05
-    me.blow = paddle ? 9.5 + 0.49 * (unit.roll / 0.42) : 8.5 + 0.45 * (unit.steer / 0.42)
   }
   // your hands on the tiller or the paddle, and what the boat runs into
   function sailing(c, dt) {
@@ -2908,31 +2904,48 @@ scene.add(headLamp, headLamp.target)
       return
     }
     p.v = 0
+    const m = still(),
+      // your place, reckoned from the vehicle (riders.js)
+      local = (x, z, h) => {
+        const c = cos(live.h), s = sin(live.h), dx = x - live.x, dz = z - live.z
+        return [(dx * c - dz * s) / LEN, (dx * s + dz * c) / LEN - (k.name === 'saleng' ? SALENG_SIDE : 0), wrap(h - live.h)]
+      },
+      sits = (f) => {
+        riders.sit(o, live.unit, true)
+        me.tall = k.thin ? mix(1, riders.SIZE[0], ease3(f)) : 1
+        // (it comes off its stand while you hold it)
+        a.holds = k.thin && f > 0.22
+        if (k.thin) helmet(f > 0.62 && live.unit)
+        m.job = k.thin ? { name: 'mount', f, side: a.side, from: a.spot, steer: live.unit.steer, tall: me.tall, quick: 11 } : { name: 'getin', f, side: a.side, from: a.spot, car: k.name, open: live.unit.door, tall: 1, quick: 11 }
+      }
     if (a.way === 'in') {
       if (a.stage === 'open') {
-        const f = min(1, a.t / 0.34),
-          to = k.thin ? 0 : ease3(f), // (onto a motorcycle from wherever you stand)
+        const f = min(1, a.t / 0.42),
+          to = k.thin ? 0 : ease3(min(1, f * 1.7)), // (onto a motorcycle from wherever you stand)
           x = mix(a.on[0], sx, to),
           z = mix(a.on[1], sz, to)
-        if (swingDoor) live.unit.door = ease3(f) * 1.1
-        p.h = a.from + wrap(facing - a.from) * ease3(f)
+        if (swingDoor) live.unit.door = ease3(clamp((f - 0.32) / 0.68, 0, 1)) * 1.1
+        p.h = a.from + wrap(facing - a.from) * (k.thin ? 0 : ease3(min(1, f * 1.5)))
         o.position.set(x, groundY(x, z, live.g), z)
         o.rotation.set(0, p.h, 0)
-        me.swing = -0.5 * f
-        me.lift = 0
-        if (f === 1) Object.assign(a, { stage: 'sit', t: 0, from: p.h, on: k.thin ? a.on : [sx, sz] })
+        a.eye = { x, y: o.position.y, z }
+        m.v = hypot(sx - a.on[0], sz - a.on[1]) > 0.004 && f < 0.6 && !k.thin ? 0.7 : 0
+        m.job = swingDoor && k.name !== 'truck' && f > 0.12 ? { name: 'handle', w: ease3((f - 0.12) / 0.22), stands: true, quick: 14, at: () => riders.stand(live.unit, riders.onDoor(k.name, 0.74, live.unit.door, -0.11), handleQ, handleP) || handleP.toArray() } : null
+        if (f === 1) Object.assign(a, { stage: 'sit', t: 0, from: p.h, on: k.thin ? a.on : [sx, sz], spot: local(x, z, p.h) }), (m.jump = true)
       } else {
-        const f = ease3(min(1, a.t / (k.thin ? 0.38 : 0.46)))
-        o.position.set(mix(a.on[0], ix, f), live.g + low * f + (k.thin ? sin(f * PI) * 0.006 : 0), mix(a.on[1], iz, f))
-        p.h = a.from + wrap(live.h - a.from) * f
-        o.rotation.set(0, p.h, 0)
-        me.sit = f
-        me.swing = 0
-        live.down = 0
+        const f = min(1, a.t / (k.thin ? 0.86 : 0.8)),
+          g = ease3(f)
+        if (swingDoor) live.unit.door = 1.1 * (1 - ease3(clamp((f - 0.74) / 0.25, 0, 1)))
+        a.eye = { x: mix(a.on[0], ix, g), y: live.g + low * g, z: mix(a.on[1], iz, g) }
+        p.h = a.from + wrap(live.h - a.from) * g
+        if (f > 0.12) live.down = 0
+        sits(f)
         if (f === 1) {
-          me.visible = false
+          me.visible = k.thin
+          m.jump = true
           mount(live.unit)
-          bump(0.06)
+          if (k.thin) live.unit.foot = 1
+          else bump(0.06)
           d.moved = cut()
           d.mode = 'car'
           d.walker = d.act = null
@@ -2940,38 +2953,88 @@ scene.add(headLamp, headLamp.target)
           d.stop = false
           look.yaw = look.pitch = 0
           tip('', 0)
-          if (live.unit.kind.name === 'bike' && hints++ < 2) tip(`${touch ? 'แตะแตร' : 'กด E (แตร)'} 3 ครั้งติดกัน = ท้าแข่งมอเตอร์ไซค์`, 4500)
+          if (live.unit.kind.name === 'bike' && hints++ < 2) tip(hints === 1 ? `กด${touch ? 'ปุ่ม “ยกล้อ”' : ' Shift'} ค้างพร้อมเร่ง = ยกล้อ · ${touch ? 'แตะแตร' : 'E (แตร)'} 3 ครั้งติดกัน = ท้าแข่ง` : `${touch ? 'แตะแตร' : 'กด E (แตร)'} 3 ครั้งติดกัน = ท้าแข่งมอเตอร์ไซค์`, 5500)
+          return
         }
       }
-      ;[p.x, p.z] = [o.position.x, o.position.z]
+      ;[p.x, p.z] = [a.eye.x, a.eye.z]
       return
     }
     // out
+    const ends = live.h - wrap((PI / 2) * a.side) * (k.thin ? 0 : 0.8)
     if (a.stage === 'open') {
-      const f = min(1, a.t / (k.thin ? 0.01 : 0.26))
+      const f = k.thin ? 1 : min(1, a.t / 0.28)
       if (swingDoor) live.unit.door = ease3(f) * 1.1
+      a.eye = { x: ix, y: live.g + low, z: iz }
       if (f === 1) {
-        a.stage = 'stand'
-        a.t = 0
+        Object.assign(a, { stage: 'stand', t: 0, spot: local(sx, sz, ends) })
+        if (me.visible) m.jump = true
+        else acts.anew(me)
         me.visible = true
         live.unit.rider = false
+        sits(1)
       }
     } else {
-      const f = ease3(min(1, a.t / (k.thin ? 0.36 : 0.46)))
-      o.position.set(mix(ix, sx, f), live.g + low * (1 - f) + (k.thin ? sin(f * PI) * 0.006 : 0), mix(iz, sz, f))
-      p.h = live.h - wrap((PI / 2) * a.side) * f * (k.thin ? 0 : 0.8)
-      o.rotation.set(0, p.h, 0)
-      me.sit = 1 - f
-      me.swing = me.lift = me.pitch = me.lean = 0
+      const f = min(1, a.t / (k.thin ? 0.76 : 0.74)),
+        g = ease3(f)
+      a.eye = { x: mix(ix, sx, g), y: live.g + low * (1 - g), z: mix(iz, sz, g) }
+      p.h = live.h + wrap(ends - live.h) * g
+      sits(1 - f)
       if (f === 1) {
         d.act = null
+        me.tall = 1
+        m.jump = true
+        o.position.set(sx, live.g, sz)
+        p.h = ends
         p.y = groundY(sx, sz, live.g)
         p.deck = deckUnder(sx, sz, p.y)
       }
     }
-    ;[p.x, p.z] = [o.position.x, o.position.z]
-    if (a.stage === 'open') [p.x, p.z] = [ix, iz]
+    ;[p.x, p.z] = [a.eye.x, a.eye.z]
     p.prev = null
+  }
+  const handleQ = new T.Quaternion(),
+    handleP = new T.Vector3()
+  // you do nothing on your own just now
+  function still() {
+    const m = acts.take(me)
+    m.v = m.give = m.hides = 0
+    m.ready = false
+    m.look = m.lean = m.job = null
+    return m
+  }
+  // on a motorcycle you wear a helmet, in the colour of the machine
+  const bare = me.as.on
+  function helmet(unit) {
+    const on = unit ? bare | figures.worn('helmet') : bare,
+      accent = unit ? unit.paint.getHex() : 0
+    if (me.as.on === on && me.as.accent === accent) return
+    me.as.on = on
+    me.as.accent = accent
+    me.sig = null
+  }
+  // in the saddle or at the stern of a boat you can be seen; behind the wheel of a car not
+  function seated(c, dt) {
+    const d = drive,
+      { unit } = c,
+      { kind: k } = unit
+    if (!k.boat && (!k.thin || !unit.rider || c.sea)) return void (me.visible = false)
+    if (!me.visible) acts.anew(me)
+    me.visible = true
+    const m = still(),
+      yaw = wrap(d.camYaw + look.yaw - c.h)
+    me.tall = riders.SIZE[0]
+    helmet(k.thin && unit)
+    riders.sit(me.o, unit)
+    m.look = Math.abs(yaw) > 2.2 ? null : [clamp(yaw * 0.7, -1, 1), clamp(-look.pitch * 0.5, -0.3, 0.25)]
+    if (k.paddle) m.job = { name: 'row', f: c.stroke ?? 0.7, over: c.over ?? 1, quick: 7 }
+    else if (k.boat) m.job = { name: 'tiller', turn: unit.steer, quick: 7 }
+    else {
+      // (fast: down behind the bars)
+      const v = hypot(c.vx, c.vz)
+      d.tuck = (d.tuck || 0) + (clamp((v - 0.34) / 0.42, 0, 1) * 0.75 - (d.tuck || 0)) * (1 - Math.exp(-3 * dt))
+      m.job = { name: 'ride', steer: unit.steer, foot: unit.foot, lean: unit.lean, low: max(d.tuck, 0.5 * Math.abs(unit.lean)) * (1 - (c.back || 0)), back: c.back || 0, quick: 11 }
+    }
   }
   // a knock moves the camera once, along the push, and it swings back to rest: no shaking, and not again before a
   // quarter of a second has passed (scraping along something would otherwise rattle the whole picture)
@@ -3044,8 +3107,13 @@ scene.add(headLamp, headLamp.target)
     d.mode = 'foot'
     d.stop = false
     d.walker = newWalker(c.x, c.z, c.g, c.h)
+    // (from the saddle: in the posture that you were in)
+    if (!me.visible) acts.anew(me)
     me.visible = true
-    me.sit = 0
+    me.tall = 1
+    me.o.position.set(c.x, c.g, c.z)
+    me.o.rotation.set(0, c.h, 0)
+    acts.reframe(me)
     d.moved = cut()
     tumble(d.walker, mix(c.vx, c.was[0], 0.6), mix(c.vz, c.was[1], 0.6), hard)
   }
@@ -3124,7 +3192,7 @@ scene.add(headLamp, headLamp.target)
     if (d.mode !== 'foot' || p !== f.p || me.knock || p.swim || inAir(p) || f.off > 0.22) return packUp()
     fishFrame(dt, { hold: held, side: clamp(side, -1, 1), lower: ahead < -0.5 }, (2 * Math.tan((chase.fov * PI) / 360)) / innerHeight)
     if (!fishing) return
-    me.blow = POSES[f.pose] + highOf(f.e)
+    me.act.job = { name: 'angle', pose: f.pose, e: f.e, q: f.q, stands: true, quick: 9 }
     d.camYaw = f.face
   }
   // the camera goes over smoothly from the car to you and back
@@ -3590,7 +3658,6 @@ scene.add(headLamp, headLamp.target)
       c.y = unit.o.position.y
       if (!spec.paddle) unit.steer = -0.42 * c.steer
       d.slope = d.tilt = 0
-      if (!foot) atHelm(c)
     } else if (c.sea) {
       drawSea(c, x, z, h, t, frameDt)
       c.y = unit.o.position.y
@@ -3607,13 +3674,14 @@ scene.add(headLamp, headLamp.target)
     if (spec.name === 'bike') {
       // (you wait with your left foot on the ground; nobody on it: it leans on its stand)
       unit.foot += ((!foot && !c.down && hypot(c.vx, c.vz) < 0.014 ? 1 : 0) - unit.foot) * ease(7)
-      d.prop = (d.prop || 0) + ((!unit.rider && !c.down ? 1 : 0) - (d.prop || 0)) * ease(7)
+      d.prop = (d.prop || 0) + ((!unit.rider && !c.down && !d.act?.holds ? 1 : 0) - (d.prop || 0)) * ease(7)
       unit.lean = c.lean - 0.17 * d.prop
     } else unit.lean = c.lean
     unit.pitch = c.pitch
     // (the bars of a motorcycle turn far when it creeps, hardly at all when it leans into a bend at speed; and for a
     // moment the other way, which is what tips it over)
     if (!spec.boat) unit.steer = spec.thin ? c.steer * 0.7 + (spec.name === 'bike' && unit.rider ? clamp(c.rv * 0.035, -0.09, 0.09) : 0) : c.steer
+    if (!foot) seated(c, frameDt)
     if (unit.door && !d.act) unit.door = max(0, unit.door - frameDt * 3.4)
     // brake lights, reversing lights, head lights at dusk
     const back = c.vx * fx + c.vz * fz < -0.01 && keys.has('down') && !foot
@@ -3647,7 +3715,7 @@ scene.add(headLamp, headLamp.target)
         if (fishing) fishStep(frameDt, held)
         ph = me.o.rotation.y
       } else ph = w.h
-      ;({ x: px, y: py, z: pz } = me.o.position)
+      ;({ x: px, y: py, z: pz } = d.act?.eye || me.o.position)
       // footsteps, when a foot comes down (acts.js)
       const beat = me.act ? Math.floor(me.act.phase * 2 + 0.94) : 0
       if (beat !== d.beat && w.v > 0.02 && !inAir(w)) {
