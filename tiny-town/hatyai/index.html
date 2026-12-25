@@ -6263,7 +6263,8 @@ const fences = [],
   fenceBox = cube.clone(),
   // (shapes that only the map shows)
   mapShapes = [fenceBox, leaf.clone(), disc.clone()]
-for (const g of mapShapes) g.userData.map = true
+// (a clone shares this object with its original, and what cube, leaf and disc draw is for the driver as well)
+for (const g of mapShapes) g.userData = { ...g.userData, map: true }
 // where a street crosses a canal: a concrete railing on either side, as long as the water below it
 function bridgeRails(ri) {
   const road = roads[ri],
