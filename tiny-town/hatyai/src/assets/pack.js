@@ -137,6 +137,11 @@ const dressing = []
           // a car waiting right behind you stands where the camera is, and would fill the whole picture: left out
           if (k.car && u !== mine && along > -0.1 && along < back - 0.1 && across < 0.08 && Math.abs(p.y - e[13]) < 0.2) continue
           if (k.legs) {
+            // (fell into the canal, and is still on the way back)
+            if (u.swam) {
+              if (time < u.swam || by) continue
+              u.swam = 0
+            }
             if (u.knock && !brawl.fell(u)) knockPose(u)
             crowd.count++
             cast.show(u, hypot(dx, dz, p.y - e[13]))

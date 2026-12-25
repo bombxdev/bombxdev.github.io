@@ -274,6 +274,13 @@ const rage = (() => {
         if (you?.on === unit) {
           m.steer = clamp(m.steer + 0.3 * sin(m.t * 5.5), -LOCK, LOCK)
           m.until = max(m.until, m.t + 1.5)
+          // (and all of a sudden on the brakes)
+          m.slam = (m.slam ?? 2 + Math.random() * 1.6) - dt
+          if (m.slam < 0) {
+            m.gas = 0
+            m.brake = true
+            if (m.slam < -0.7 || v < 0.05) m.slam = 1.4 + Math.random() * 1.6
+          }
         }
         if (m.t > m.until || m.tries > 3) start(b, 'home', 0)
       } else home(b, m, dt)

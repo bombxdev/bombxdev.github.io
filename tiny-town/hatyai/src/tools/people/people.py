@@ -23,7 +23,7 @@ def turned(*a):
 X, Y, Z = [1, 0, 0], [0, 1, 0], [0, 0, 1]
 def fist(k):
     p = {}
-    for s, e in (('R', 1), ('L', -1)): p['fing' + s] = qaxis(X, rad(80 * k * e)); p['tips' + s] = qaxis(X, rad(95 * k * e)); p['thumb' + s] = qaxis(X, rad(30 * k * e))
+    for s, e in (('R', 1), ('L', -1)): p['fing' + s] = qaxis(X, rad(80 * k * e)); p['tips' + s] = qaxis(X, rad((95 + 45 * k) * k * e)); p['thumb' + s] = qaxis([0.2 * e, 0.8 * e, -1.12], 1.39 * k)
     return p
 # the postures in which a lighter figure must still look right
 POSES = [{}, dict(thighR=bend(90), shinR=bend(-90), thighL=bend(60), shinL=bend(-110), armR=bend(35), foreR=bend(80), armL=bend(-30), foreL=bend(100), **fist(0.6)),
@@ -217,7 +217,7 @@ def dome_piece(dome, R, C, rect, part, across=18, down=13, weight=None, lift=0.0
             q = [j * w + i, j * w + i + 1, (j + 1) * w + i + 1, (j + 1) * w + i]
             if j: T += [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] if (i + j) % 2 else [[q[0], q[1], q[3]], [q[1], q[2], q[3]]]
             else: T += [[q[0], q[2], q[3]]]
-    T = np.array(T); ids, first = weld(P, T, 5); uv = into(rect, np.stack([g, 1 - t], 1), pad=1.0)
+    T = np.array(T); ids, first = weld(P, T, 5); uv = into(rect, np.stack([g, 1 - t], 1), pad=3.0)
     V = P[first]; T2 = ids[T]; ok = (T2[:, 0] != T2[:, 1]) & (T2[:, 1] != T2[:, 2]) & (T2[:, 0] != T2[:, 2])
     N = normals(V, T2[ok]); out = np.sign((N * (V - dome.c)).sum()); T3, UT3 = T2[ok], T[ok]
     if out < 0: T3, UT3 = T3[:, [0, 2, 1]], UT3[:, [0, 2, 1]]; N = -N
@@ -279,10 +279,15 @@ def skins(figs):
     x, y, w, h = RECT[('tail',)]; r = np.random.default_rng(5); n = ndimage.gaussian_filter(r.normal(size=(h, w)), (22, 0.9), mode=('nearest', 'wrap')); n /= n.std(); u, v = np.meshgrid((np.arange(w) + 0.5) / w, (np.arange(h) + 0.5) / h)
     put(('tail',), srgb(np.repeat(((1 + 0.22 * n) * (1.05 - 0.25 * v) * 0.5)[..., None], 3, 2).clip(0, 1)))
     return img, t
+def covered_by(rect, uv, tris, k=4):
+    # which fields of a part of the picture lie wholly under these triangles
+    x, y, w, h = RECT[rect]; _, known = paint((h * k, w * k), tris, (uv * SIZE - [x, y]) / [w, h], np.ones((len(uv), 1))); return known.reshape(h, k, w, k).mean((1, 3)) > 0.97
+def clean(rect, known):
+    # (what lies beside the skin in the open pictures is black: it must not show at the seams)
+    x, y, w, h = RECT[rect]; atlas[y:y + h, x:x + w, :3] = spread(atlas[y:y + h, x:x + w, :3], known)
 def bare_picture(uv, tris, img, t):
     # neck, arms and shins: only what is ever seen of them; the rest of the field is filled with the nearest of that
-    rect = ('body',); x, y, w, h = RECT[rect]; c = linear(cut(img[..., :3], BODY, rect)) / t * 0.5; k = 4
-    _, known = paint((h * k, w * k), tris, (uv * SIZE - [x, y]) / [w, h], np.ones((len(uv), 1))); known = known.reshape(h, k, w, k).mean((1, 3)) > 0.05
+    rect = ('body',); x, y, w, h = RECT[rect]; c = linear(cut(img[..., :3], BODY, rect)) / t * 0.5; known = covered_by(rect, uv, tris)
     old = BARE.setdefault('known', np.zeros((h, w), bool)); old |= known; c = spread(c, old); put(rect, srgb(c.clip(0, 1)))
 BARE = {}
 
@@ -383,6 +388,11 @@ def build(fig, body, suit, shoes, hairs, img, t):
         return vt
     full = fig.take(body, 'skin'); fine = (Nb[ref] * rw[:, :, None]).sum(1); ln = np.linalg.norm(fine, axis=1, keepdims=True); full.N = np.where(ln > 0.3, fine / np.maximum(ln, 1e-9), full.N)
     full.P = full.P - full.N * np.where(under[shoes], 0.012, np.where(under[suit], 0.003 + 0.019 * soft_step(k.p['shinR'][1] + 0.02, k.p['shinR'][1] + 0.10, full.P[:, 1]), 0))[:, None]
+    s0 = fig.take(suit, 'shirt'); v = np.flatnonzero((full.P[:, 1] > k.p['chest'][1]) & ~under[suit] & (full.W[:, [ID[b + q] for b in ('fore', 'hand', 'fing', 'tips', 'thumb') for q in SIDES]].sum(1) < 0.3) & (full.P[:, 1] < k.p['neck'][1] + 0.05))
+    f = farthest(s0.P, s0.T, full.P[v], full.N[v]); cov = (f > 0) & (f < 0.035); edges = {}
+    for t_ in s0.T:
+        for j in range(3): e = (min(t_[j], t_[(j + 1) % 3]), max(t_[j], t_[(j + 1) % 3])); edges[e] = edges.get(e, 0) + 1
+    rim_ = s0.P[np.unique([i for e, q in edges.items() if q == 1 for i in e])]; deep = np.sqrt(((full.P[v][:, None] - rim_[None]) ** 2).sum(2)).min(1); full.P[v] -= full.N[v] * (cov * (0.002 + 0.012 * soft_step(0.0, 0.022, deep)))[:, None]; print(' under the collar', int(cov.sum()))
     u = m.vt[T[:, 3:]].mean(1); inside = lambda r: (u[:, 0] > r[0]) & (u[:, 0] < r[2]) & (u[:, 1] > r[1]) & (u[:, 1] < r[3])
     # (the fields overlap a little: what is an arm or a leg is no face)
     limb = lambda names: full.W[:, [ID[b + q] for b in names for q in SIDES]].sum(1)[T[:, :3]].mean(1); arm_, leg_ = limb(('arm', 'fore', 'hand', 'fing', 'tips', 'thumb')), limb(('thigh', 'shin', 'foot', 'toes'))
@@ -393,7 +403,8 @@ def build(fig, body, suit, shoes, hairs, img, t):
         return p
     covered = lambda n: under[n][T[:, :3]].all(1)
     face_care = lambda p: 1 + 5 * soft_step(0.03, 0.07, p.P[:, 0] - k.p['head'][0]) * (p.P[:, 1] > k.p['head'][1] - 0.06)
-    fig.add(bare(where['head'], ('head', g, 0), FACE, 'head', face_care), QUOTA['head'])
+    head = bare(where['head'], ('head', g, 0), FACE, 'head', face_care); known = covered_by(('head', g, 0), head.U, head.UT); fig.add(head, QUOTA['head'])
+    for a in range(3): clean(('head', g, a), known)
     legs = k.p['shinR'][1] + 0.15; low = (full.P[T[:, :3], 1] < legs).all(1)
     arms, shins = bare(where['body'] & ~covered(suit) & ~low, ('body',), BODY, 'skin'), bare(where['body'] & low, ('body',), BODY, 'shin')
     for p in (arms, shins): bare_picture(p.U, p.UT, img, t)
@@ -401,9 +412,15 @@ def build(fig, body, suit, shoes, hairs, img, t):
     def sleeve(p):
         al = p.W[:, [ID[b + q] for b in ('arm', 'fore', 'hand') for q in SIDES]].sum(1); wr = np.array([k.p['hand' + q] for q in SIDES]); el = np.array([k.p['fore' + q] for q in SIDES]); q = (p.P[:, 2] > 0).astype(int); d = ((p.P - wr[q]) * (el[q] - wr[q])).sum(1) / np.linalg.norm(el[q] - wr[q], axis=1); p.loose = (al > 0.10) * np.clip((d + 0.004) / 0.03 + 0.5, 0, 1); return p
     sleeve(arms)
-    for h in ('handR', 'handL'): fig.add(sleeve(bare(where[h], (h,), HANDS[h], 'skin')), QUOTA['hand'])
+    for h in ('handR', 'handL'):
+        p = bare(where[h], (h,), HANDS[h], 'skin')
+        if g == 0: clean((h,), covered_by((h,), p.U, p.UT))
+        fig.add(sleeve(p), QUOTA['hand'])
     fig.add(arms, QUOTA['arms']); fig.add(shins, QUOTA['shin'])
-    for h in ('footR', 'footL'): fig.add(bare(where[h], (h,), HANDS[h], 'foot'), QUOTA['foot'])
+    for h in ('footR', 'footL'):
+        p = bare(where[h], (h,), HANDS[h], 'foot')
+        if g == 0: clean((h,), covered_by((h,), p.U, p.UT))
+        fig.add(p, QUOTA['foot'])
     e = fig.take('eyes/low-poly', 'eyes', lambda vt: into(('eye',), vt)); c = [e.P[np.sign(e.P[:, 2]) == s].mean(0) for s in (-1, 1)]
     f = e.P[e.T].mean(1); e = e.only(np.flatnonzero((f - np.array([c[0] if z < 0 else c[1] for z in f[:, 2]]))[:, 0] > 0.002)); fig.add(e, QUOTA['eyes'])
     # ---- shirt, trousers (cut at the knee, for shorts), shoes
@@ -423,6 +440,10 @@ def build(fig, body, suit, shoes, hairs, img, t):
     off = shirt.P - a0[q]; off -= ax[q] * (off * ax[q]).sum(1, keepdims=True); off /= np.maximum(np.linalg.norm(off, axis=1, keepdims=True), 1e-9); shirt.P = shirt.P + off * (0.008 * soft_step(end - 0.09, end - 0.01, far) * (sl > 0.4))[:, None]
     shirt.loose = (1 - soft_step(0.01, 0.13, shirt.P[:, 1] - shirt.P[:, 1].min())) * (sl < 0.4); tr.loose = soft_step(0.22, 0.0, above(tr.P)) if False else (1 - soft_step(0.0, 0.2, np.maximum(above(tr.P), 0))) * (above(tr.P) > -0.002)
     hem_ = shirt.P[sl < 0.4][:, 1].min(); tr.P = tr.P - tr.N * (0.016 * soft_step(hem_ + 0.012, hem_ + 0.05, tr.P[:, 1]))[:, None]
+    shirt.P = shirt.P + shirt.N * ((0.008 + 0.014 * (1 - soft_step(0.03, 0.10, np.abs(shirt.P[:, 2]))) * (shirt.P[:, 0] > k.p['chest'][0])) * (1 - soft_step(0.03, 0.15, shirt.P[:, 1] - hem_)) * (sl < 0.4))[:, None]
+    E = np.concatenate([shirt.T[:, [0, 1]], shirt.T[:, [1, 2]], shirt.T[:, [2, 0]]]); E = np.concatenate([E, E[:, ::-1]])
+    for _ in range(2):
+        n_ = shirt.N * 1.0; np.add.at(n_, E[:, 0], shirt.N[E[:, 1]] * 0.5); shirt.N = n_ / np.maximum(np.linalg.norm(n_, axis=1, keepdims=True), 1e-9)
     fig.add(shirt, QUOTA['shirt']); fig.add(tr, QUOTA['trousers'])
     sh = fig.take(shoes, 'shoes', lambda vt: into(('shoes',), vt))
     for q in SIDES:

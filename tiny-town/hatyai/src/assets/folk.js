@@ -72,12 +72,12 @@ const folk = (() => {
   function grip(pose, right, left = right) {
     HANDS.forEach(([a, b, c, e], h) => {
       const k = h ? left : right
-      for (const [i, deg] of [[a, 80], [b, 95]]) {
+      for (const [i, deg] of [[a, 80], [b, 95 + 45 * k]]) {
         const w = (deg * k * e * PI) / 360
         pose.q.set([sin(w), 0, 0, cos(w)], i * 4)
       }
       // (the thumb comes across the fingers once they are closed)
-      const f = max(0, (k - 0.3) / 0.7), x = 0.52 * k * e, y = 1.25 * f * e, z = -0.35 * f, l = hypot(x, y, z) || 1, w = sin(l / 2) / l
+      const f = max(0, (k - 0.3) / 0.7), x = (0.35 * k * (1 - f) + 0.1 * f) * e, y = 0.8 * f * e, z = -1.12 * f, l = hypot(x, y, z) || 1, w = sin(l / 2) / l
       pose.q.set([x * w, y * w, z * w, cos(l / 2)], c * 4)
     })
   }

@@ -1086,7 +1086,7 @@ scene.add(headLamp, headLamp.target)
     people = []
     for (const u of walkers.around || walkers.units) {
       const p = u.o.position
-      if (u.visible && Math.abs(p.x - x) < 0.7 && Math.abs(p.z - z) < 0.7 && Math.abs(p.y - g) < 0.07) people.push(u)
+      if (u.visible && !u.swam && Math.abs(p.x - x) < 0.7 && Math.abs(p.z - z) < 0.7 && Math.abs(p.y - g) < 0.07) people.push(u)
     }
   }
   function hitPeople(c) {
@@ -1574,8 +1574,10 @@ scene.add(headLamp, headLamp.target)
     o.lag[1] = b.vz - o.vz
     o.vx += o.lag[0] * k
     o.vz += o.lag[1] * k
+    // (a jolt throws you off at once; hard braking and swerving wear you out within a second or so)
     const jerk = hypot(...o.lag)
-    if (jerk > 0.14 && !me.knock) tumble(p, o.vx, o.vz, 0.05 + jerk)
+    o.strain = max(0, (o.strain || 0) + (max(0, jerk * 5 - 0.1) - 0.03) * dt)
+    if ((jerk > 0.14 || o.strain > 0.085) && !me.knock) tumble(p, o.vx, o.vz, 0.05 + max(jerk, hypot(o.vx, o.vz) * 0.35))
   }
   function climbing(p, dt) {
     const k = p.climb,
@@ -2015,6 +2017,11 @@ scene.add(headLamp, headLamp.target)
     p.on = p.climb = p.blow = null
     p.air = p.vy = p.ease = p.dip = p.v = p.acc = p.spin = p.push[0] = p.push[1] = 0
     p.prev = null
+    // (being run over, or coming off something fast, costs you more than a stumble)
+    if (hard > 0.06) {
+      drive.life = max(0, drive.life - (hard - 0.05) * 125)
+      drive.hurtAt = time
+    }
     jolt(0.2 + hard * 0.5, vx, vz)
     bump(min(0.4, 0.08 + hard * 0.4))
   }
@@ -2306,7 +2313,9 @@ scene.add(headLamp, headLamp.target)
       brawl.leave(r)
       const rider = thrownOff.find((q) => q.u === u)
       if (rider || fled.some((f) => f.u === u)) u.visible = false
-      if (!rider || !(rider.b.sea && rider.b.sea.in !== null)) swimmer(x, z, h, u.paint, 0.2)
+      // (whoever lives here is away for a while: the one in the water is them)
+      else u.swam = time + 30
+      if (!rider || !(rider.b.sea && rider.b.sea.in !== null)) swimmer(x, z, h, u.paint, 0.2, u)
     },
   })
   rage.lend({
@@ -2564,6 +2573,8 @@ scene.add(headLamp, headLamp.target)
       a = b.h - (PI / 2) * s
     f.u.paint.set(k.name === 'bike' ? b.unit.trim : SHIRTS[Math.floor(Math.random() * SHIRTS.length)])
     f.u.wear = 0
+    f.u.trim = 0x2b3a55
+    f.u.seed = undefined
     f.u.visible = true
     f.u.kind.age = 99
     Object.assign(f, { x, z, h: a + either(0.5), v: 0, y: b.g, t: time, turned: 0 })
@@ -2648,7 +2659,7 @@ scene.add(headLamp, headLamp.target)
     b.unit.rider = false
     x === null ? overboard(b, 0.12) : swimmer(x, z, b.h, paint, 0.12)
   }
-  function swimmer(x, z, h, paint, hard) {
+  function swimmer(x, z, h, paint, hard, as = null) {
     let f = fled.find((r) => !r.u.visible)
     if (!f) {
       if (fled.length > 5) return
@@ -2657,7 +2668,9 @@ scene.add(headLamp, headLamp.target)
       fled.push((f = { u }))
     }
     f.u.paint.set(paint ?? SHIRTS[Math.floor(Math.random() * SHIRTS.length)])
-    f.u.wear = 0
+    f.u.wear = as ? as.wear : 0
+    f.u.trim = as ? as.trim : 0x2b3a55
+    f.u.seed = as?.seed
     f.u.visible = true
     f.u.kind.age = 99
     delete f.u.knock

@@ -67,6 +67,23 @@ def human(gender='male', age=0.5, race='asian', muscle=0.5, weight=0.5, height=0
                 if height != 0.5: v += k * abs(2 * height - 1) * target(f'macrodetails/height/{gender}-{a}-{m}-{w}-{"maxheight" if height > 0.5 else "minheight"}')
                 if ideal != 0.5: v += k * abs(2 * ideal - 1) * target(f'macrodetails/proportions/{gender}-{a}-{m}-{w}-{"idealproportions" if ideal > 0.5 else "uncommonproportions"}')
     for name, k in extra: v += k * target(name)
+    return close_fingers(v)
+
+def close_fingers(v, k=0.8):
+    # the model holds its fingers spread; at ease (and in a fist) they lie side by side: each turned about its knuckle,
+    # in the plane of the palm, towards the middle one
+    names, w = weights(); J = joints(v); v = v.copy(); r = rig()[0]; b = base(); cubes = {}; one = lambda a: a / np.linalg.norm(a)
+    for f, g in zip(b.f, b.g):
+        if g.startswith('joint-'): cubes.setdefault(g, set()).update(f)
+    for e in ('_l', '_r'):
+        F = ('index', 'middle', 'ring', 'pinky'); base_ = {f: J[(f + '_01' + e, 'head')] for f in F}; d = {f: one(J[(f + '_03' + e, 'tail')] - base_[f]) for f in F}
+        m = one(d['middle'] + d['ring']); n = one(np.cross(base_['index'] - base_['pinky'], m))
+        for f in F:
+            q = d[f] - n * (d[f] @ n); a = k * np.arctan2(np.cross(q, m) @ n, q @ m); c = np.clip(sum(w[:, names.index(f'{f}_0{i}{e}')] for i in (1, 2, 3)), 0, 1)
+            for bone, end in ((f'{f}_01{e}', 'tail'), (f'{f}_02{e}', 'head'), (f'{f}_02{e}', 'tail'), (f'{f}_03{e}', 'head'), (f'{f}_03{e}', 'tail')):
+                if r[bone][end]['strategy'] == 'CUBE': c[sorted(cubes[r[bone][end]['cube_name']])] = 1
+            i = np.flatnonzero(c > 0); p = v[i] - base_[f]; t = (a * c[i])[:, None]
+            v[i] = base_[f] + p * np.cos(t) + np.cross(n, p) * np.sin(t) + n * (p @ n)[:, None] * (1 - np.cos(t))
     return v
 
 def read_clo(path):
