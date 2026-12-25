@@ -2857,6 +2857,8 @@ scene.add(headLamp, headLamp.target)
   function honked() {
     const now = performance.now(),
       { mode, act, body, stop } = drive
+    // (the birds at the water do not like it)
+    shoo(body.x, body.z, 1.3)
     if (mode !== 'car' || act || stop || body.unit.kind.name !== 'bike' || race) return void (honks = [])
     honks = [...honks.filter((t) => now - t < 2600), now]
     if (honks.length < 3) return

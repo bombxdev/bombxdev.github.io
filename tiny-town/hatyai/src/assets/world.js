@@ -161,7 +161,7 @@ function floorAt(x, z, road = onRoad(x, z), y = 0) {
     if (d < 0 && (y <= -0.02 || !near(x, z, tracks, 0))) {
       const { stone } = shore,
         planks = pierAt(x, z)
-      return planks !== null && y > planks - 0.02 ? planks : bankAt(d, stone)
+      return planks !== null && y > planks - 0.02 ? planks : stone ? BED : bankY(x, z) ?? bankAt(d, false)
     }
   }
   return max(0, meshAt(x, z))

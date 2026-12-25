@@ -233,6 +233,52 @@ const LAID = { wall: 255, coping: 200, earth: 120, under: 40, iron: 20 }
 let shores = [], // the shore lines, for those who look for a place at the water
   ladders = [] // the iron ladders on the walls: { x, z: at the wall, nx, nz: which way the water is }
 const ladderCells = new Map()
+// the pieces of earth bank, by the half unit; and how high the ground is as it is drawn there (null: no bank here)
+const bankCells = new Map()
+function layBank(p, q) {
+  const e = 0.17
+  for (let i = Math.floor((min(p.x, q.x) - e) * 2); i <= Math.floor((max(p.x, q.x) + e) * 2); i++)
+    for (let j = Math.floor((min(p.z, q.z) - e) * 2); j <= Math.floor((max(p.z, q.z) + e) * 2); j++) {
+      const k = cellKey(i, j)
+      if (!bankCells.has(k)) bankCells.set(k, [])
+      bankCells.get(k).push(p, q)
+    }
+}
+function bankY(x, z) {
+  const list = bankCells.get(cellKey(Math.floor(x * 2), Math.floor(z * 2)))
+  if (!list) return null
+  let best = -1,
+    past = 0.03,
+    t = 0,
+    d = 0
+  for (let i = 0; i < list.length; i += 2) {
+    const p = list[i],
+      q = list[i + 1],
+      out = (x - p.x) * p.nx + (z - p.z) * p.nz
+    if (out < -0.012 || out > 0.17) continue
+    const u = ((x - p.x) * (q.x - p.x) + (z - p.z) * (q.z - p.z)) / (p.l * p.l),
+      over = max(0, -u, u - 1) * p.l
+    if (over < past) {
+      past = over
+      best = i
+      t = clamp(u, 0, 1)
+      d = out
+    }
+  }
+  if (best < 0) return null
+  const a = list[best].slope,
+    b = list[best + 1].slope
+  let e0 = mix(a[0][0], b[0][0], t),
+    y0 = mix(a[0][1], b[0][1], t)
+  for (let k = 1; k < a.length; k++) {
+    const e1 = mix(a[k][0], b[k][0], t),
+      y1 = mix(a[k][1], b[k][1], t)
+    if (d < e1) return mix(y0, y1, clamp((d - e0) / (e1 - e0), 0, 1))
+    e0 = e1
+    y0 = y1
+  }
+  return y0
+}
 function digOut() {
   const { hole, lines } = traceShore(),
     pos = [],
@@ -311,8 +357,10 @@ function digOut() {
           g = chance(p.x, p.z, k + 20),
           // (it starts a little way back on the level ground, so that no gap shows)
           e = k ? d + wide : -0.012,
+          up = k ? y + high : 0.0004,
           c = [[0.2, 0.235, 0.085], [0.16, 0.19, 0.062], [0.17, 0.125, 0.07], [0.12, 0.09, 0.052], [0.09, 0.07, 0.042], [0.07, 0.06, 0.04]][k]
-        return vertex(p.x + p.ix * e, k ? y + high : 0.0004, p.z + p.iz * e, c.map((v) => v * (0.82 + 0.36 * g)), LAID.earth, at_)
+        ;(p.slope ||= []).push([e, up])
+        return vertex(p.x + p.ix * e, up, p.z + p.iz * e, c.map((v) => v * (0.82 + 0.36 * g)), LAID.earth, at_)
       }))
     for (let i = 0; i < total; i++) {
       const p = row[i],
@@ -335,9 +383,11 @@ function digOut() {
         }
       } else {
         // (a line that comes back to its beginning: the last piece has corners of its own there)
-        const a = bank(p, n0),
-          b = bank(i === total - 1 && closed ? { ...q, bank: null } : q, n1)
+        const end = i === total - 1 && closed ? { ...q, bank: null, slope: null } : q,
+          a = bank(p, n0),
+          b = bank(end, n1)
         for (let k = 0; k < a.length - 1; k++) quad(a[k], b[k], b[k + 1], a[k + 1])
+        layBank(p, end)
       }
       // where a wall ends and a bank begins, the end of the wall shows
       if (!q.none && (i < total - 1 || closed) && q.stone !== p.stone) {
