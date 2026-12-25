@@ -901,8 +901,8 @@ for (const [ri, river] of rivers.entries()) {
     )
   }
 }
-function inPool(x, z, pad = 0) {
-  return pools.some(({ rings, box }) => {
+function inPool(x, z, pad = 0, list = pools) {
+  return list.some(({ rings, box }) => {
     if (x < box[0] - pad || x > box[1] + pad || z < box[2] - pad || z > box[3] + pad) return false
     let inside = false
     for (const points of rings)

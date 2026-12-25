@@ -3093,11 +3093,13 @@ scene.add(headLamp, headLamp.target)
     placeName = ''
     lastFrame = ''
     // every shader is built, and one picture drawn, now at the click, not in the first seconds on the road
+    wildLife(time)
     renderer.compile(scene, chase)
     window.driveStep(1 / 60)
     flushFleets()
     crowd.warm()
-    cloud.visible = true // (smoke: the same)
+    cloud.visible = patchMesh.visible = true // (smoke, and rings on the water: the same)
+    for (const m of wildThings.children) m.visible = true
     renderer.render(scene, chase)
     if (pacer.soft) setTimeout(() => drive && tip('เบราว์เซอร์นี้ไม่ได้ใช้การ์ดจอ ภาพจึงช้า: เปิด “ใช้การเร่งกราฟิก” ในการตั้งค่าเบราว์เซอร์ แล้วเปิดใหม่', 12000), 1200)
   }
@@ -3662,6 +3664,7 @@ scene.add(headLamp, headLamp.target)
       rush = Math.round(clamp((speed - 0.5) / 0.6, 0, 1) * 20) / 20
     const shown = d.shown
     if (shown.foot !== foot) hud.classList.toggle('foot', (shown.foot = foot))
+    if (shown.swims !== !!swims) hud.classList.toggle('swims', (shown.swims = !!swims))
     if (shown.boat !== !!spec.boat) {
       hud.classList.toggle('boat', (shown.boat = !!spec.boat))
       doorEl.lastChild.textContent = spec.boat ? 'ขึ้นฝั่ง' : 'ลงรถ'

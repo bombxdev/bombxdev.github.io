@@ -621,7 +621,7 @@ function surfaceOfWater(o) {
           // scum and drifting dust in long streaks
           float streak = smoothstep(0.56, 0.8, texture2D(uGrain, vec2(P.x * 1.7, P.y * 0.5 + uTime * 0.0042)).b) * 0.1 * (1.0 - smoothstep(2.0, 8.0, far));
           float alpha = clamp(F + glint + streak, 0.0, 1.0);
-          outgoingLight = (mirror * F + vec3(1.0, 0.93, 0.78) * glint + vec3(0.2, 0.2, 0.13) * streak) / max(alpha, 0.001);
+          outgoingLight = (mirror * F + vec3(1.0, 0.93, 0.78) * glint + vec3(0.2, 0.2, 0.13) * streak * mix(0.25, 1.0, uDay)) / max(alpha, 0.001);
           diffuseColor.a = alpha;
         }
         #include <opaque_fragment>`,

@@ -162,6 +162,13 @@ function setDown(m, x, y, z, a, k, ky = k) {
   e[o + 15] = 1
   return i
 }
+// to the card with them, and none: nothing to do for it at all
+function sent(m) {
+  m.visible = m.count > 0
+  if (!m.count) return
+  upload(m.instanceMatrix, m.count * 16)
+  if (m.instanceColor) upload(m.instanceColor, m.count * 3)
+}
 function herdOf(m, matrix) {
   if (m.count < m.instanceMatrix.count) matrix.toArray(m.instanceMatrix.array, m.count++ * 16)
 }
@@ -383,6 +390,8 @@ function wildShapes() {
     ),
     lizards: [],
   }
+  // (with their colours from the start: a shader that is changed later is built again, in the middle of the drive)
+  for (let i = 0; i < wild.ducks.instanceMatrix.count; i++) wild.ducks.setColorAt(i, DUCKS[0])
   // (its body bends as it goes: each of the two that you can see at a time has a shape of its own)
   for (let i = 0; i < 2; i++) {
     const m = new T.Mesh(monitorShape(), wildMat(0, 0))
@@ -1005,7 +1014,7 @@ function plantsNear() {
     }
   for (const { rich, plain } of wild.plants) rich.count = plain.count = 0
   for (const p of far) setDown(wild.plants[p.kind].plain, p.x + p.ox, LEVEL - (p.kind === 2 ? 0.004 : 0), p.z + p.oz, p.a, p.k)
-  for (const { plain } of wild.plants) plain.instanceMatrix.needsUpdate = true
+  for (const { plain } of wild.plants) sent(plain)
 }
 function plantsMove(dt, bother) {
   let moved = false
@@ -1100,7 +1109,7 @@ function wildLife(now) {
     for (const { rich } of wild.plants) rich.count = 0
     for (const p of around_) setDown(wild.plants[p.kind].rich, p.x + p.ox, LEVEL - (p.kind === 2 ? 0.004 : 0), p.z + p.oz, p.a, p.k)
     for (const p of drift) setDown(wild.plants[0].rich, p.x + p.ox, LEVEL, p.z + p.oz, p.a + p.n * 0.7, p.k)
-    for (const { rich } of wild.plants) rich.instanceMatrix.needsUpdate = true
+    for (const { rich } of wild.plants) sent(rich)
   }
   wild.drifted = drift.length > 0
   // animals and people
@@ -1114,7 +1123,6 @@ function wildLife(now) {
   for (const l of shoreLife.lizards) if (Math.abs(l.x - camera_.x) < R && Math.abs(l.z - camera_.z) < R) monitorLives(l, dt, bother, wild.lizards[k++])
   leapUp(dt)
   anglersSit(dt)
-  for (const m of beasts) if (m.count) m.instanceMatrix.needsUpdate = true
-  if (wild.ducks.instanceColor) wild.ducks.instanceColor.needsUpdate = true
+  beasts.forEach(sent)
 }
 movers.push(wildLife)

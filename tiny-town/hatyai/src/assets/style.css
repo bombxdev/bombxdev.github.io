@@ -2000,6 +2000,10 @@ main {
     left: 59px;
     bottom: 0;
   }
+  /* (in the water there is nothing to strike, and nothing to leap from) */
+  #drivehud.swims .blows button:not(.get) {
+    visibility: hidden;
+  }
   #drivehud .blows .get span {
     display: block;
   }

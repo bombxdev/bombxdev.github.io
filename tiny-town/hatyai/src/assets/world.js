@@ -67,8 +67,10 @@ function deckUnder(x, z, y) {
 }
 // water: the people of the town keep out of all of it. You, and anything with wheels, can fall into the ones that are dug
 // out (water.js); those on the slopes are only a picture, and hold you back at their bank
-const wet = (x, z) => (shoreAt(x, z) < 0 || near(x, z, water, -0.02) || inPool(x, z)) && !onRoad(x, z),
-  shallow = (x, z) => shoreAt(x, z) > 0.04 && (near(x, z, water, -0.02) || inPool(x, z)) && !onRoad(x, z)
+// (whether you are over one of the deep ones, shoreAt knows)
+const flatPools = pools.filter((p) => !p.deep),
+  wet = (x, z) => (shoreAt(x, z) < 0 || near(x, z, water, -0.02) || inPool(x, z, 0, flatPools)) && !onRoad(x, z),
+  shallow = (x, z) => shoreAt(x, z) > 0.04 && (near(x, z, water, -0.02) || inPool(x, z, 0, flatPools)) && !onRoad(x, z)
 const outside = (x, z) => Math.abs(x) > W / 2 - 0.1 || Math.abs(z) > D / 2 - 0.1
 // something that stops you at a point. canals: true for all water, 1 for the shallow ones only. y: the height you are at,
 // up: you are on a bridge (its parapets hold you in)
