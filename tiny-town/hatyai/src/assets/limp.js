@@ -75,7 +75,7 @@ const limp = (() => {
     // see them, elbows, hands and head as the chest does
     WISH = [
       [[0.75, 0.16, 1.05], [-0.55, 0.85, 0.55], 0.45],
-      [[0.12, 0.12, 0.45], [1.35, 0.35, 0.85], -0.3],
+      [[0.38, 0.12, 0.95], [1.3, 0.35, 0.85], -0.3],
       [[0.14, 0.16, 0.24], [0.2, 0.5, 0.5], 0],
       [[1.1, 0.12, 1.5], [1.2, 0.05, 1.7], 0.5],
     ].map(([[thigh, wide, knee], [arm, out, elbow], chin]) => {
@@ -209,7 +209,7 @@ const limp = (() => {
           }
       }
       if (world.hulls) for (const b of world.hulls) bumped(u, L, b, world, wx, wz)
-      if (L.down === null && (load[HR] || load[HL] || load[SR] || load[SL] || load[WA] || L.clock > 1.1)) L.down = L.clock
+      if (L.down === null && (load[HR] || load[HL] || load[SR] || load[SL] || load[WA] || load[HD] || load[ER] || load[EL] || (L.clock > 0.22 && (load[RR] || load[RL])) || L.clock > 1.1)) L.down = L.clock
       // the ground holds what lies on it
       for (let i = 0; i < n; i++) {
         if (!load[i]) continue

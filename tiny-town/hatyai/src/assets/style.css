@@ -1061,6 +1061,54 @@ main {
     top: max(30%, 214px);
   }
 }
+/* what is left of you after a beating: a bar under the map, only while something is missing */
+#drivehud .life {
+  position: fixed;
+  z-index: 3;
+  left: 42px;
+  bottom: 9px;
+  width: 160px;
+  height: 7px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #101713cc;
+  opacity: 0;
+  transition: opacity 0.4s;
+  pointer-events: none;
+}
+#drivehud .life.show {
+  opacity: 1;
+}
+#drivehud .life i {
+  display: block;
+  height: 100%;
+  background: #6fd08c;
+  transform-origin: 0 50%;
+  transition: transform 0.18s;
+}
+#drivehud .life.low i {
+  background: #e2574c;
+}
+/* what people shout, above their heads */
+#drivehud .says {
+  position: fixed;
+  z-index: 2;
+  left: 0;
+  top: 0;
+  padding: 3px 11px 4px;
+  border-radius: 13px;
+  background: #fffdf3f2;
+  color: #193c39;
+  font: 700 15px/1.4 system-ui, sans-serif;
+  white-space: nowrap;
+  transform-origin: 50% 100%;
+  opacity: 0;
+  transition: opacity 0.12s;
+  pointer-events: none;
+}
+#drivehud .says.on {
+  opacity: 1;
+}
 /* how smoothly it runs (📶 or P): numbers to read out when it does not */
 #drivehud .perf {
   display: none;
@@ -1712,6 +1760,13 @@ main {
     bottom: auto;
     width: 34px;
     height: 34px;
+  }
+  #drivehud .life {
+    left: 20px;
+    top: 133px;
+    bottom: auto;
+    width: 100px;
+    height: 6px;
   }
   #drivespot svg {
     width: 21px;

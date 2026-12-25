@@ -371,7 +371,7 @@ function follows(r) {
     k = u.knock
   // (knockPose only gets to those in the picture: out of sight they get up all the same, or the motorcycle would lie
   // in the road for good and the traffic pile up behind it)
-  if (k && time > k.t0 + k.lie + 2.1) {
+  if (k && !k.own && time > k.t0 + k.lie + 2.1) {
     u.o.rotation.x = u.o.rotation.z = 0
     delete u.knock
   }

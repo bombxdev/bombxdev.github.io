@@ -56,7 +56,7 @@ async function main() {
       '\nconst PEOPLE=' +
       JSON.stringify(people) +
       '\n' +
-      (await Promise.all(['facade', 'surface', 'landmarks', 'scene', 'models', 'motion', 'folk', 'figures', 'cast', 'acts', 'ways', 'traffic', 'pack', 'pacer', 'world', 'water', 'signs', 'frontage', 'planting', 'bodies', 'waves', 'boats', 'market', 'climb', 'parked', 'strollers', 'engine', 'course', 'race', 'start', 'fish', 'fishing', 'wild', 'drive'].map((name) => read(`assets/${name}.js`)))).join('\n') +
+      (await Promise.all(['facade', 'surface', 'landmarks', 'scene', 'models', 'motion', 'folk', 'figures', 'cast', 'acts', 'limp', 'ways', 'traffic', 'pack', 'pacer', 'world', 'water', 'signs', 'frontage', 'planting', 'bodies', 'waves', 'boats', 'market', 'climb', 'parked', 'strollers', 'engine', 'course', 'race', 'start', 'fish', 'fishing', 'wild', 'fight', 'drive'].map((name) => read(`assets/${name}.js`)))).join('\n') +
       '\n</script></body>'
   }
   await writeFile(output, result, { flag: 'wx' })

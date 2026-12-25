@@ -109,6 +109,10 @@ const acts = (() => {
     a.P.set(P)
     a.P0.set(P)
     a.key = '-'
+    {
+      const { position: p, rotation: r, scale } = u.o
+      a.at = [p.x, p.y, p.z, u.h ?? r.y, scale.x * 0.384 * (u.tall || 1)]
+    }
     return a
   }
   // a bone of somebody, on the board. (Of those who have no line of their own: about there)
@@ -252,6 +256,14 @@ const acts = (() => {
     [1, 0, -0.08, [[0.12, 0.04, 0.2, 0], [0.1, 0.04, 0.2, 0]], [[0.1, 0.12, 0.3], [0.1, 0.12, 0.3]]],
   ])
 
+  const STAMP = keyed([
+    [0, 0, -0.06, [[0.12, 0.08, 0.2, 0], [0.1, 0.08, 0.2, 0]], [[0.15, 0.3, 0.8], [0.15, 0.3, 0.8]]],
+    [0.28, 0, -0.1, [[1.62, 0.12, 1.85, -0.1], [0.06, 0.1, 0.12, 0]], [[0.4, 0.75, 1.1], [0.7, 0.7, 1.1]]],
+    [0.45, -0.07, -0.26, [[0.42, 0.1, 0.42, 0.05], [0.3, 0.1, 0.55, 0]], [[-0.15, 0.7, 0.8], [0.15, 0.75, 0.9]]],
+    [0.62, -0.07, -0.2, [[0.4, 0.1, 0.45, 0.03], [0.3, 0.1, 0.55, 0]], [[0.05, 0.5, 0.8], [0.15, 0.5, 0.8]]],
+    [1, 0, -0.06, [[0.12, 0.08, 0.2, 0], [0.1, 0.08, 0.2, 0]], [[0.15, 0.25, 0.6], [0.15, 0.25, 0.6]]],
+  ])
+
   // ---- what else there is to do: each writes a posture and gives back what it is called (a new name: a new movement,
   // and the old one flows into it) and how quickly
   const mine = (name, sex) => clips[sex && clips[name + 'F'] ? name + 'F' : name]
@@ -356,6 +368,15 @@ const acts = (() => {
         }
       })
       return 'climb'
+    },
+    // up with the knee and down with the heel
+    stamp(a, j, sex, dt, out) {
+      const f = min(1, j.t / 0.66)
+      through(STAMP, f, out)
+      out.r[1] += bodies[sex].hip - bodies[0].hip
+      contact[0] = f < 0.12 || f > 0.44
+      contact[1] = true
+      return 'stamp' + j.no
     },
     // a movement of ours, as far as `at` (0 … 1)
     clip(a, j, sex, dt, out) {
@@ -501,6 +522,15 @@ const acts = (() => {
     a.placed = false
   }
 
+  // arms up before the face
+  const COVER = posture()
+  grip(COVER, 0.8)
+  for (const [s, e] of [['R', 1], ['L', -1]]) {
+    put(COVER, 'clav' + s, 0.1, 0.12)
+    put(COVER, 'arm' + s, 1.05, -0.02, -0.25)
+    put(COVER, 'fore' + s, 2.25 - 0.12 * e, -0.12)
+  }
+
   // ---- a blow meets somebody: it goes (dx, dz) on the board, f: how hard (1: a good punch), high: how high up (metres)
   function struck(u, dx, dz, f, high) {
     const a = u.act, J = a.jolt, h = a.at[3],
@@ -550,7 +580,7 @@ const acts = (() => {
     t.r.set(pose.r)
     a.dt = dt
     const hides = soft(follow1(a.cover, a.hides, a.hides ? 15 : 6, dt))
-    if (hides > 0.004) over(pose, sample(a.side ? mirror('block') : clips.block, 11, D1, sex), hides)
+    if (hides > 0.004) over(pose, COVER, hides)
     // the feet belong to the upright body; then it leans
     if (stands) {
       lay(pose, sex)
