@@ -193,7 +193,7 @@ scene.add(headLamp, headLamp.target)
       if (audio.beat % 12 === 1) {
         for (const b of boatsNear(x, z, HEAR, c)) if (b.c && !b.unit.kind.paddle) b.heard ||= { car: b.unit, acc: 0.06, v: 0, boat: b }
         const near = [...awake, ...everyBoat().map((b) => b.heard).filter((q) => q && q.boat.c)]
-          .filter((q) => q.car.visible && !q.free && !q.wreck && far(q) < HEAR)
+          .filter((q) => q.car.visible && (!q.free || q.free.mad) && !q.wreck && far(q) < HEAR)
           .sort((p, q) => far(p) - far(q))
           .slice(0, 3)
         for (let i = others.length; i--; )
@@ -301,6 +301,32 @@ scene.add(headLamp, headLamp.target)
     g.connect(master)
     s.start(t, Math.random())
     s.stop(t + rise + long + 0.02)
+  }
+  // tyres that cannot hold on
+  function squeal(loud) {
+    if (!audio || loud < 0.004) return
+    const { ctx, master, noise } = audio,
+      t = ctx.currentTime,
+      s = ctx.createBufferSource(),
+      band = ctx.createBiquadFilter(),
+      g = ctx.createGain(),
+      long = 0.45 + Math.random() * 0.35,
+      f = 1050 + Math.random() * 250
+    s.buffer = noise
+    band.type = 'bandpass'
+    band.Q.value = 7
+    band.frequency.setValueAtTime(f * 0.85, t)
+    band.frequency.linearRampToValueAtTime(f * 1.12, t + long * 0.4)
+    band.frequency.linearRampToValueAtTime(f * 0.9, t + long)
+    g.gain.setValueAtTime(0.001, t)
+    g.gain.linearRampToValueAtTime(loud, t + 0.06)
+    g.gain.setValueAtTime(loud, t + long * 0.6)
+    g.gain.linearRampToValueAtTime(0.0005, t + long)
+    s.connect(band)
+    band.connect(g)
+    g.connect(master)
+    s.start(t, Math.random())
+    s.stop(t + long + 0.05)
   }
   // a crash: the thud, bent metal over it, and glass when it is bad
   crunch = (hard) => {
@@ -1064,7 +1090,8 @@ scene.add(headLamp, headLamp.target)
     }
   }
   function hitPeople(c) {
-    const sp = hypot(c.vx, c.vz)
+    const sp = hypot(c.vx, c.vz),
+      mine = c === drive.body
     if (sp < 0.02) return
     const fx = cos(c.h),
       fz = -sin(c.h)
@@ -1083,7 +1110,7 @@ scene.add(headLamp, headLamp.target)
       u.knock = { t0: time, x: p.x, y: p.y, z: p.z, vx, vz, a: atan2(vz, -vx), lie: 2.6, hop: min(0.05, sp * 0.06), dive: false }
       c.vx *= 0.92
       c.vz *= 0.92
-      jolt(0.1 + sp * 0.1, 0, 1)
+      if (mine) jolt(0.1 + sp * 0.1, 0, 1)
       bump(min(0.3, 0.06 + sp * 0.2))
     }
   }
@@ -1175,22 +1202,24 @@ scene.add(headLamp, headLamp.target)
     for (const b of loose) {
       const hit = clash(c, b)
       if (hit) felt(c, meet(c, b, hit), hit)
-      if (!b.vx && !b.vz) continue
-      // and whatever they run into in turn
-      for (const q of awake) {
-        if (q.free || !q.car.visible) continue
-        const h2 = touching(b, q)
-        if (h2) crunch(meet(b, setFree(q), h2) * 0.7)
-      }
-      for (const p of parkedNear) {
-        const h2 = !p.hit && p.b && clash(b, p.b)
-        if (h2) crunch(meet(b, unpark(p), h2) * 0.7)
-      }
-      for (const b2 of loose) {
-        if (b2 === b) continue
-        const h2 = clash(b, b2)
-        if (h2) crunch(meet(b, b2, h2) * 0.7)
-      }
+      if ((!b.vx && !b.vz) || b.mad) continue
+      clashes(b)
+    }
+  }
+  // and whatever they run into in turn
+  function clashes(b) {
+    for (const q of awake) {
+      if (q.free || !q.car.visible) continue
+      const hit = touching(b, q)
+      if (hit) crunch(meet(b, setFree(q), hit) * 0.7)
+    }
+    for (const p of parkedNear) {
+      const hit = !p.hit && p.b && clash(b, p.b)
+      if (hit) crunch(meet(b, unpark(p), hit) * 0.7)
+    }
+    for (const b2 of loose) {
+      const hit = b2 !== b && clash(b, b2)
+      if (hit) crunch(meet(b, b2, hit) * 0.7)
     }
   }
   function felt(c, hard, { nx, nz }) {
@@ -2280,6 +2309,16 @@ scene.add(headLamp, headLamp.target)
       if (!rider || !(rider.b.sea && rider.b.sea.in !== null)) swimmer(x, z, h, u.paint, 0.2)
     },
   })
+  rage.lend({
+    you: () => {
+      const d = drive,
+        p = d?.walker
+      if (!p || d.mode !== 'foot') return d && !d.body.unit.kind.boat ? { x: d.body.x, z: d.body.z, y: d.body.g, vx: d.body.vx, vz: d.body.vz, on: null, off: !!d.body.sea, down: false } : null
+      return { x: p.x, z: p.z, y: p.y, vx: cos(p.h) * p.v, vz: -sin(p.h) * p.v, on: p.on?.b.unit || null, off: !!(p.swim || p.rungs || (p.on && p.air > 0.02)), down: !!me.knock }
+    },
+    horn: (u) => toot(hypot(u.o.position.x - focus[0], u.o.position.z - focus[1]), u.kind.name),
+    squeal: (b, k) => squeal((k * 0.16) / (1 + (hypot(b.x - focus[0], b.z - focus[1]) / 0.35) ** 2)),
+  })
   // on the metal under your feet: it gives a little more every time
   function stamp(p) {
     if (!p.on) return false
@@ -2290,21 +2329,23 @@ scene.add(headLamp, headLamp.target)
     p.dip = 0.4
     crunch(0.07)
     knocking(0.2)
+    const its = b.q || b.c
+    if (its) rage.anger(its, 0.5)
     if (deep * k < 0.07) {
       addDent(unit, u * k, (p.air + p.y - b.g + deep) * k, w * k, 0, -1, 0, 0.2, 0.03)
       unit.damage = (unit.damage || 0) + 0.004
     }
     shatter(p.x, p.y + p.air + 0.003, p.z, 0.04, unit)
     jolt(0.05, 0, 0)
-    startle(b)
     return true
   }
   function batter(b, x, z, fx, fz, kick) {
-    const { unit, q } = b,
+    const { unit } = b,
+      q = b.q || b.c,
       place = parkedNear.find((k) => k.b === b)
     if (kick && unit.kind.name === 'bike' && !b.down) {
       // over it goes, and whoever sat on it
-      const f = q ? setFree(q) : place ? unpark(place) : b
+      const f = q ? q.free || setFree(q) : place ? unpark(place) : b
       loose.add(f === drive.body ? null : f)
       loose.delete(null)
       f.vx += fx * 0.07
@@ -2316,11 +2357,7 @@ scene.add(headLamp, headLamp.target)
     dent(b, x, z, fx, fz, kick ? 0.032 : 0.012)
     if (kick) shatter(x, b.g + 0.02, z, 0.05, unit)
     kick ? crunch(0.09) : thump(0.4)
-    // its driver stops and leans on the horn
-    if (q) {
-      q.halt = time + 1.6
-      toot(0)
-    }
+    if (q) rage.anger(q, kick ? 0.6 : 0.25)
   }
   // people who see it run off
   function alarm(u, p) {
@@ -2462,6 +2499,7 @@ scene.add(headLamp, headLamp.target)
     if (q) {
       b = q.free || setFree(q)
       loose.delete(b)
+      b.mad = null
       q.free = null
       forget(q)
       q.ln.cars.splice(q.ln.cars.indexOf(q), 1)
@@ -3486,7 +3524,13 @@ scene.add(headLamp, headLamp.target)
       }
       for (const q of loose) keep(q)
       carStep(b, STEP)
-      for (const q of loose) slide(q, STEP)
+      for (const q of loose) {
+        slide(q, STEP)
+        if (q.mad && q.vx * q.vx + q.vz * q.vz > 0.0004) {
+          clashes(q)
+          if (people.length) hitPeople(q)
+        }
+      }
       if (people.length && b.unit.visible && !b.unit.kind.boat) hitPeople(b)
       if (d.mode === 'foot') footStep(d.walker, STEP, d.camYaw)
       if (typeof b.mine === 'number') fallOff(b)
@@ -3512,6 +3556,7 @@ scene.add(headLamp, headLamp.target)
       spec = unit.kind,
       foot = d.mode === 'foot'
     if (people.length && !foot && !spec.boat) dodge(c)
+    if (people.length) for (const b of loose) if (b.mad) dodge(b)
     const t = c.prev ? clamp(d.acc / STEP, 0, 1) : 1
     const [x, z, h] = between(c, t)
     // the car on the road, pitched along the slope, the body on its springs
@@ -3568,6 +3613,7 @@ scene.add(headLamp, headLamp.target)
       for (const [k, s] of spec.thin ? [[0, 0]] : [[0, 1], [1, -1]]) skidMark(k, x - fx * half + sin(h) * w * s, gy, z - fz * half + cos(h) * w * s, h)
     } else lastMark[0] = lastMark[1] = null
     // everybody else that a crash has set in motion; and you, on foot
+    rage.step(frameDt)
     drawLoose(frameDt, t)
     brawl.step(frameDt)
     let px = x,

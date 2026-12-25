@@ -481,7 +481,7 @@ function driveLanes(time, dt) {
         c.d = clamp(dir > 0 ? n : L - n, 0.051, L - 0.051)
         c.s = dir * off
         c.turn = road.at(n)[2] + (dir > 0 ? 0 : PI) - c.free.h
-        c.v = 0
+        c.v = c.free.mad ? max(0, c.free.vx * cos(c.free.h) - c.free.vz * sin(c.free.h)) : 0
         if (c.exit || c.on?.length) forget(c)
         continue
       }

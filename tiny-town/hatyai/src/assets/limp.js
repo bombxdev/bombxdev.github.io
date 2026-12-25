@@ -155,7 +155,10 @@ const limp = (() => {
       const own = L.t < 0.35 ? 0.99 : 0.955 // (joints rub)
       fast = 0
       for (let i = 0; i < n; i++) {
-        const dx = (mx + (X[i * 3] - Y[i * 3] - mx) * own) * e, dy = (my + (X[i * 3 + 1] - Y[i * 3 + 1] - my) * own) * e, dz = (mz + (X[i * 3 + 2] - Y[i * 3 + 2] - mz) * own) * e
+        let dx = (mx + (X[i * 3] - Y[i * 3] - mx) * own) * e, dy = (my + (X[i * 3 + 1] - Y[i * 3 + 1] - my) * own) * e, dz = (mz + (X[i * 3 + 2] - Y[i * 3 + 2] - mz) * own) * e
+        // (nothing makes a body faster than a car does)
+        const d = hypot(dx, dy, dz)
+        if (d > 0.13) (dx *= 0.13 / d), (dy *= 0.13 / d), (dz *= 0.13 / d)
         Y[i * 3] = X[i * 3]
         Y[i * 3 + 1] = X[i * 3 + 1]
         Y[i * 3 + 2] = X[i * 3 + 2]
@@ -295,7 +298,9 @@ const limp = (() => {
   // against a vehicle, onto it, over it (what lies flat on the road it drives over)
   function bumped(u, L, b, world, wx, wz) {
     const { X, Y } = L, o = u.o.position, m = u.act.at[4], h = u.act.at[3], c = cos(h), s = sin(h), C = cos(b.h), S = sin(b.h),
-      vx = (b.vx * c - b.vz * s) / m, vz = (b.vx * s + b.vz * c) / m
+      vx = (b.vx * c - b.vz * s) / m, vz = (b.vx * s + b.vz * c) / m,
+      way = hypot(vx, vz) * STEP,
+      most = way * 1.4 + 0.012
     for (let i = 0; i < n; i++) {
       const y = o.y + X[i * 3 + 1] * m, r = FAT[i] * m
       if (y - b.g < 0.3 * m) continue
@@ -305,9 +310,9 @@ const limp = (() => {
       const over = b.g + world.top(b, clamp(p, 0.001 - b.long, b.long - 0.001), clamp(q, 0.001 - b.wide, b.wide - 0.001)) + r - y
       if (over <= 0) continue
       let x = 0, up = 0, z = 0
-      if (over < min(ou, ow) * 1.4 || over < 0.12 * m) up = over / m
+      if (over < min(ou, ow) * 1.4 || over < 0.12 * m) up = min(over / m, 0.014 + way * 0.15)
       else {
-        const e = min(ou, ow), nx = ou < ow ? C * Math.sign(p) : S * Math.sign(q), nz = ou < ow ? -S * Math.sign(p) : C * Math.sign(q)
+        const e = min(ou, ow, most * m), nx = ou < ow ? C * Math.sign(p) : S * Math.sign(q), nz = ou < ow ? -S * Math.sign(p) : C * Math.sign(q)
         x = ((nx * c - nz * s) * e) / m
         z = ((nx * s + nz * c) * e) / m
       }
@@ -318,7 +323,7 @@ const limp = (() => {
       const k = up ? 0.12 : 0.5
       Y[i * 3] += (X[i * 3] - vx * STEP - Y[i * 3]) * k
       Y[i * 3 + 2] += (X[i * 3 + 2] - vz * STEP - Y[i * 3 + 2]) * k
-      if (up) Y[i * 3 + 1] = max(Y[i * 3 + 1], X[i * 3 + 1] - 0.004)
+      if (up) Y[i * 3 + 1] = max(Y[i * 3 + 1], X[i * 3 + 1] - 0.004 - way * 0.05)
       L.metal = L.t
     }
   }
