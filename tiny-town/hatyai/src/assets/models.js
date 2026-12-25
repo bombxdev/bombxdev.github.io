@@ -999,6 +999,8 @@ const movingShape = `
   // climbing (4): how high the arms are raised
   int blow = int(max(-iB.y, 0.0));
   // in the water: the crawl (5), treading water (6); on a ladder (7); in a boat: at the tiller (8), with a paddle (9)
+  // with a fishing pole in the right hand (at: how high it is held), and the left one hanging (10), holding the bait (11),
+  // or on the pole as well (12). (fishing.js works with the same angles)
   bool grip = blow == 4;
   int wade = blow > 4 ? blow - 4 : 0;
   if (grip || wade > 0) blow = 0;
@@ -1105,6 +1107,11 @@ const movingShape = `
           a = (part == 12 ? 0.72 : 1.25) + 0.42 * sin(w);
           bend = part == 12 ? 0.45 : 0.75;
           spread = part == 12 ? 0.25 : -0.5;
+        } else if (!leg) {
+          float f = at * at * at * at;
+          a = part == 12 ? 0.02 + 0.85 * f : wade == 6 ? 0.06 : wade == 7 ? 0.32 : 0.12 + 0.7 * f;
+          bend = part == 12 ? 0.84 + 1.72 * at : wade == 6 ? 0.25 : wade == 7 ? 1.25 : 0.95 + 1.5 * at;
+          spread = part == 12 ? -0.3 : wade == 6 ? 0.04 : wade == 7 ? -0.2 : -0.62;
         }
       }
       if (blow > 0) {

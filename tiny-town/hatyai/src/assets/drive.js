@@ -460,6 +460,7 @@ scene.add(headLamp, headLamp.target)
     jump: 'M12 16V4.5M6.8 9.5L12 4.3 17.2 9.5M5.5 20.2H18.5',
     fist: 'M6.5 11V8.2A1.45 1.45 0 0 1 9.4 8.2V7.3A1.45 1.45 0 0 1 12.3 7.3V7.6A1.45 1.45 0 0 1 15.2 7.6V8.4A1.4 1.4 0 0 1 18 8.4V13.5Q18 19 12.7 19H11.2Q7.6 19 6 15.6L5 12.9Q4.5 10.9 6.4 10.9H11.3A1.65 1.65 0 0 1 11.3 14.2H9.2M9.4 8.2V10.9M12.3 7.6V11M15.2 8.4V11',
     kick: 'M9 3.5V9.8Q9 11.3 7 12.2 4.3 13.3 4.3 15.7V17H19.7V15.4Q19.7 13.1 17 12.6 15 12.2 15 10.3V3.5M4.3 17V19.5H19.7V17',
+    rod: 'M4 20.5L19 3.5M19 3.5V12.2M19 12.2A1.7 1.7 0 1 0 19.01 12.2M19 15.6V17.2A2.2 2.2 0 0 1 14.7 17.6',
     full: 'M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15',
     spot: 'M12 21Q5.5 14.4 5.5 9.6A6.5 6.5 0 0 1 18.5 9.6Q18.5 14.4 12 21ZM12 7.2A2.4 2.4 0 1 0 12.01 7.2',
   }
@@ -470,7 +471,7 @@ scene.add(headLamp, headLamp.target)
     <div class="place"><div class="street"><b></b><em></em></div><small></small><div class="next"><i>แยกหน้า</i><b></b><span></span></div></div>
     <div class="speed"><b>0</b><small>กม./ชม.</small><i>1</i><span class="rpm"><span></span></span></div>
     <div class="top"><button id="drivefull" title="เต็มจอ">${icon('full')}</button><button id="driveperf" title="ความลื่นของภาพ (P)">📶</button><button id="drivesky" title="กลางวัน/แสงเย็น (N)">🌙</button><button id="drivemute" title="เสียง (M ปิด/เปิด)">🔊</button><button id="drivecam" title="ระยะกล้อง (V)">🎥</button><button id="driveexit" title="ออกจากโหมดขับ (Esc)">ออก</button></div>
-    <div class="keys"><b>รถ</b> W/↑ เร่ง · S/↓ เบรก/ถอย · A D เลี้ยว · Space เบรกมือ (ดริฟต์) · E แตร · R ซ่อม/ตั้งรถ<br><b>มอเตอร์ไซค์</b> บีบแตร (E) 3 ครั้งติดกัน = ท้าแข่งกับคนแถวนั้น<br><b>F</b> ลงรถ / ขึ้นรถ (คันไหนก็ได้ที่ยืนใกล้ ๆ)<br><b>เรือ</b> F ลงเรือ (ที่ท่าน้ำ ริมตลิ่ง หรือว่ายไปหา) / ขึ้นฝั่ง · W S A D ขับหรือพาย<br><b>เดิน</b> W A S D · Shift วิ่ง · Space กระโดด / ปีนขึ้นรถ · E ต่อย · Q เตะ (บนหลังคา: กระทืบ) · R เรียกรถมาหา<br><b>กล้อง</b> คลิกแล้วเลื่อนเมาส์มองรอบ (Esc ปล่อยเมาส์) · ล้อเมาส์/V ระยะ · C มองหลัง · P ดูความลื่น<br><b>T</b> หรือคลิกเรดาร์ เริ่มใหม่ที่อื่น / เปลี่ยนรถ</div>
+    <div class="keys"><b>รถ</b> W/↑ เร่ง · S/↓ เบรก/ถอย · A D เลี้ยว · Space เบรกมือ (ดริฟต์) · E แตร · R ซ่อม/ตั้งรถ<br><b>มอเตอร์ไซค์</b> บีบแตร (E) 3 ครั้งติดกัน = ท้าแข่งกับคนแถวนั้น<br><b>F</b> ลงรถ / ขึ้นรถ (คันไหนก็ได้ที่ยืนใกล้ ๆ)<br><b>เรือ</b> F ลงเรือ (ที่ท่าน้ำ ริมตลิ่ง หรือว่ายไปหา) / ขึ้นฝั่ง · W S A D ขับหรือพาย<br><b>เดิน</b> W A S D · Shift วิ่ง · Space กระโดด / ปีนขึ้นรถ · E ต่อย · Q เตะ (บนหลังคา: กระทืบ) · R เรียกรถมาหา<br><b>ตกปลา</b> ยืนริมน้ำแล้วกด G · Space ค้างแล้วปล่อย = เหวี่ยง · ทุ่นจม = Space ตวัด · Space ค้าง = ยกคัน · A D พาปลา<br><b>กล้อง</b> คลิกแล้วเลื่อนเมาส์มองรอบ (Esc ปล่อยเมาส์) · ล้อเมาส์/V ระยะ · C มองหลัง · P ดูความลื่น<br><b>T</b> หรือคลิกเรดาร์ เริ่มใหม่ที่อื่น / เปลี่ยนรถ</div>
     <div class="perf"></div>
     <div class="sounds"><label>เสียงทั้งหมด<input type="range" min="0" max="100" data-v="all"></label><label>เสียงเครื่องยนต์<input type="range" min="0" max="100" data-v="engine"></label><button type="button"></button></div>
     <div class="tip"></div>
@@ -479,6 +480,7 @@ scene.add(headLamp, headLamp.target)
     <div class="acts">
       <div class="car row"><button data-a="reset" class="call">${icon('fix')}ซ่อมรถ</button><button data-k="hand">${icon('hand')}เบรกมือ</button><button data-k="horn">${icon('horn')}แตร</button><button data-a="door">${icon('car')}ลงรถ</button></div>
       <div class="car pedals"><button data-pedal="down" class="brake"><b>เบรก</b><small>ถอย</small></button><button data-pedal="up" class="gas"><b>เร่ง</b></button></div>
+      <div class="foot fish"><button data-a="fish">${icon('rod')}<span>ตกปลา</span></button></div>
       <div class="foot blows"><button data-a="car" class="get">${icon('car')}<span>ขึ้นรถ</span></button><button data-a="kick">${icon('kick')}เตะ</button><button data-a="punch">${icon('fist')}ต่อย</button><button data-k="hand">${icon('jump')}กระโดด</button></div>
     </div>`
   document.body.append(hud)
@@ -497,6 +499,7 @@ scene.add(headLamp, headLamp.target)
   const touch = matchMedia('(pointer: coarse)').matches,
     callEl = hud.querySelector('[data-a="reset"]'),
     getEl = hud.querySelector('[data-a="car"]'),
+    fishBtn = hud.querySelector('.acts .fish'),
     doorEl = hud.querySelector('[data-a="door"]')
   // ---- the phone's controls, as in the racing games: a lever under the left thumb (it steers, and on foot you walk with
   // it: a little way out you walk, all the way out you run), the pedals under the right one, on foot jump, punch and kick
@@ -613,6 +616,7 @@ scene.add(headLamp, headLamp.target)
   callEl.onclick = () => reset()
   // near a vehicle you get in; with none about you call your own
   getEl.onclick = () => (getEl.dataset.does === 'call' ? reset() : door())
+  fishBtn.firstElementChild.onclick = () => goFish()
   $('#driveexit').onclick = () => leave()
   radar.onclick = $('#drivespot').onclick = () => chooseStart()
   $('#drivemute').onclick = () => soundEl.classList.toggle('show')
@@ -955,8 +959,15 @@ scene.add(headLamp, headLamp.target)
   for (const t of ['pointercancel', 'lostpointercapture']) capture(t, () => (look.drag = null))
   // and its buttons are your fist and your foot
   document.addEventListener('mousedown', (e) => {
-    if (drive && look.locked && e.button !== 1) fight(e.button ? 'kick' : 'punch')
+    if (!drive || !look.locked || e.button === 1) return
+    // (or, with a pole in your hand, what lifts it)
+    if (!fishing) fight(e.button ? 'kick' : 'punch')
+    else if (!e.button) {
+      keys.add('hand')
+      taps.add('hand')
+    }
   })
+  document.addEventListener('mouseup', (e) => fishing && !e.button && keys.delete('hand'))
   document.addEventListener('mousemove', (e) => {
     if (drive && look.locked) turnView(clamp(e.movementX, -160, 160), clamp(e.movementY, -160, 160), 0.0026)
   })
@@ -983,9 +994,11 @@ scene.add(headLamp, headLamp.target)
       if (e.code === 'Escape') {
         // the first Esc only lets go of the mouse
         if (look.locked) return document.exitPointerLock()
-        return performance.now() - look.freed < 500 ? undefined : race ? quitRace() : leave()
+        return performance.now() - look.freed < 500 || fishKey('Escape') ? undefined : race ? quitRace() : leave()
       }
       if (e.repeat && !KEYMAP[e.code]) return
+      if (fishKey(e.code)) return e.preventDefault()
+      if (e.code === 'KeyG') return goFish()
       if (e.code === 'Enter' && race?.shown.card) nextRace('again')
       else if (e.code === 'KeyF' || e.code === 'Enter') door()
       else if (e.code === 'KeyE' && drive.mode === 'foot') fight('punch')
@@ -1588,7 +1601,11 @@ scene.add(headLamp, headLamp.target)
       mz = 0,
       want = 0
     if (me.knock) p.v = 0
-    else if (p.auto) {
+    else if (fishing) {
+      // you stay where you are, and turn to the water
+      const d = wrap(fishing.face - p.h)
+      p.h += clamp(d * min(1, dt * 10), -4 * dt, 4 * dt)
+    } else if (p.auto) {
       // walking to the door on its own
       mx = p.auto[0] - p.x
       mz = p.auto[1] - p.z
@@ -1995,6 +2012,16 @@ scene.add(headLamp, headLamp.target)
       me.lean *= 1 - min(1, dt * 8)
       return
     }
+    if (fishing) {
+      // (the pole and what it does to your arms: below, when the pole has moved)
+      const pull = fishing.phase === 'fight' ? min(1, fishing.tension) : 0
+      me.swing += ((fishing.phase === 'fight' ? 0.24 : 0.07) - me.swing) * min(1, dt * 6)
+      me.lift *= 1 - min(1, dt * 8)
+      me.pitch += (0.03 + 0.15 * pull - me.pitch) * min(1, dt * 6)
+      me.lean += (-0.1 * fishing.q * pull - me.lean) * min(1, dt * 6)
+      me.sit += 0.12 * pull
+      return
+    }
     if (p.blow?.name === 'stamp') {
       // the knee comes up, and the foot down on the metal
       const f = p.blow.t / p.blow.hit,
@@ -2024,7 +2051,7 @@ scene.add(headLamp, headLamp.target)
   function fight(name) {
     const d = drive,
       p = d?.walker
-    if (!p || d.mode !== 'foot' || d.act || me.knock) return
+    if (!p || d.mode !== 'foot' || d.act || me.knock || fishing) return
     // one after the other
     if (p.blow) return void (p.blow.next = p.blow.t > p.blow.hit * 0.8 ? name : null)
     if (name === 'punch') fist = 3 - fist
@@ -2218,6 +2245,7 @@ scene.add(headLamp, headLamp.target)
   function door() {
     const d = drive
     if (!d) return
+    if (fishing) return packUp()
     if (race && race.phase !== 'call') return tip(`กำลังแข่งอยู่ · ${touch ? 'แตะ “เลิกแข่ง”' : 'กด Esc'} ถ้าจะเลิก`, 1800)
     if (d.act) {
       // F again on the way there: never mind
@@ -2778,7 +2806,7 @@ scene.add(headLamp, headLamp.target)
   function reset() {
     const d = drive
     if (race && race.phase !== 'call') return void (race.phase === 'go' && backOn())
-    if (!d || d.act || me.knock) return
+    if (!d || d.act || me.knock || fishing) return
     // (out of the water you come with it)
     const car = d.mode === 'car' || !!d.walker.swim || !!d.walker.rungs,
       at = d.mode === 'car' ? d.body : d.walker,
@@ -2854,6 +2882,50 @@ scene.add(headLamp, headLamp.target)
     d.camY = d.reach = null
     look.yaw = look.pitch = 0
     swing.t = -9
+  }
+  // ---- fishing: G at the water's edge (fishing.js) ----
+  angler = () => me
+  let angling = 0 // how often you were told
+  function goFish() {
+    const d = drive,
+      p = d?.walker
+    if (fishing) return packUp()
+    if (!d || d.act || me.knock || race) return
+    if (d.mode !== 'foot') return tip(steering() ? 'ขึ้นฝั่งก่อน แล้วค่อยตกปลา' : 'ลงจากรถ แล้วเดินไปริมน้ำก่อน', 2200)
+    if (p.swim || p.rungs || p.climb || p.on || inAir(p)) return
+    const h = waterside(p, d.camYaw)
+    if (h === null) return tip('ตรงนี้เหวี่ยงเบ็ดไม่ถึงน้ำ เดินไปริมคลอง ริมสระ หรือบนท่าน้ำก่อน', 2600)
+    p.blow = p.auto = null
+    letGoAll()
+    tip((d.close = ''), 0)
+    startAudio()
+    goFishing(
+      {
+        hud, walker: p, touch, tip, note, puff, swish, buzz,
+        press(on) {
+          if (!on) return void keys.delete('hand')
+          keys.add('hand')
+          taps.add('hand')
+        },
+      },
+      h,
+    )
+    look.pitch = 0
+  }
+  // once a frame, when you have been drawn: what the keys, the lever and the button say
+  function fishStep(dt, held) {
+    const d = drive,
+      f = fishing,
+      p = d.walker,
+      side = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0) + stick.x,
+      ahead = (keys.has('up') ? 1 : 0) - (keys.has('down') ? 1 : 0) + stick.y
+    // walking off, or carried off: it is put away
+    f.off = f.phase === 'ready' && Math.abs(ahead) > 0.7 && Math.abs(ahead) > Math.abs(side) ? (f.off || 0) + dt : 0
+    if (d.mode !== 'foot' || p !== f.p || me.knock || p.swim || inAir(p) || f.off > 0.22) return packUp()
+    fishFrame(dt, { hold: held, side: clamp(side, -1, 1), lower: ahead < -0.5 }, (2 * Math.tan((chase.fov * PI) / 360)) / innerHeight)
+    if (!fishing) return
+    me.blow = POSES[f.pose] + highOf(f.e)
+    d.camYaw = f.face
   }
   // the camera goes over smoothly from the car to you and back
   function cut() {
@@ -3029,6 +3101,7 @@ scene.add(headLamp, headLamp.target)
   }
   function leave() {
     if (!drive) return
+    packUp()
     endRace()
     const { x, z } = drive.mode === 'car' ? drive.body : drive.walker,
       yaw = drive.camYaw
@@ -3122,6 +3195,7 @@ scene.add(headLamp, headLamp.target)
   }
 
   // ---- per frame: physics steps, then the car, you, the camera, shadows, sky, sound and HUD ----
+  const shoot = new T.Vector3()
   const lerpAngle = (a, b, t) => a + ((((b - a + PI) % (2 * PI)) + 2 * PI) % (2 * PI) - PI) * t
   const v3 = new T.Vector3()
   // the height something is drawn at: exactly on the hill or the bridge, but eased over the edge of the asphalt
@@ -3219,6 +3293,7 @@ scene.add(headLamp, headLamp.target)
     }
     d.frame++
     d.horn = (keys.has('horn') || taps.has('horn')) && d.mode === 'car'
+    const held = keys.has('hand') || taps.has('hand')
     taps.clear()
     if (d.frame % 3 === 1) nearTraffic(d.mode === 'foot' ? d.walker : { x: d.body.x, z: d.body.z, y: d.body.g })
     nearPeople(d.mode === 'foot' ? { x: d.walker.x, z: d.walker.z, g: d.walker.y } : d.body)
@@ -3226,7 +3301,14 @@ scene.add(headLamp, headLamp.target)
     park(frameDt)
     stroll(frameDt)
     if (race) raceFrame(frameDt)
-    if (d.mode === 'foot') {
+    if (fishing) {
+      lookAbout()
+      // the mouse aims; while you wait it only looks about
+      if (fishing.phase === 'ready' || fishing.phase === 'load') {
+        fishing.face += look.yaw * 0.7
+        look.yaw = 0
+      }
+    } else if (d.mode === 'foot') {
       // on foot you walk where the camera looks: the mouse turns the way you go
       d.camYaw += look.yaw
       look.yaw = 0
@@ -3345,6 +3427,7 @@ scene.add(headLamp, headLamp.target)
       if (!d.act || d.act.stage === 'go') {
         drawMe(w, t, frameDt)
         if (me.knock) knockPose(me)
+        if (fishing) fishStep(frameDt, held)
         ph = me.o.rotation.y
       } else ph = w.h
       ;({ x: px, y: py, z: pz } = me.o.position)
@@ -3365,12 +3448,20 @@ scene.add(headLamp, headLamp.target)
       d.eyes = d.eyes == null || Math.abs(d.eyes - py) > 0.2 ? py : d.eyes + (py - d.eyes) * ease(inAir(w) || w.climb ? 7 : 14)
       py = d.eyes
       if (d.frame % 8 === 0) {
-        const busy_ = d.act || me.knock || w.rungs,
+        const busy_ = d.act || me.knock || w.rungs || fishing,
+          bank = !busy_ && !w.swim && !w.on && Math.abs(shoreAt(w.x, w.z)) < 0.16,
           it = (d.it = busy_ || w.swim ? null : within(w)),
           boat = (d.boat = busy_ ? null : boatWithin(w)),
           afloat_ = boat && !(it && it.far < boat.far),
           text = afloat_ ? (touch ? 'แตะ “ลงเรือ” เพื่อขับ' : `กด F ${w.swim ? 'ขึ้น' : 'ลง'}`) + NAMES[boat.b.unit.kind.name] : !it ? '' : it.b !== c ? (touch ? 'แตะปุ่ม “ขึ้นรถ” เพื่อขึ้น' : 'กด F ขึ้น') + NAMES[it.b.unit.kind.name] : unit.damage > 0.62 ? `รถพังหนัก · ${touch ? 'แตะ “เรียกรถ”' : 'กด R'} เรียกรถคันใหม่ หรือหาคันอื่น` : touch ? 'แตะปุ่ม “ขึ้นรถ” ได้เลย' : 'กด F เพื่อขึ้นรถ'
         if (text !== d.close) tip((d.close = text), 0)
+        if (bank !== d.bank) fishBtn.classList.toggle('show', (d.bank = bank))
+        // (the first times you stand at the water you are told)
+        if (!bank || w.v > 0.02) d.idle = 0
+        else if (++d.idle === 5 && !text && angling < 2 && waterside(w, d.camYaw) !== null) {
+          angling++
+          tip(touch ? 'แตะ “ตกปลา” เพื่อตกปลาตรงนี้' : 'กด G ตกปลาตรงนี้ได้', 3200)
+        }
       }
     } else {
       d.eyes = null
@@ -3427,6 +3518,10 @@ scene.add(headLamp, headLamp.target)
       if (idle && moving) look.yaw *= 1 - ease(2)
     }
     if (idle && moving) look.pitch *= 1 - ease(foot ? 0.7 : 2)
+    if (idle && fishing) {
+      look.yaw *= 1 - ease(1.6)
+      look.pitch *= 1 - ease(1.6)
+    }
     const lookBack = keys.has('back') ? PI : 0
     const yaw = d.camYaw + look.yaw + lookBack,
       dx = cos(yaw),
@@ -3504,12 +3599,22 @@ scene.add(headLamp, headLamp.target)
       if (b && !b.post && b.top > d.camY - clear) clear = 0.004
     }
     if (d.camY < 0.004) clear = min(clear, max(0.004, -shoreAt(cx, cz) * 0.8))
-    chase.near = clear
     v3.set(pivotX + dx * 0.08, pivotY + (foot ? 0.004 : 0.008) + Math.tan(tiltUp) * (d.reach + 0.08), pivotZ + dz * 0.08)
+    // fishing it has a place of its own (fishing.js), and goes over to it and back
+    if (fishing) d.angle = fishView(frameDt, yaw, look.pitch, innerWidth / innerHeight)
+    d.angled = clamp((d.angled || 0) + ((fishing ? 1 : -1) * frameDt) / 0.8, 0, 1)
+    if (d.angled > 0) {
+      const g = ease3(d.angled),
+        a = d.angle
+      chase.position.lerp(shoot.set(a.x, a.y, a.z), g)
+      v3.lerp(shoot.set(a.ax, a.ay, a.az), g)
+      clear = mix(clear, min(clear, 0.016), g)
+    }
+    chase.near = clear
     chase.lookAt(v3)
     // wider on a tall (portrait) screen, and opening up with speed
     const portrait = clamp((1 - innerWidth / innerHeight) * 26, 0, 16)
-    d.fov += (58 + portrait + (foot ? part01((speed - WALK) / RUN) * 5 : min(1, speed / 1.1) * 16) - d.fov) * ease(3)
+    d.fov += ((fishing ? d.angle.fov : 58 + portrait + (foot ? part01((speed - WALK) / RUN) * 5 : min(1, speed / 1.1) * 16)) - d.fov) * ease(3)
     chase.fov = d.fov
     chase.aspect = innerWidth / innerHeight
     chase.updateProjectionMatrix()
@@ -3550,7 +3655,7 @@ scene.add(headLamp, headLamp.target)
     // page redo part of its layout)
     const kmh = Math.round((foot && d.walker.on ? hypot(d.walker.on.vx, d.walker.on.vz) + speed : speed) * MPU * 3.6),
       reversing = c.vx * fx + c.vz * fz < -0.01,
-      gear = foot ? (swims ? 'ว่ายน้ำ' : speed > WALK * 1.25 ? 'วิ่ง' : 'เดิน') : c.sea ? 'ดับ' : spec.paddle ? 'พาย' : reversing ? 'R' : kmh === 0 ? 'N' : spec.boat ? 'D' : String(c.gear + 1),
+      gear = foot ? (swims ? 'ว่ายน้ำ' : fishing ? 'ตกปลา' : speed > WALK * 1.25 ? 'วิ่ง' : 'เดิน') : c.sea ? 'ดับ' : spec.paddle ? 'พาย' : reversing ? 'R' : kmh === 0 ? 'N' : spec.boat ? 'D' : String(c.gear + 1),
       rpm = foot ? 0 : Math.round(clamp((c.rpm - 600) / 6600, 0, 1) * 50) / 50,
       rush = Math.round(clamp((speed - 0.5) / 0.6, 0, 1) * 20) / 20
     const shown = d.shown
