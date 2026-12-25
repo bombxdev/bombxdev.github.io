@@ -25,12 +25,12 @@ const solids = (() => {
   const at = (x, z) => cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || NONE
   // an upright box: its middle, the way its length runs (as frame() has it), half its length and depth, from lo to hi.
   // fall: how much lower its top lies on the +w side (an awning). holy: nobody climbs onto it. rail: too thin to stand on
-  function box(x, z, a, hu, hw, lo, hi, { fall = 0, holy = false } = {}) {
+  function box(x, z, a, hu, hw, lo, hi, { fall = 0, holy = false, steel = false } = {}) {
     const c = cos(a),
       s = sin(a),
       ex = Math.abs(c) * hu + Math.abs(s) * hw,
       ez = Math.abs(s) * hu + Math.abs(c) * hw
-    return enter({ k: BOX, x, z, c, s, hu, hw, lo, hi, fall, holy }, x - ex, x + ex, z - ez, z + ez)
+    return enter({ k: BOX, x, z, c, s, hu, hw, lo, hi, fall, holy, steel }, x - ex, x + ex, z - ez, z + ez)
   }
   const round = (x, z, r, lo, hi, holy = false) => enter({ k: ROUND, x, z, r, lo, hi, holy }, x - r, x + r, z - r, z + r)
   // a triangle as something to stand on (seen from above, y = p x + q z + d) and to bump into

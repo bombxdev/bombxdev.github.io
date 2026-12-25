@@ -116,6 +116,7 @@ const ascents = (() => {
       const way = wayUp(fp, dice(Math.round(fp.x0 * 100), Math.round(fp.z0 * 100), 42))
       if (!way) continue
       build_(way, die)
+      fp.way = way
       ways.push(way)
       list.push(way)
     }
@@ -398,7 +399,11 @@ const ascents = (() => {
     return best
   }
   return {
-    start, step, at, list, REST, INSIDE,
+    start, step, at, list, wallsOf, REST, INSIDE, SQUARE,
+    searched: (key) => found.has(key) || !squares.has(key),
+    get flat() {
+      return squares
+    },
     hide() {
       for (const m of meshes || []) m.visible = false
     },
