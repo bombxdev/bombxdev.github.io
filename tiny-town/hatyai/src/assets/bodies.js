@@ -371,24 +371,30 @@ function thrown(b, hard) {
   unit.rider = false
   b.brakes = true
   if (b.mine) return void (b.mine = hard) // that was you (drive.js)
+  if (!flies(b, hard, 0)) return void (b.alone = time + 4) // (nobody left to play them: back on their machine a little later)
+  if (unit.kind.name === 'bike') flies(b, hard, 1)
+}
+// seat 0: whoever rode it, 1: whoever sat behind
+function flies(b, hard, seat) {
+  const { unit } = b
+  if (seat && !riders.aboard(unit)[seat]) return true
   let r = thrownOff.find((q) => !q.u.visible)
   if (!r) {
-    const u = thrownOff.length < 8 && walkers.add(0xffffff, 0x2b3a55)
-    // (nobody left to play them: they will be back on their machine a little later)
-    if (!u) return void (b.alone = time + 4)
+    const u = thrownOff.length < 10 && walkers.add(0xffffff, 0x2b3a55)
+    if (!u) return false
     thrownOff.push((r = { u }))
   }
   const { u } = r,
-    sp = hypot(b.vx, b.vz) || 1
-  r.b = b
-  u.paint.set(unit.trim)
-  u.trim = 0x2b3a55
-  u.wear = 0
+    sp = hypot(b.vx, b.vz) || 1,
+    x = b.x - cos(b.h) * 0.014 * seat, z = b.z + sin(b.h) * 0.014 * seat
+  Object.assign(r, { b, seat })
+  riders.becomes(u, unit, seat)
   u.visible = true
   u.kind.age = 99
   u.o.rotation.order = 'XYZ'
-  u.o.position.set(b.x, b.g, b.z)
-  u.knock = { t0: time, x: b.x, y: b.g, z: b.z, vx: b.vx * 0.7 + (b.vx / sp) * hard * 0.5, vz: b.vz * 0.7 + (b.vz / sp) * hard * 0.5, a: atan2(b.vz, -b.vx), lie: 2.2 + Math.random() * 1.4, hop: min(0.06, 0.015 + hard * 0.09), dive: false }
+  u.o.position.set(x, b.g, z)
+  u.knock = { t0: time, x, y: b.g, z, vx: b.vx * (0.7 - 0.12 * seat) + (b.vx / sp) * hard * 0.5, vz: b.vz * (0.7 - 0.12 * seat) + (b.vz / sp) * hard * 0.5, a: atan2(b.vz, -b.vx) + 0.5 * seat, lie: 2.2 + Math.random() * 1.4, hop: min(0.06, 0.015 + hard * 0.09), dive: false }
+  return true
 }
 function follows(r) {
   const { u, b } = r,
@@ -407,11 +413,14 @@ function follows(r) {
     if (openWater(x, z) < 0.012 && k) return void u.o.position.set(x, floorAt(x, z), z)
     u.visible = false
     delete u.knock
-    return void bail(b, x, z, u.paint)
+    return void bail(b, x, z, u)
   }
   // where knockPose brings them back to: beside their machine
-  if (u.knock) return void u.o.position.set(b.x + sin(b.h) * side * -0.02, b.g, b.z + cos(b.h) * side * -0.02)
-  u.visible = false
+  const back = r.seat ? 0.016 : 0
+  if (u.knock) return void u.o.position.set(b.x + sin(b.h) * side * -0.02 - cos(b.h) * back, b.g, b.z + cos(b.h) * side * -0.02 + sin(b.h) * back)
+  // (the two of them wait for each other)
+  if (loose.has(b) && thrownOff.some((q) => q !== r && q.b === b && q.u.visible && q.u.knock)) return
+  for (const q of thrownOff) if (q.b === b) q.u.visible = false
   if (loose.has(b)) remount(b)
 }
 function remount(b) {

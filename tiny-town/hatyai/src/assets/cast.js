@@ -170,6 +170,7 @@ const cast = (() => {
     THINGS = [0x24344f, 0x8c2f2a, 0x22252b, 0xd8d2c6, 0x3f5a4a, 0xb7842f, 0x6b3f2a]
   // (h: a dice for this person and this question)
   const of = (list, h) => list[Math.floor(h * list.length * 0.99999)]
+  const alike = (a, b) => Math.abs((a >> 16) - (b >> 16)) + Math.abs(((a >> 8) & 255) - ((b >> 8) & 255)) + Math.abs((a & 255) - (b & 255))
   function look(u) {
     const id = u.seed ?? (u.seed = Math.floor(Math.random() * 1e6)),
       d = (k) => dice(id, k, 57),
@@ -179,6 +180,9 @@ const cast = (() => {
       age = d(1) < 0.56 ? 0 : d(1) < 0.87 ? 1 : 2,
       shirt = u.paint.getHex(),
       l = { sex, shirt, legs: u.trim, on: BODY, face: age, skin: of(SKINS, 0.5 * d(2) + 0.5 * d(3)), hair: age === 2 && d(4) < 0.8 ? of(GREY, d(5)) : of(HAIR, d(5) * (sex ? 1 : 0.8)), stout: clamp(d(6) * d(7) * (age ? 1.5 : 0.9), 0, 1), accent: of(THINGS, d(8)), shoes: of(SHOES, d(9)), two: 0xffffff }
+    // (nobody wears the colour of their own skin)
+    if (alike(l.shirt, l.skin) < 110) l.shirt = 0xf1efe8
+    if (alike(l.legs, l.skin) < 100) l.legs = 0x2b3a55
     // shirts: most of them plain
     const p = d(10),
       bright = ((shirt >> 16) & 255) + ((shirt >> 8) & 255) + (shirt & 255) > 560

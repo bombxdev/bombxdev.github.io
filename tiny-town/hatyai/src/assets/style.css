@@ -781,6 +781,31 @@ main {
   display: none !important;
 }
 /* speed haze at the edges (its own layer: changing it does not restyle the page) */
+/* how far on one wheel */
+#drivehud .feat {
+  position: fixed;
+  z-index: 3;
+  left: 50%;
+  bottom: 27%;
+  transform: translate(-50%, 8px);
+  padding: 7px 15px 8px;
+  border-radius: 999px;
+  background: #101713b3;
+  color: #fff;
+  font: 800 19px/1.2 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+}
+#drivehud .feat.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+#drivehud .feat.best {
+  color: #ffd34d;
+}
 #drivehud .rush {
   position: fixed;
   inset: 0;
@@ -1729,6 +1754,8 @@ main {
   display: none;
 }
 #drivehud.boat .acts .car [data-k='hand'],
+#drivehud.bike .acts .car [data-k='hand'],
+#drivehud:not(.bike) .acts [data-k='lift'],
 #drivehud:not(.foot) .acts .foot,
 #drivehud.foot .acts .car,
 #drivehud .acts .fish {

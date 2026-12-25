@@ -318,7 +318,7 @@ const riders = (() => {
         all.push({ post: skirt ? 'aside' : d(7) < 0.62 ? 'pillion' : 'pillion2', at, turn: 0, who: one(30, woman, of(SHIRTS, 8), { ...helmet(20), skirt }) })
       }
     } else if (k.paddle) {
-      all.push({ own: true, post: u.vendor ? 'bench2' : 'row', at: u.vendor ? [AFT[0], AFT[1] - 0.156, 0] : [0, 0, 0], turn: 0, who: one(10, d(1) < 0.62, u.trim, hat(2)) })
+      all.push({ own: true, post: u.vendor ? 'bench2' : 'row', at: u.vendor ? [AFT[0], AFT[1] - 0.156, 0] : [0, 0, 0], turn: 0, who: one(10, d(1) < 0.62, of(SHIRTS, 9), hat(2)) })
       if (u.wear & ABOARD.people) all.push({ post: 'bench', at: [1.4, 0.224, 0], turn: 1, who: one(30, d(5) < 0.55, of(SHIRTS, 8), hat(20)) })
     } else {
       all.push({ own: true, post: 'tiller', at: [0, 0, 0], turn: 0, who: one(10, d(1) < 0.08, u.trim, hat(2)) })
@@ -326,6 +326,20 @@ const riders = (() => {
         for (const [i, p] of [[0.42, 0.299, -0.24], [0.42, 0.299, 0.24], [-0.48, 0.299, 0.02]].entries()) all.push({ post: d(60 + i) < 0.5 ? 'bench' : 'bench2', at: p, turn: 0, who: one(70 + i * 20, d(63 + i) < 0.55, of(SHIRTS, 66 + i), {}) })
     }
     return all
+  }
+
+  // whoever gets off (or is thrown off) and goes on as somebody on foot is the same person. seat: 0 whoever drives it, 1 ...
+  // the others. False: nobody sits there
+  function becomes(p, u, seat = 0) {
+    const all = aboard(u), c = seat ? all.filter((q) => !q.own)[seat - 1] : all.find((q) => q.own)
+    if (!c) return false
+    p.paint.copy(c.who.paint)
+    p.trim = c.who.trim
+    p.wear = c.who.wear
+    p.seed = c.who.seed
+    p.as = c.who.as
+    p.sig = null
+    return true
   }
 
   // ---- drawing them, this frame ----
@@ -627,5 +641,5 @@ const riders = (() => {
     angle(sex, j.pose, j.e, j.q || 0, out)
     return 'angle' + j.pose
   }
-  return { SIZE, K, astride, behind, sideways, tiller, row, way, low, prepare, fork, hold, STEERS, FEET, LEANS, SHAFT, LOWER, aboard, begin, show, build, paddles, sit, stand, shaft, soft, TILL, CABS, onDoor, angle, track }
+  return { SIZE, K, astride, behind, sideways, tiller, row, way, low, prepare, fork, hold, STEERS, FEET, LEANS, SHAFT, LOWER, aboard, becomes, begin, show, build, paddles, sit, stand, shaft, soft, TILL, CABS, onDoor, angle, track }
 })()

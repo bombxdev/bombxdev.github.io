@@ -673,6 +673,9 @@ function motorbike(s, { basket = false } = {}) {
       s.box(0.36, 1.22, d * 0.29, 0.02, 0.08, 0.12, 0x1d1f22)
     })
   })
+  // pegs for the feet, and for those of whoever sits behind
+  s.bar([0.06, 0.27, -0.27], [0.06, 0.27, 0.27], 0.017, 0.017, 0x1d1f22, 0, 5)
+  s.bar([-0.36, 0.34, -0.22], [-0.36, 0.34, 0.22], 0.014, 0.014, 0x1d1f22, 0, 4)
   // it leans on this when nobody sits on it (to the left)
   if (!basket) s.as(PART.stand, [0, 0, 0], () => s.bar([-0.04, 0.27, -0.12], [-0.12, 0.055, -0.31], 0.016, 0.02, 0x2b2d31, 0, 4))
   s.as(PART.head, STEER_HEAD, () => s.box(0.51, 0.97, 0, 0.1, 0.13, 0.16, 0xe9eef2))

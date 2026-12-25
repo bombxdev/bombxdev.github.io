@@ -483,6 +483,7 @@ scene.add(headLamp, headLamp.target)
     horn: 'M4 10V14H7.5L14.5 18.5V5.5L7.5 10ZM17.3 9.3Q18.9 12 17.3 14.7M19.8 7Q22.6 12 19.8 17',
     hand: 'M12 5.5A6.5 6.5 0 1 0 12.01 5.5M10.4 15.5V8.5H12.7A2.1 2.1 0 0 1 12.7 12.8H10.4M4.3 5.5Q1 12 4.3 18.5M19.7 5.5Q23 12 19.7 18.5',
     fix: 'M14.8 5.2A4.3 4.3 0 0 0 9.5 10.8L4 16.3 7.7 20 13.2 14.5A4.3 4.3 0 0 0 18.8 9.2L16.2 11.8 13.2 11 12.3 8Z',
+    lift: 'M7 20.5a3.6 3.6 0 1 0-.01 0M17.5 9.6a3.3 3.3 0 1 0-.01 0M7 16.9L10.6 9.9 14.4 5.4M10.6 9.9L6 8.6M13.6 3.2L16.9 6.4M12.6 20.5H21',
     jump: 'M12 16V4.5M6.8 9.5L12 4.3 17.2 9.5M5.5 20.2H18.5',
     fist: 'M6.5 11V8.2A1.45 1.45 0 0 1 9.4 8.2V7.3A1.45 1.45 0 0 1 12.3 7.3V7.6A1.45 1.45 0 0 1 15.2 7.6V8.4A1.4 1.4 0 0 1 18 8.4V13.5Q18 19 12.7 19H11.2Q7.6 19 6 15.6L5 12.9Q4.5 10.9 6.4 10.9H11.3A1.65 1.65 0 0 1 11.3 14.2H9.2M9.4 8.2V10.9M12.3 7.6V11M15.2 8.4V11',
     kick: 'M9 3.5V9.8Q9 11.3 7 12.2 4.3 13.3 4.3 15.7V17H19.7V15.4Q19.7 13.1 17 12.6 15 12.2 15 10.3V3.5M4.3 17V19.5H19.7V17',
@@ -497,15 +498,16 @@ scene.add(headLamp, headLamp.target)
     <div class="place"><div class="street"><b></b><em></em></div><small></small><div class="next"><i>แยกหน้า</i><b></b><span></span></div></div>
     <div class="speed"><b>0</b><small>กม./ชม.</small><i>1</i><span class="rpm"><span></span></span></div>
     <div class="top"><button id="drivefull" title="เต็มจอ">${icon('full')}</button><button id="driveperf" title="ความลื่นของภาพ (P)">📶</button><button id="drivesky" title="กลางวัน/แสงเย็น (N)">🌙</button><button id="drivemute" title="เสียง (M ปิด/เปิด)">🔊</button><button id="drivecam" title="ระยะกล้อง (V)">🎥</button><button id="driveexit" title="ออกจากโหมดขับ (Esc)">ออก</button></div>
-    <div class="keys"><b>รถ</b> W/↑ เร่ง · S/↓ เบรก/ถอย · A D เลี้ยว · Space เบรกมือ (ดริฟต์) · E แตร · R ซ่อม/ตั้งรถ<br><b>มอเตอร์ไซค์</b> บีบแตร (E) 3 ครั้งติดกัน = ท้าแข่งกับคนแถวนั้น<br><b>F</b> ลงรถ / ขึ้นรถ (คันไหนก็ได้ที่ยืนใกล้ ๆ)<br><b>เรือ</b> F ลงเรือ (ที่ท่าน้ำ ริมตลิ่ง หรือว่ายไปหา) / ขึ้นฝั่ง · W S A D ขับหรือพาย<br><b>เดิน</b> W A S D · Shift วิ่ง · Space กระโดด / ปีนขึ้นรถ · E ต่อย · Q เตะ (บนหลังคา: กระทืบ) · R เรียกรถมาหา<br><b>ตกปลา</b> ยืนริมน้ำแล้วกด G · Space ค้างแล้วปล่อย = เหวี่ยง · ทุ่นจม = Space ตวัด · Space ค้าง = ยกคัน · A D พาปลา<br><b>กล้อง</b> คลิกแล้วเลื่อนเมาส์มองรอบ (Esc ปล่อยเมาส์) · ล้อเมาส์/V ระยะ · C มองหลัง · P ดูความลื่น<br><b>T</b> หรือคลิกเรดาร์ เริ่มใหม่ที่อื่น / เปลี่ยนรถ</div>
+    <div class="keys"><b>รถ</b> W/↑ เร่ง · S/↓ เบรก/ถอย · A D เลี้ยว · Space เบรกมือ (ดริฟต์) · E แตร · R ซ่อม/ตั้งรถ<br><b>มอเตอร์ไซค์</b> W + Shift ค้าง = ยกล้อ (ผ่อน W หรือแตะ S กันหงายหลัง) · บีบแตร (E) 3 ครั้งติดกัน = ท้าแข่งกับคนแถวนั้น<br><b>F</b> ลงรถ / ขึ้นรถ (คันไหนก็ได้ที่ยืนใกล้ ๆ)<br><b>เรือ</b> F ลงเรือ (ที่ท่าน้ำ ริมตลิ่ง หรือว่ายไปหา) / ขึ้นฝั่ง · W S A D ขับหรือพาย<br><b>เดิน</b> W A S D · Shift วิ่ง · Space กระโดด / ปีนขึ้นรถ · E ต่อย · Q เตะ (บนหลังคา: กระทืบ) · R เรียกรถมาหา<br><b>ตกปลา</b> ยืนริมน้ำแล้วกด G · Space ค้างแล้วปล่อย = เหวี่ยง · ทุ่นจม = Space ตวัด · Space ค้าง = ยกคัน · A D พาปลา<br><b>กล้อง</b> คลิกแล้วเลื่อนเมาส์มองรอบ (Esc ปล่อยเมาส์) · ล้อเมาส์/V ระยะ · C มองหลัง · P ดูความลื่น<br><b>T</b> หรือคลิกเรดาร์ เริ่มใหม่ที่อื่น / เปลี่ยนรถ</div>
     <div class="perf"></div>
     <div class="sounds"><label>เสียงทั้งหมด<input type="range" min="0" max="100" data-v="all"></label><label>เสียงเครื่องยนต์<input type="range" min="0" max="100" data-v="engine"></label><button type="button"></button></div>
     <div class="tip"></div>
     <div class="life"><i></i></div>
+    <div class="feat"></div>
     <div class="rush"></div>
     <div class="stick"><div class="base"><i></i><i></i><i></i><i></i><b></b></div></div>
     <div class="acts">
-      <div class="car row"><button data-a="reset" class="call">${icon('fix')}ซ่อมรถ</button><button data-k="hand">${icon('hand')}เบรกมือ</button><button data-k="horn">${icon('horn')}แตร</button><button data-a="door">${icon('car')}ลงรถ</button></div>
+      <div class="car row"><button data-a="reset" class="call">${icon('fix')}ซ่อมรถ</button><button data-k="hand">${icon('hand')}เบรกมือ</button><button data-k="lift">${icon('lift')}ยกล้อ</button><button data-k="horn">${icon('horn')}แตร</button><button data-a="door">${icon('car')}ลงรถ</button></div>
       <div class="car pedals"><button data-pedal="down" class="brake"><b>เบรก</b><small>ถอย</small></button><button data-pedal="up" class="gas"><b>เร่ง</b></button></div>
       <div class="foot fish"><button data-a="fish">${icon('rod')}<span>ตกปลา</span></button></div>
       <div class="foot blows"><button data-a="car" class="get">${icon('car')}<span>ขึ้นรถ</span></button><button data-a="kick">${icon('kick')}เตะ</button><button data-a="punch">${icon('fist')}ต่อย</button><button data-k="hand">${icon('jump')}กระโดด</button></div>
@@ -1244,7 +1246,7 @@ scene.add(headLamp, headLamp.target)
       inCar = drive.mode === 'car' && !stops,
       // a broken engine pulls less and less, but it always takes you on (out of a corner, or to the side of the road)
       sick = clamp((c.unit.damage - 0.3) / 0.35, 0, 1),
-      up = keys.has('up') && inCar,
+      up = (keys.has('up') || (spec.name === 'bike' && keys.has('lift'))) && inCar,
       down = (keys.has('down') && inCar) || (drive.mode === 'car' && stops),
       // (but you may let the engine howl)
       revs = held && keys.has('up'),
@@ -1296,6 +1298,11 @@ scene.add(headLamp, headLamp.target)
         c.braking = vF < 0
       } else a -= (spec.thin ? 0.06 : 0.16) * max(0, 1 + vF / (spec.thin ? 0.05 : REV_MAX))
     }
+    if (spec.name === 'bike') {
+      // (what the engine does against you when the front wheel is up)
+      if (c.th > 0.25 && a > 0) a *= vF > spec.top * 0.62 ? 0.1 : 0.5
+      wheelie(c, dt, up && !c.braking && c.shift <= 0.1, inCar && (keys.has('run') || keys.has('lift')), down, vF)
+    }
     c.load += ((up && !c.braking ? 1 : revs ? 0.7 : down && vF <= 0.02 && !held ? 0.6 : 0) - c.load) * min(1, dt * 8)
     // up and down hill, and up a ramp
     const ahead = groundY(c.x + fx * 0.06, c.z + fz * 0.06, c.g, c.road),
@@ -1323,6 +1330,8 @@ scene.add(headLamp, headLamp.target)
     // turning: the bicycle model, capped by the grip of the tyres (pushes wide when too fast), more with the
     // handbrake: the tail steps out and the car slides until the grip catches it again
     let rT = (vF / spec.axles) * Math.tan(c.steer)
+    // (with the front wheel in the air you only turn by leaning)
+    if (c.th > 0) rT *= 1 - 0.65 * min(1, c.th / 0.3)
     const grip = c.road ? 0.62 : 0.42,
       hold = 1 - c.daze
     if (Math.abs(rT * vF) > grip) rT = (Math.sign(rT) * grip) / Math.abs(vF)
@@ -1420,6 +1429,78 @@ scene.add(headLamp, headLamp.target)
       c.rv += ((rT2 - c.lean) * 140 - c.rv * 14) * dt
       c.pitch += c.pv * dt
       c.lean += c.rv * dt
+    }
+  }
+  // ---- the front wheel of your motorcycle in the air. th: how far it is up (radians), tq: how fast it goes up; they are
+  // the angle and the spin of motorcycle and rider about the place where the rear wheel stands. Their weight pulls it down
+  // until it is above that place (TIP) and over backwards beyond it; gas and leaning back lift it, the rear brake brings
+  // it down again
+  const TIP = 0.86
+  function wheelie(c, dt, gas, leans, brake, v) {
+    c.back = (c.back || 0) + ((leans && !c.down ? 1 : 0) - (c.back || 0)) * (1 - Math.exp(-7 * dt))
+    let th = c.th || 0, q = c.tq || 0
+    if (!th && !(leans && gas && v > 0.035 && !c.down && !c.deck?.steep)) return void (c.th = c.tq = 0)
+    let force = (-6.4 * sin(TIP - th)) / sin(TIP) - 3.4 * q
+    if (c.down) force -= 6
+    else {
+      if (gas) force += 8.6 * max(0, 1 - th / 0.8) * (1 - 0.45 * clamp(v / 0.95, 0, 1))
+      else force -= 2.6
+      force += leans ? mix(4.2, 0.95, min(1, th / 0.6)) : th > 0.04 ? -2.4 : 0
+      if (brake) force -= 9
+      // (too slow to be held up)
+      if (v < 0.03) force -= 5
+    }
+    q += force * dt
+    th += q * dt
+    if (th <= 0) {
+      // down it comes: the harder the faster it fell
+      if (c.th > 0 && q < -0.5) c.lands = max(c.lands || 0, -q)
+      th = q = 0
+    }
+    c.th = th
+    c.tq = q
+    if (th > 0.12 && !c.down) c.rode = (c.rode || 0) + Math.abs(v) * dt
+    // over backwards
+    if (th > 1.24 && !c.down) thrown(c, clamp(0.07 + v * 0.22, 0.08, 0.24))
+  }
+  // where it stands then: turned about the place where the rear wheel meets the road
+  function reared(c, fx, fz) {
+    const { th } = c, { position: p, rotation: r } = c.unit.o, s = sin(th), k = cos(th),
+      dx = (-0.62 + 0.62 * k + 0.29 * s) * LEN, dy = (0.29 + 0.62 * s - 0.29 * k) * LEN
+    p.x += fx * dx
+    p.z += fz * dx
+    p.y += dy
+    r.z += th
+  }
+  // how far you got on one wheel, and your best
+  let best = +localStorage.getItem('tinyTownWheelie') || 0
+  const featEl = hud.querySelector('.feat')
+  function feat(c) {
+    if (c.lands) {
+      bump(min(0.5, c.lands * 0.13))
+      c.pitch -= min(0.09, c.lands * 0.03)
+      c.lands = 0
+    }
+    const m = Math.round((c.rode || 0) * MPU), up = c.th > 0
+    if (up && m >= 3) {
+      const text = `ยกล้อ ${m} ม.`
+      if (feat.text !== text) featEl.textContent = feat.text = text
+      if (!feat.on) featEl.className = 'feat show'
+      feat.on = true
+      feat.until = 0
+    } else if (!up && c.rode) {
+      if (m >= 3 && !c.down) {
+        const record = m > best && m >= 15
+        if (record) localStorage.setItem('tinyTownWheelie', (best = m))
+        featEl.textContent = feat.text = c.down ? '' : `ยกล้อได้ ${m} ม.${record ? ' · สถิติใหม่!' : best ? ` · ดีที่สุด ${best} ม.` : ''}`
+        if (record) featEl.classList.add('best')
+        feat.until = time + 2.6
+      } else feat.until = time
+      c.rode = 0
+    }
+    if (feat.on && feat.until && time > feat.until) {
+      featEl.className = 'feat'
+      feat.on = false
     }
   }
   // ---- you, on foot ----
@@ -2522,7 +2603,11 @@ scene.add(headLamp, headLamp.target)
       awake = awake.filter((c) => c !== q)
       b.c = null
       b.unit.brake = b.unit.back = false
-      if (b.unit.rider) turnOut(b, side)
+      if (b.unit.rider) {
+        turnOut(b, side)
+        // (whoever sat behind gets off as well)
+        if (b.unit.kind.name === 'bike' && riders.aboard(b.unit)[1]) turnOut(b, side, 1)
+      }
     } else {
       loose.delete(b)
       letGo(b)
@@ -2563,7 +2648,7 @@ scene.add(headLamp, headLamp.target)
   }
   // whoever drove it: pulled out, stumbles aside, then runs
   const fled = []
-  function turnOut(b, side) {
+  function turnOut(b, side, seat = 0) {
     let f = fled.find((r) => !r.u.visible)
     if (!f) {
       if (fled.length > 5) return
@@ -2573,12 +2658,15 @@ scene.add(headLamp, headLamp.target)
     }
     const k = b.unit.kind,
       s = k.thin ? -side : side,
-      [x, z] = spot(b, k.seat[0] - 0.02, (k.seat[1] + 0.02) * s),
+      [x, z] = spot(b, k.seat[0] - 0.02 - 0.022 * seat, (k.seat[1] + 0.02) * s),
       a = b.h - (PI / 2) * s
-    f.u.paint.set(k.name === 'bike' ? b.unit.trim : SHIRTS[Math.floor(Math.random() * SHIRTS.length)])
-    f.u.wear = 0
-    f.u.trim = 0x2b3a55
-    f.u.seed = undefined
+    if (!k.thin || !riders.becomes(f.u, b.unit, seat)) {
+      f.u.paint.set(SHIRTS[Math.floor(Math.random() * SHIRTS.length)])
+      f.u.wear = 0
+      f.u.trim = 0x2b3a55
+      f.u.seed = Math.floor(Math.random() * 1e6)
+      f.u.as = undefined
+    }
     f.u.visible = true
     f.u.kind.age = 99
     Object.assign(f, { x, z, h: a + either(0.5), v: 0, y: b.g, t: time, turned: 0 })
@@ -2657,11 +2745,11 @@ scene.add(headLamp, headLamp.target)
   // whose boat it was goes over the side; whoever sat in a car that sinks comes out through the window
   function overboard(b, hard = 0.3) {
     const side = [1, -1].map((s) => [s, shoreAt(...spot(b, b.unit.kind.seat[0], s * (b.wide + 0.02)))]).sort((p, q) => p[1] - q[1])[0][0]
-    swimmer(...spot(b, b.unit.kind.seat[0], side * (b.wide + 0.022)), b.h, b.unit.kind.boat ? b.unit.trim : null, hard)
+    swimmer(...spot(b, b.unit.kind.seat[0], side * (b.wide + 0.022)), b.h, null, hard, b.unit.kind.boat || b.unit.kind.thin ? b.unit : null)
   }
-  bail = (b, x = null, z = 0, paint = null) => {
+  bail = (b, x = null, z = 0, as = null) => {
     b.unit.rider = false
-    x === null ? overboard(b, 0.12) : swimmer(x, z, b.h, paint, 0.12)
+    x === null ? overboard(b, 0.12) : swimmer(x, z, b.h, as?.paint ?? null, 0.12, as)
   }
   function swimmer(x, z, h, paint, hard, as = null) {
     let f = fled.find((r) => !r.u.visible)
@@ -2674,7 +2762,11 @@ scene.add(headLamp, headLamp.target)
     f.u.paint.set(paint ?? SHIRTS[Math.floor(Math.random() * SHIRTS.length)])
     f.u.wear = as ? as.wear : 0
     f.u.trim = as ? as.trim : 0x2b3a55
-    f.u.seed = as?.seed
+    f.u.seed = as ? as.seed : Math.floor(Math.random() * 1e6)
+    f.u.as = as?.as
+    f.u.sig = null
+    // (as: somebody on foot, or whoever sat in this)
+    if (as && as.kind !== walkers) riders.becomes(f.u, as)
     f.u.visible = true
     f.u.kind.age = 99
     delete f.u.knock
@@ -2911,6 +3003,7 @@ scene.add(headLamp, headLamp.target)
         return [(dx * c - dz * s) / LEN, (dx * s + dz * c) / LEN - (k.name === 'saleng' ? SALENG_SIDE : 0), wrap(h - live.h)]
       },
       sits = (f) => {
+        if (!a.sits) a.sits = m.jump = true
         riders.sit(o, live.unit, true)
         me.tall = k.thin ? mix(1, riders.SIZE[0], ease3(f)) : 1
         // (it comes off its stand while you hold it)
@@ -2931,7 +3024,7 @@ scene.add(headLamp, headLamp.target)
         a.eye = { x, y: o.position.y, z }
         m.v = hypot(sx - a.on[0], sz - a.on[1]) > 0.004 && f < 0.6 && !k.thin ? 0.7 : 0
         m.job = swingDoor && k.name !== 'truck' && f > 0.12 ? { name: 'handle', w: ease3((f - 0.12) / 0.22), stands: true, quick: 14, at: () => riders.stand(live.unit, riders.onDoor(k.name, 0.74, live.unit.door, -0.11), handleQ, handleP) || handleP.toArray() } : null
-        if (f === 1) Object.assign(a, { stage: 'sit', t: 0, from: p.h, on: k.thin ? a.on : [sx, sz], spot: local(x, z, p.h) }), (m.jump = true)
+        if (f === 1) Object.assign(a, { stage: 'sit', t: 0, from: p.h, on: k.thin ? a.on : [sx, sz], spot: local(x, z, p.h) })
       } else {
         const f = min(1, a.t / (k.thin ? 0.86 : 0.8)),
           g = ease3(f)
@@ -2968,8 +3061,7 @@ scene.add(headLamp, headLamp.target)
       a.eye = { x: ix, y: live.g + low, z: iz }
       if (f === 1) {
         Object.assign(a, { stage: 'stand', t: 0, spot: local(sx, sz, ends) })
-        if (me.visible) m.jump = true
-        else acts.anew(me)
+        if (!me.visible) acts.anew(me)
         me.visible = true
         live.unit.rider = false
         sits(1)
@@ -2985,6 +3077,7 @@ scene.add(headLamp, headLamp.target)
         me.tall = 1
         m.jump = true
         o.position.set(sx, live.g, sz)
+        o.rotation.set(0, ends, 0)
         p.h = ends
         p.y = groundY(sx, sz, live.g)
         p.deck = deckUnder(sx, sz, p.y)
@@ -3033,7 +3126,7 @@ scene.add(headLamp, headLamp.target)
       // (fast: down behind the bars)
       const v = hypot(c.vx, c.vz)
       d.tuck = (d.tuck || 0) + (clamp((v - 0.34) / 0.42, 0, 1) * 0.75 - (d.tuck || 0)) * (1 - Math.exp(-3 * dt))
-      m.job = { name: 'ride', steer: unit.steer, foot: unit.foot, lean: unit.lean, low: max(d.tuck, 0.5 * Math.abs(unit.lean)) * (1 - (c.back || 0)), back: c.back || 0, quick: 11 }
+      m.job = { name: 'ride', steer: unit.steer, foot: unit.foot, lean: unit.lean, low: max(d.tuck, 0.5 * Math.abs(unit.lean)) * (1 - (c.back || 0)), back: c.back || 0, nod: -0.75 * (c.th || 0), quick: 11 }
     }
   }
   // a knock moves the camera once, along the push, and it swings back to rest: no shaking, and not again before a
@@ -3242,9 +3335,11 @@ scene.add(headLamp, headLamp.target)
       sedan: () => sedans.add(0xc4201a),
       pickup: () => pickups.add(0x2b5f8f),
       bike: () => bikes.add(0xc4201a, 0x2f7fb8),
+      saleng: () => salengs.add(0xc4201a, 0x2f7fb8),
       tuktuk: () => tuktuks.add(0x4aa9dc, 0xd9772c),
       songthaew: () => songthaews.add(0xf1f1ee, 0x2a5fa8),
       longtail: () => longtails.add(0xc83824, 0xf1f1ee, 0),
+      sampan: () => sampans.add(0x2f7f58, 0x3a6ea8, 0),
     },
     own = {}
   let mine = null // the one you started with
@@ -3676,11 +3771,13 @@ scene.add(headLamp, headLamp.target)
       unit.foot += ((!foot && !c.down && hypot(c.vx, c.vz) < 0.014 ? 1 : 0) - unit.foot) * ease(7)
       d.prop = (d.prop || 0) + ((!unit.rider && !c.down && !d.act?.holds ? 1 : 0) - (d.prop || 0)) * ease(7)
       unit.lean = c.lean - 0.17 * d.prop
+      if (c.th > 0) reared(c, fx, fz)
     } else unit.lean = c.lean
     unit.pitch = c.pitch
     // (the bars of a motorcycle turn far when it creeps, hardly at all when it leans into a bend at speed; and for a
     // moment the other way, which is what tips it over)
     if (!spec.boat) unit.steer = spec.thin ? c.steer * 0.7 + (spec.name === 'bike' && unit.rider ? clamp(c.rv * 0.035, -0.09, 0.09) : 0) : c.steer
+    if (spec.name === 'bike' && (c.rode || c.lands || feat.on)) feat(c)
     if (!foot) seated(c, frameDt)
     if (unit.door && !d.act) unit.door = max(0, unit.door - frameDt * 3.4)
     // brake lights, reversing lights, head lights at dusk
@@ -3961,6 +4058,7 @@ scene.add(headLamp, headLamp.target)
     }
     brawl.talk()
     if (shown.foot !== foot) hud.classList.toggle('foot', (shown.foot = foot))
+    if (shown.bike !== (spec.name === 'bike')) hud.classList.toggle('bike', (shown.bike = spec.name === 'bike'))
     if (shown.swims !== !!swims) hud.classList.toggle('swims', (shown.swims = !!swims))
     if (shown.boat !== !!spec.boat) {
       hud.classList.toggle('boat', (shown.boat = !!spec.boat))
