@@ -87,6 +87,8 @@ function findParking() {
       }
     }
   }
+  // the car parks of the big shops (nameboards.js)
+  for (const [i, q] of carBays.entries()) if (!solid(q.x, q.z) && free(q.x, q.z)) add(q.x, q.z, q.h, true, dice(i, 7, 83))
   standAbout(free)
   // where there are many of them the riders keep a little further out
   for (const ln of lanes) if (ln.thin && (rows.get(ln.ri * 2 + (ln.side > 0 ? 1 : 0)) || 0) > ln.L * 0.7) ln.clear = 0.027

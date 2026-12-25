@@ -2299,6 +2299,7 @@ if (REAL && town.buildings?.length) {
   }
   const { vertices, triangles } = raise(blds, styles, HS)
   dressPlaces(1 / MPU)
+  raiseSigns(1 / MPU)
   drawCityMap()
   window.tinyTownBuildings = { count: town.buildings.length, pieces: blds.length, trimmed, dropped, vertices, triangles }
 }
@@ -2312,7 +2313,7 @@ for (const l of town.landmarks)
 // sports grounds and parks: flat coloured areas
 const groundShapes = []
 for (const g of town.grounds || []) {
-  const color = { pitch: 0x6fae4f, track: 0xc0583a, park: 0x8cc063, stadium: 0x7fb85a }[g.kind] || 0x8cc063
+  const color = { pitch: 0x6fae4f, track: 0xc0583a, park: 0x8cc063, stadium: 0x7fb85a, yard: 0xb4b0a6, lot: TONE.asphalt }[g.kind] || 0x8cc063
   const shape = new T.Shape(g.points.map(([x, z]) => new T.Vector2(x, -z)))
   const geo = new T.ShapeGeometry(shape)
   geo.rotateX(-PI / 2)
@@ -2329,6 +2330,23 @@ for (const g of town.grounds || []) {
   geo.setAttribute('position', new T.Float32BufferAttribute(at, 3))
   geo.setIndex(at.length > 196605 ? new T.Uint32BufferAttribute(list, 1) : list)
   geo.deleteAttribute('uv')
+  // (a yard is laid with slabs of concrete, square to its first side; a car park has its bays along that side, the first
+  // row g.first away from it)
+  if (g.kind === 'yard' || g.kind === 'lot') {
+    const [[x0, z0], [x1, z1]] = g.points,
+      l = hypot(x1 - x0, z1 - z0),
+      lot = g.kind === 'lot',
+      rd = []
+    for (let i = 0; i < at.length; i += 3) {
+      const dx = at[i] - x0,
+        dz = at[i + 2] - z0,
+        far = (dx * (z1 - z0) - dz * (x1 - x0)) / l,
+        along = (dx * (x1 - x0) + dz * (z1 - z0)) / l
+      if (lot) rd.push(-far - (g.first || 0), along, 99, KIND.tar)
+      else rd.push(far - 0.15, along, 9, KIND.soi + 0.9)
+    }
+    geo.setAttribute('rd', new T.Float32BufferAttribute(rd, 4))
+  }
   geo.deleteAttribute('normal')
   geo.computeVertexNormals()
   // (painted one over the other like the layers of a road, and before those)

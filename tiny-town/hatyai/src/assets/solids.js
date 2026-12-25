@@ -58,8 +58,9 @@ const solids = (() => {
       y = a[o + 13],
       z = a[o + 14]
     if (geo.userData.painted) {
-      // the carved places as they are; what is small and stands about by the hundred only as far as it is a pole
-      if (shape.i.length < 3000) return
+      // the carved places as they are; what is small and stands about by the hundred only as far as it is a pole.
+      // (airy: letters, firm: small but in your way)
+      if (geo.userData.airy || (shape.i.length < 3000 && !geo.userData.firm)) return
       const { holy } = geo.userData,
         n = shape.v.length / 3,
         p = new Float64Array(n * 3)
@@ -108,7 +109,8 @@ const solids = (() => {
     for (let i = i0; i <= i1; i++)
       for (let j = j0; j <= j1; j++)
         for (const fp of cellsB.get(cellKey(i, j)) || NONE) {
-          if (x < fp.x0 - RIM || x > fp.x1 + RIM || z < fp.z0 - RIM || z > fp.z1 + RIM) continue
+          // (wheels: only there to stop vehicles)
+          if (fp.pts.wheels || x < fp.x0 - RIM || x > fp.x1 + RIM || z < fp.z0 - RIM || z > fp.z1 + RIM) continue
           // (once, though it is listed in several squares)
           if (i1 > i0 || j1 > j0) {
             if (i > i0 && Math.floor(fp.x0 / GRID) < i) continue

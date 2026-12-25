@@ -1,0 +1,62 @@
+{
+ "book": [
+  "สถานีตำรวจภูธรหาดใหญ่",
+  "โรงพักเพื่อประชาชน",
+  "^LEE GARDENS PLAZA HOTEL",
+  "L",
+  "DIANA"
+ ],
+ "loop": [
+  "HATYAI PROVINCIAL POLICE STATION",
+  "ศูนย์การค้าตลาดกิมหยง"
+ ],
+ "thin": [
+  "POLICE"
+ ],
+ "heavy": [
+  "ตลาดกิมหยง",
+  "^ASEAN NIGHT BAZAAR",
+  "Big C Extra",
+  "บิ๊กซี เอ็กซ์ตร้า",
+  "C",
+  "Big",
+  "eXtra",
+  "Home",
+  "Pro",
+  "Big C",
+  "บิ๊กซี"
+ ],
+ "carve": [
+  "金榮"
+ ],
+ "brush": [
+  "金榮百貨商場",
+  "太平門市"
+ ],
+ "bold": [
+  "ติดต่อโฆษณา",
+  "โรงแรม ลี การ์เดนส์ พลาซ่า",
+  "M",
+  "McDonald's",
+  "สันติสุข",
+  "SANTISUK MARKET",
+  "STARBUCKS COFFEE",
+  "O",
+  "D",
+  "E",
+  "A",
+  "N",
+  "ODEAN",
+  "Fashion Mall",
+  "Green",
+  "way",
+  "ตลาดสุขภาพ",
+  "ของคนเมืองหาดใหญ่",
+  "กรีนเวย์",
+  "อาเซียน ไนท์ บาซาร์",
+  "Lotus's",
+  "โลตัส",
+  "ตลาดน้ำคลองแห",
+  "KLONGHAE FLOATING MARKET"
+ ]
+}

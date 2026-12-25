@@ -114,7 +114,7 @@ function makeStartMap(el) {
     for (let n = 0; n <= c.L; n += 0.4) p[n ? 'lineTo' : 'moveTo'](...c.river.at(c.from + n).slice(0, 2))
     return [p, c.wide * 0.8]
   })
-  for (const { points } of town.grounds || []) fill(whole.parks, points)
+  for (const { kind, points } of town.grounds || []) if (kind !== 'yard') fill(whole.parks, points)
   for (const r of rails) trace(whole.rails, r)
   // the hills: greener and shaded as they rise
   let hills = null

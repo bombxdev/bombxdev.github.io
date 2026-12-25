@@ -468,6 +468,12 @@ function packCity() {
   // the corners of a shape without the duplicates that carry texture and normals
   function corners(geo) {
     if (shapes.has(geo)) return shapes.get(geo)
+    if (geo.userData.ready) {
+      const { position, color } = geo.attributes,
+        s = { v: position.array, i: geo.index.array, c: color.array }
+      shapes.set(geo, s)
+      return s
+    }
     const p = geo.attributes.position.array,
       idx = geo.index ? geo.index.array : [...Array(p.length / 3).keys()],
       own = geo.userData.painted && geo.attributes.color.array, // (the landmarks: a colour for every triangle)

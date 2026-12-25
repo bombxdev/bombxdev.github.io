@@ -83,6 +83,12 @@ function surfaceMaterial(o = {}) {
             float worn = 0.72 + 0.28 * smoothstep(0.3, 0.6, g2.b) - 0.35 * closer * step(0.6, fine);
             c = mix(c, vec3(0.8, 0.8, 0.77), min(white, 1.0) * worn);
             c = mix(c, vec3(0.78, 0.5, 0.06), min(yellow, 1.0) * worn);
+          } else if (kind < 4.5 && gap > 50.0) {
+            // a car park: two rows of bays back to back, then a lane, and so on (vehicles are drawn half as large again)
+            float row = fract(x / 0.58) * 0.58;
+            float lines = beat(n, 0.09, 0.0036, wn) * band(row, 0.004, 0.356, wx) + band(row, 0.1782, 0.1818, wx);
+            c = mix(c, vec3(0.8, 0.8, 0.77), min(lines, 1.0) * (0.7 + 0.25 * smoothstep(0.3, 0.6, g2.b) - 0.3 * closer * step(0.6, fine)));
+            c *= 1.0 - close * 0.1 * exp(-pow(row - 0.468, 2.0) / 0.0012);
           } else if (kind > 5.5 && kind < 6.5) {
             // the pavement: a kerb stone, painted red and white near a crossing, and tiles
             float out_ = side - wide;
