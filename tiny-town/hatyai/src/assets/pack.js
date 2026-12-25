@@ -445,6 +445,7 @@ function packCity() {
     sources = boxes.filter((m) => !m.geometry.userData.map)
   packed.push(...boxes, ...scene.children.filter((m) => m.userData.mapOnly))
   faceCells.clear()
+  solids.clear()
   for (const make of dressing) make()
   for (const [key, list] of batches) {
     const own = key === glass || key === lamp,
@@ -550,6 +551,7 @@ function packCity() {
       dCol[w * 4 + 3] = e
       grow(cell, X, Y, Z)
     }
+    solids.thing(m.geometry, a, o, shape)
     vNext[k] += n
     const at = iNext[k]
     for (let q = 0; q < shape.i.length; q++) dIdx[at + q] = v + shape.i[q]

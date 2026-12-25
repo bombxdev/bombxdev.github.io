@@ -129,7 +129,8 @@ const limp = (() => {
     return L
   }
   const STEP = 1 / 120
-  // world: { floor(x, z): how high the ground is there, solid(x, z), hulls: vehicles close by, top(hull, along, across) }
+  // world: { floor(x, z, y): how high the ground is there under something at height y, solid(x, z, y), hulls: vehicles close
+  // by, top(hull, along, across) }
   // The place of the figure (u.o.position) goes along
   function step(u, dt, world) {
     const a = u.act, L = a.limp, B = BODY[L.sex], { X, Y, F, N: load } = L, { size } = B,
@@ -137,7 +138,7 @@ const limp = (() => {
     L.t += dt
     L.left += dt
     const wx = (i) => o.x + m * (c * X[i * 3] + s * X[i * 3 + 2]), wz = (i) => o.z + m * (c * X[i * 3 + 2] - s * X[i * 3])
-    for (let i = 0; i < n; i++) F[i] = (world.floor(wx(i), wz(i)) - o.y) / m + B.fat[i]
+    for (let i = 0; i < n; i++) F[i] = (world.floor(wx(i), wz(i), o.y + m * X[i * 3 + 1]) - o.y) / m + B.fat[i]
     let fast = 0
     while (L.left >= STEP) {
       L.left -= STEP
@@ -238,7 +239,7 @@ const limp = (() => {
       // walls
       if (world.solid)
         for (const i of SOLIDS)
-          if (world.solid(wx(i), wz(i))) {
+          if (world.solid(wx(i), wz(i), o.y + m * X[i * 3 + 1])) {
             const x = X[i * 3], z = X[i * 3 + 2]
             X[i * 3] = Y[i * 3]
             X[i * 3 + 2] = Y[i * 3 + 2]
@@ -251,7 +252,7 @@ const limp = (() => {
     const x = (X[HR * 3] + X[HL * 3]) / 2, z = (X[HR * 3 + 2] + X[HL * 3 + 2]) / 2
     o.x += m * (c * x + s * z)
     o.z += m * (c * z - s * x)
-    const y = world.floor(o.x, o.z), up = (y - o.y) / m
+    const y = world.floor(o.x, o.z, o.y + m * min(X[HR * 3 + 1], X[HL * 3 + 1])), up = (y - o.y) / m
     o.y = y
     for (const A of [X, Y])
       for (let i = 0; i < n; i++) {

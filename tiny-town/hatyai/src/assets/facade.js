@@ -1312,6 +1312,8 @@ function tiles(side, out) {
   return null
 }
 const SLAB = new T.Color('#a8a298')
+// (the corners and triangles of all houses: their roofs carry you, see solids.js)
+let houseMesh = null
 function raise(blds, styles, HS) {
   const BAY = FRONT.bay / MPU,
     STOREY = FRONT.storey / MPU
@@ -1443,6 +1445,7 @@ function raise(blds, styles, HS) {
       rise = (y) => ((y - g0) / (top - g0)) * floors
     // roof height, for the drive camera (it is pulled in front of a building rather than into it)
     pts.top = top
+    pts.style = b[0]
     buildingTops.push([cx, cz, top])
     const wear = DRESS[b[0]] || DRESS[1],
       s0 = rise(base)
@@ -1479,6 +1482,7 @@ function raise(blds, styles, HS) {
         tz = cz + ((hash * 29) % 1 - 0.5) * (z1 - z0) * 0.4
       frame(tx, tz, 0, top, 1)(0, 0.024, 0, 0.03, 0.036, 0.03, hash > 0.62 ? 0x2f6fa8 : 0xc9cdd1, disc)
     }
+    const f0 = f
     if (hip) {
       // hipped roof: a ridge along the long side, the typical Thai house and temple roof, with its eaves
       const len = (a, b) => hypot(pts[a][0] - pts[b][0], pts[a][1] - pts[b][1]),
@@ -1525,9 +1529,13 @@ function raise(blds, styles, HS) {
           tri(eaves[i], eaves[j], upper[j])
           tri(eaves[i], upper[j], upper[i])
         }
+        pts.tiles = [f0, f]
       }
     }
+    // (which triangles are the roof, where it is not simply flat)
+    if (hip) pts.tiles = [f0, f]
   }
+  houseMesh = { pos, idx }
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.BufferAttribute(pos.subarray(0, v * 3), 3))
   geo.setAttribute('color', new T.BufferAttribute(col.subarray(0, v * 3), 3, true))

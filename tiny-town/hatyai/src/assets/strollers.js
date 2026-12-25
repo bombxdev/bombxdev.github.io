@@ -139,7 +139,7 @@ function stroll(dt) {
       const dx = you.x - x,
         dz = you.z - z,
         ahead = dx * cos(s.h) - dz * sin(s.h)
-      if (ahead > 0 && ahead < 0.038 && Math.abs(dx * sin(s.h) + dz * cos(s.h)) < 0.016) {
+      if (ahead > 0 && ahead < 0.038 && Math.abs(dx * sin(s.h) + dz * cos(s.h)) < 0.016 && Math.abs(you.y - (s.y || 0)) < 0.04) {
         go = 0
         if ((s.wait += dt * s.haste) > 1.2) {
           s.wait = 0

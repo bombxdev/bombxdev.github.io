@@ -113,7 +113,7 @@ const brawl = (() => {
     // round one another, and round you
     for (const q of all.values()) if (q !== r && q.k.up) apart(r, q.x, q.z, 0.0195)
     const you = lent.you()
-    if (you && !you.down) apart(r, you.x, you.z, 0.0195)
+    if (you && !you.down && Math.abs(you.y - r.y) < 0.04) apart(r, you.x, you.z, 0.0195)
     r.y = groundY(r.x, r.z, r.y)
     r.u.act.v = r.v
     return free
@@ -347,8 +347,9 @@ const brawl = (() => {
     world = (r) => {
       if (hulls.at !== time) (hulls.at = time), (hulls.list = lent.hulls())
       return {
-        floor: (x, z) => groundY(x, z, r.y),
-        solid: (x, z) => solid(x, z, false, r.y),
+        // (a part of him at height y: what lies under it, and whether it is in a wall)
+        floor: (x, z, y = r.y) => floorFor(x, z, y, 0.006),
+        solid: (x, z, y = r.y + 0.01) => solid(x, z, false, r.y, false, false) || solids.stuck(x, z, y, y + 0.004, 0.002),
         hulls: hulls.list.filter((b) => b.unit.visible && hypot(b.x - r.x, b.z - r.z) < b.long + 0.075 && Math.abs(b.g - r.y) < 0.08),
         top: (b, u, w) => topAt(b.unit.kind, u, w),
       }
