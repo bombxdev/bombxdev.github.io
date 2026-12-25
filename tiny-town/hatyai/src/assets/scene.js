@@ -1459,6 +1459,7 @@ function clear(x, z, r, allowHill) {
     !near(x, z, streets, 0.03 + r) &&
     !near(x, z, tracks, 0.25 + r) &&
     lotFree(x, z, r) &&
+    !bySign(x, z, r, { before: true }) &&
     rects.every(({ x: cx, z: cz, c, s, hw, hd, ou, ow }) => {
       const dx = x - cx,
         dz = z - cz
@@ -1668,37 +1669,12 @@ function police(b) {
     b(x + 0.1, 0.57, 2.3, 0.12, 0.07, 0.2, 0x2b5cd6)
   }
 }
-function clocktower(b) {
-  const cream = 0xf5ecd8
-  b(0, 0.25, 0, 2.2, 0.5, 2.2, 0xdcd3c4)
-  b(0, 3.2, 0, 1.2, 5.4, 1.2, cream)
-  for (const s of [-1, 1]) for (const t of [-1, 1]) b(s * 0.62, 3.2, t * 0.62, 0.18, 5.4, 0.18, gold)
-  for (let y = 1.4; y < 5.5; y += 1.2) for (const s of [-1, 1]) b(0, y, s * 0.61, 0.3, 0.6, 0.04, 'glass')
-  b(0, 6.4, 0, 1.6, 1.5, 1.6, cream)
-  for (const s of [-1, 1]) {
-    b(0, 6.4, s * 0.82, 1.15, 0.06, 1.15, ivory, disc, PI / 2)
-    b(s * 0.82, 6.4, 0, 1.15, 0.06, 1.15, ivory, disc, PI / 2, PI / 2)
-    b(0, 6.55, s * 0.86, 0.06, 0.4, 0.03, 0x22313f)
-    b(s * 0.86, 6.55, 0, 0.03, 0.4, 0.06, 0x22313f)
-    b(0.12, 6.4, s * 0.86, 0.3, 0.06, 0.03, 0x22313f)
-  }
-  b(0, 7.25, 0, 1.9, 0.2, 1.9, gold)
-  b(0, 8.2, 0, 1.4, 1.7, 1.4, 0xc8102e, cone)
-  b(0, 9.2, 0, 0.12, 0.5, 0.12, gold)
+// (after its photographs: nameboards.js)
+function clocktower(b, place) {
+  staged.push({ kind: 'clocktower', place })
 }
-function fountain(b) {
-  b(0, 0.076, 0, 7.6, 0.152, 7.6, 0x726960, disc)
-  b(0, 0.17, 0, 5.2, 0.2, 5.2, 0xe6cd9f, disc)
-  b(0, 0.2, 0, 4.8, 0.22, 4.8, 0x7fb85a, disc)
-  for (let i = 0; i < 12; i++) {
-    const t = (i / 12) * 2 * PI
-    b(cos(t) * 2.05, 0.42, sin(t) * 2.05, 0.32, 0.3, 0.32, pick([0xe85324, 0xffae15, 0xd8433a, 0xf7e3c7]), leaf)
-  }
-  b(0, 0.38, 0, 3.0, 0.32, 3.0, 0xdcd3c4, disc)
-  b(0, 0.5, 0, 2.6, 0.06, 2.6, 0x5dd8cf, disc)
-  b(0, 0.95, 0, 0.36, 1.0, 0.36, ivory, disc)
-  b(0, 1.48, 0, 1.3, 0.12, 1.3, ivory, disc)
-  b(0, 1.53, 0, 1.1, 0.04, 1.1, 0x5dd8cf, disc)
+function fountain(b, place) {
+  staged.push({ kind: 'fountain', place })
 }
 function airport(b) {
   b(0, 0.11, 4.2, 26.5, 0.06, 2.4, 0x55595e)
@@ -1773,21 +1749,8 @@ function floating(b) {
     b(u + 0.7, 0.66, 5.0, 0.36, 0.1, 0.36, 0xe8c27a, cone)
   }
 }
-function stadium(b) {
-  b(0, 0.09, 0, 9.4, 0.08, 6.2, 0xc0583a, disc)
-  b(0, 0.12, 0, 7.2, 0.06, 4.2, 0x5fa64a)
-  b(0, 0.155, 0, 0.06, 0.01, 4.0, 0xffffff)
-  b(0, 0.155, 0, 1.2, 0.01, 1.2, 0xffffff, disc)
-  for (const s of [-1, 1]) {
-    b(s * 3.4, 0.4, 0, 0.06, 0.55, 1.2, 0xffffff)
-    for (let k = 0; k < 3; k++) b(0, 0.25 + k * 0.35, s * (3.55 + k * 0.38), 7.4, 0.5 + k * 0.35, 0.4, [0xd8d3c8, 0x2f5d8a, 0xc8b48a][k])
-    b(0, 1.75, s * 4.1, 7.6, 0.1, 1.4, 0xe9eef2)
-    for (const t of [-1, 1]) {
-      b(t * 5.0, 2.2, s * 3.3, 0.12, 4.4, 0.12, 0x9aa0a6)
-      b(t * 5.0, 4.45, s * 3.3, 0.7, 0.35, 0.2, 'lamp')
-    }
-  }
-}
+// (its stands: nameboards.js)
+function stadium() {}
 function hospital(b) {
   const white = 0xf7f7f4,
     teal = 0x2a8c8c,
@@ -1845,16 +1808,16 @@ const KINDS = {
   hospital: { draw: hospital, plaza: [9, 7.6, 0.3] },
   bus: { draw: bus, plaza: [11.4, 7.4, 0.2] },
   police: { draw: police, plaza: [8, 6.6, 0.3] },
-  clocktower: { draw: clocktower, plaza: [4.4, 4.4, 0] },
+  clocktower: { draw: clocktower, plaza: [17, 13, 0] },
   chuechang: { draw: chuechang, plaza: [30, 37, 0], bare: true },
-  fountain: { draw: fountain, plaza: [7.6, 7.6, 0], bare: true },
-  reclining: { draw: reclining, plaza: [48, 20, 0] },
+  fountain: { draw: fountain, plaza: [32, 32, 0], bare: true },
+  reclining: { draw: reclining, plaza: [49, 27, 2.4] },
   airport: { draw: airport, plaza: [28, 17, 0], color: 0xa5c870 },
   central: { draw: central, plaza: [11, 9, 0.6] },
   university: { draw: university, plaza: [10, 8.4, 0.4] },
   buddha: { draw: buddha, plaza: [40, 44, 6] },
   floating: { draw: floating, plaza: [9.6, 6.2, -0.3] },
-  stadium: { draw: stadium, plaza: [11, 9.6, 0] },
+  stadium: { draw: stadium, plaza: [208, 140, 0] },
   temple: { draw: temple, plaza: [5.9, 5.4, 0] },
   church: { draw: church, plaza: [5.9, 5.4, 0] },
   market: { draw: market, plaza: [8.4, 7, 0] },
@@ -2313,7 +2276,7 @@ for (const l of town.landmarks)
 // sports grounds and parks: flat coloured areas
 const groundShapes = []
 for (const g of town.grounds || []) {
-  const color = { pitch: 0x6fae4f, track: 0xc0583a, park: 0x8cc063, stadium: 0x7fb85a, yard: 0xb4b0a6, lot: TONE.asphalt }[g.kind] || 0x8cc063
+  const color = { pitch: 0x6fae4f, track: 0xc0583a, park: 0x8cc063, stadium: 0x7fb85a, yard: 0xb4b0a6, brick: 0xa8654f, lot: TONE.asphalt }[g.kind] || 0x8cc063
   const shape = new T.Shape(g.points.map(([x, z]) => new T.Vector2(x, -z)))
   const geo = new T.ShapeGeometry(shape)
   geo.rotateX(-PI / 2)
@@ -2330,9 +2293,9 @@ for (const g of town.grounds || []) {
   geo.setAttribute('position', new T.Float32BufferAttribute(at, 3))
   geo.setIndex(at.length > 196605 ? new T.Uint32BufferAttribute(list, 1) : list)
   geo.deleteAttribute('uv')
-  // (a yard is laid with slabs of concrete, square to its first side; a car park has its bays along that side, the first
+  // (a yard is laid with slabs of concrete or of red tiles, square to its first side; a car park has its bays along that side, the first
   // row g.first away from it)
-  if (g.kind === 'yard' || g.kind === 'lot') {
+  if (['yard', 'brick', 'lot'].includes(g.kind)) {
     const [[x0, z0], [x1, z1]] = g.points,
       l = hypot(x1 - x0, z1 - z0),
       lot = g.kind === 'lot',
@@ -2622,10 +2585,12 @@ for (const [ri, road] of roads.entries())
         continue
       }
       // at true scale the poles stand on the pavement edge, inside the kerb strip, so shophouse fronts do not hide them
-      const m = n + (side > 0 ? 2.8 * LS : 0),
-        deck = deckOf.get(ri),
+      const deck = deckOf.get(ri),
         // (at true scale: near the kerb, but never on the asphalt of a narrow street)
         off = REAL ? max(roadW(ri)[0] / 2 - 0.03, roadW(ri)[1] / 2 + 0.0045) : roadW(ri)[0] / 2 + 0.22 * LS,
+        m0 = n + (side > 0 ? 2.8 * LS : 0),
+        // (a little further on where it would stand before a name board)
+        m = m0 + ([0, 0.14, -0.14, 0.26, -0.26].find((d) => !bySign(...road.at(m0 + d, side * off).slice(0, 2), 0.004, { before: true })) ?? 0),
         [x, z, a] = road.at(m, side * off)
       if (deck && deck.up(m) > 0.01 && m > deck.n0 && m < deck.n1) {
         if (side > 0 && deck.pair !== undefined) continue
@@ -2650,7 +2615,7 @@ for (const [ri, road] of roads.entries())
         })
       )
         continue
-      if (REAL && built(x, z, 0.0)) continue
+      if (REAL && (built(x, z, 0.0) || bySign(x, z, 0.004))) continue
       lots.push([x, z, 0.2 * LS])
       lampGlows.push(x, hillAt(x, z) + 1.42 * LS, z)
       const pole = REAL && side < 0

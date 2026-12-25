@@ -3,14 +3,15 @@
 // the words as they are written (vowels and tone marks over and under their consonants) and writes both down as a small
 // script, src/assets/letters.js. The page itself then needs no font. FONTS: a folder with one folder per @fontsource
 // package (npm), unpacked. Run it again when a sign gets other words; the build itself does not need it.
-//   npm i fontkit && node letters.mjs ./node_modules/@fontsource ../assets/letters.js
+// With a PLAN the words on its plain boards (signs: { kind, text }) are added to those of letters.json.
+//   npm i fontkit && node letters.mjs ./node_modules/@fontsource ../assets/letters.js [PLAN.json]
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 const require = createRequire(path.join(process.cwd(), 'x.js')),
   fontkit = require('fontkit')
 
-const [dir, out] = process.argv.slice(2)
+const [dir, out, plan] = process.argv.slice(2)
 const UNIT = 250, // steps per em
   TOL = 0.0035 // how far a curve may stray from its straight pieces, in em
 // a name for each kind of lettering: [package, weight]
@@ -25,7 +26,10 @@ const KINDS = {
   brush: ['lxgw-wenkai-tc', 700], // Chinese, written
   carve: ['noto-serif-tc', 700], // Chinese, printed
 }
-const WORDS = JSON.parse(fs.readFileSync(new URL('./letters.json', import.meta.url), 'utf8'))
+const WORDS = JSON.parse(fs.readFileSync(new URL('./letters.json', import.meta.url), 'utf8')),
+  BOARDS = { arch: 'heavy', mall: 'heavy' }
+if (plan) for (const s of JSON.parse(fs.readFileSync(plan, 'utf8')).signs || []) for (const t of s.text || []) (WORDS[BOARDS[s.kind] || 'book'] ||= []).push(t)
+for (const k in WORDS) WORDS[k] = [...new Set(WORDS[k])]
 
 const files = (pack) => [path.join(dir, pack, 'files'), path.join(dir, pack, 'x/package/files')].find((d) => fs.existsSync(d))
 const fonts = new Map()

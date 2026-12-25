@@ -197,6 +197,8 @@ const BOX_SIDES = [
   [[-1, 1, 1], [1, 1, 1], [1, 1, -1], [-1, 1, -1]],
   [[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]],
 ]
+// what else belongs to a landmark, drawn by nameboards.js: { kind, place }
+const staged = []
 // Lettering on these places: `place` is where frame() put the model, u, v, w, wide and high are in its own measures
 const placeNames = []
 function placeName([X, Z, a, Y, k], lines, u, v, w, wide, high, back, ink) {
@@ -318,21 +320,19 @@ function buddha(b, place, deep) {
   standing(g, gilt, shade, bright, dark)
   g.at()
   b(0, 0, 0, 1, 1, 1, 0xffffff, g.done())
+  staged.push({ kind: 'mongkol', place })
 }
 
-// ---- วัดหาดใหญ่ใน, พระพุทธหัตถมงคล: the reclining Buddha, 35 m, pale skin, black curls, a golden robe ----
-function reclining(b) {
+// ---- วัดหาดใหญ่ใน, พระพุทธมหัตตมงคล: the reclining Buddha, 35 m, pale skin, black curls, a golden robe ----
+function reclining(b, place) {
   const g = carving(),
     skin = 0xeedbbd,
     robe = 0xe0a02c,
     fold = 0xc98a20,
-    curls = 0x23211f,
-    white = 0xf3efe6
-  g.box(0, -0.6, 0, 48, 2, 20, 0xcfc6b6)
-  g.box(0, 0.7, -0.4, 40, 0.9, 11, white)
-  g.box(0, 1.3, -0.4, 39, 0.5, 10, 0xd9a637)
-  g.box(0, 1.6, -0.4, 38.4, 0.3, 9.6, 0x9c2a22)
-  g.at(0, 1.7, -1)
+    curls = 0x23211f
+  // (on a pedestal in its hall: nameboards.js)
+  const lie = 3
+  g.at(0, lie, -1)
   // he lies on his right side, facing you, the head to your left
   const body = [
     [17, 2.1, 1.75, 1.15], [16.4, 2.2, 1.95, 1.3], [15, 1.95, 1.6, 1.25], [12, 2.05, 1.75, 1.45], [7, 2.4, 2.15, 1.8], [2.5, 2.95, 2.75, 2.2], [-1, 2.95, 2.65, 2.1], [-4, 2.8, 2.25, 1.9], [-7, 3.35, 2.75, 1.95],
@@ -377,21 +377,15 @@ function reclining(b) {
   }
   g.limb([face(2.7, 0, 2.1, 0.1), face(1.9, 0, 2.35, 0.2), face(1.55, 0, 2.3, 0.26)], skin, 6)
   g.limb([face(1, -0.55, 1.85, 0.05), face(0.95, 0, 2.05, 0.13), face(1, 0.55, 1.85, 0.05)], 0xc98d72, 5)
-  g.at()
   // the soles of the feet and the toes
-  for (let i = 0; i < 5; i++) g.box(17.1, 2.4 + i * 0.7, -0.6, 0.5, 0.55, 1.1, skin)
-  // the open hall: white columns, two tiers of orange tiles, white barge boards
-  const tiles = [0xc8602c, 0xb65224]
-  for (let i = 0; i < 8; i++) for (const s of [-1, 1]) if (s < 0 || i === 0 || i === 7 || i % 2) g.limb([[-21 + i * 6, 0.3, s * 8, 0.42], [-21 + i * 6, 13, s * 8, 0.38]], white, 8)
-  for (const s of [-1, 1]) g.box(0, 13.1, s * 8, 43.4, 0.8, 0.7, white)
-  for (const s of [-1, 1]) g.box(s * 21, 13.1, 0, 0.7, 0.8, 16, white)
-  g.gable(13.2, 46, 19.5, 5.2, tiles, white, { fill: 0xe9d9b6 })
-  g.gable(15.6, 34, 13.2, 4.6, tiles, white, { fill: 0xb53a26 })
-  g.gable(18, 22, 7.6, 3.6, tiles, white, { fill: 0xb53a26 })
+  for (let i = 0; i < 5; i++) g.box(17.1, 0.7 + i * 0.7, 0.4, 0.5, 0.55, 1.1, skin)
+  g.at()
   b(0, 0, 0, 1, 1, 1, 0xffffff, g.done())
+  staged.push({ kind: 'naihall', place })
 }
 
 // ---- วัดฉื่อฉาง: white tiled halls, orange roofs whose corners swing up, a pavilion on top, green gates in front ----
+const CC_UP = 0.7
 let ccDims = [30, 37] // chuechang plan width × depth in metres (its local x × z)
 function chuechang(b, place) {
   const g = carving(),
@@ -407,7 +401,11 @@ function chuechang(b, place) {
     f2 = f1 - 9,
     wf = W - 7,
     wb = W - 1
-  g.box(0, 0.4, 0, W, 0.8, D, 0xd5ccbf)
+  // (the halls stand on a terrace: 0.8 of it here, the rest because all of it is lifted)
+  const up = CC_UP
+  g.box(0, 0.02, 0, W, 0.08, D, 0xb9b2a4)
+  g.at(0, up, 0)
+  g.box(0, (0.8 - up) / 2, (f1 + 1.5 - D / 2) / 2, W - 1, 0.8 + up, f1 + 1.5 + D / 2, 0xd5ccbf)
   // ---- the front hall: a porch with carved columns, a white storey with round windows
   g.box(0, 3.4, f1 - 6, wf - 1, 5.2, 6, cream)
   g.box(0, 3, f1 - 2.95, wf - 4, 4.2, 0.12, dark)
@@ -504,24 +502,20 @@ function chuechang(b, place) {
   g.box(0, 26, zp, 3.2, 0.5, 0.6, cream)
   g.turned([[26, 0.4], [26.5, 0.34], [26.7, 0.42], [27.9, 0.03]].map(([y, q]) => [y, q, q, 0, zp]), 0xe2a92f, 8)
   for (const s of [-1, 1]) g.limb([[s * 0.9, 26.1, zp, 0.25], [s * 1.7, 26.5, zp, 0.27], [s * 2.3, 26.2, zp, 0.24], [s * 2.8, 27, zp, 0.12]], 0x3f9a6c, 6)
-  // ---- the green gates and the wall towards the street
+  // ---- the wall towards the street (the gates: nameboards.js)
+  g.at()
   const gz = D / 2 - 1
   for (const s of [-1, 1]) {
-    const x = s * (W / 2 - 3.6)
-    for (const t of [-1, 1]) g.box(x + t * 2.7, 2.6, gz, 0.8, 4.4, 0.8, t * s > 0 ? 0xdfe5e2 : white)
-    g.box(x, 4.4, gz, 6, 0.9, 0.5, 0x3a2a22)
-    g.box(x, 4.4, gz + 0.27, 3.6, 0.5, 0.05, 0xd8b24a)
-    g.eave(4.9, 8, 2.8, 6, 0.5, 1.3, 0.85, { x, z: gz, tiles: green, rim: 0xe6ebe6, under: 0x2f7a55, out: 0.45, horn: 0.2 })
-    g.box(x, 6.3, gz, 6.2, 0.35, 0.4, 0xe6ebe6)
-    g.box(s * (W / 2 - 8.7), 1.6, gz, 3.6, 2.4, 0.4, white)
-    g.box(s * (W / 2 - 8.7), 1.6, gz + 0.22, 2, 1.3, 0.05, 0x9fc0b0)
-    g.eave(2.9, 4.6, 1.8, 3.4, 0.4, 0.8, 0.5, { x: s * (W / 2 - 8.7), z: gz, tiles: green, rim: 0xe6ebe6, under: 0x2f7a55, out: 0.3, horn: 0.14 })
+    g.box(s * (W / 2 - 9.1), 1.6, gz, 3.6, 2.4, 0.4, white)
+    g.box(s * (W / 2 - 9.1), 1.6, gz + 0.22, 2, 1.3, 0.05, 0x9fc0b0)
+    g.box(s * (W / 2 - 9.1), 0.3, gz, 3.6, 0.5, 0.5, 0xb9b2a4)
+    g.eave(2.9, 4.6, 1.8, 3.4, 0.4, 0.8, 0.5, { x: s * (W / 2 - 9.1), z: gz, tiles: green, rim: 0xe6ebe6, under: 0x2f7a55, out: 0.3, horn: 0.14 })
   }
-  for (const s of [-1, 1]) for (const t of [-1, 1]) g.box(s * 2.5, 1.9, gz - 1.4 + t, 0.4, 2.8, 0.4, white)
+  for (const s of [-1, 1]) for (const t of [-1, 1]) g.box(s * 2.5, 1.7, gz - 1.4 + t, 0.4, 3.3, 0.4, white)
   g.eave(3.3, 7.6, 4.2, 3.6, 0.6, 1.5, 1, { z: gz - 1.4, tiles: green, rim: 0xe6ebe6, under: 0x2f7a55, out: 0.5, horn: 0.2 })
   g.limb([[-1.8, 4.9, gz - 1.4, 0.2], [-0.9, 5.4, gz - 1.4, 0.24], [0, 5, gz - 1.4, 0.2], [0.9, 5.4, gz - 1.4, 0.24], [1.8, 4.9, gz - 1.4, 0.2]], 0xd9882c, 6)
   b(0, 0, 0, 1, 1, 1, 0xffffff, g.done())
-  placeName(place, [{ text: 'วัดฉื่อฉาง 慈善寺', size: 74, y: 90, weight: 800 }], 0, 11.75, face + 0.26, 4.4, 0.8, '#f2e6cf', '#5a2a1c')
+  staged.push({ kind: 'chuechang', place, wide: W, deep: D, front: f1, up, gate: gz })
 }
 
 // ---- สถานีรถไฟหาดใหญ่, from the end of ถนนธรรมนูญวิถี: three white pointed gables over orange and blue ----

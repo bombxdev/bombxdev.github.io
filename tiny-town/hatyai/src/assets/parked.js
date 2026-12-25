@@ -38,7 +38,7 @@ function findParking() {
         if (CAR_AREA.every(([a, b]) => {
           const X = x + f.nx * a + f.nz * b, Z = z + f.nz * a - f.nx * b
           return !solid(X, Z) && !onRoad(X, Z) && Math.abs(floorAt(X, Z) - floorAt(x, z)) < 0.012
-        }) && !stakeHit({ x, z, h, long: 0.09, wide: 0.04, g: floorAt(x, z) }) && free(x + f.nz * 0.03, z - f.nx * 0.03) && free(x - f.nz * 0.03, z + f.nx * 0.03) && free(x, z)) {
+        }) && !stakeHit({ x, z, h, long: 0.09, wide: 0.04, g: floorAt(x, z) }) && !bySign(x, z, 0.06, { before: true }) && free(x + f.nz * 0.03, z - f.nx * 0.03) && free(x - f.nz * 0.03, z + f.nx * 0.03) && free(x, z)) {
           for (const b of [-0.03, 0, 0.03]) for (const a of [-0.05, 0, 0.05]) used.add(spotKey(x + f.nx * a + f.nz * b, z + f.nz * a - f.nx * b))
           add(x, z, h, true, dice(k, f.own, 83))
         }
@@ -80,7 +80,7 @@ function findParking() {
           t = slant + (dice(k * 8 + i, f.own, 87) - 0.5) * 0.16,
           out = cos(t) * side * nose,
           on = sin(t) * way
-        if (v < 0.02 || v > p.l - 0.02 || gapAt(p.ri, p.start + v) < 0.24 || lift[p.ri](p.start + v) > 0.003 || stakeNear(x, z, 0.022) || !free(x, z) || solid(x, z) || solid(x + p.s * side * 0.03, z + p.c * side * 0.03)) continue
+        if (v < 0.02 || v > p.l - 0.02 || gapAt(p.ri, p.start + v) < 0.24 || lift[p.ri](p.start + v) > 0.003 || stakeNear(x, z, 0.022) || bySign(x, z, 0.02, { before: true }) || !free(x, z) || solid(x, z) || solid(x + p.s * side * 0.03, z + p.c * side * 0.03)) continue
         used.add(spotKey(x, z))
         rows.set(p.ri * 2 + (side > 0 ? 1 : 0), (rows.get(p.ri * 2 + (side > 0 ? 1 : 0)) || 0) + 1)
         add(x, z, atan2(p.s * on - p.c * out, p.c * on + p.s * out), false, dice(k * 8 + i, f.own, 88))

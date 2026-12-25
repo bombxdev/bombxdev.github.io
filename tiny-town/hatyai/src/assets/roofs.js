@@ -56,7 +56,7 @@ const roofs = (() => {
         r = hypot(hu, hw)
       for (const [X, Z, R] of taken) if (hypot(X - x, Z - z) < r * 0.86 + R) return false
       for (const u of [-hu, 0, hu]) for (const w of [-hw, 0, hw]) if ((u || w) && !solids.insideOf(fp, x + c * u + s * w, z - s * u + c * w)) return false
-      return !solids.stuck(x, z, top + 0.004, top + 0.07, max(hu, hw))
+      return !bySign(x, z, r, { y0: top, y1: top + 0.07 }) && !solids.stuck(x, z, top + 0.004, top + 0.07, max(hu, hw))
     }
     if (way) {
       const e = way.kind === 'stairs' ? -0.045 : 0
