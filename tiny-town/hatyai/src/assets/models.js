@@ -1061,7 +1061,7 @@ const movingShape = `
         r += iB.w * mix(vec3(-0.06, -0.14, -0.12) * smoothstep(-0.62, -0.26, q.x), vec3(-0.07, -0.25, -0.16), shin);
       }
       P = aHub.xyz + r * 0.24;
-    } else if (part == 21 && iB.w > -0.5) P = vec3(0.0);
+    } else if (part == 21 && (iB.w > -0.5 || iB.w < -1.5)) P = vec3(0.0);
     else if (part == 7 && abs(iB.w) > 0.001) {
       vec3 q = P - aHub.xyz;
       swing(q.xz, iB.w);

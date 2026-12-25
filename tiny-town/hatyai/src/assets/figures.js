@@ -29,7 +29,8 @@ const figures = (() => {
     let at = 0
     for (let sex = 0; sex < 2; sex++)
       for (const name of names) {
-        const c = clips[name]
+        // (pair: the same movement worked out for her)
+        const c = (sex && clips[clips[name].pair]) || clips[name]
         rows[sex][name] = [at, c.n, !!c.loop]
         for (let f = 0; f < c.n; f++) {
           lay(sample(c, f, p, sex), sex)

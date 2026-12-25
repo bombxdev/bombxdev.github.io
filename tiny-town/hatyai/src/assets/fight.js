@@ -180,6 +180,8 @@ const brawl = (() => {
         r.v = 0
         // into the canal
         if (r.y < LEVEL && r.y + (a.at[4] * (L.X[1] + L.X[4])) / 2 < LEVEL && openWater(r.x, r.z, r.y) > 0) return lent.swims(r)
+        // (onto a boat that lies there: it does not hold him for long)
+        if (r.t > 1.6 && r.y < LEVEL - 0.02 && openWater(r.x, r.z, r.y) > 0) return lent.swims(r)
         if (L.still > r.lie || r.t > 5) go(r, 'rise')
       },
     },

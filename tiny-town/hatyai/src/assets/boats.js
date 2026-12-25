@@ -1,6 +1,6 @@
 // ---- boats: long-tails and paddled sampans that go up and down the canals, and the piers where they lie ----
 const longtails = vehicle('longtail', 3.5, 0.62, { most: 210, heavy: 1.1, top: 0.34, pull: 0.15, axles: 2, roll: 0.3, seat: [-2.32, 0.5], high: 1.05, close: 14, away: 46, car: false, boat: true, draught: 0.22 * LEN, keen: 1 }),
-  sampans = vehicle('sampan', 2.2, 0.42, { most: 240, heavy: 0.35, top: 0.064, pull: 0.12, axles: 1, roll: 0.3, seat: [-1.45, 0.41], high: 0.9, close: 40, away: 46, car: false, boat: true, draught: 0.13 * LEN, keen: 1.15, paddle: true })
+  sampans = vehicle('sampan', 2.2, 0.42, { most: 240, heavy: 0.35, top: 0.075, pull: 0.078, axles: 1, roll: 0.3, seat: [-1.45, 0.41], high: 0.9, close: 40, away: 46, car: false, boat: true, draught: 0.13 * LEN, keen: 1.15, paddle: true })
 const HULLS = [0xc83824, 0x2f7f58, 0x2a5fa8, 0xe0a52a, 0xf1f1ee, 0x1e84a6],
   AWNING = [0xf1f1ee, 0xf1f1ee, 0x2a5fa8, 0x2f7f58, 0xd98a2a]
 function newBoat(kind, wear, rnd = random) {
@@ -54,7 +54,7 @@ for (const c of courses)
       kind = tail ? longtails : sampans,
       unit = newBoat(kind, tail ? (r < 0.62 ? ABOARD.roof : 0) | (r < 0.5 ? ABOARD.people : r > 0.7 ? ABOARD.goods : 0) : (r < 0.26 ? ABOARD.roof : 0) | (r < 0.5 ? ABOARD.goods : 0) | (r > 0.66 ? ABOARD.people : 0))
     if (!unit) break
-    c.boats.push({ unit, c, n, dir: random() < 0.5 ? 1 : -1, s: 0, v: 0, pace: (tail ? 0.085 : 0.021) * (0.8 + random() * 0.55), x: 0, z: 0, h: null, r: 0, turn: null, away: 0, phase: random() * 9, stroke: random() * 6, ox: 0, oz: 0, px: 0, pz: 0, wk: 0, long: kind.long, wide: kind.wide })
+    c.boats.push({ unit, c, n, dir: random() < 0.5 ? 1 : -1, s: 0, v: 0, pace: (tail ? 0.085 : 0.036) * (0.8 + random() * 0.55), x: 0, z: 0, h: null, r: 0, turn: null, away: 0, phase: random() * 9, stroke: random() * 6, ox: 0, oz: 0, px: 0, pz: 0, wk: 0, long: kind.long, wide: kind.wide })
   }
 // boats that belong to nobody's course: tied up at a pier, or left by you
 const adrift = []
@@ -66,9 +66,11 @@ function afloat(b, x, z, h, v, dt) {
   b.rise = (b.rise || 0) + (clamp((v / k.top) * 0.075, -0.02, 0.075) - (b.rise || 0)) * (1 - Math.exp(-2 * dt))
   b.bank = (b.bank || 0) + (clamp(-b.r * v * (k.paddle ? 0.3 : 0.9), -0.11, 0.11) - (b.bank || 0)) * (1 - Math.exp(-4 * dt))
   // (at speed the whole hull comes up: the stern no deeper than before, and no water over the boards)
-  const y = drive ? LEVEL - k.draught + max(0, sin(b.rise)) * k.long * 0.8 + Math.abs(b.bank) * k.wide * 0.3 : 0.0012
+  // (and it heels over a little to the side where somebody leans out with the paddle)
+  const heel = (b.heel = (b.heel || 0) + ((b.pull || 0) * (b.over || 0) * 0.045 - (b.heel || 0)) * (1 - Math.exp(-6 * dt))),
+    y = drive ? LEVEL - k.draught + max(0, sin(b.rise)) * k.long * 0.8 + Math.abs(b.bank) * k.wide * 0.3 : 0.0012
   u.o.position.set(x, y + (drive ? 0.0011 * sin(time * 1.9 + w) + 0.0006 * sin(time * 3.1 + w * 3) : 0), z)
-  u.o.rotation.set(0.02 * sin(time * 1.3 + w) + b.bank, h, 0.007 * sin(time * 1.6 + w * 2) + b.rise, 'YXZ')
+  u.o.rotation.set(0.02 * sin(time * 1.3 + w) + b.bank + heel, h, 0.007 * sin(time * 1.6 + w * 2) + b.rise, 'YXZ')
 }
 // the bow wave, off to both sides, and the churned-up water behind the propeller. far: how far you are from it
 function wake(b, x, z, h, v, dt) {
@@ -268,7 +270,7 @@ function onCourse(b, c, now, dt) {
   } else {
     const drift = clamp((to - b.s) * 0.9, -0.3, 0.3) * max(0.004, min(b.v, 0.06))
     b.s += clamp(drift * 6, -0.03, 0.03) * dt * 3
-    b.n += b.dir * b.v * dt
+    b.n += b.dir * b.v * (1 + (b.surge || 0)) * dt
     c.river.ride(c.from + clamp(b.n, 0, c.L), b.dir * b.s, lane3)
     ;[x, z] = lane3
     h = lane3[2] + (b.dir > 0 ? 0 : PI) - clamp(drift * 5, -0.3, 0.3)
@@ -325,10 +327,14 @@ function onCourse(b, c, now, dt) {
   // (on the map a bridge hides it)
   u.visible = drive ? true : !near(b.x, b.z, streets, 0.06) && !near(b.x, b.z, tracks, 0.02)
   if (k.paddle) {
-    b.stroke += dt * (b.v > 0.004 ? 4.4 : 0.6)
-    u.roll = 0.36 * sin(b.stroke)
+    // stroke by stroke: a push each time, and the bow swings away from the paddle a little
+    const on = b.v > 0.004,
+      pull = strokes(b, dt, { on, rate: 0.62 + 0.3 * min(1.2, b.v / 0.036), side: b.turn ? 1 : Math.abs(b.r) > 0.12 ? Math.sign(b.r) : 0 })
+    b.sr = (b.sr || 0) + (0.17 * pull * b.over - 1.5 * (b.sr || 0) - 2.4 * (b.sw || 0)) * dt
+    b.sw = (b.sw || 0) + b.sr * dt
+    b.surge = (b.surge || 0) + (0.55 * (pull - (on ? 0.255 : 0)) - 0.9 * (b.surge || 0)) * dt
   } else u.steer += (clamp(-b.r * 0.7, -0.42, 0.42) - u.steer) * min(1, dt * 4)
-  afloat(b, b.x, b.z, b.h, b.v, dt)
+  afloat(b, b.x, b.z, b.h + (b.sw || 0), b.v, dt)
   if (drive && Math.abs(b.x - focus[0]) < 6 && Math.abs(b.z - focus[1]) < 6) wake(b, b.x, b.z, b.h, b.v, dt)
 }
 // tied up, or left to itself
@@ -354,9 +360,59 @@ function drifting(b, dt) {
   afloat(b, b.x, b.z, b.h, 0, dt)
 }
 movers.push(sail)
+// ---- with a paddle ----
+// One stroke after the other: the blade goes in ahead (0), pulls (to 0.45), comes out beside the stern and goes back
+// through the air. Twice on one side, then twice on the other; or, to turn, always on the side away from the bend.
+// b.stroke: how many strokes so far; b.over: the side, 1 right … -1 left, and between them on the way across; b.pull: how
+// hard the blade pulls at this moment, 0 … 1
+// o.on: at work; rate: strokes a second; side: where they are wanted (0: turn and turn about); back: the other way round;
+// trail: the blade stays in the water behind, as a rudder
+function strokes(b, dt, { on, rate, side = 0, back = false, trail = false }) {
+  b.stroke = b.stroke ?? 0.7
+  b.over = b.over ?? 1
+  b.side = b.side || 1
+  const f0 = ((b.stroke % 1) + 1) % 1
+  if (on) {
+    const f1 = f0 + rate * dt * (back ? -1 : 1)
+    b.stroke += f1 - f0
+    // out of the water: on which side next?
+    if (back ? f0 >= 0.02 && f1 < 0.02 : f0 < 0.5 && f1 >= 0.5) {
+      b.done = (b.done || 0) + 1
+      if (side) (b.side = side), (b.done = 0)
+      else if (b.done > 1) (b.side = -b.side), (b.done = 0)
+    } else if (side && side !== b.side && (f0 > 0.5 || Math.abs(b.over) < 0.99)) (b.side = side), (b.done = 0)
+    b.rest = 0
+  } else {
+    // at rest: the paddle trails in the wake while there is something to steer, then it lies across the knees
+    b.rest = (b.rest || 0) + dt
+    const to = trail ? 0.44 : 0.72, d = to - f0
+    if (trail && side) b.side = side
+    b.stroke += clamp(d, -rate * dt, rate * dt)
+  }
+  const f = ((b.stroke % 1) + 1) % 1,
+    dry = f > 0.47 && f < 0.985,
+    to = !on && !trail && b.rest > 0.5 ? 0 : b.side
+  if (dry) b.over += clamp(to - b.over, -dt * 4.6 * max(0.6, rate), dt * 4.6 * max(0.6, rate))
+  // (it does not go in before it is over on its side)
+  else if (on && Math.abs(b.over - b.side) > 0.02 && f < 0.05) b.stroke -= f + 0.02
+  const u = b.unit
+  u.stroke = b.stroke
+  u.over = b.over
+  u.roll = 0.36 * sin(f * 2 * PI)
+  return (b.pull = on && Math.abs(b.over) > 0.9 ? sin(PI * clamp((f - 0.05) / 0.4, 0, 1)) : 0)
+}
+// where its blade is, on the board: [x, y, z]
+function bladeAt(b, out = []) {
+  const [t, d] = riders.shaft((((b.stroke || 0) % 1) + 1) % 1, b.over ?? 1),
+    [u, y, w] = t.map((v, i) => (v + d[i] * riders.SHAFT) * LEN)
+  out[0] = b.x + cos(b.h) * u + sin(b.h) * w
+  out[1] = LEVEL - b.unit.kind.draught + y
+  out[2] = b.z - sin(b.h) * u + cos(b.h) * w
+  return out
+}
 // ---- yours ----
-// gas, back: 0 .. 1; turn: -1 (right) .. 1 (left)
-function boatStep(c, dt, gas, back, turn) {
+// gas, back: 0 .. 1; turn: -1 (right) .. 1 (left); sprint: as hard as you can
+function boatStep(c, dt, gas, back, turn, sprint = false) {
   const k = c.unit.kind,
     fx = cos(c.h),
     fz = -sin(c.h),
@@ -367,13 +423,22 @@ function boatStep(c, dt, gas, back, turn) {
     push
   c.steer += (turn - c.steer) * (1 - Math.exp(-7 * dt))
   if (k.paddle) {
-    // stroke by stroke: it goes forward while the blade is in the water
-    const busy = gas || back || Math.abs(turn) > 0.1
-    if (busy || Math.abs(sin(c.stroke || 0)) > 0.12) c.stroke = (c.stroke || 0) + dt * 5.4
-    const pull = max(0, sin(c.stroke || 0))
-    push = (gas - back * 0.7) * k.pull * pull
-    c.pull = pull * (busy ? 1 : 0)
-    c.r += (c.steer * k.keen * (0.25 + 0.75 * pull) * (gas || back || Math.abs(turn) > 0.1 ? 1 : 0.2) - c.r) * (1 - Math.exp(-2.6 * dt))
+    // stroke by stroke: it goes forward while the blade is in the water, and the pull at one side turns the bow to the
+    // other one. (warm: you find your rhythm after some strokes)
+    const work = gas || back,
+      steers = Math.abs(turn) > 0.1,
+      to = Math.abs(c.steer) > 0.25 ? Math.sign(c.steer) * (back && !gas ? -1 : 1) : 0
+    c.warm = work ? min(1, (c.warm || 0) + dt / 6) : max(0, (c.warm || 0) - dt / 3)
+    const power = sprint ? 1.45 : 1 + 0.12 * c.warm,
+      // (without the wish to go anywhere: long sweeps on the spot; at speed the trailing blade does it alone)
+      glide = !work && steers && v > 0.026,
+      pull = strokes(c, dt, { on: !!work || (steers && !glide), rate: sprint ? 1.22 : work ? 0.88 + 0.1 * c.warm : 0.8, side: to, back: !!back && !gas, trail: glide })
+    // the blade pushes against water that is already moving past: the faster the boat, the less there is to push against
+    const grip = max(0, 1 - Math.abs(v) / (sprint ? 0.185 : 0.15))
+    push = (work ? (gas ? 1 : -0.62) : steers ? 0.22 : 0) * k.pull * pull * power * grip
+    const way = gas || !back ? 1 : -1,
+      turnBy = 0.2 * pull * power * c.over * way + c.steer * (3.1 * pull * (0.4 + 0.6 * max(0, c.over * to * way)) + (glide || work ? 9 * max(0, v) : 0))
+    c.r += (turnBy - 1.5 * c.r - 0.9 * c.r * Math.abs(c.r)) * dt
     c.rpm = 850
   } else {
     push = gas * k.pull * (1 - 0.35 * (v / k.top) ** 2) - back * k.pull * (v > 0.02 ? 0.9 : 0.35)
@@ -385,7 +450,7 @@ function boatStep(c, dt, gas, back, turn) {
   c.load += (max(gas, back * 0.7) - c.load) * min(1, dt * 6)
   // the hull slides on a little sideways, and the water holds it back more and more the faster it goes
   const hold = (0.65 * k.pull) / k.top ** 2
-  v += (push - v * 0.1 - hold * v * Math.abs(v) - (k.paddle ? v * 0.42 : 0)) * dt
+  v += (push - (k.paddle ? v * 0.04 + 3.4 * v * Math.abs(v) : v * 0.1 + hold * v * Math.abs(v))) * dt
   w *= Math.exp(-(1.5 + 5 * Math.abs(w)) * dt)
   c.vx = fx * v + rx * w
   c.vz = fz * v + rz * w

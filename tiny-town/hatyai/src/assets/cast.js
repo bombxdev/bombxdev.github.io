@@ -41,7 +41,7 @@ const cast = (() => {
   }
   const both = (name, n, draw, o) => {
     // (for him and for her: their arms are not of the same length)
-    own(name, n, 0, (p, f) => copy(p, draw(f, 0)), o)
+    own(name, n, 0, (p, f) => copy(p, draw(f, 0)), { ...o, pair: name + 'F' })
     own(name + 'F', n, 1, (p, f) => copy(p, draw(f, 1)), o)
     figures.EVERYBODY.push(name)
   }
@@ -152,6 +152,7 @@ const cast = (() => {
     between('ambleF_', 'walkF', 'walk', 0.5)
     figures.EVERYBODY.push('walk', 'stroll', 'amble', 'walkF', 'ambleF_', 'run', 'jog', 'runF', 'stand', 'standF', 'look', 'wait', 'watch', 'talk')
     rehearse()
+    riders.prepare()
     figures.prepare()
     gaits = GAITS.map((list, sex) => [...new Set(list)].map((name) => {
       const c = clips[name], k = bodies[sex].hip / bodies[c.sex].hip
@@ -210,8 +211,14 @@ const cast = (() => {
     if (wear & WEAR.cap && !scarf) l.on |= worn('cap')
     if (wear & WEAR.bag) l.on |= d(18) < 0.4 ? worn('carry') : sex ? worn('bag') : worn('pack', 'strap')
     u.tall = (sex ? 0.955 : 0.94) + 0.11 * d(19) + (sex ? 0 : 0.02 * d(20))
-    Object.assign(l, u.as)
-    if (u.as?.tall) u.tall = u.as.tall
+    if (u.as) {
+      // (more: things to put on)
+      const { more = 0, ...rest } = u.as
+      Object.assign(l, rest)
+      l.on |= more
+      if (more & worn('helmet', 'cone')) l.on &= ~worn('cap')
+      if (rest.tall) u.tall = rest.tall
+    }
     u.look = figures.write(l, u.look)
   }
 

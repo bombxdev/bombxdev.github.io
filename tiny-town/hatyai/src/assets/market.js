@@ -177,7 +177,7 @@ if (khlongHae) {
     const unit = newBoat(kind, wear, Math.random)
     if (!unit) return
     const [bx, bz] = at(u, w)
-    unit.rider = rider
+    unit.rider = unit.vendor = rider
     Object.assign(leaveAfloat(unit, bx, bz, h, 0, 0, 0, [bx, bz, h]), { berth: [bx, bz, h], vendor: rider })
   }
   for (let u = 0.06 - half; u < half - 0.42; u += 0.107) lie(sampans, ABOARD.roof | ABOARD.goods, u * gate, OUT[1] + 0.014 + sampans.long, a + PI / 2 + (Math.random() - 0.5) * 0.12, true)

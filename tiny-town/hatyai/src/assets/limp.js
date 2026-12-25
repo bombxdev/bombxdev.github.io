@@ -213,10 +213,22 @@ const limp = (() => {
       }
       if (world.hulls) for (const b of world.hulls) bumped(u, L, b, world, wx, wz)
       if (L.down === null && (load[HR] || load[HL] || load[SR] || load[SL] || load[WA] || load[HD] || load[ER] || load[EL] || (L.clock > 0.22 && (load[RR] || load[RL])) || L.clock > 1.1)) L.down = L.clock
+      // (the hips are over the edge of a pier or a wall already: the rest slips after them)
+      const hangs = L.down !== null && X[HR * 3 + 1] - F[HR] > 0.6 && X[HL * 3 + 1] - F[HL] > 0.6
+      if (hangs) {
+        let px = 0, pz = 0, k = 0
+        for (let i = 0; i < n; i++) if (load[i]) (px += X[i * 3]), (pz += X[i * 3 + 2]), k++
+        if (k) {
+          px = (X[HR * 3] + X[HL * 3]) / 2 - px / k
+          pz = (X[HR * 3 + 2] + X[HL * 3 + 2]) / 2 - pz / k
+          const l = (4 * STEP * STEP) / (hypot(px, pz) || 1)
+          for (let i = 0; i < n; i++) (X[i * 3] += px * l), (X[i * 3 + 2] += pz * l)
+        }
+      }
       // the ground holds what lies on it
       for (let i = 0; i < n; i++) {
         if (!load[i]) continue
-        const dx = X[i * 3] - Y[i * 3], dz = X[i * 3 + 2] - Y[i * 3 + 2], d = hypot(dx, dz), most = load[i] * (i === HD || i > KL ? 0.75 : 0.55)
+        const dx = X[i * 3] - Y[i * 3], dz = X[i * 3 + 2] - Y[i * 3 + 2], d = hypot(dx, dz), most = load[i] * (hangs ? 0.04 : i === HD || i > KL ? 0.75 : 0.55)
         const w = d <= most ? 1 : most / d
         X[i * 3] -= dx * w
         X[i * 3 + 2] -= dz * w

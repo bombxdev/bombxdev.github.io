@@ -2816,13 +2816,13 @@ scene.add(headLamp, headLamp.target)
   function sailing(c, dt) {
     const yours = drive.mode === 'car' && !drive.stop,
       k = c.unit.kind,
-      was = c.stroke || 0,
+      was = c.stroke ?? 0.7,
       v = c.vx * cos(c.h) - c.vz * sin(c.h)
     // (F: the engine brings it to a stop)
     const gas = yours ? (keys.has('up') ? 1 : 0) : drive.stop && v < -0.02 ? 1 : 0,
       back = yours ? (keys.has('down') ? 1 : 0) : drive.stop && v > 0.02 ? 1 : 0,
       turn = yours ? clamp((keys.has('left') ? 1 : 0) - (keys.has('right') ? 1 : 0) - stick.turn, -1, 1) : 0,
-      hard = boatStep(c, dt, gas, back, turn)
+      hard = boatStep(c, dt, gas, back, turn, yours && keys.has('run'))
     if (hard > 0.02 && time - (c.knock || -9) > 0.3) {
       c.knock = time
       jolt(hard * 1.4, c.vx, c.vz)
@@ -2831,13 +2831,20 @@ scene.add(headLamp, headLamp.target)
       if (hard > 0.08) splash(c.x + cos(c.h) * c.long * 0.9, c.z - sin(c.h) * c.long * 0.9, min(0.3, hard), 0.014)
       buzz(min(60, 10 + hard * 160))
     }
-    if (!k.paddle || !c.pull) return
-    // the blade goes in: a soft gurgle, a ring, a few drops
-    if (Math.floor(was / (2 * PI)) !== Math.floor((c.stroke || 0) / (2 * PI))) {
-      const [x, z] = spot(c, k.seat[0] + 0.024, c.wide + 0.008)
-      ring(x, z, 0.03, 1.4, 0.4)
+    if (!k.paddle) return
+    // the blade goes in: a soft gurgle, a ring, a few drops; and it comes out again, dripping
+    const past = (f) => Math.floor(was - f) !== Math.floor((c.stroke || 0) - f)
+    if (past(0.03) && c.pull !== undefined && Math.abs(c.over) > 0.9) {
+      const [x, , z] = bladeAt(c)
+      ring(x, z, 0.03, 1.4, 0.42)
       foam(x, z, 0.007, 0.9, 0.5)
+      spray(x, z, 0.022, 3)
       puff('bandpass', 520 + Math.random() * 240, 0.12, 0.3, 0.09)
+    } else if (past(0.5) && Math.abs(c.over) > 0.9) {
+      const [x, , z] = bladeAt(c)
+      ring(x, z, 0.022, 1.2, 0.3)
+      foam(x, z, 0.01, 1.2, 0.55)
+      puff('bandpass', 1300 + Math.random() * 500, 0.05, 0.16, 0.03)
     }
   }
   // the steps of getting in and out, once per frame
@@ -3581,8 +3588,7 @@ scene.add(headLamp, headLamp.target)
       afloat(c, x, z, h, v, frameDt)
       wake(c, x, z, h, v, frameDt)
       c.y = unit.o.position.y
-      if (spec.paddle) unit.roll = c.pull || Math.abs(sin(c.stroke || 0)) > 0.12 ? 0.42 * sin((c.stroke || 0) - 0.9) : unit.roll * (1 - ease(3))
-      else unit.steer = -0.42 * c.steer
+      if (!spec.paddle) unit.steer = -0.42 * c.steer
       d.slope = d.tilt = 0
       if (!foot) atHelm(c)
     } else if (c.sea) {
