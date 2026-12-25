@@ -549,13 +549,44 @@ function murkMaterial(o) {
   return m
 }
 // the surface: ripples that drift north with the stream, the sky and the rows of houses mirrored in them, and the sun
+// what the water mirrors, as a small picture of the whole board (2 dots to a unit). Red: how far it is to the shore, over
+// all wide waters (255: 8 units). Green: how high the houses reach there (255: half a unit)
+function openMap() {
+  const cols = Math.round(W * 2),
+    rows = Math.round(D * 2),
+    far = new Float32Array(cols * rows),
+    at = (i, j) => (i < 0 || j < 0 || i >= cols || j >= rows ? 0 : far[j * cols + i])
+  for (const k of dug.pools)
+    for (let j = max(0, Math.floor((k.box[2] + D / 2) * 2)); j <= min(rows - 1, Math.ceil((k.box[3] + D / 2) * 2)); j++)
+      for (let i = max(0, Math.floor((k.box[0] + W / 2) * 2)); i <= min(cols - 1, Math.ceil((k.box[1] + W / 2) * 2)); i++) if (shoreAt((i + 0.5) / 2 - W / 2, (j + 0.5) / 2 - D / 2) < 0) far[j * cols + i] = 99
+  // there and back again: every dot is at most one step further out than its neighbours
+  for (const [from, to, d] of [[0, rows, 1], [rows - 1, -1, -1]])
+    for (let j = from; j !== to; j += d)
+      for (let q = 0; q < cols; q++) {
+        const i = d > 0 ? q : cols - 1 - q
+        if (at(i, j)) far[j * cols + i] = min(at(i, j), at(i - d, j) + 0.5, at(i, j - d) + 0.5, at(i - d, j - d) + 0.7, at(i + d, j - d) + 0.7)
+      }
+  const px = new Uint8Array(cols * rows * 2)
+  far.forEach((v, i) => (px[i * 2] = min(255, v * 32)))
+  for (const b of outlines) {
+    if (b.post) continue
+    const v = clamp(b.top * 510, 0, 255)
+    for (let j = max(0, Math.floor((b.z0 + D / 2) * 2)); j <= min(rows - 1, Math.floor((b.z1 + D / 2) * 2)); j++)
+      for (let i = max(0, Math.floor((b.x0 + W / 2) * 2)); i <= min(cols - 1, Math.floor((b.x1 + W / 2) * 2)); i++) px[(j * cols + i) * 2 + 1] = max(px[(j * cols + i) * 2 + 1], v)
+  }
+  const t = new T.DataTexture(px, cols, rows, T.RGFormat)
+  t.minFilter = t.magFilter = T.LinearFilter
+  t.unpackAlignment = 1
+  t.needsUpdate = true
+  return t
+}
 function surfaceOfWater(o) {
   const m = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, ...o })
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uGrain: { value: grain }, uRipple: { value: ripples() }, uTime: waterClock, uTop: skyTint.top, uHaze: skyTint.haze, uSunAt: skyTint.sun, uDay: skyTint.day })
+    Object.assign(sh.uniforms, { uGrain: { value: grain }, uRipple: { value: ripples() }, uTime: waterClock, uTop: skyTint.top, uHaze: skyTint.haze, uSunAt: skyTint.sun, uDay: skyTint.day, uOpen: { value: openMap() } })
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDtl;').replace('#include <project_vertex>', '#include <project_vertex>\nvDtl = (modelMatrix * vec4(transformed, 1.0)).xyz;')
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vDtl;\nuniform sampler2D uGrain, uRipple;\nuniform float uTime, uDay;\nuniform vec3 uTop, uHaze, uSunAt;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vDtl;\nuniform sampler2D uGrain, uRipple, uOpen;\nuniform float uTime, uDay;\nuniform vec3 uTop, uHaze, uSunAt;')
       .replace(
         '#include <opaque_fragment>',
         `{
@@ -569,11 +600,23 @@ function surfaceOfWater(o) {
           vec3 N = normalize(vec3(slope.x, 1.0, slope.y)), R = reflect(look, N);
           R.y = abs(R.y);
           float face = clamp(dot(-look, N), 0.0, 1.0), F = 0.03 + 0.92 * pow(1.0 - face, 4.0);
-          // what is mirrored: the sky, and in front of it a ragged row of trees and houses
+          // what is mirrored: the sky, and in front of it what stands on the shore that lies ahead, houses or trees and reeds
+          const vec2 board = vec2(${W.toFixed(1)}, ${D.toFixed(1)});
+          vec2 way = look.xz + N.xz * 0.12;
+          way /= max(length(way), 0.001);
+          float over = 0.1;
+          for (int i = 0; i < 4; i++) over += texture2D(uOpen, (P + way * over) / board + 0.5).r * 7.5;
+          vec2 there = P + way * (over + 0.25);
+          float roofs = max(texture2D(uOpen, there / board + 0.5).g, texture2D(uOpen, (there + way * 0.4) / board + 0.5).g) * 0.5, house = smoothstep(0.03, 0.09, roofs);
+          vec3 kind = texture2D(uGrain, there * 0.9).rgb, fine = texture2D(uGrain, there * 2.6 + 0.4).rgb;
+          float high = 0.06 + max(roofs * (0.55 + 0.7 * kind.r), 0.02 + 0.09 * kind.g);
+          high /= sqrt(high * high + (over + 0.4) * (over + 0.4));
+          float soft = 0.012 + high * 0.2;
           vec3 mirror = mix(uHaze, uTop, sqrt(clamp(R.y * 1.25, 0.0, 1.0)));
-          float turn = atan(R.z, R.x), kind = texture2D(uGrain, vec2(turn * 0.42, 0.37) + P * 0.011).r, high = 0.1 + 0.34 * texture2D(uGrain, vec2(turn * 0.8, 0.81) + P * 0.019).g;
-          vec3 town = mix(vec3(0.12, 0.14, 0.07), vec3(0.42, 0.38, 0.31), smoothstep(0.44, 0.56, kind)) * (0.3 + 0.7 * dot(uTop, vec3(0.6)));
-          mirror = mix(mirror, town, (1.0 - smoothstep(high - 0.05, high + 0.05, R.y)) * 0.8);
+          vec3 town = mix(vec3(0.1, 0.13, 0.05), mix(vec3(0.27, 0.2, 0.15), vec3(0.5, 0.46, 0.38), fine.r), house) * (0.3 + 0.7 * dot(uTop, vec3(0.6))) * mix(0.35, 1.0, uDay);
+          // in the evening the lamps in the windows
+          town += (1.0 - uDay) * house * smoothstep(0.5, 0.72, fine.b) * (1.0 - smoothstep(high * 0.5, high * 0.9, R.y)) * vec3(0.95, 0.62, 0.3);
+          mirror = mix(mirror, town, (1.0 - smoothstep(high - soft, high + soft, R.y)) * 0.8);
           float glint = uDay * pow(max(dot(R, uSunAt), 0.0), 260.0) * 2.2;
           // scum and drifting dust in long streaks
           float streak = smoothstep(0.56, 0.8, texture2D(uGrain, vec2(P.x * 1.7, P.y * 0.5 + uTime * 0.0042)).b) * 0.1 * (1.0 - smoothstep(2.0, 8.0, far));

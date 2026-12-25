@@ -55,37 +55,79 @@ def meets_square(ring, x0, z0, x1, z1):
                 return True
     return False
 
+def lay_low(terrain, polys, size, most=8.5, wide=5):
+    """Lakes that lie only a few metres above the level ground of the town (`most`) are laid at its height, because only
+    there the page can dig them out (to swim, fish and sail in). The land around slopes gently down to them, over `wide`
+    squares of the grid. Changes terrain['metres']; returns how many lakes that were."""
+    cols, rows, step, m, base = terrain['cols'], terrain['rows'], terrain['step'], terrain['metres'], terrain['base']
+    old = list(m)
+    copy = [dict(p) for p in polys]
+    level_ponds(terrain, copy, size)
+    m[:] = old
+    place = lambda a, b: (a * step - size[0] / 2, b * step - size[1] / 2)
+    low, done = set(), 0
+    for p in copy:
+        if not base < p.get('level', base) <= base + most:
+            continue
+        done += 1
+        ring = p['points']
+        xs, zs = [q[0] for q in ring], [q[1] for q in ring]
+        for a in range(max(0, int((min(xs) + size[0] / 2) / step)), min(cols - 1, int((max(xs) + size[0] / 2) / step) + 1)):
+            for b in range(max(0, int((min(zs) + size[1] / 2) / step)), min(rows - 1, int((max(zs) + size[1] / 2) / step) + 1)):
+                if meets_square(ring, *place(a, b), *place(a + 1, b + 1)):
+                    low |= {(a, b), (a + 1, b), (a, b + 1), (a + 1, b + 1)}
+    for b in range(rows):
+        for a in range(cols):
+            v = m[b * cols + a]
+            if v <= base:
+                continue
+            d = min((((a - i) ** 2 + (b - j) ** 2) ** 0.5 for i, j in low if abs(a - i) <= wide and abs(b - j) <= wide), default=wide)
+            if d < wide:
+                t = d / wide
+                m[b * cols + a] = round(base + (v - base) * t * t * (3 - 2 * t), 2)
+    return done
 def level_ponds(terrain, polys, size):
     """The heights were measured on a grid of about 40 m, and a pond on a slope came out as a slope: its water lay under the
     ground. The ground under a pond and just around it takes the height of the water (the middle one of the heights measured
-    on it). Changes terrain['metres']; returns how many ponds were levelled."""
-    cols, rows, step, m = terrain['cols'], terrain['rows'], terrain['step'], terrain['metres']
-    base, done = terrain['base'], 0
+    on it). Ponds so close together that they share a corner of the grid get one height, between those of all of them.
+    Changes terrain['metres']; returns how many ponds were levelled."""
+    cols, rows, step, m, base = terrain['cols'], terrain['rows'], terrain['step'], terrain['metres'], terrain['base']
     at = lambda x, z: ((x + size[0] / 2) / step, (z + size[1] / 2) / step)
+    place = lambda a, b: (a * step - size[0] / 2, b * step - size[1] / 2)
     def height(x, z):
         i, j = at(x, z)
         a, b = min(cols - 2, max(0, int(i))), min(rows - 2, max(0, int(j)))
         u, v = min(1, max(0, i - a)), min(1, max(0, j - b))
         q = lambda p, r: max(base, m[r * cols + p])
         return (q(a, b) * (1 - u) + q(a + 1, b) * u) * (1 - v) + (q(a, b + 1) * (1 - u) + q(a + 1, b + 1) * u) * v
-    new = list(m)
-    for poly in sorted(polys, key=lambda p: -len(p['points'])):
+    groups, done = [], 0
+    for poly in polys:
         ring = poly['points']
         xs, zs = [p[0] for p in ring], [p[1] for p in ring]
-        rim = [height(x, z) for x, z in ring]
+        rim = sorted(height(x, z) for x, z in ring)
         nodes = [(a, b) for a in range(int(at(min(xs), 0)[0]), int(at(max(xs), 0)[0]) + 2) for b in range(int(at(0, min(zs))[1]), int(at(0, max(zs))[1]) + 2)
                  if a < cols - 1 and b < rows - 1 and a >= 0 and b >= 0]
-        inner = [height(a * step - size[0] / 2, b * step - size[1] / 2) for a, b in nodes if inside(ring, a * step - size[0] / 2, b * step - size[1] / 2)]
-        if max(rim + inner) <= base + 0.01:
-            continue
-        some = sorted(inner) if len(inner) > 2 else sorted(rim)
-        level = round(some[len(some) // 2] if len(inner) > 2 else some[len(some) // 4], 2)
-        for a, b in nodes:
-            x, z = a * step - size[0] / 2, b * step - size[1] / 2
-            if meets_square(ring, x, z, x + step, z + step):
-                for p, q in ((a, b), (a + 1, b), (a, b + 1), (a + 1, b + 1)):
-                    new[q * cols + p] = level
-        poly['level'] = level
-        done += 1
-    m[:] = new
+        inner = sorted(height(*place(a, b)) for a, b in nodes if inside(ring, *place(a, b)))
+        # the corners of all the squares it touches
+        under = {c for a, b in nodes if meets_square(ring, *place(a, b), *place(a + 1, b + 1)) for c in ((a, b), (a + 1, b), (a, b + 1), (a + 1, b + 1))}
+        area = abs(sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(ring, ring[1:] + ring[:1]))) / 2
+        low = max(rim + inner) <= base + 0.01
+        level = base if low else inner[len(inner) // 2] if len(inner) > 2 else rim[len(rim) // 4]
+        one = [[poly], under, level * area, area, low]
+        for g in [g for g in groups if g[1] & under]:
+            groups.remove(g)
+            one = [one[0] + g[0], one[1] | g[1], one[2] + g[2], one[3] + g[3], one[4] or g[4]]
+        groups.append(one)
+    for ponds, under, sum_, area, low in groups:
+        level = base if low else round(sum_ / area, 2)
+        high = False
+        for a, b in under:
+            # (what lies below the ground the town stands on is level ground anyway)
+            new = level if level > base else min(base, m[b * cols + a])
+            high = high or new != m[b * cols + a]
+            m[b * cols + a] = new
+        if high:
+            done += len(ponds)
+            for p in ponds:
+                p['level'] = level
     return done

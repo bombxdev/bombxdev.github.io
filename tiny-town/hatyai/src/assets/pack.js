@@ -302,6 +302,11 @@ function packCity() {
     // (backwards: on the map what comes last lies on top, here the first one to paint a dot keeps it)
     const list = m.geometry.index.array.slice()
     for (let i = 0, j = list.length - 3; i < j; i += 3, j -= 3) for (let k = 0; k < 3; k++) [list[i + k], list[j + k]] = [list[j + k], list[i + k]]
+    // (all of it faces up: from a boat below the level of the streets nothing of it is to be seen overhead)
+    for (let i = 0; i < list.length; i += 3) {
+      const [q, r, t] = [list[i] * 3, list[i + 1] * 3, list[i + 2] * 3]
+      if ((p[r + 2] - p[q + 2]) * (p[t] - p[q]) < (p[r] - p[q]) * (p[t + 2] - p[q + 2])) [list[i + 1], list[i + 2]] = [list[i + 2], list[i + 1]]
+    }
     layers.push(byCell(list, cPos.subarray(v0 * 3, (v0 + n) * 3), cIdx, i0, v0))
     v0 += n
     i0 += m.geometry.index.count
@@ -310,7 +315,7 @@ function packCity() {
   // (the first bit of the stencil: this dot is taken; the second one: because the ground is open here, over a canal)
   const mark = { stencilWrite: true, stencilRef: 1, stencilFuncMask: 1, stencilFunc: T.NotEqualStencilFunc },
     cGeo = geometry({ ...attributes(cPos, cCol), rd: new T.BufferAttribute(cRd, 4).onUpload(free) }, cIdx),
-    cMat = material({ side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2, stencilZPass: T.ReplaceStencilOp, ...mark }, 'carpet', surfaceMaterial().onBeforeCompile),
+    cMat = material({ depthWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2, stencilZPass: T.ReplaceStencilOp, ...mark }, 'carpet', surfaceMaterial().onBeforeCompile),
     // the streets and the railway run over the water, everything else that is flat ends at its bank
     over = flats.filter((m) => m.userData.flat > 0.09 * LV).length,
     carpet = stretches(cGeo, cMat, 2),
