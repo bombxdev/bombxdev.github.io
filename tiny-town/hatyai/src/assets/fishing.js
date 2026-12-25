@@ -1014,7 +1014,7 @@ function drawTackle(f, dt, foot, h, pixel) {
   if (full && (full.s === f.fish?.s || full.s === f.away?.s)) f.full = null
   for (const [id, { mesh }] of tackle.bodies) if (id !== f.fish?.s.id && id !== f.away?.s.id && id !== f.full?.s.id) mesh.visible = false
   // (its tail sticks out of the bucket, and beats now and then)
-  if (f.full) lieAt(full, pa.copy(pail.position).setY(pail.position.y + 0.001), 0.16, 1, 0.1, 0.25 + 0.7 * to01(sin(time * 0.9) * 3 - 2), time * 21, 0, 0.6)
+  if (f.full) lieAt(full, pb.copy(pail.position).setY(pail.position.y + 0.001), 0.16, 1, 0.1, 0.25 + 0.7 * to01(sin(time * 0.9) * 3 - 2), time * 21, 0, 0.6)
   if (f.away) {
     const w = f.away,
       long = w.keep ? 0.5 : 0.62
@@ -1026,7 +1026,7 @@ function drawTackle(f, dt, foot, h, pixel) {
     lieAt(w, pb, w.keep ? 0 : cos(h) * -0.8, w.keep ? 1 : 0.8 - 1.6 * (1 - g), w.keep ? 0 : sin(h) * 0.8, 0.8, w.t * 26, 0, h)
     if (g === 1) {
       if (!w.keep) {
-        splash(to.x, to.z, clamp(0.06 + w.kg * 0.06, 0.06, 0.3), 0.012)
+        splash(pb.x, pb.z, clamp(0.06 + w.kg * 0.06, 0.06, 0.3), 0.012)
         f.seat.tip('ปล่อยกลับลงน้ำแล้ว ว่ายไปไกลเลย', 1800)
       } else {
         f.seat.puff('lowpass', 420, 0.2, 0.09)
@@ -1036,7 +1036,7 @@ function drawTackle(f, dt, foot, h, pixel) {
     }
   }
 }
-// a fish at its mouth `at`, its body lying along (ax, ay, az)
+// a fish at its mouth `at` (not one of pa, pc, pd), its body lying along (ax, ay, az)
 function lieAt(q, at, ax, ay, az, bend, t, roll_ = 0, h = 0) {
   const { s, kg } = q,
     b = bodyMesh(s),

@@ -485,7 +485,7 @@ const PIER_Y = LEVEL + 0.0145,
     // along a wall
     wall: { reach: [-0.05, 0.3], out: 0.058, parts: [[-0.022, 0.026, -0.004, 0.044, PIER_TOP], [0.026, 0.098, 0, 0.044, PIER_TOP, PIER_Y, 'u'], [0.098, 0.27, 0, 0.056, PIER_Y]], door: [-0.024, 0.028], berth: [0.184, 0.056] },
     // down an earth bank
-    bank: { reach: [-0.12, 0.12], out: 0.118, parts: [[-0.022, 0.022, -0.012, 0.006, PIER_TOP], [-0.022, 0.022, 0.006, 0.066, PIER_TOP, PIER_Y, 'd'], [-0.09, 0.09, 0.066, 0.118, PIER_Y]], door: [-0.024, 0.024], berth: [0, 0.118] },
+    bank: { reach: [-0.12, 0.12], out: 0.118, parts: [[-0.022, 0.022, -0.012, 0.0085, PIER_TOP], [-0.022, 0.022, 0.0085, 0.066, PIER_TOP, PIER_Y, 'd'], [-0.09, 0.09, 0.066, 0.118, PIER_Y]], door: [-0.024, 0.024], berth: [0, 0.118] },
   }
 const piers = []
 const pierLocal = (p, x, z) => [(x - p.x) * p.c - (z - p.z) * p.s, (x - p.x) * p.s + (z - p.z) * p.c]
@@ -600,7 +600,11 @@ function buildPiers() {
         f(u, y0 - 0.0021, d, wide, 0.0022, deep, 0x7d6143)
         const posts = max(1, Math.round(wide / 0.085))
         for (let k = 0; k <= posts; k++)
-          for (const e of p.stone ? [d1 - 0.004] : [d0 + 0.006, d1 - 0.004]) f(mix(u0 + 0.004, u1 - 0.004, k / posts), y0 / 2 - 0.066 + (y0 === PIER_Y ? 0.006 : 0), e, 0.0062, y0 + 0.132 + (y0 === PIER_Y ? 0.012 : 0), 0.0062, PILE)
+          for (const e of p.stone ? [d1 - 0.004] : [d0 + 0.006, d1 - 0.004]) {
+            // (they stand up out of the deck to tie a boat to; at the top of the steps they end below the planks)
+            const top = y0 === PIER_Y ? y0 + 0.012 : y0 - 0.0028
+            f(mix(u0 + 0.004, u1 - 0.004, k / posts), (top - 0.132) / 2, e, 0.0062, top + 0.132, 0.0062, PILE)
+          }
       } else {
         const steps = 7
         for (let k = 0; k < steps; k++) {

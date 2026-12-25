@@ -2154,13 +2154,19 @@ main {
     width: 112px;
     height: 112px;
   }
+  /* (between the radar and the buttons at the top) */
+  #fishing .bob,
+  #fishing .pull,
+  #fishing .say {
+    left: calc(50% - 74px);
+  }
   #fishing .pull {
-    top: 14px;
-    width: min(340px, 42vw);
+    top: 12px;
+    width: min(330px, 38vw);
   }
   #fishing .say {
     top: 14px;
-    max-width: 44vw;
+    max-width: 46vw;
   }
   #fishing[data-phase='wait'] .say,
   #fishing[data-phase='fight'] .say {
