@@ -6,6 +6,7 @@ Usage:
 
 hatyai-osm.json is the raw Overpass answer (`out geom tags`) for QUERY below. Fetch it with
   curl -X POST https://overpass.openstreetmap.fr/api/interpreter --data-urlencode "data=$(python3 osm_to_plan.py --query)"
+hatyai-water.json holds the waters whose banks are mapped (multipolygons), the answer to `--water-query`, see water.py.
 hatyai-dem.json is SRTM elevation sampled on the board grid by dem_grid.py.
 hatyai-places.json holds building footprints, places and traffic lights (see places.py).
 Road names are Thai: see road_names.py and road-names-th.json.
@@ -14,7 +15,8 @@ Map data © OpenStreetMap contributors, ODbL (openstreetmap.org/copyright).
 Every road, canal, railway and landmark is placed with the same projection: UNITS_PER_KM board
 units per kilometre, centred on ORIGIN (see board.py). Terrain uses true vertical scale.
 """
-import json, math, sys
+import json, math, os, sys
+import water
 from road_names import th_name
 
 from board import BBOX, ORIGIN, UNITS_PER_KM, SIZE
@@ -24,11 +26,12 @@ QUERY = (
     'way["highway"~"^(motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|unclassified|residential|living_street|service|road|track)$"]({b});'
     'way["railway"="rail"]({b});'
     'way["waterway"]({b});'
-    'way["natural"="water"]({b});relation["natural"="water"]({b});'
+    'way["natural"="water"]({b});'
     'way["waterway"="riverbank"]({b});way["landuse"="reservoir"]({b});'
     'node["natural"="peak"]({b});'
     ');out geom tags;'
 ).format(b=','.join(map(str, BBOX)))
+WATER_QUERY = '[out:json][timeout:180];relation["natural"="water"]({b});out geom;'.format(b=','.join(map(str, BBOX)))
 
 # OSM highway class -> board road class (sets width, traffic and street lamps)
 ROAD_CLASS = {
@@ -50,8 +53,11 @@ EN = {
 }
 RIVER_NAMES = {
     'คลองอุ่ตะเภา': 'คลองอู่ตะเภา', 'Klong Toei': 'คลองเตย', 'Klong Samsib Mate': 'คลองสามสิบเมตร',
-    'Klong Hae': 'คลองแห', 'Klong Reian': 'คลองเรียน',
+    'Klong Hae': 'คลองแห', 'Klong Reian': 'คลองเรียน', 'Klong Ror See': 'คลอง ร.4',
 }
+POND_NAMES = {'Catfish Pond': 'บ่อปลาดุก', 'Small Pond': 'สระเล็ก'}
+# mapped banks that carry no name of their own in OSM: the name of the waterway inside them
+BANK_NAMES = {3287424: 'คลองอู่ตะเภา', 3289547: 'คลองแห'}
 
 def proj(lon, lat):
     kx = 111.320 * math.cos(math.radians(ORIGIN[1])) * UNITS_PER_KM
@@ -173,11 +179,6 @@ def chains(ways):
                     cur = cur + sg[1:]
         out.append([proj(*c) for _, c in cur])
     return out
-
-def rings(members):
-    """Closed outer rings of a multipolygon relation, as lists of OSM points."""
-    fake = [{'geometry': m['geometry']} for m in members if m.get('role', 'outer') == 'outer' and m.get('geometry')]
-    return chains(fake)
 
 def clip_poly(poly):
     """Sutherland-Hodgman clip of a polygon to the board."""
@@ -417,8 +418,8 @@ STARTS = [
 ]
 
 def main():
-    if sys.argv[1:] == ['--query']:
-        print(QUERY)
+    if sys.argv[1:] in (['--query'], ['--water-query']):
+        print(QUERY if sys.argv[1] == '--query' else WATER_QUERY)
         return
     src, dem_src, places_src, dst = sys.argv[1:5]
     els = json.load(open(src))['elements']
@@ -539,18 +540,17 @@ def main():
         t = e.get('tags', {})
         if not (t.get('natural') == 'water' or t.get('waterway') == 'riverbank' or t.get('landuse') == 'reservoir'):
             continue
-        if e['type'] == 'way' and e.get('geometry') and len(e['geometry']) > 3:
-            outer = [[proj(p['lon'], p['lat']) for p in e['geometry']]]
-        elif e['type'] == 'relation':
-            outer = rings(e.get('members', []))
-        else:
+        if e['type'] != 'way' or len(e.get('geometry', ())) < 4:
             continue
-        for ring in outer:
-            if len(ring) < 4 or math.hypot(ring[0][0] - ring[-1][0], ring[0][1] - ring[-1][1]) > 0.05:
-                continue
-            poly = clip_poly(tidy_ring(ring, 0.05))
-            if len(poly) >= 3 and area(poly) > 0.25:
-                polys.append({'name': t.get('name', ''), 'points': poly})
+        ring = [proj(p['lon'], p['lat']) for p in e['geometry']]
+        if math.hypot(ring[0][0] - ring[-1][0], ring[0][1] - ring[-1][1]) > 0.05:
+            continue
+        poly = clip_poly(tidy_ring(ring, 0.05))
+        if len(poly) >= 3 and area(poly) > 0.25:
+            polys.append({'name': POND_NAMES.get(t.get('name'), t.get('name', '')), 'points': poly})
+    # the river and the canals whose banks are mapped, with their islands
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'hatyai-water.json')) as f:
+        polys += water.mapped_banks(json.load(f)['elements'], ORIGIN, UNITS_PER_KM, BANK_NAMES, tidy_ring, clip_poly, area)
 
     # railway main lines (no service tracks)
     rw = [w for w in ways if w.get('tags', {}).get('railway') == 'rail' and not w['tags'].get('service')]
@@ -631,6 +631,8 @@ def main():
     }
     terrain['metres'], gone = level_town(terrain['metres'], dem['cols'], dem['rows'], TERRAIN_BASE)
     print(gone, 'points of false hills levelled')
+    # and no pond may lie on a slope
+    print(water.lay_low(terrain, polys, SIZE), 'lakes laid at the height of the town,', len(water.level_ponds(terrain, polys, SIZE)), 'ponds levelled on the hills')
     peaks = []
     for e in els:
         t = e.get('tags', {})
