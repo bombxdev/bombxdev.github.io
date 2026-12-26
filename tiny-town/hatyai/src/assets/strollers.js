@@ -47,6 +47,8 @@ function standAbout(free) {
     if (at.length === (two ? 2 : 1)) at.forEach(addStroll)
   }
   talkers = []
+  // and those who fill the tanks (stations.js)
+  for (const q of attendants) addStroll({ ...q, stands: true, y: floorAt(q.x, q.z) })
 }
 // its stretch of the pavement: as far as both its ways, up and down, go without a street in between
 const pavementOf = new Map()
@@ -68,9 +70,9 @@ function playStroll(s, q) {
     woman = dice(q.id, 3, 1) < 0.52,
     scarf = woman && dice(q.id, 3, 2) < 0.3,
     of = (list, i) => list[Math.floor(dice(q.id, 3, i) * list.length)]
-  u.paint.set(of(SHIRTS, 3))
+  u.paint.set(q.shirt ?? of(SHIRTS, 3))
   u.trim = of(scarf ? SCARVES : TROUSERS, 4)
-  u.wear = (scarf ? WEAR.scarf | WEAR.skirt : woman ? WEAR.hair | (dice(q.id, 3, 5) < 0.35 ? WEAR.skirt : 0) : dice(q.id, 3, 5) < 0.14 ? WEAR.cap : 0) | (dice(q.id, 3, 6) < 0.25 ? WEAR.bag : 0)
+  u.wear = q.shirt !== undefined ? (scarf ? WEAR.scarf : woman ? WEAR.hair : WEAR.cap) : (scarf ? WEAR.scarf | WEAR.skirt : woman ? WEAR.hair | (dice(q.id, 3, 5) < 0.35 ? WEAR.skirt : 0) : dice(q.id, 3, 5) < 0.14 ? WEAR.cap : 0) | (dice(q.id, 3, 6) < 0.25 ? WEAR.bag : 0)
   q.by = s
   Object.assign(s, { q, wait: 0, gone: dice(q.id, 3, 7), amp: 0, y: null, scared: 0, haste: 1 })
   if (!q.stands) {

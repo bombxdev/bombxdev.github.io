@@ -67,6 +67,7 @@ const BOARD_PAINT = {
   gold: [['#a81c17', '#ffd34d']],
   seven: [['#f7f7f3', '#0b6b43']],
   bank: [['#1d3f7a', '#ffffff']],
+  mini: [['#f7f7f3', '#0d8a86'], ['#f7f7f3', '#c22a22']],
   store: [['#c22a22', '#ffffff'], ['#1d56a5', '#ffffff'], ['#f7f7f3', '#1d56a5']],
   drug: [['#fbfaf5', '#14704a'], ['#14704a', '#ffffff']],
   clinic: [['#f4f2ea', '#1f3f8f'], ['#2f8fc0', '#ffffff']],
@@ -80,15 +81,21 @@ const BOARD_PAINT = {
 }
 const KNOWN_PAINT = [
   ['กรุงไทย', '#0f9fd8', '#ffffff'], ['กสิกร', '#0f8a43', '#ffffff'], ['ไทยพาณิชย์', '#4b2a7b', '#ffffff'], ['กรุงศรี', '#f6c81e', '#4a3a2c'],
-  ['ธนาคารกรุงเทพ', '#1b3f94', '#ffffff'], ['ทหารไทย', '#1a63b0', '#ffffff'], ['ธนชาต', '#ef7a1f', '#ffffff'], ['ออมสิน', '#e2207f', '#ffffff'],
+  ['ธนาคารกรุงเทพ', '#1b3f94', '#ffffff'], ['ทหารไทย', '#1a63b0', '#ffffff'],
+  ['ทีเอ็มบีธนชาต', '#1c3f94', '#ffffff'], ['เกียรตินาคินภัทร', '#5b4a9e', '#ffffff'], ['ทิสโก้', '#1f55a5', '#ffffff'], ['ธ.ก.ส.', '#0f6b3a', '#f6dc7a'],
+  ['อาคารสงเคราะห์', '#ec7a1c', '#ffffff'], ['ซีไอเอ็มบี', '#a31b27', '#ffffff'], ['ไอซีบีซี', '#c21f2b', '#ffffff'], ['ธนชาต', '#ef7a1f', '#ffffff'], ['ออมสิน', '#e2207f', '#ffffff'],
   ['อิสลาม', '#13693c', '#ffffff'], ['ยูโอบี', '#17366f', '#ffffff'], ['บิ๊กซี', '#f7f7f3', '#3f8f2f'], ['โลตัส', '#f7f7f3', '#0d8a86'],
   ['แม็คโคร', '#c22a22', '#ffffff'], ['ท็อปส์', '#f7f7f3', '#c8202a'], ['อเมซอน', '#25523f', '#ffffff'], ['สตาร์บัคส์', '#155c43', '#ffffff'],
   ['แมคโดนัลด์', '#bf2219', '#ffc72c'], ['เค เอฟ ซี', '#c1121f', '#ffffff'], ['วัตสัน', '#0f9ea0', '#ffffff'], ['Watsons', '#0f9ea0', '#ffffff'],
   ['โฮมโปร', '#1b3f94', '#ffffff'], ['Honda', '#c8202a', '#ffffff'], ['Suzuki', '#f7f7f3', '#1b3f94'], ['Yamaha', '#1b3f94', '#ffffff'],
+  ['อินทนิล', '#3b2a20', '#e9d9bd'], ['กาแฟพันธุ์ไทย', '#7a2e1d', '#fbe9c8'], ['เดลี คาเฟ่', '#c22a22', '#ffffff'], ['เบอร์เกอร์คิง', '#8c2a16', '#ffc845'],
+  ['เท็กซัส ชิคเก้น', '#e0641c', '#ffffff'], ['เชลล์ ซีเล็ค', '#f7f7f3', '#c8202a'], ['ฟิต ออโต้', '#1b4a98', '#ffffff'], ['เคแอนด์เค', '#c8202a', '#ffffff'],
   ['dtac', '#0f9fd8', '#ffffff'], ['3BB', '#ef7a1f', '#ffffff'], ['ไปรษณีย์', '#c22a22', '#ffffff'], ['MK', '#c22a22', '#ffffff'],
 ]
 // what one sees under the board
-const BOARD_FRONT = { gold: 'gold', seven: 'seven', bank: 'bank', cafe: 'cafe', food: 'food', store: 'goods', shop: 'goods', home: 'boxes', motor: 'boxes' }
+const BOARD_FRONT = { gold: 'gold', seven: 'seven', bank: 'bank', mini: 'mart', cafe: 'cafe', food: 'food', store: 'goods', shop: 'goods', home: 'boxes', motor: 'boxes' }
+// those that are two bays wide, and what is in the second; no awnings hang before them
+const BESIDE = { seven: 'seven', mini: 'mart', bank: 'glass', store: 'glass', hotel: null }
 
 dressing.push(() => {
   hung.start()
@@ -145,14 +152,17 @@ dressing.push(() => {
     tone = new T.Color()
 
   // ---- the shops whose names are known, on the fronts nearest to where the map has them
-  const byPlace = new Map()
+  const byPlace = new Map(),
+    byHouse = new Map((town.boards || []).map((q) => [q[4], []]))
   shopFronts.forEach((f, i) => {
     f.i = i
+    byHouse.get(f.id)?.push(f)
     const key = cellKey(Math.floor(f.x + f.ux * f.l * 0.5), Math.floor(f.z + f.uz * f.l * 0.5))
     if (!byPlace.has(key)) byPlace.set(key, [])
     byPlace.get(key).push(f)
   })
   const taken = new Set(), // bays that carry a real name
+    neat = new Set(),
     bayKey = (f, k) => f.i * 1024 + k
   // (y0 to y1: is there something of a name sign on the wall between these floors? out: or of a traffic sign, up to so far
   // before it)
@@ -176,40 +186,48 @@ dressing.push(() => {
     return b - a > 0.6 && !covered(f, a, b, 0.05, 1.25) ? [a, b] : null
   }
   let hangs = 0
-  for (const [name, kind, x, z] of town.boards || []) {
+  const lost = [] // those for which there is no front
+  for (const [name, kind, x, z, home] of town.boards || []) {
     let best = null
-    for (let i = Math.floor(x) - 1; i <= Math.floor(x) + 1; i++)
-      for (let j = Math.floor(z) - 1; j <= Math.floor(z) + 1; j++)
-        for (const f of byPlace.get(cellKey(i, j)) || []) {
-          const u = clamp((x - f.x) * f.ux + (z - f.z) * f.uz, 0, f.l),
-            d = hypot(x - f.x - f.ux * u, z - f.z - f.uz * u) + (f.kind === 1 ? 0.05 : 0)
-          if (d > 0.7 || (best && d > best.d + 0.1)) continue
-          const s = f.ua + ((f.ub - f.ua) * u) / f.l
-          for (const step of [0, 1, -1, 2, -2, 3, -3]) {
-            const k = Math.floor(s) + step,
-              cost = d + Math.abs(step) * 0.04
-            if ((best && cost >= best.cost) || taken.has(bayKey(f, k)) || !bayOf(f, k)) continue
-            best = { f, k, d, cost }
-          }
-        }
-    if (!best) continue
+    const weigh = (f, reach, steps) => {
+      const u = clamp((x - f.x) * f.ux + (z - f.z) * f.uz, 0, f.l),
+        d = hypot(x - f.x - f.ux * u, z - f.z - f.uz * u) + (f.kind === 1 ? 0.05 : 0)
+      if (d > reach || (best && d > best.d + 0.1)) return
+      const s = f.ua + ((f.ub - f.ua) * u) / f.l
+      for (let i = 0; i <= steps * 2; i++) {
+        const k = Math.floor(s) + (i % 2 ? (i + 1) / 2 : -i / 2),
+          cost = d + Math.ceil(i / 2) * 0.04
+        if ((best && cost >= best.cost) || taken.has(bayKey(f, k)) || !bayOf(f, k)) continue
+        best = { f, k, d, cost }
+      }
+    }
+    // (on its own house, however large that is; else on one close by)
+    if (home !== undefined) for (const f of byHouse.get(home)) weigh(f, 3, 10)
+    if (!best)
+      for (let i = Math.floor(x) - 1; i <= Math.floor(x) + 1; i++)
+        for (let j = Math.floor(z) - 1; j <= Math.floor(z) + 1; j++) for (const f of byPlace.get(cellKey(i, j)) || []) weigh(f, 0.7, 3)
+    if (!best) {
+      lost.push([name, kind, x, z])
+      continue
+    }
     const { f, k } = best
     let [a, b] = bayOf(f, k)
     taken.add(bayKey(f, k))
     const low = f.floors < 1.5,
-      foot = low ? 0.7 : 0.86,
-      layer = LAYER[BOARD_FRONT[kind] || 'glass']
-    // the shop itself, open for business (not on the glass lobby of a hotel)
-    if (f.kind < 2) {
-      const q = [[a, 0], [b, 0], [b, foot], [a, foot]].map(([s, y]) => corner(f, s, y, 0.0009, s - k, y, layer, WHITE))
-      hung.quad(...q)
+      foot = low ? 0.7 : 0.86
+    // the shop itself, open for business (a hotel and a big store have their own glass front)
+    const open = ([a, b], k, what) => {
+      if (what && (f.kind < 2 || (kind !== 'hotel' && kind !== 'store'))) hung.quad(...[[a, 0], [b, 0], [b, foot], [a, foot]].map(([s, y]) => corner(f, s, y, 0.0009, s - k, y, LAYER[what], WHITE)))
+      if (kind in BESIDE) neat.add(bayKey(f, k))
     }
+    open([a, b], k, BOARD_FRONT[kind] || 'glass')
     // a long name takes the bay next door as well
-    if (name.length > 15 || kind === 'hotel' || kind === 'bank' || kind === 'store')
+    if (name.length > 15 || kind in BESIDE)
       for (const q of [k + 1, k - 1]) {
         const next = bayOf(f, q)
         if (!next || taken.has(bayKey(f, q))) continue
         taken.add(bayKey(f, q))
+        open(next, q, BESIDE[kind])
         a = min(a, next[0])
         b = max(b, next[1])
         break
@@ -261,9 +279,9 @@ dressing.push(() => {
           lean = 0.005 + 0.006 * dice(k, own, 61)
         slab(f, a + 0.02, b - 0.02, foot, foot + 0.32, lean, LAYER.sign0 + Math.floor(q / 3), [a + 0.02 - k, b - 0.02 - k, ((q % 3) + 0.01) / 3, ((q % 3) + 0.99) / 3], WHITE)
       }
-      const ends = [!has(pair, k - 1), !has(pair, k + 1)]
+      const ends = [k - 1, k + 1].map((q) => !has(pair, q) || neat.has(bayKey(f, q)))
       // (no room for an awning where a traffic sign stands)
-      const barred = covered(f, max(pair * 2, lo), min(pair * 2 + 2, hi), foot - 0.2, foot, 0.036)
+      const barred = neat.has(bayKey(f, k)) || covered(f, max(pair * 2, lo), min(pair * 2 + 2, hi), foot - 0.2, foot, 0.036)
       if (!barred && dice(pair, own, SHOP.awning) < SHOP.awningShare[kind]) {
         const q = Math.floor(dice(pair, own, SHOP.cloth) * SHOP.awnings)
         awning(f, a, b, foot - 0.005, 0.1, 0.034, 0.06, LAYER.awning0 + Math.floor(q / 3), [a - k, b - k, ((q % 3) + 0.02) / 3, ((q % 3) + 0.98) / 3], WHITE, ends)
@@ -308,7 +326,7 @@ dressing.push(() => {
     }
     settle(f)
   }
-  if (window.tinyTownStats) window.tinyTownStats.boards = hangs
+  if (window.tinyTownStats) Object.assign(window.tinyTownStats, { boards: hangs, lost })
 })
 
 // ---- concrete poles: cross arms, insulators, a transformer now and then, and the wires from one to the next ----

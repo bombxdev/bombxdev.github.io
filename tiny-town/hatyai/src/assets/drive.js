@@ -4352,6 +4352,9 @@ scene.add(headLamp, headLamp.target)
         break
       }
       if (over && over.up > CLEAR) roof = min(roof, ((over.y - 0.045 - pivotY) / r) * dist)
+      // (and the roof of a petrol station)
+      const lid = foot || high ? null : lidOver(qx, qz)
+      if (lid && lid.y > pivotY + 0.02) roof = min(roof, ((lid.y - 0.014 - pivotY) / r) * dist)
       if (tread !== null) tread = treadAt(qx, qz)
       if ((b && !b.post && qy < b.top + 0.01) || (over && over.up > STEP_UP && over.up <= CLEAR && qy < over.y) || (tread !== null && solids.hides(qx, qy, qz))) {
         reach = max(foot ? 0.035 : 0.05, (dist * (k - 1)) / 10)

@@ -301,7 +301,7 @@ function packCity() {
           .replace('#include <common>', `#include <common>\nuniform float uDusk;\nuniform sampler2D uGrain;\nvarying vec3 vDtl;${SUNK}`)
           .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (vDtl.y < LEVEL_) normal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, sunk(vDtl.y)));'.replace('LEVEL_', LEVEL.toFixed(4)))
           .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, ${MURK}, sunk(vDtl.y));\nif (vColor.a > 0.994 && vColor.a < 0.998) ${foliage('diffuseColor.rgb', 'vDtl', 'normalize(cross(dFdx(vDtl), dFdy(vDtl)))')}`)
-          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uDusk * (1.0 - vColor.a) * vec3(1.0, 0.58, 0.16);')
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n// (a sign with a lamp in it shines in its own colours)\ntotalEmissiveRadiance += vColor.a > 0.002 && vColor.a < 0.006 ? diffuseColor.rgb * uDusk * 0.85 : uDusk * (1.0 - vColor.a) * vec3(1.0, 0.58, 0.16);')
       }
     }
     m.customProgramCacheKey = () => 'pack-' + key
@@ -547,7 +547,7 @@ function packCity() {
       r = root(c[i * 3] * tint.r),
       g = root(c[i * 3 + 1] * tint.g),
       b = root(c[i * 3 + 2] * tint.b),
-      e = glow.get(m.material) ?? (m.geometry.userData.leafy && c[i * 3 + 1] > c[i * 3] * 1.1 ? 254 : 255)
+      e = glow.get(m.material) ?? (m.geometry.userData.lit ? 1 : m.geometry.userData.leafy && c[i * 3 + 1] > c[i * 3] * 1.1 ? 254 : 255)
     for (let q = 0; q < n; q++) {
       const x = shape.v[q * 3],
         y = shape.v[q * 3 + 1],
