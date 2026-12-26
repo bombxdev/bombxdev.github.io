@@ -155,10 +155,22 @@ for (const [kind, texts] of Object.entries(WORDS)) {
   all[kind] = { tall, shapes, lines }
 }
 const credit = [...new Set(Object.keys(WORDS).map((k) => KINDS[k].join(' ')))].join(', ')
+// who made the fonts: their licence asks for these lines wherever the letters go
+const BY = {
+  sarabun: 'Copyright 2018 The Sarabun Project Authors (https://github.com/cadsondemak/Sarabun)',
+  trirong: 'Copyright (c) 2015, Cadson Demak (info@cadsondemak.com)',
+  chonburi: 'Copyright (c) 2015, Cadson Demak (info@cadsondemak.com)',
+  prompt: 'Copyright (c) 2015, Cadson Demak (info@cadsondemak.com)',
+  charm: 'Copyright 2018 The Charm Project Authors (https://github.com/cadsondemak/charm)',
+  kanit: 'Copyright 2020 The Kanit Project Authors (https://github.com/cadsondemak/kanit)',
+  'lxgw-wenkai-tc': 'Copyright 2024 The LXGW WenKai Project Authors (https://github.com/lxgw/LxgwWenkaiTC)',
+  'noto-serif-tc': 'Copyright 2012 Google Inc. All Rights Reserved.',
+}
 fs.writeFileSync(
   out,
   `// Made by src/scripts/letters.mjs, do not edit: the letters of the name signs as outlines, and how each wording is set.
-// Taken from the fonts ${credit}, all under the SIL Open Font License 1.1
+// Taken from the fonts ${credit}, all under the SIL Open Font License 1.1 (https://openfontlicense.org):
+${Object.entries(BY).map(([font, by]) => `// ${font}: ${by}`).join('\n')}
 const LETTERS = { unit: ${UNIT}, kinds: ${JSON.stringify(all)} }\n`,
 )
 console.log(out, (fs.statSync(out).size / 1024).toFixed(0) + ' KB', points, 'points;', Object.entries(all).map(([k, v]) => `${k} ${v.shapes.length} letters ${Object.keys(v.lines).length} lines`).join(', '))
