@@ -527,7 +527,8 @@ function driveLanes(time, dt) {
         c.offZ += dz * back
         p.x += dx * back
         p.z += dz * back
-        p.y += roadY(p.x, p.z) - y
+        if (isClose(c.car.o)) ground(c)
+        else p.y += roadY(p.x, p.z) - y
       }
       c.every = focus ? rhythm(c) : 1
     }
@@ -554,6 +555,21 @@ function spot(ln, d, s, close, out) {
   out[2] = atan2(AFT[1] - FORE[1], FORE[0] - AFT[0])
   return out
 }
+// a car near you stands on the ground under its own front and back wheels, wherever it is at the moment: on the outside
+// of a sharp bend the line of the lane jumps, the car does not. (On the crest of a hill its belly stays clear of the road)
+function ground({ ln: { dir, L, up }, car: { o, kind }, d }) {
+  const { x, z } = o.position,
+    m = dir > 0 ? d : L - d,
+    r = kind.axles / 2,
+    h = o.rotation.y,
+    u = cos(h) * r,
+    w = -sin(h) * r,
+    y1 = up(m + dir * r) + roadY(x + u, z + w),
+    y0 = up(m - dir * r) + roadY(x - u, z - w)
+  o.position.y = 0.151 * LV + max((y0 + y1) / 2, up(m) + roadY(x, z) - 0.7 * kind.roll)
+  o.rotation.x = tiltAt(x, z, h)[1]
+  o.rotation.z = atan2(y1 - y0, 2 * r)
+}
 const isClose = ({ position: p }) => !!focus && Math.abs(p.x - focus[0]) < 9 && Math.abs(p.z - focus[1]) < 9,
   HERE = [0, 0, 0]
 function placeCar(c) {
@@ -567,16 +583,13 @@ function placeCar(c) {
   if (isClose(o)) {
     // (a road goes on straight past its ends: that is where it turns into the next one)
     const [x, z, way] = spot(ln, d, c.s, true, HERE),
-      ex = c.offX || 0,
-      ez = c.offZ || 0,
-      y1 = up(m + dir * 0.05) + roadY(FORE[0] + ex, FORE[1] + ez),
-      y0 = up(m - dir * 0.05) + roadY(AFT[0] + ex, AFT[1] + ez)
+      h = way - c.turn
     c.way = way
-    o.position.set(x + ex, 0.151 * LV + (y0 + y1) / 2, z + ez)
-    o.rotation.set(tiltAt(x, z, way - c.turn)[1], way - c.turn, atan2(y1 - y0, 0.1))
+    o.position.set(x + (c.offX || 0), 0, z + (c.offZ || 0))
+    o.rotation.y = h
+    ground(c)
     // its wheels roll and steer, a motorcycle leans into the bend, a car rolls a little on its springs
-    const h = c.way - c.turn,
-      yaw = c.lastH === undefined || dtDrive <= 0 ? 0 : sin(h - c.lastH) / dtDrive,
+    const yaw = c.lastH === undefined || dtDrive <= 0 ? 0 : sin(h - c.lastH) / dtDrive,
       ease = min(1, dtDrive * 7),
       bike = car.kind.name === 'bike'
     c.lastH = h
@@ -912,18 +925,27 @@ for (const rail of S < 1 ? rails.filter((r) => r.length > 40).slice(0, 2) : rail
 // fountain jets: a tall one in the middle, a ring of six round it and twelve small ones in the lowest basin
 for (const l of town.landmarks)
   if (l.kind === 'fountain') {
-    const jets = [],
-      k = l._k || 1
+    const k = l._k || 1,
+      cone_ = cone.clone().translate(0, 0.5, 0),
+      jets = [],
+      all = new T.InstancedMesh(cone_, new T.MeshLambertMaterial({ color: 0xe4fbf8 }), 19),
+      m = new T.Matrix4()
+    cone_.userData = {}
     for (let i = 0; i < 19; i++) {
       const [r, w, y, h] = i > 6 ? [6.2, 0.35, 0.9, 1.7] : i ? [3.2, 0.45, 1.8, 2.8] : [0, 1.1, 3.8, 6],
         t = (i / (i > 6 ? 12 : 6)) * 2 * PI
-      jets.push([model([[0, 0.5, 0, w * k, 1, w * k, 0xe4fbf8, cone]]), l.at[0] + cos(t) * r * k, l.at[1] + sin(t) * r * k, y * k, h * k, i])
+      all.setMatrixAt(i, m.makeScale(w * k, h * k, w * k).setPosition(l.at[0] + cos(t) * r * k, y * k, l.at[1] + sin(t) * r * k))
+      jets.push(h * k)
     }
+    all.computeBoundingSphere()
+    all.castShadow = true
+    all.userData.moves = true
+    scene.add(all)
     movers.push((time) => {
-      for (const [m, x, z, y, h, i] of jets) {
-        m.position.set(x, y, z)
-        m.scale.set(1, h * (i > 6 ? 0.75 + 0.25 * sin(time * 2.6 + i * 1.05) : i ? 0.72 + 0.28 * Math.abs(sin(time * 1.6 + i)) : 0.88 + 0.12 * sin(time * 2.3)), 1)
-      }
+      all.visible = !focus || hypot(l.at[0] - focus[0], l.at[1] - focus[1]) < 16
+      if (!all.visible) return
+      jets.forEach((h, i) => (all.instanceMatrix.array[i * 16 + 5] = h * (i > 6 ? 0.75 + 0.25 * sin(time * 2.6 + i * 1.05) : i ? 0.72 + 0.28 * Math.abs(sin(time * 1.6 + i)) : 0.88 + 0.12 * sin(time * 2.3))))
+      all.instanceMatrix.needsUpdate = true
     })
   }
 // aircraft at the airport

@@ -312,7 +312,6 @@ const ascents = (() => {
     line()
     while (waiting.length && performance.now() - t0 < 60) search(waiting.shift())
     refill()
-    for (const m of meshes) m.visible = true
   }
   // the squares round you that nobody has searched yet
   function line() {
@@ -369,6 +368,7 @@ const ascents = (() => {
       }
     }
     for (const m of meshes) {
+      m.visible = m.count > 0
       upload(m.instanceMatrix, m.count * 16)
       upload(m.instanceColor, m.count * 3)
     }

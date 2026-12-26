@@ -1993,8 +1993,10 @@ scene.add(headLamp, headLamp.target)
         dz = p.z - b.z,
         u = dx * c - dz * s,
         w = dx * s + dz * c,
-        ou = b.long + FOOT - Math.abs(u),
-        ow = b.wide + FOOT - Math.abs(w)
+        // (to the door of a car you squeeze through between it and the one that has stopped beside it)
+        r = p.auto ? 0.004 : FOOT,
+        ou = b.long + r - Math.abs(u),
+        ow = b.wide + r - Math.abs(w)
       if (ou <= 0 || ow <= 0) return
       const above = feet - b.g
       if (p.air > 0 || above > 0.02) {
@@ -2003,7 +2005,7 @@ scene.add(headLamp, headLamp.target)
           top = topAt(k, clamp(u, -b.long + 0.001, b.long - 0.001), clamp(w, -b.wide + 0.001, b.wide - 0.001))
         if (k.thin ? above > (rider ? 0.06 : min(top, 0.034)) : top <= above + STEP_ON) return
       }
-      const bySide = ow < ou,
+      const bySide = ow < (p.auto ? max(ou, 0.009) : ou),
         nx = bySide ? s * Math.sign(w) : c * Math.sign(u),
         nz = bySide ? c * Math.sign(w) : -s * Math.sign(u),
         // (not in one leap when you come down beside it)
@@ -4042,6 +4044,7 @@ scene.add(headLamp, headLamp.target)
     park(frameDt)
     ascents.step(frameDt)
     roofs.step(frameDt)
+    solids.ahead(focus[0], focus[1], 0.3)
     stroll(frameDt)
     if (race) raceFrame(frameDt)
     brawl.hold()

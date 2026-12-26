@@ -305,6 +305,7 @@ const roofs = (() => {
       for (let i = 0; i < n; i++) p.who.push([fp, i]), fill(p, k, p.who.length - 1)
     }
     p.mesh.count = p.who.length * p.per
+    p.mesh.visible = p.mesh.count > 0
   }
   // which houses are near, the nearest first; those not worked out yet are, as long as there is time
   function look(ms) {
@@ -357,7 +358,6 @@ const roofs = (() => {
       last = [1e9, 1e9]
       since = 9
       look(40)
-      for (const p of pools) p.mesh.visible = true
     },
     step(dt) {
       since += dt

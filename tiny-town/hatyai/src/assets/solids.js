@@ -22,7 +22,69 @@ const solids = (() => {
       }
     return q
   }
-  const at = (x, z) => cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || NONE
+  // the carved places are many thousands of triangles: each is taken apart only when somebody comes near it. That is done
+  // bit by bit on the way there (`ahead`), and whatever is still left the moment something close to it is asked for
+  const WAIT = 1.5,
+    works = [],
+    due = new Map()
+  function later(a, { v, i }, holy) {
+    const w = { a, v, i, holy, t: 0, p: null, x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity }
+    for (let q = 0; q < v.length; q += 3) {
+      const x = a[0] * v[q] + a[4] * v[q + 1] + a[8] * v[q + 2] + a[12],
+        z = a[2] * v[q] + a[6] * v[q + 1] + a[10] * v[q + 2] + a[14]
+      if (x < w.x0) w.x0 = x
+      if (x > w.x1) w.x1 = x
+      if (z < w.z0) w.z0 = z
+      if (z > w.z1) w.z1 = z
+    }
+    works.push(w)
+    for (let i = Math.floor((w.x0 - RIM) / WAIT); i <= Math.floor((w.x1 + RIM) / WAIT); i++)
+      for (let j = Math.floor((w.z0 - RIM) / WAIT); j <= Math.floor((w.z1 + RIM) / WAIT); j++) {
+        const key = cellKey(i, j)
+        if (!due.has(key)) due.set(key, [])
+        due.get(key).push(w)
+      }
+  }
+  // until when: a moment of performance.now()
+  function carve(w, until) {
+    const { a, v, i, holy } = w
+    if (!w.p) {
+      w.p = new Float64Array(v.length)
+      for (let q = 0; q < v.length; q += 3) w.p.set(spot3(a, 0, v[q], v[q + 1], v[q + 2]), q)
+    }
+    const { p } = w
+    for (; w.t < i.length; w.t += 3) {
+      if (w.t % 96 === 0 && performance.now() > until) return
+      const [k, l, m] = [i[w.t] * 3, i[w.t + 1] * 3, i[w.t + 2] * 3]
+      // (eyebrows and the like)
+      if (max(Math.abs(p[k] - p[l]), Math.abs(p[k + 1] - p[l + 1]), Math.abs(p[k + 2] - p[l + 2]), Math.abs(p[k] - p[m]), Math.abs(p[k + 1] - p[m + 1]), Math.abs(p[k + 2] - p[m + 2])) < 0.003) continue
+      tri(!!holy && [k, l, m].every((q) => holy(v[q], v[q + 1], v[q + 2])), p[k], p[k + 1], p[k + 2], p[l], p[l + 1], p[l + 2], p[m], p[m + 1], p[m + 2])
+    }
+    works.splice(works.indexOf(w), 1)
+    w.done = true
+    w.p = w.v = w.i = null
+  }
+  function ahead(x, z, ms) {
+    const until = performance.now() + ms
+    let best = null,
+      near = 6
+    for (const w of works) {
+      const far = hypot(max(w.x0 - x, 0, x - w.x1), max(w.z0 - z, 0, z - w.z1))
+      if (far < near) (near = far), (best = w)
+    }
+    if (best) carve(best, until)
+  }
+  function at(x, z) {
+    if (works.length) {
+      const key = cellKey(Math.floor(x / WAIT), Math.floor(z / WAIT)),
+        l = due.get(key)
+      if (l) {
+        due.delete(key)
+        for (const w of l) if (!w.done) carve(w, Infinity)
+      }
+    }
+    return cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || NONE
+  }
   // an upright box: its middle, the way its length runs (as frame() has it), half its length and depth, from lo to hi.
   // fall: how much lower its top lies on the +w side (an awning). holy: nobody climbs onto it. rail: too thin to stand on
   function box(x, z, a, hu, hw, lo, hi, { fall = 0, holy = false, steel = false } = {}) {
@@ -61,17 +123,7 @@ const solids = (() => {
       // the carved places as they are; what is small and stands about by the hundred only as far as it is a pole.
       // (airy: letters, firm: small but in your way)
       if (geo.userData.airy || (shape.i.length < 3000 && !geo.userData.firm)) return
-      const { holy } = geo.userData,
-        n = shape.v.length / 3,
-        p = new Float64Array(n * 3)
-      for (let i = 0; i < n; i++) p.set(spot3(a, o, shape.v[i * 3], shape.v[i * 3 + 1], shape.v[i * 3 + 2]), i * 3)
-      for (let t = 0; t < shape.i.length; t += 3) {
-        const [i, j, k] = [shape.i[t] * 3, shape.i[t + 1] * 3, shape.i[t + 2] * 3]
-        // (eyebrows and the like)
-        if (max(Math.abs(p[i] - p[j]), Math.abs(p[i + 1] - p[j + 1]), Math.abs(p[i + 2] - p[j + 2]), Math.abs(p[i] - p[k]), Math.abs(p[i + 1] - p[k + 1]), Math.abs(p[i + 2] - p[k + 2])) < 0.003) continue
-        tri(!!holy && [i, j, k].every((q) => holy(shape.v[q], shape.v[q + 1], shape.v[q + 2])), p[i], p[i + 1], p[i + 2], p[j], p[j + 1], p[j + 2], p[k], p[k + 1], p[k + 2])
-      }
-      return
+      return void later(a.slice(o, o + 16), shape, geo.userData.holy)
     }
     const su = hypot(a[o], a[o + 1], a[o + 2]),
       sv = hypot(a[o + 4], a[o + 5], a[o + 6]),
@@ -401,8 +453,10 @@ const solids = (() => {
   return {
     clear() {
       cells.clear()
-      count = 0
+      due.clear()
+      works.length = count = 0
     },
+    ahead,
     box, round, thing, floor, ceiling, stuck, fit, hides, out, hit, at, insideOf, isHoly,
     get count() {
       return count
