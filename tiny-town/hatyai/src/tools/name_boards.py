@@ -1,13 +1,15 @@
 """The name signs of the places, and the buildings behind them.
 
-Takes a plan without `signs` (from osm_to_plan.py, or output/hatyai-plan-v14.json) and writes one with them:
+Takes a plan without `signs` (from osm_to_plan.py, or output/hatyai-plan-v14.json with its ground laid level round the ponds
+of the hills by water.py) and writes one with them:
   1. places whose sign or front is drawn after a photograph (src/assets/nameboards.js, `PLACES`): where it stands, the
      right height and outline of the building behind it, its yard or car park
   2. the right Thai names of the places, without doubles
   3. a plain board with the name for every other school, temple, office, hospital, market and mall: a wall beside the
      street before it, clear of streets, houses, water and rails, or a board on the front of its house
 
-    python3 name_boards.py ../../output/hatyai-plan-v14.json new-plan.json
+    python3 water.py ../../output/hatyai-plan-v14.json level.json
+    python3 name_boards.py level.json new-plan.json
     node ../scripts/letters.mjs FONTS ../assets/letters.js new-plan.json      (the letters that the boards need)
 
 The numbers of the buildings are those of the plan made from the OpenStreetMap download of 22 December 2026.

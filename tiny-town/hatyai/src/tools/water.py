@@ -220,3 +220,19 @@ def level_ponds(terrain, polys, size, steep=0.5, alike=3, cut=True, high=8):
                     more.append((c, d))
         edge = more
     return done
+
+if __name__ == '__main__':
+    # python3 water.py PLAN.json NEW.json: the terrain and the ponds of a plan that is there already, laid level once more
+    import json, sys
+    from pathlib import Path
+    import osm_to_plan as maker
+    plan = json.load(open(sys.argv[1]))
+    ground = dict(plan['terrain'])
+    ground['metres'] = [round(v) for row in json.load(open(Path(__file__).with_name('hatyai-dem.json')))['metres'] for v in row]
+    ground['metres'], _ = maker.level_town(ground['metres'], ground['cols'], ground['rows'], maker.TERRAIN_BASE)
+    lay_low(ground, plan['waterAreas'], maker.SIZE)
+    level_ponds(ground, plan['waterAreas'], maker.SIZE)
+    changed = sum(a != b for a, b in zip(plan['terrain']['metres'], ground['metres']))
+    plan['terrain'] = ground
+    json.dump(plan, open(sys.argv[2], 'w'), ensure_ascii=False, separators=(',', ':'))
+    print(f"{changed} of {len(ground['metres'])} heights changed")
