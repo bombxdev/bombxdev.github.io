@@ -152,6 +152,8 @@ const dressing = []
               if (time < u.swam || by) continue
               u.swam = 0
             }
+            // (somebody whose head is right where the camera is: it would show them from inside)
+            if (along < 0.0085 && hypot(dx, dz, p.y + 0.047 - e[13]) < 0.0085) continue
             if (u.knock && !brawl.fell(u)) knockPose(u)
             crowd.count++
             cast.show(u, hypot(dx, dz, p.y - e[13]))

@@ -312,19 +312,21 @@ const riders = (() => {
       return who
     }
     const helmet = (n) => (d(n) < 0.8 ? { on: worn('helmet'), accent: of(HELMETS, n + 1) } : {}),
+      // (another player, as they look: online.js)
+      pal = u.pal?.(),
       hat = (n) => (d(n) < 0.72 ? { on: worn('cone'), cone: true } : d(n) < 0.9 ? { on: worn('cap'), accent: of(HELMETS, n + 1) } : {})
     if (k.thin) {
       const at = [0, 0, k.name === 'saleng' ? SALENG_SIDE : 0]
-      all.push({ own: true, post: 'ride', at, turn: 0, who: one(10, d(1) < (at[2] ? 0.2 : 0.42), at[2] ? of(SHIRTS, 9) : u.trim, helmet(2)) })
+      all.push({ own: true, post: 'ride', at, turn: 0, who: pal || one(10, d(1) < (at[2] ? 0.2 : 0.42), at[2] ? of(SHIRTS, 9) : u.trim, helmet(2)) })
       if (!at[2] && !u.solo && d(4) < 0.3) {
         const woman = d(5) < 0.66, skirt = woman && d(6) < 0.45
         all.push({ post: skirt ? 'aside' : d(7) < 0.62 ? 'pillion' : 'pillion2', at, turn: 0, who: one(30, woman, of(SHIRTS, 8), { ...helmet(20), skirt }) })
       }
     } else if (k.paddle) {
-      all.push({ own: true, post: u.vendor ? 'bench2' : 'row', at: u.vendor ? [AFT[0], AFT[1] - 0.156, 0] : [0, 0, 0], turn: 0, who: one(10, d(1) < 0.62, of(SHIRTS, 9), hat(2)) })
+      all.push({ own: true, post: u.vendor ? 'bench2' : 'row', at: u.vendor ? [AFT[0], AFT[1] - 0.156, 0] : [0, 0, 0], turn: 0, who: pal || one(10, d(1) < 0.62, of(SHIRTS, 9), hat(2)) })
       if (u.wear & ABOARD.people) all.push({ post: 'bench', at: [1.4, 0.224, 0], turn: 1, who: one(30, d(5) < 0.55, of(SHIRTS, 8), hat(20)) })
     } else {
-      all.push({ own: true, post: 'tiller', at: [0, 0, 0], turn: 0, who: one(10, d(1) < 0.08, u.trim, hat(2)) })
+      all.push({ own: true, post: 'tiller', at: [0, 0, 0], turn: 0, who: pal || one(10, d(1) < 0.08, u.trim, hat(2)) })
       if (u.wear & ABOARD.people)
         for (const [i, p] of [[0.42, 0.299, -0.24], [0.42, 0.299, 0.24], [-0.48, 0.299, 0.02]].entries()) all.push({ post: d(60 + i) < 0.5 ? 'bench' : 'bench2', at: p, turn: 0, who: one(70 + i * 20, d(63 + i) < 0.55, of(SHIRTS, 66 + i), {}) })
     }

@@ -22,6 +22,8 @@ function yourself() {
   for (const f of strays) if (!f.sea && Math.abs(f.x - focus[0]) < REACH && Math.abs(f.z - focus[1]) < REACH) out.push({ x: f.x, z: f.z, y: f.g, vx: f.vx, vz: f.vz, h: f.h, long: f.long, wide: f.wide, car: true, id: f })
   // (and a parked one that was pushed into the road)
   for (const { hit, b } of parked) if (hit) out.push({ x: b.x, z: b.z, y: b.g, vx: b.vx, vz: b.vz, h: b.h, long: b.long, wide: b.wide, car: true, id: b })
+  // (and the other players: online.js)
+  if (party.room) party.seen(out)
   return out
 }
 // (set up in bodies.js: vehicles without a driver)
@@ -287,9 +289,10 @@ function think(c, cars, me, time, dt) {
     for (const k of all) {
       if ((k.side - c.s) * way <= 0 || Math.abs(k.side - c.s) - Math.abs(goal - c.s) > k.wide + HW - 0.004) continue
       const both = k.long + HL
-      // (what is in line with it, in front or behind, is not in the way)
-      if (Math.abs(k.ahead) > both && Math.abs(k.side - c.s) < 0.04) continue
-      if (k.ahead > both + 0.03 + max(0, c.v - k.v) * 0.4 || k.ahead < -(both + 0.05 + max(0, k.v - c.v) * 0.8) || k === passing || (urgent && k.me && Math.abs(k.ahead) > both)) continue
+      // (what is in line with it, in front or behind, is not in the way: it brakes for that. You on a motorcycle can stand
+      // just beside its line: no turning in right behind you, over your rear wheel)
+      if (Math.abs(k.ahead) > both && Math.abs(k.side - c.s) < (k.me ? min(0.04, k.wide + HW) : 0.04)) continue
+      if (k.ahead > both + 0.03 + max(0, c.v - k.v) * (k.me ? 0.75 : 0.4) || k.ahead < -(both + 0.05 + max(0, k.v - c.v) * 0.8) || k === passing || (urgent && k.me && Math.abs(k.ahead) > both)) continue
       goal = k.side - way * (k.wide + HW + 0.008)
       if ((goal - c.s) * way < 0) goal = c.s
       if (k.v > 0.02 && k.ahead > -0.06) pace = min(pace, max(0.05, k.v - 0.09))
@@ -302,7 +305,8 @@ function think(c, cars, me, time, dt) {
     if (k.ahead <= 0) continue
     const room = k.ahead - k.long - HL
     if (room > 2.5 || (k.me && room < -0.06)) continue
-    const clear = k.wide + HW - 0.003
+    // (never so close to you that it would touch)
+    const clear = k.wide + HW + (k.me ? 0.0015 : -0.003)
     // will I still be in line with it when I get there?
     if (room > 0 ? Math.abs(k.side - lineAt(goal, room)) > clear : Math.abs(k.side - c.s) > clear - 0.006) continue
     // behind what it is about to pass it stops where it can still turn out, not right at the bumper
@@ -380,6 +384,20 @@ function wayPast(c, k, seen, yours, lo, hi, red, oneWay) {
     if (w < cost) [best, cost] = [side, w]
   }
   return best
+}
+// you have just been put down in the street in front of them: whoever comes up behind has seen you for a while, and is
+// slow enough to stop
+function makeWay({ x, z, h }) {
+  for (const { cars } of lanes)
+    for (const c of cars) {
+      const p = c.car.o.position,
+        dx = p.x - x,
+        dz = p.z - z
+      if (Math.abs(dx) > 1.2 || Math.abs(dz) > 1.2) continue
+      const behind = dz * sin(h) - dx * cos(h),
+        aside = Math.abs(dx * sin(h) + dz * cos(h))
+      if (behind > 0 && behind < 1.2 && aside < 0.1) c.v = min(c.v, Math.sqrt(max(0, behind - c.long - 0.1) * 0.7))
+    }
 }
 // a short toot, not more than one every couple of seconds from all of them together
 function honk(c, time, every) {

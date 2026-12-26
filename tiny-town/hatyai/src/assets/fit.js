@@ -16,7 +16,7 @@
   document.documentElement.innerHTML = '<head><meta name="theme-color" content="#f1e4cb"><title></title></head><body></body>'
   document.body.style.cssText = 'margin:0;overflow:hidden;touch-action:none;overscroll-behavior:none;background:#f1e4cb'
   frame.style.cssText = 'position:fixed;left:0;top:0;border:0;transform-origin:0 0'
-  frame.allow = 'fullscreen; autoplay; clipboard-write'
+  frame.allow = 'fullscreen; autoplay; clipboard-write; web-share'
   frame.src = location.pathname + (location.search ? location.search + '&' : '?') + 'phone' + location.hash
   fit()
   document.body.append(frame)

@@ -172,7 +172,7 @@ function makeStartMap(el) {
     map.asked = true
     requestAnimationFrame(() => {
       map.asked = false
-      if (startSeat) map.draw()
+      if (startSeat || map.open) map.draw()
     })
   }
   const text = (s, x, y, size, ink, { weight = 700, halo = '#fffdf3', slant = '' } = {}) => {
@@ -368,6 +368,8 @@ function makeStartMap(el) {
       g.fill()
       g.restore()
     }
+    // (the game draws its circles over it: hunt.js)
+    if (map.after) map.after()
     if (map.going) map.want()
   }
   // ---- fingers and mouse: drag, pinch, wheel, tap ----
@@ -421,6 +423,7 @@ function makeStartMap(el) {
     down.delete(e.pointerId)
     gap = 0
     if (!p || e.type === 'pointercancel' || moved >= 7 || down.size) return
+    if (map.tap) return map.tap(map.x + (p[0] - map.w / 2) / map.k, map.z + (p[1] - map.h / 2) / map.k)
     const spot = map.spots.filter((s) => s.px).map((s) => [s, hypot(s.px[0] - p[0], s.px[1] - p[1])]).sort((a, b) => a[1] - b[1])[0]
     if (spot && spot[1] < 15) chooseSpot(spot[0], false)
     else pickStreet(map.x + (p[0] - map.w / 2) / map.k, map.z + (p[1] - map.h / 2) / map.k)
@@ -432,7 +435,8 @@ function makeStartMap(el) {
   return map
 }
 // ---- the panel ----
-const inStart = (q) => startEl.querySelector(q)
+const inStart = (q) => startEl.querySelector(q),
+  townMap = () => (startEl || makeStart(), startMap)
 function makeStart() {
   startEl = document.createElement('div')
   startEl.id = 'starts'

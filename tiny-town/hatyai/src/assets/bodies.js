@@ -132,7 +132,9 @@ function dent(b, px, pz, nx, nz, deep) {
   if (Math.abs(pu) > Math.abs(pw)) u = -Math.sign(pu) * b.long
   else w = -Math.sign(pw) * b.wide
   if (b.unit.kind.name === 'saleng' || !b.unit.kind.car) return
-  addDent(b.unit, u * k, 0.13 + Math.random() * 0.05, w * k, pu, 0.12, pw, 0.17 + deep * 1.5, deep)
+  // (a motorcycle is hardly wider than such a dent is deep: it is bent, and stays on its wheels)
+  const bent = b.unit.kind.thin ? deep * 0.28 : deep
+  addDent(b.unit, u * k, 0.13 + Math.random() * 0.05, w * k, pu, 0.12, pw, 0.17 + deep * 1.5, bent)
   b.unit.damage = (b.unit.damage || 0) + deep
 }
 // two vehicles that touch. Returns how hard
@@ -387,7 +389,7 @@ function drawLoose(dt, t = 1) {
 const thrownOff = []
 function thrown(b, hard) {
   const { unit } = b
-  if (b.down) return
+  if (b.down || b.pal) return // (another player's: their own page says what becomes of them)
   if (unit.kind.name === 'bike') {
     b.down = 1
     // over to the side it is pushed to
