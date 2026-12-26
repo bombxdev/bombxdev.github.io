@@ -477,7 +477,7 @@ function putUpSigns() {
     // may a post stand here, and is there room for its plates (from u0 to u1 beside it)? veil: how far before it there must
     // not be a lamp post either
     room = (x, z, h, u0, u1, wide, veil = 0) => {
-      if (tarEdge(x, z) < 0.0055 || buildingAt(x, z) || deckAt(x, z) || wet(x, z) || near(x, z, tracks, 0.03) || stakeNear(x, z, wide ? 0.008 : 0.014) || bySign(x, z, 0.012) || atPrices(x, z)) return false
+      if (tarEdge(x, z) < 0.0055 || buildingAt(x, z) || deckAt(x, z) || wet(x, z) || near(x, z, tracks, 0.03) || railwayAt(x, z, 0.02) || stakeNear(x, z, wide ? 0.008 : 0.014) || bySign(x, z, 0.012) || atPrices(x, z)) return false
       const [ex, ez] = [sin(h), cos(h)],
         half = (u1 - u0) / 2,
         n = wide ? 4 : 1

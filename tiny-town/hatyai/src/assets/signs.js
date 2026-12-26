@@ -398,7 +398,7 @@ dressing.push(() => {
       for (const more of [0, 0.022]) {
         const x = c.x + ca * (r + more),
           z = c.z + sa * (r + more)
-        if (r >= 1 || buildingAt(x, z) || wet(x, z) || near(x, z, tracks, 0.02) || signalPoles.some((q) => hypot(q.x - x, q.z - z) < 0.05)) continue
+        if (r >= 1 || buildingAt(x, z) || wet(x, z) || near(x, z, tracks, 0.02) || noGround(x, z) || signalPoles.some((q) => hypot(q.x - x, q.z - z) < 0.05)) continue
         if (more && tarEdge(x, z) < 0.01) continue
         // a corner lies at the edge of both streets
         let score = r + more * 2 + (byLamp(x, z) || stakeNear(x, z, 0.03) ? 0.25 : 0)

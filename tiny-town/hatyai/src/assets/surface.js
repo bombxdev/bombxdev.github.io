@@ -3,8 +3,8 @@
 // y how far along, z how far it is to the nearest crossing (negative inside one), w what it is (KIND) plus half the
 // width of the asphalt. Lines, zebra crossings, painted kerbs, tyre marks, patches and joints are worked out from that
 // on the graphics card: sharp from close up, and fading into the right grey far away. Nothing is drawn as a raised box.
-const KIND = { soi: 0, street: 1, oneway: 2, divided: 3, tar: 4, water: 5, pave: 6, gutter: 7, plain: 8, median: 9, court: 10, zebra: 16 }
-const TONE = { asphalt: 0x74767a, tar: 0x7d7d7d, concrete: 0xa7a39a, pave: 0xb3aca0, gutter: 0x9f988a, water: 0x3f7f78, shallow: 0x5b8f80, bank: 0xb39f7c, coping: 0xb5ac99 }
+const KIND = { soi: 0, street: 1, oneway: 2, divided: 3, tar: 4, water: 5, pave: 6, gutter: 7, plain: 8, median: 9, court: 10, track: 11, zebra: 16 }
+const TONE = { asphalt: 0x74767a, tar: 0x7d7d7d, concrete: 0xa7a39a, pave: 0xb3aca0, gutter: 0x9f988a, water: 0x3f7f78, shallow: 0x5b8f80, bank: 0xb39f7c, coping: 0xb5ac99, ballast: 0x857b6e }
 // how far the water of a canal lies below the street, where it is only painted (on the slopes)
 const DEEP = '0.028'
 // where it is really dug out (scene.js, water.js): the height of its surface and of its bottom, and what they see of a
@@ -16,7 +16,19 @@ const LEVEL = -0.06,
   murky = { value: 62 },
   SUNK = `
   uniform float uMurky;
-  float sunk(float y) { return 1.0 - exp(-uMurky * max(0.0, ${LEVEL.toFixed(4)} - y)); }`
+  float sunk(float y) { return 1.0 - exp(-uMurky * max(0.0, ${LEVEL.toFixed(4)} - y)); }`,
+  // the height of a place, as sunk() takes it: a street that goes down under the railway lies as low as a canal, and is dry
+  DRY = `
+  float dry(vec3 p) {${(town.underpasses || [])
+    .filter((u) => u.rows.some((r) => r[4] > 0.05))
+    .map(({ rows }) => {
+      const [x, z] = [0, 1].map((k) => rows.flatMap((r) => [r[k], r[k + 2]])),
+        n = (v) => v.toFixed(3)
+      return `\n    if (p.x > ${n(Math.min(...x) - 0.02)} && p.x < ${n(Math.max(...x) + 0.02)} && p.z > ${n(Math.min(...z) - 0.02)} && p.z < ${n(Math.max(...z) + 0.02)}) return max(p.y, 0.0);`
+    })
+    .join('')}
+    return p.y;
+  }`
 // how much of a dot of width w lies in what the pattern paints (so that thin lines fade instead of flickering)
 const COVER = `
   float band(float x, float a, float b, float w) { return clamp((min(x + w * 0.5, b) - max(x - w * 0.5, a)) / w, 0.0, 1.0); }
@@ -40,8 +52,9 @@ function surfaceMaterial(o = {}) {
           bool zebra = kind > 15.5;
           if (zebra) kind -= 16.0;
           // the pavement of a divided road: on the right it is only the kerb of the median
-          bool court = kind > 9.5, median = kind > 8.5 && !court && vRoad.x > 0.0;
+          bool track = kind > 10.5, court = kind > 9.5 && !track, median = kind > 8.5 && !court && !track && vRoad.x > 0.0;
           if (court) kind = 0.0;
+          else if (track) kind = 8.0;
           else if (kind > 8.5) kind = 6.0;
           vec2 P = vDtl.xz;
           float fw = fwidth(P.x) + fwidth(P.y), close = 1.0 - smoothstep(0.02, 0.07, fw), closer = 1.0 - smoothstep(0.004, 0.013, fw);
@@ -109,6 +122,15 @@ function surfaceMaterial(o = {}) {
             if (median) stone = mix(vec3(0.045), vec3(0.74, 0.73, 0.7), beat(n, 0.048, 0.024, wn));
             c = mix(c, stone * (0.86 + 0.28 * g2.g), band(out_, -0.02, median ? 0.0125 : 0.0062, wx));
             c *= 1.0 - 0.35 * band(out_, 0.0062, 0.0074, wx);
+          } else if (track) {
+            // the railway, for whoever is down there with it (the map has larger sleepers and rails of its own): broken
+            // stone, sleepers of concrete, and the foot and the polished head of the rails
+            if (!isOrthographic) {
+              c *= 1.0 + (texture2D(uGrain, P * 7.3).g - 0.5) * closer * 0.9;
+              c = mix(c, vec3(0.37, 0.355, 0.32) * (0.8 + 0.4 * g2.b), 0.85 * beat(n + 9.0, 0.0216, 0.0088, wn) * band(side, -1.0, 0.037, wx));
+              c = mix(c, vec3(0.15, 0.095, 0.065), 0.8 * band(side, 0.0146, 0.0224, wx));
+              c = mix(c, vec3(0.46, 0.46, 0.47), 0.8 * band(side, 0.0168, 0.0202, wx));
+            }
           } else if (kind > 4.5 && kind < 5.5) {
             mirror = 1.0;
             if (isOrthographic) c *= vec3(0.4, 1.4, 1.5);

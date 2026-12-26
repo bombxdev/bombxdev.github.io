@@ -466,7 +466,7 @@ function digOut() {
     const half = roadW(ri)[0] / 2
     if (!deckOf.has(ri)) slab(road, half, between[ri] && ((n) => (between[ri](n) < 0.9 ? max(half, between[ri](n) / 2 + 0.002) : half)))
   })
-  rails.forEach((rail) => slab(rail, 1.05 * RS))
+  rails.forEach((rail, i) => levelOf(i).forEach(([a, b]) => slab(stretchOf(rail, a, b), 1.05 * RS)))
   dug.crossings = crossings
   // the squares (of the size the town is packed in) that hold water
   const sheets = new Set()
@@ -474,8 +474,16 @@ function digOut() {
     const v = hole.tris[i] * 2
     sheets.add(clamp(Math.floor((hole.at[v + 1] + D / 2) / PACK), 0, Math.ceil(D / PACK) - 1) * Math.ceil(W / PACK) + clamp(Math.floor((hole.at[v] + W / 2) / PACK), 0, Math.ceil(W / PACK) - 1))
   }
+  // (the ground is open over the streets that go down under the railway as well)
+  const dry = hole.at.length / 2
+  for (const [a, b, c, d] of dips.flatMap((dip) => dip.quads)) {
+    const v = hole.at.length / 2
+    hole.at.push(...a, ...b, ...c, ...d)
+    hole.tris.push(v, v + 1, v + 2, v, v + 2, v + 3)
+  }
   const holePos = new Float32Array((hole.at.length / 2) * 3)
-  for (let i = 0; i < hole.at.length / 2; i++) holePos.set([hole.at[i * 2], 0, hole.at[i * 2 + 1]], i * 3)
+  // (over the dips a little higher than the ground: from above it has to cover it up to the very face of the walls)
+  for (let i = 0; i < hole.at.length / 2; i++) holePos.set([hole.at[i * 2], i < dry ? 0 : 0.0009, hole.at[i * 2 + 1]], i * 3)
   return {
     pos: Float32Array.from(pos),
     col: Uint8Array.from(col),
@@ -747,7 +755,7 @@ function breakFence(f, vx, vz) {
 // y: the height of whoever asks; from down there a bridge is overhead
 function openWater(x, z, y = 0) {
   const d = shoreAt(x, z)
-  return d < 0 && (y < -0.02 || (!onRoad(x, z) && !near(x, z, tracks, 0))) ? -d : 0
+  return d < 0 && (y < -0.02 || (!onRoad(x, z) && !railOver(x, z))) ? -d : 0
 }
 // away from the water, across its shore (for whoever has to stay in it, or gets out of it)
 function ashoreFrom(x, z) {

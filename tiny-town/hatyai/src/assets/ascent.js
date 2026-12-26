@@ -48,7 +48,7 @@ const ascents = (() => {
   }
   // open ground, level with the rest, with only sky over it
   function clearAt(x, z, g) {
-    return !outside(x, z) && !onRoad(x, z) && !buildingAt(x, z) && !near(x, z, tracks, 0.03) && shoreAt(x, z) > 0.012 && !inPool(x, z, 0.01) && Math.abs(max(0, meshAt(x, z)) - g) < 0.012 &&
+    return !outside(x, z) && !onRoad(x, z) && !buildingAt(x, z) && !near(x, z, tracks, 0.03) && !noGround(x, z) && shoreAt(x, z) > 0.012 && !inPool(x, z, 0.01) && Math.abs(max(0, meshAt(x, z)) - g) < 0.012 &&
       !stakeNear(x, z, 0.008) && !bySign(x, z, 0.006) && !solids.stuck(x, z, g + 0.006, g + 9, 0.004) && solids.ceiling(x, z, g + 0.006) === Infinity
   }
   // how far it is to the nearest street, roughly; and whether the wall itself looks out on one

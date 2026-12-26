@@ -24,6 +24,8 @@ function clash(a, b) {
     nz = 0
   // along the length and the width of each: is there a gap?
   for (let k = 0; k < 4; k++) {
+    // (the coaches of a train: only their sides)
+    if ((k === 0 && a.flank) || (k === 2 && b.flank)) continue
     const ux = k === 0 ? ac : k === 1 ? as : k === 2 ? bc : bs,
       uz = k === 0 ? -as : k === 1 ? ac : k === 2 ? -bs : bc,
       d = dx * ux + dz * uz,
@@ -35,6 +37,18 @@ function clash(a, b) {
       depth = over
       nx = d < 0 ? -ux : ux
       nz = d < 0 ? -uz : uz
+    }
+  }
+  // (and its engine ploughs whatever stands on the track off to the side that it is more on)
+  const nose = a.rails ? a : b.rails ? b : null
+  if (nose) {
+    const c = cos(nose.h),
+      s = sin(nose.h)
+    if (Math.abs(nx * c - nz * s) > 0.7) {
+      const side = dx * s + dz * c < 0 ? -0.5 : 0.5,
+        l = hypot(nx + s * side, nz + c * side)
+      nx = (nx + s * side) / l
+      nz = (nz + c * side) / l
     }
   }
   // the corners of one that are inside the other
@@ -550,7 +564,7 @@ function shatter(x, y, z, hard, ...units) {
 // smoke out of a broken engine, blacker and thicker the worse it is
 function smoulder(u, dt) {
   const { damage, o, kind: k } = u
-  if (!(damage > 0.2) || !u.visible || o.position.y < LEVEL - 0.02 || Math.random() > dt * (damage > 0.42 ? 22 : 9)) return
+  if (!(damage > 0.2) || !u.visible || (o.position.y < LEVEL - 0.02 && !dipAt(o.position.x, o.position.z)) || Math.random() > dt * (damage > 0.42 ? 22 : 9)) return
   const x = k.long * 0.72,
     a = o.rotation.y
   mote(o.position.x + cos(a) * x + either(0.008), o.position.y + 0.036, o.position.z - sin(a) * x + either(0.008), either(0.006) + 0.008, 0.03 + Math.random() * 0.014, either(0.006), 0.018 + Math.random() * 0.012, damage > 0.42 ? 0x2a2826 : 0xb9b7b2, 1.5 + Math.random(), 0, damage > 0.42 ? 0.42 : 0.24)

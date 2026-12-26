@@ -1082,7 +1082,7 @@ function cruise(c, i, time) {
   }
   let acc = follow(v, pace)
   if (lead) acc = min(acc, follow(v, pace, max(gap, 0.002), lead.v * max(0, cos(lead.turn))))
-  const red = redAhead(c, time)
+  const red = redAhead(c, time, lead && lead.v < 0.1 ? gap : Infinity)
   if (red < 2) acc = min(acc, follow(v, pace, red + 0.045))
   c.goal = goal
   c.swerve = c.reverse = c.twist = false

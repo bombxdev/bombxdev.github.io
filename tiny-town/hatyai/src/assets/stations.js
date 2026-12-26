@@ -4,7 +4,7 @@
 // in. The look follows the colours everybody knows them by, much simplified: no emblem was copied. All in metres, like
 // nameboards.js, whose list of places the models join.
 const stations = town.stations || [],
-  goneHouses = new Set(stations.flatMap((s) => s.gone || [])), // outlines on the map that are really these roofs
+  goneHouses = new Set([...stations.flatMap((s) => s.gone || []), ...(town.gone || [])]), // outlines on the map that are really these roofs
   yardCells = new Map(), // square of the board -> the forecourts in it
   yardKey = (x, z) => Math.floor(x) * 4096 + Math.floor(z),
   lids = [], // the roofs from below, for the camera behind a car: { x, z, c, s, hu, hw, y }

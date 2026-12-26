@@ -70,7 +70,7 @@ dressing.push(() => {
       const mid = apart(n) / 2,
         [x, z, a] = road.at(n, mid)
       // (one of the two carriageways plants what lies between them)
-      if (mid > 0.8 || mid - half < 0.022 || cos(a - 0.3) < 0 || gapAt(ri, n) < 0.14 || (deck && deck.up(n) > 0.003)) {
+      if (mid > 0.8 || mid - half < 0.022 || cos(a - 0.3) < 0 || gapAt(ri, n) < 0.14 || (deck && deck.up(n) > 0.003) || noGround(x, z, 0.1)) {
         since = 0.25
         continue
       }

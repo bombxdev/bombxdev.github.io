@@ -82,7 +82,7 @@ function findParking() {
           t = slant + (dice(k * 8 + i, f.own, 87) - 0.5) * 0.16,
           out = cos(t) * side * nose,
           on = sin(t) * way
-        if (v < 0.02 || v > p.l - 0.02 || gapAt(p.ri, p.start + v) < 0.24 || lift[p.ri](p.start + v) > 0.003 || stakeNear(x, z, 0.022) || bySign(x, z, 0.02, { before: true }) || !free(x, z) || solid(x, z) || solid(x + p.s * side * 0.03, z + p.c * side * 0.03)) continue
+        if (v < 0.02 || v > p.l - 0.02 || gapAt(p.ri, p.start + v) < 0.24 || lift[p.ri](p.start + v) > 0.003 || noGround(x, z, 0.03) || stakeNear(x, z, 0.022) || bySign(x, z, 0.02, { before: true }) || !free(x, z) || solid(x, z) || solid(x + p.s * side * 0.03, z + p.c * side * 0.03)) continue
         used.add(spotKey(x, z))
         rows.set(p.ri * 2 + (side > 0 ? 1 : 0), (rows.get(p.ri * 2 + (side > 0 ? 1 : 0)) || 0) + 1)
         add(x, z, atan2(p.s * on - p.c * out, p.c * on + p.s * out), false, dice(k * 8 + i, f.own, 88))
