@@ -2575,7 +2575,7 @@ main {
   border-color: #14685f;
   background: #e4f1ea;
 }
-#club.due .home .say {
+#club.due .home .tell {
   order: -1;
 }
 #club.due .come button {
@@ -2764,19 +2764,40 @@ main {
   color: inherit;
   font-size: 14px;
 }
-#club .say {
+#club .tell {
   flex: none;
-  min-height: 21px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
   margin: 10px 0 0;
-  color: #14685f;
-  font: 700 14.5px/1.45 var(--thai);
 }
-#club .home .say {
+#club .home .tell {
   grid-column: 1 / -1;
   margin: 0;
 }
-#club .say:empty {
+#club .say {
+  flex: 1;
+  min-height: 21px;
+  margin: 0;
+  color: #14685f;
+  font: 700 14.5px/1.45 var(--thai);
+}
+#club .tell:has(.say:empty) {
   display: none;
+}
+#club .quit {
+  display: none;
+  flex: none;
+  padding: 10px 18px;
+  border-radius: 13px;
+  background: #f3e9d3;
+  font: 800 14.5px/1.2 var(--thai);
+}
+#club .joins .quit {
+  display: block;
+}
+#club .quit:hover {
+  background: #eadfc4;
 }
 #club .say.bad {
   color: #b02a14;
@@ -2811,7 +2832,7 @@ main {
   box-shadow: 0 5px 16px #c0341d55;
 }
 #club .busy .you,
-#club .busy .home > :not(.say),
+#club .busy .home > :not(.tell),
 #club .busy .new,
 #club .busy .end .start {
   opacity: 0.45;
@@ -2867,6 +2888,32 @@ main {
   #club .end button {
     flex: 1;
   }
+}
+/* ---- nothing to be seen any more: the phone has kept the graphics memory ---- */
+#blank {
+  position: fixed;
+  z-index: 60;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  width: min(330px, calc(100vw - 40px));
+  padding: 20px 22px 22px;
+  border-radius: 20px;
+  background: #fffdf3;
+  color: #193c39;
+  text-align: center;
+  font: 700 16px/1.5 "Sarabun", "Leelawadee UI", "Thonburi", system-ui, sans-serif;
+  box-shadow: 0 12px 40px #0004;
+}
+#blank p {
+  margin: 0 0 14px;
+}
+#blank button {
+  padding: 13px 26px;
+  border-radius: 14px;
+  background: #c0341d;
+  color: #fff;
+  font: 800 16px/1.2 "Sarabun", "Leelawadee UI", "Thonburi", system-ui, sans-serif;
 }
 /* ---- who is in the room: Tab, or the button on the rim of the radar ---- */
 #driveclub {

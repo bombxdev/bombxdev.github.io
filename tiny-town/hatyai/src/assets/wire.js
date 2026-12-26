@@ -90,6 +90,7 @@ const courier = (() => {
     near = false, // and whether that was too far once)
     dated = new Map(), // message -> the skew it was dated with
     turn = 0,
+    opened = 0, // how often one of the lines has come up
     waiting = []
   const clock = () => Math.floor((Date.now() + skew) / 1000)
   // Our own page comes with the time of day. Out of a cache it has an age as well: some caches leave the time as it was
@@ -117,26 +118,33 @@ const courier = (() => {
     const ws = (l.ws = new WebSocket(l.url)),
       late = setTimeout(() => ws.readyState === 0 && ws.close(), 9000)
     ws.onopen = () => {
+      if (l.ws !== ws) return ws.close()
       l.open = true
       l.heard = performance.now()
-      if (topics.size) ask(l)
+      l.due = 0
+      opened++
+      check(l, 6000)
       for (const f of waiting.splice(0)) f()
     }
-    ws.onmessage = (e) => hear(l, e.data)
+    ws.onmessage = (e) => l.ws === ws && hear(l, e.data)
     ws.onerror = () => {}
     ws.onclose = () => {
       clearTimeout(late)
       if (l.ws !== ws) return
-      // (one that held for a while is asked again at once, one that does not answer less and less often)
+      // (one that held for a while is asked again at once)
       if (l.open && performance.now() - l.since > 20000) l.tries = 0
       l.ws = null
       l.open = false
-      if (on) setTimeout(() => dial(l), min(45000, 700 * 2 ** l.tries++) * (0.7 + 0.6 * Math.random()))
+      later(l)
     }
     l.since = performance.now()
   }
+  // one that does not answer is asked less and less often. None of them does: then it is our network that is gone, and may
+  // be back at any moment
+  const later = (l) => on && setTimeout(() => dial(l), min(courier.up() ? 45000 : 8000, 700 * 2 ** l.tries++) * (0.7 + 0.6 * Math.random()))
   function hear(l, data) {
     l.heard = performance.now()
+    l.due = 0
     let d
     try {
       d = JSON.parse(data)
@@ -161,27 +169,62 @@ const courier = (() => {
       l.ws.close()
     }
   }
-  // some of them hang up when nothing was said for a minute
-  setInterval(() => {
+  // A line can be dead without anybody having told us: a phone that was in a pocket, another network. Where nothing was
+  // said for a while a question is asked that every relay answers at once, and without an answer the line is dialled anew
+  function check(l, wait) {
+    if (l.due || !topics.size) return
+    l.due = performance.now() + wait
+    ask(l)
+  }
+  function giveUp(l) {
+    const { ws } = l,
+      held = performance.now() - l.since > 20000
+    l.ws = null
+    l.open = false
+    ws.close()
+    if (held) (l.tries = 0), dial(l)
+    else later(l)
+  }
+  function wake() {
     if (!on) return
     for (const l of lines) {
-      if (l.open && performance.now() - l.heard > 45000) ask(l), (l.heard = performance.now())
-      // (one that has refused something gets another chance)
-      l.bad = min(l.bad, 2)
+      l.tries = 0
+      l.since = -9e9
+      if (l.open) (l.due = 0), check(l, 1800)
+      else dial(l)
     }
-  }, 10000)
+  }
+  let day = Date.now(),
+    beats = 0
+  setInterval(() => {
+    const slept = Date.now() - day > 5000
+    day = Date.now()
+    if (!on) return
+    if (slept) return wake()
+    for (const l of lines) {
+      if (l.open && l.due && performance.now() > l.due) giveUp(l)
+      else if (l.open && performance.now() - l.heard > 25000) check(l, 5000)
+      // (one that has refused something gets another chance)
+      if (beats % 20 === 0) l.bad = min(l.bad, 2)
+    }
+    beats++
+  }, 500)
+  addEventListener('online', wake)
+  document.addEventListener('visibilitychange', () => document.hidden || wake())
   return {
     up: () => lines.filter((l) => l.open).length,
+    opened: () => opened,
     lines: () => lines,
     // resolved once the first of them answers: true, or false if none does
     open(urls = window.tinyTown?.relays || RELAYS) {
       if (!on) {
         on = true
-        lines = urls.map((url) => ({ url, ws: null, open: false, tries: 0, bad: 0, since: 0, heard: 0 }))
+        lines = urls.map((url) => ({ url, ws: null, open: false, tries: 0, bad: 0, since: 0, heard: 0, due: 0 }))
         setClock()
         lines.forEach(dial)
       }
       if (courier.up()) return Promise.resolve(true)
+      for (const l of lines) (l.tries = 0), dial(l)
       return new Promise((ok) => {
         waiting.push(() => ok(true))
         setTimeout(() => ok(courier.up() > 0), 12000)
@@ -270,7 +313,7 @@ const lounge = (() => {
   // (however many ask at once, one answer does for all of them)
   function tell() {
     const about = mine?.()
-    if (!about || performance.now() - said < 1500) return
+    if (!about || !secret || performance.now() - said < 1500) return
     said = performance.now()
     say({ t: 'room', ...about })
   }
@@ -298,19 +341,23 @@ const lounge = (() => {
     async drop(code) {
       if (!mine) return
       mine = null
-      await say({ t: 'room', code, gone: true })
+      if (secret) await say({ t: 'room', code, gone: true })
       shut()
     },
   }
 })()
 // ---- a room: who is in it, and a line to each of them ----
 // One of the players keeps it, the chief: lets people in, and decides everything in a game. When the chief goes, the next
-// one takes over. card: what the others see of you. ear: who is told what happens: inside(), list(), link(q), left(q),
-// message(from, m), cast(from, [d]), chief(), out(why); admit(card) says why somebody may not come in, heirs() who follows
-function openRoom({ code, secret, id, card, founder = false, ear }) {
+// one takes over. card: what the others see of you. ear: who is told what happens: inside(), list(), link(q) (a new line
+// to somebody: what was said before may not have got there), left(q), message(from, m), cast(from, [d]), chief(), out(why),
+// waiting() (nobody has answered yet), moved() (you give up your half of a room that had come apart); admit(card) says why
+// somebody may not come in, heirs() who follows. founder: how often the room has been founded (0: you want to get into it);
+// patience: how many knocks are enough
+function openRoom({ code, secret, id, card, founder = 0, patience = 80, ear }) {
   const mates = new Map(),
-    room = { code, id, card, n: founder ? 1 : 0, term: founder ? 1 : 0, rev: 0, chief: founder ? id : null, mates, inside: founder, heirs: [] },
+    room = { code, id, card, n: founder ? 1 : 0, term: +founder, rev: 0, chief: founder ? id : null, mates, inside: !!founder, heirs: [] },
     barred = new Set(),
+    told = new Map(), // who was told that they are not in the room any more, and when
     entry = Math.random().toString(36).slice(2),
     pile = new Map(), // casts that go over the relays: id -> [d]
     now = () => performance.now()
@@ -320,9 +367,17 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
     samples = [],
     knocks = 0,
     knocked = -9e9,
-    echoed = -9e9,
+    echoed = 0,
     calling = -9e9,
     alone = 0,
+    slept = false,
+    fog = 0, // until when what you hear may be from before you fell asleep
+    doubt = 0, // until when you ask whether they still count on you
+    seek = founder > 1 ? now() + 60000 : 0, // you keep the room: until when you look for others who may have gone on without you
+    missed = founder > 1, // (somebody has fallen silent without a goodbye)
+    ruled = 0, // you have given up your half for theirs: how often yours had been founded
+    linked = true, // there is a line to a relay at least
+    opened = 0,
     shut = false
   const topic = secret.topic
 
@@ -340,7 +395,7 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
   async function fromBus(text) {
     const e = await unseal(secret.key, text)
     if (!e || shut) return
-    if (e.f === id) return void (e.m?.t === 'echo' && (echoed = now()))
+    if (e.f === id) return void (e.m?.t === 'echo' && (echoed ||= now()))
     if (typeof e.f !== 'string' || e.f.length > 24 || (e.to && e.to !== id)) return
     let { m } = e
     if (e.x) {
@@ -393,13 +448,18 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
 
   // ---- what comes in
   const okId = (x) => typeof x === 'string' && x.length > 0 && x.length <= 24,
-    ANYONE = new Set(['knock', 'welcome', 'no', 'list', 'casts', 'echo']) // what somebody may say who is not in the room (yet)
+    ANYONE = new Set(['knock', 'welcome', 'no', 'list', 'casts', 'echo', 'chief']) // what somebody may say who is not in the room (yet)
   let early = []
   function take(from, m, way, p) {
     const q = mates.get(from),
       t = now()
     // (from somebody you have not been told of: that news is still on its way)
     if (!q && m.s === undefined && !ANYONE.has(m.t)) {
+      // (or they were given up while their page slept, and do not know it: they are told, and knock again)
+      if (room.chief === id && p && t - (told.get(from) ?? -9e9) > 2500) {
+        told.set(from, t)
+        post({ id: from, p }, roll())
+      }
       early.push([t, from, m, way, p])
       return void (early.length > 60 && early.shift())
     }
@@ -407,6 +467,10 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
       q.heard = t
       if (way === 'link' && q.link) q.link.heard = t
       if (q.busy && t - q.busy.at > 1500) q.busy = null
+      if (t > fog) {
+        q.last = t
+        if (from === room.chief) doubt = 0
+      }
     }
     // (passed on by the chief, or to be passed on)
     if (m.to !== undefined) {
@@ -450,11 +514,12 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
       case 'welcome':
         if (!Array.isArray(m.list) || (room.inside && m.term < room.term) || m.i !== entry) return
         if (!room.inside) {
-          room.n = m.n
           offset = m.now - t
           samples = []
         }
+        room.n = m.n
         room.inside = true
+        ruled = 0
         adopt(m, from)
         return ear.inside()
       case 'no':
@@ -462,6 +527,19 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
       // (the chief's page goes out of sight: from now on you decide)
       case 'lead':
         return from === room.chief && m.term === room.term ? lead(m.g) : undefined
+      // Somebody else keeps a room with the same number: ours has come apart (one of them had no line for a while). The
+      // bigger half goes on, the others knock there
+      case 'chief': {
+        // (and whoever is waiting outside hears that there is somebody now)
+        if (!room.inside) return void (t - knocked > 600 && knock())
+        if (room.chief !== id || !(m.many > 0) || !Number.isFinite(m.term)) return
+        const more = present() - m.many || room.term - m.term || (id > from ? 1 : -1)
+        if (more > 0) return void (t - calling > 1500 && here())
+        tellAll({ t: 'moved' })
+        return moved()
+      }
+      case 'moved':
+        return from === room.chief ? moved() : undefined
       case 'card':
         return m.card && typeof m.card === 'object' ? setCard(from, m.card) : undefined
       case 'list':
@@ -515,6 +593,23 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
   room.now = () => now() + offset
 
   // ---- coming in
+  const knock = () => ((knocked = now()), shout({ t: 'knock', v: PROTO, i: entry, card: room.card, p: pub })),
+    // (how many are really there, you among them)
+    present = () => 1 + [...mates.values()].filter((q) => now() - q.last < 8000).length,
+    here = () => ((calling = now()), shout({ t: 'chief', term: room.term, many: present() }))
+  // out in front of the door again
+  function outside() {
+    room.inside = false
+    knocks = doubt = alone = 0
+    knocked = -9e9
+  }
+  function moved() {
+    outside()
+    ruled = room.chief === id ? room.term : 0
+    room.chief = null
+    room.term = room.rev = seek = 0
+    ear.moved?.()
+  }
   const by = (a, b) => a.n - b.n,
     everybody = () => [{ id, n: room.n, card: room.card, p: pub }, ...[...mates.values()].map(({ id, n, card, p }) => ({ id, n, card, p }))].sort(by)
   const roll = () => ({ t: 'list', term: room.term, rev: ++room.rev, heirs: (room.heirs = ear.heirs?.() || everybody().map((o) => o.id)), list: everybody() })
@@ -533,18 +628,20 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
     q.i = m.i
     q.heard = now()
     if (now() - (q.greeted ?? -9e9) < 1200) return
+    const known = q.greeted
     q.greeted = now()
     post(q, { ...roll(), t: 'welcome', i: m.i, n: q.n, now: room.now() })
     spread(q)
     meet()
     ear.list()
+    if (known) ear.link?.(q)
   }
   const spread = (but) => {
     const m = roll()
     for (const q of [...mates.values()]) if (q !== but) send(q.id, m)
   }
   function enlist({ id, n, card, p }) {
-    const q = { id, n, card, p, box: null, link: null, a: 0, k: 0, out: [], had: new Set(), miss: new Set(), heard: now(), seen: -9e9, pinged: -9e9, retry: 0, step: 0, rtt: 0, rtts: [], gone: false }
+    const q = { id, n, card, p, box: null, link: null, a: Math.floor(Math.random() * 1e6), k: Math.floor(Math.random() * 1e9), out: [], had: new Set(), miss: new Set(), heard: now(), last: now(), seen: -9e9, pinged: -9e9, retry: 0, step: 0, rtt: 0, rtts: [], gone: false }
     mates.set(id, q)
     return q
   }
@@ -568,11 +665,7 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
     }
     if (!m.list.some((o) => o.id === id)) {
       // they have given you up: knock once more
-      if (room.inside) {
-        room.inside = false
-        knocks = 0
-        knocked = -9e9
-      }
+      if (room.inside) outside()
       return
     }
     const was = room.chief
@@ -708,19 +801,49 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
       m = { t: 'pi', a: now(), miss: [...mates.values()].filter((o) => o !== q && !straight(o)).map((o) => o.id), c: c && c !== q ? Math.round(now() - max(c.heard, c.seen)) : undefined }
     straight(q) ? q.link.fast.send(JSON.stringify(m)) : post(q, m)
   }
-  let last = now()
+  let last = now(),
+    day = Date.now()
   function watch() {
     if (shut) return
-    const t = now()
-    // (asleep in between: the phone was in a pocket. Nobody else is to blame for that)
-    if (t - last > 5000) for (const q of mates.values()) q.heard += t - last
-    last = t
-    if (!room.inside) {
-      if (t - knocked < 1700) return
-      if (knocks++ > 6) return end(mates.size ? 'lost' : 'nobody')
-      knocked = t
-      return void shout({ t: 'knock', v: PROTO, i: entry, card: room.card, p: pub })
+    // (some phones stop the one clock while they sleep, the other one goes on)
+    const t = now(),
+      gap = t - last
+    if (max(gap, Date.now() - day) > 5000) {
+      // asleep in between: the phone was in a pocket. Nobody else is to blame for that
+      slept = true
+      fog = t + 1500
+      for (const q of mates.values()) (q.heard += gap), (q.last = -9e9)
     }
+    last = t
+    day = Date.now()
+    // but they may have gone on without you: that is asked before anything is decided
+    if (slept && !document.hidden) {
+      slept = false
+      if (room.chief === id) seek = t + 60000
+      else if (room.inside) doubt = t + 20000
+    }
+    // (a new line: whatever was said into the old one has not been heard)
+    const anew = opened !== (opened = courier.opened())
+    if (!room.inside) {
+      // (whoever comes for the first time waits long: the friend who has sent the link may still be in the other app)
+      if (t - knocked < (anew ? 600 : knocks > 24 ? 4000 : 1700)) return
+      if (++knocks > (mates.size ? 24 : patience)) return end(mates.size ? 'lost' : 'nobody')
+      // (both halves have given up for the other one: then yours goes on after all)
+      if (ruled && knocks > 6 + 6 * Math.random()) {
+        room.inside = true
+        room.term = ruled
+        seek = t + 60000
+        return lead()
+      }
+      if (knocks === 6 && !mates.size) ear.waiting?.()
+      return void (shut || knock())
+    }
+    // (no line at all for a while, and now there is one again)
+    const up = courier.up() > 0
+    if (up && !linked && missed) seek = max(seek, t + 60000)
+    linked = up
+    if (t > doubt) doubt = 0
+    if (doubt && t - knocked > (anew ? 600 : 1700)) knock()
     for (const q of [...mates.values()]) {
       const near = straight(q),
         off = q.busy?.until > t
@@ -739,12 +862,13 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
     }
     meet()
     if (room.chief === id) {
-      for (const q of [...mates.values()]) if (q.quiet > (q.direct ? 13000 : 28000)) letGo(q)
+      for (const q of [...mates.values()]) if (q.quiet > (q.direct ? 13000 : 28000)) (seek = t + 120000), (missed = true), letGo(q)
+      if ((t < seek || missed) && t - calling > (t > seek ? 20000 : anew ? 600 : 4000)) here()
       return
     }
     // nothing from the chief: the next one takes over, if it is not you who have lost the line
     const c = mates.get(room.chief)
-    if (c && !c.gone && c.quiet < (c.direct ? 7500 : 17000)) return void (alone = 0)
+    if (doubt || (c && !c.gone && c.quiet < (c.direct ? 7500 : 17000))) return void (alone = echoed = 0)
     const others = [...mates.values()].filter((q) => q !== c && q.alive),
       next = [...room.heirs, ...everybody().map((o) => o.id)].find((h) => h !== room.chief && (h === id || others.some((q) => q.id === h)))
     alone ||= t
@@ -753,18 +877,22 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
       if (t - alone > 9000 && mates.has(next)) mates.get(next).gone = true
       return
     }
-    if (!others.length && t - echoed > 5000) {
+    // (nobody else to be heard: does your own voice come back? And whoever is there after all gets a moment to answer, if
+    // the chief has not said goodbye)
+    if (!others.length && !(echoed && (!c || c.gone || t - echoed > 2500))) {
       if (t - calling > 1500) {
         calling = t
         shout({ t: 'echo' })
+        knock()
       }
-      return t - alone > 40000 ? end('lost') : undefined
+      return t - alone > 90000 ? end('lost') : undefined
     }
-    if (c) drop(c)
+    if (c) (missed ||= !c.gone), drop(c)
+    seek = t + 120000
     lead()
   }
   function lead(given) {
-    alone = 0
+    alone = echoed = ruled = 0
     room.term++
     room.chief = id
     ear.chief?.(given)
@@ -813,7 +941,7 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
       if (!q || room.chief !== id) return
       barred.add(who)
       send(who, { t: 'no', why: 'kicked' })
-      setTimeout(() => mates.get(who) === q && letGo(q), 300)
+      setTimeout(() => mates.get(who) === q && ((q.gone = true), letGo(q)), 300)
     },
     leave() {
       if (shut) return

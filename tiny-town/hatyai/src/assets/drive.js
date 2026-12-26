@@ -121,6 +121,8 @@ scene.add(headLamp, headLamp.target)
   } catch {}
   const loudness = (k) => (volume[k] / 70) ** 1.7
   let dull = null
+  // (a browser lets nothing be heard before the first touch or key, and phones fall silent when the page was out of sight)
+  for (const e of ['pointerup', 'touchend', 'keydown']) addEventListener(e, () => drive && !startSeat && audio && audio.ctx.state !== 'running' && startAudio(), true)
   function startAudio() {
     if (audio) return audio.ctx.resume()
     const AC = window.AudioContext || window.webkitAudioContext
@@ -4105,7 +4107,7 @@ scene.add(headLamp, headLamp.target)
     },
   })
   club.invited()
-  // the browser took the graphics memory back (another tab, a sleeping laptop): pack the city again
+  // the browser took the graphics memory back (another app, a sleeping laptop): pack the city again
   canvas.addEventListener('webglcontextrestored', () => {
     if (!pack) return
     pack.use(false)
@@ -4119,6 +4121,25 @@ scene.add(headLamp, headLamp.target)
       lettering.start()
     }
   })
+  // (some phones never give it back, and there is nothing to be seen any more. Then the page has to be loaded anew: with
+  // friends at once, as you get back into the room by yourself)
+  let blank = 0
+  setInterval(() => {
+    blank = !document.hidden && renderer.getContext().isContextLost() ? blank + 1 : 0
+    if (blank !== 6) return
+    let last = 0
+    try {
+      last = +sessionStorage.getItem('tinyTownBlank')
+      sessionStorage.setItem('tinyTownBlank', Date.now())
+    } catch {}
+    if (club.room && Date.now() - last > 180000) return location.reload()
+    const card = document.createElement('div')
+    card.id = 'blank'
+    card.innerHTML = '<p>ภาพหายไป<br>เครื่องเอาหน่วยความจำกราฟิกคืน</p><button>โหลดใหม่</button>'
+    card.lastChild.onclick = () => location.reload()
+    document.body.append(card)
+    canvas.addEventListener('webglcontextrestored', () => card.remove(), { once: true })
+  }, 1000)
   const haze = new T.Fog(0xe6e1d3, 6, 25)
   // the camera under water: green and dim, and nothing to be seen further off than some fifteen metres
   let deepNow = false

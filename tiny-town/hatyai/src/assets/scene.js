@@ -47,12 +47,18 @@ if (renderer.capabilities.isWebGL2) {
   let target = null,
     seen = null,
     drawing = false
-  const render = renderer.shadowMap.render
-  renderer.shadowMap.render = function (...a) {
-    drawing = true
-    render.apply(this, a)
-    drawing = false
+  // (when the browser has taken the graphics memory back and given it again, three.js makes itself a new one of these)
+  const ours = () => {
+    const { shadowMap } = renderer,
+      { render } = shadowMap
+    shadowMap.render = function (...a) {
+      drawing = true
+      render.apply(this, a)
+      drawing = false
+    }
   }
+  ours()
+  renderer.domElement.addEventListener('webglcontextrestored', ours)
   Object.defineProperty(sun.shadow, 'map', {
     get: () => (drawing ? target : seen),
     set(map) {

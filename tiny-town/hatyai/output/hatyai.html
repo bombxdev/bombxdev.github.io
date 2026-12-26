@@ -2607,7 +2607,7 @@ main {
   border-color: #14685f;
   background: #e4f1ea;
 }
-#club.due .home .say {
+#club.due .home .tell {
   order: -1;
 }
 #club.due .come button {
@@ -2796,19 +2796,40 @@ main {
   color: inherit;
   font-size: 14px;
 }
-#club .say {
+#club .tell {
   flex: none;
-  min-height: 21px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
   margin: 10px 0 0;
-  color: #14685f;
-  font: 700 14.5px/1.45 var(--thai);
 }
-#club .home .say {
+#club .home .tell {
   grid-column: 1 / -1;
   margin: 0;
 }
-#club .say:empty {
+#club .say {
+  flex: 1;
+  min-height: 21px;
+  margin: 0;
+  color: #14685f;
+  font: 700 14.5px/1.45 var(--thai);
+}
+#club .tell:has(.say:empty) {
   display: none;
+}
+#club .quit {
+  display: none;
+  flex: none;
+  padding: 10px 18px;
+  border-radius: 13px;
+  background: #f3e9d3;
+  font: 800 14.5px/1.2 var(--thai);
+}
+#club .joins .quit {
+  display: block;
+}
+#club .quit:hover {
+  background: #eadfc4;
 }
 #club .say.bad {
   color: #b02a14;
@@ -2843,7 +2864,7 @@ main {
   box-shadow: 0 5px 16px #c0341d55;
 }
 #club .busy .you,
-#club .busy .home > :not(.say),
+#club .busy .home > :not(.tell),
 #club .busy .new,
 #club .busy .end .start {
   opacity: 0.45;
@@ -2899,6 +2920,32 @@ main {
   #club .end button {
     flex: 1;
   }
+}
+/* ---- nothing to be seen any more: the phone has kept the graphics memory ---- */
+#blank {
+  position: fixed;
+  z-index: 60;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  width: min(330px, calc(100vw - 40px));
+  padding: 20px 22px 22px;
+  border-radius: 20px;
+  background: #fffdf3;
+  color: #193c39;
+  text-align: center;
+  font: 700 16px/1.5 "Sarabun", "Leelawadee UI", "Thonburi", system-ui, sans-serif;
+  box-shadow: 0 12px 40px #0004;
+}
+#blank p {
+  margin: 0 0 14px;
+}
+#blank button {
+  padding: 13px 26px;
+  border-radius: 14px;
+  background: #c0341d;
+  color: #fff;
+  font: 800 16px/1.2 "Sarabun", "Leelawadee UI", "Thonburi", system-ui, sans-serif;
 }
 /* ---- who is in the room: Tab, or the button on the rim of the radar ---- */
 #driveclub {
@@ -9834,12 +9881,18 @@ if (renderer.capabilities.isWebGL2) {
   let target = null,
     seen = null,
     drawing = false
-  const render = renderer.shadowMap.render
-  renderer.shadowMap.render = function (...a) {
-    drawing = true
-    render.apply(this, a)
-    drawing = false
+  // (when the browser has taken the graphics memory back and given it again, three.js makes itself a new one of these)
+  const ours = () => {
+    const { shadowMap } = renderer,
+      { render } = shadowMap
+    shadowMap.render = function (...a) {
+      drawing = true
+      render.apply(this, a)
+      drawing = false
+    }
   }
+  ours()
+  renderer.domElement.addEventListener('webglcontextrestored', ours)
   Object.defineProperty(sun.shadow, 'map', {
     get: () => (drawing ? target : seen),
     set(map) {
@@ -21200,7 +21253,6 @@ const pacer = (() => {
       .replace(/ (Direct3D|vs_|ps_|OpenGL).*$/i, ''),
     // the browser draws with the processor: far too slow for this, whatever the settings here
     soft = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(card),
-    timer = gl.getExtension('EXT_disjoint_timer_query_webgl2'),
     STEP = 0.86, // each level has 0.86 x the width and height of the one before: a quarter fewer pixels
     KEY = 'tinyTownPerf'
   const p = {
@@ -21216,7 +21268,8 @@ const pacer = (() => {
     late: 0, // share of late frames lately
     fps: 60,
   }
-  let probe = null, // the beats measured at the start, before anything is drawn
+  let timer = gl.getExtension('EXT_disjoint_timer_query_webgl2'),
+    probe = null, // the beats measured at the start, before anything is drawn
     drawn = -1e9, // when the last picture was drawn
     asked = 0,
     recent = [], // the last frames: 1 = late
@@ -21409,9 +21462,14 @@ const pacer = (() => {
   // how long the graphics card works on a frame, where the browser can tell (the answer comes some frames later)
   p.begin = () => {
     if (!timer || queries.length > 2 || asked++ % 4) return
-    query = gl.createQuery()
-    gl.beginQuery(timer.TIME_ELAPSED_EXT, query)
+    query = gl.isContextLost() ? null : gl.createQuery()
+    if (query) gl.beginQuery(timer.TIME_ELAPSED_EXT, query)
   }
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    timer = gl.getExtension('EXT_disjoint_timer_query_webgl2')
+    query = p.gpu = null
+    queries = []
+  })
   p.end = () => {
     if (query) {
       gl.endQuery(timer.TIME_ELAPSED_EXT)
@@ -35516,6 +35574,7 @@ const courier = (() => {
     near = false, // and whether that was too far once)
     dated = new Map(), // message -> the skew it was dated with
     turn = 0,
+    opened = 0, // how often one of the lines has come up
     waiting = []
   const clock = () => Math.floor((Date.now() + skew) / 1000)
   // Our own page comes with the time of day. Out of a cache it has an age as well: some caches leave the time as it was
@@ -35543,26 +35602,33 @@ const courier = (() => {
     const ws = (l.ws = new WebSocket(l.url)),
       late = setTimeout(() => ws.readyState === 0 && ws.close(), 9000)
     ws.onopen = () => {
+      if (l.ws !== ws) return ws.close()
       l.open = true
       l.heard = performance.now()
-      if (topics.size) ask(l)
+      l.due = 0
+      opened++
+      check(l, 6000)
       for (const f of waiting.splice(0)) f()
     }
-    ws.onmessage = (e) => hear(l, e.data)
+    ws.onmessage = (e) => l.ws === ws && hear(l, e.data)
     ws.onerror = () => {}
     ws.onclose = () => {
       clearTimeout(late)
       if (l.ws !== ws) return
-      // (one that held for a while is asked again at once, one that does not answer less and less often)
+      // (one that held for a while is asked again at once)
       if (l.open && performance.now() - l.since > 20000) l.tries = 0
       l.ws = null
       l.open = false
-      if (on) setTimeout(() => dial(l), min(45000, 700 * 2 ** l.tries++) * (0.7 + 0.6 * Math.random()))
+      later(l)
     }
     l.since = performance.now()
   }
+  // one that does not answer is asked less and less often. None of them does: then it is our network that is gone, and may
+  // be back at any moment
+  const later = (l) => on && setTimeout(() => dial(l), min(courier.up() ? 45000 : 8000, 700 * 2 ** l.tries++) * (0.7 + 0.6 * Math.random()))
   function hear(l, data) {
     l.heard = performance.now()
+    l.due = 0
     let d
     try {
       d = JSON.parse(data)
@@ -35587,27 +35653,62 @@ const courier = (() => {
       l.ws.close()
     }
   }
-  // some of them hang up when nothing was said for a minute
-  setInterval(() => {
+  // A line can be dead without anybody having told us: a phone that was in a pocket, another network. Where nothing was
+  // said for a while a question is asked that every relay answers at once, and without an answer the line is dialled anew
+  function check(l, wait) {
+    if (l.due || !topics.size) return
+    l.due = performance.now() + wait
+    ask(l)
+  }
+  function giveUp(l) {
+    const { ws } = l,
+      held = performance.now() - l.since > 20000
+    l.ws = null
+    l.open = false
+    ws.close()
+    if (held) (l.tries = 0), dial(l)
+    else later(l)
+  }
+  function wake() {
     if (!on) return
     for (const l of lines) {
-      if (l.open && performance.now() - l.heard > 45000) ask(l), (l.heard = performance.now())
-      // (one that has refused something gets another chance)
-      l.bad = min(l.bad, 2)
+      l.tries = 0
+      l.since = -9e9
+      if (l.open) (l.due = 0), check(l, 1800)
+      else dial(l)
     }
-  }, 10000)
+  }
+  let day = Date.now(),
+    beats = 0
+  setInterval(() => {
+    const slept = Date.now() - day > 5000
+    day = Date.now()
+    if (!on) return
+    if (slept) return wake()
+    for (const l of lines) {
+      if (l.open && l.due && performance.now() > l.due) giveUp(l)
+      else if (l.open && performance.now() - l.heard > 25000) check(l, 5000)
+      // (one that has refused something gets another chance)
+      if (beats % 20 === 0) l.bad = min(l.bad, 2)
+    }
+    beats++
+  }, 500)
+  addEventListener('online', wake)
+  document.addEventListener('visibilitychange', () => document.hidden || wake())
   return {
     up: () => lines.filter((l) => l.open).length,
+    opened: () => opened,
     lines: () => lines,
     // resolved once the first of them answers: true, or false if none does
     open(urls = window.tinyTown?.relays || RELAYS) {
       if (!on) {
         on = true
-        lines = urls.map((url) => ({ url, ws: null, open: false, tries: 0, bad: 0, since: 0, heard: 0 }))
+        lines = urls.map((url) => ({ url, ws: null, open: false, tries: 0, bad: 0, since: 0, heard: 0, due: 0 }))
         setClock()
         lines.forEach(dial)
       }
       if (courier.up()) return Promise.resolve(true)
+      for (const l of lines) (l.tries = 0), dial(l)
       return new Promise((ok) => {
         waiting.push(() => ok(true))
         setTimeout(() => ok(courier.up() > 0), 12000)
@@ -35696,7 +35797,7 @@ const lounge = (() => {
   // (however many ask at once, one answer does for all of them)
   function tell() {
     const about = mine?.()
-    if (!about || performance.now() - said < 1500) return
+    if (!about || !secret || performance.now() - said < 1500) return
     said = performance.now()
     say({ t: 'room', ...about })
   }
@@ -35724,19 +35825,23 @@ const lounge = (() => {
     async drop(code) {
       if (!mine) return
       mine = null
-      await say({ t: 'room', code, gone: true })
+      if (secret) await say({ t: 'room', code, gone: true })
       shut()
     },
   }
 })()
 // ---- a room: who is in it, and a line to each of them ----
 // One of the players keeps it, the chief: lets people in, and decides everything in a game. When the chief goes, the next
-// one takes over. card: what the others see of you. ear: who is told what happens: inside(), list(), link(q), left(q),
-// message(from, m), cast(from, [d]), chief(), out(why); admit(card) says why somebody may not come in, heirs() who follows
-function openRoom({ code, secret, id, card, founder = false, ear }) {
+// one takes over. card: what the others see of you. ear: who is told what happens: inside(), list(), link(q) (a new line
+// to somebody: what was said before may not have got there), left(q), message(from, m), cast(from, [d]), chief(), out(why),
+// waiting() (nobody has answered yet), moved() (you give up your half of a room that had come apart); admit(card) says why
+// somebody may not come in, heirs() who follows. founder: how often the room has been founded (0: you want to get into it);
+// patience: how many knocks are enough
+function openRoom({ code, secret, id, card, founder = 0, patience = 80, ear }) {
   const mates = new Map(),
-    room = { code, id, card, n: founder ? 1 : 0, term: founder ? 1 : 0, rev: 0, chief: founder ? id : null, mates, inside: founder, heirs: [] },
+    room = { code, id, card, n: founder ? 1 : 0, term: +founder, rev: 0, chief: founder ? id : null, mates, inside: !!founder, heirs: [] },
     barred = new Set(),
+    told = new Map(), // who was told that they are not in the room any more, and when
     entry = Math.random().toString(36).slice(2),
     pile = new Map(), // casts that go over the relays: id -> [d]
     now = () => performance.now()
@@ -35746,9 +35851,17 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
     samples = [],
     knocks = 0,
     knocked = -9e9,
-    echoed = -9e9,
+    echoed = 0,
     calling = -9e9,
     alone = 0,
+    slept = false,
+    fog = 0, // until when what you hear may be from before you fell asleep
+    doubt = 0, // until when you ask whether they still count on you
+    seek = founder > 1 ? now() + 60000 : 0, // you keep the room: until when you look for others who may have gone on without you
+    missed = founder > 1, // (somebody has fallen silent without a goodbye)
+    ruled = 0, // you have given up your half for theirs: how often yours had been founded
+    linked = true, // there is a line to a relay at least
+    opened = 0,
     shut = false
   const topic = secret.topic
 
@@ -35766,7 +35879,7 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
   async function fromBus(text) {
     const e = await unseal(secret.key, text)
     if (!e || shut) return
-    if (e.f === id) return void (e.m?.t === 'echo' && (echoed = now()))
+    if (e.f === id) return void (e.m?.t === 'echo' && (echoed ||= now()))
     if (typeof e.f !== 'string' || e.f.length > 24 || (e.to && e.to !== id)) return
     let { m } = e
     if (e.x) {
@@ -35819,13 +35932,18 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
 
   // ---- what comes in
   const okId = (x) => typeof x === 'string' && x.length > 0 && x.length <= 24,
-    ANYONE = new Set(['knock', 'welcome', 'no', 'list', 'casts', 'echo']) // what somebody may say who is not in the room (yet)
+    ANYONE = new Set(['knock', 'welcome', 'no', 'list', 'casts', 'echo', 'chief']) // what somebody may say who is not in the room (yet)
   let early = []
   function take(from, m, way, p) {
     const q = mates.get(from),
       t = now()
     // (from somebody you have not been told of: that news is still on its way)
     if (!q && m.s === undefined && !ANYONE.has(m.t)) {
+      // (or they were given up while their page slept, and do not know it: they are told, and knock again)
+      if (room.chief === id && p && t - (told.get(from) ?? -9e9) > 2500) {
+        told.set(from, t)
+        post({ id: from, p }, roll())
+      }
       early.push([t, from, m, way, p])
       return void (early.length > 60 && early.shift())
     }
@@ -35833,6 +35951,10 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
       q.heard = t
       if (way === 'link' && q.link) q.link.heard = t
       if (q.busy && t - q.busy.at > 1500) q.busy = null
+      if (t > fog) {
+        q.last = t
+        if (from === room.chief) doubt = 0
+      }
     }
     // (passed on by the chief, or to be passed on)
     if (m.to !== undefined) {
@@ -35876,11 +35998,12 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
       case 'welcome':
         if (!Array.isArray(m.list) || (room.inside && m.term < room.term) || m.i !== entry) return
         if (!room.inside) {
-          room.n = m.n
           offset = m.now - t
           samples = []
         }
+        room.n = m.n
         room.inside = true
+        ruled = 0
         adopt(m, from)
         return ear.inside()
       case 'no':
@@ -35888,6 +36011,19 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
       // (the chief's page goes out of sight: from now on you decide)
       case 'lead':
         return from === room.chief && m.term === room.term ? lead(m.g) : undefined
+      // Somebody else keeps a room with the same number: ours has come apart (one of them had no line for a while). The
+      // bigger half goes on, the others knock there
+      case 'chief': {
+        // (and whoever is waiting outside hears that there is somebody now)
+        if (!room.inside) return void (t - knocked > 600 && knock())
+        if (room.chief !== id || !(m.many > 0) || !Number.isFinite(m.term)) return
+        const more = present() - m.many || room.term - m.term || (id > from ? 1 : -1)
+        if (more > 0) return void (t - calling > 1500 && here())
+        tellAll({ t: 'moved' })
+        return moved()
+      }
+      case 'moved':
+        return from === room.chief ? moved() : undefined
       case 'card':
         return m.card && typeof m.card === 'object' ? setCard(from, m.card) : undefined
       case 'list':
@@ -35941,6 +36077,23 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
   room.now = () => now() + offset
 
   // ---- coming in
+  const knock = () => ((knocked = now()), shout({ t: 'knock', v: PROTO, i: entry, card: room.card, p: pub })),
+    // (how many are really there, you among them)
+    present = () => 1 + [...mates.values()].filter((q) => now() - q.last < 8000).length,
+    here = () => ((calling = now()), shout({ t: 'chief', term: room.term, many: present() }))
+  // out in front of the door again
+  function outside() {
+    room.inside = false
+    knocks = doubt = alone = 0
+    knocked = -9e9
+  }
+  function moved() {
+    outside()
+    ruled = room.chief === id ? room.term : 0
+    room.chief = null
+    room.term = room.rev = seek = 0
+    ear.moved?.()
+  }
   const by = (a, b) => a.n - b.n,
     everybody = () => [{ id, n: room.n, card: room.card, p: pub }, ...[...mates.values()].map(({ id, n, card, p }) => ({ id, n, card, p }))].sort(by)
   const roll = () => ({ t: 'list', term: room.term, rev: ++room.rev, heirs: (room.heirs = ear.heirs?.() || everybody().map((o) => o.id)), list: everybody() })
@@ -35959,18 +36112,20 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
     q.i = m.i
     q.heard = now()
     if (now() - (q.greeted ?? -9e9) < 1200) return
+    const known = q.greeted
     q.greeted = now()
     post(q, { ...roll(), t: 'welcome', i: m.i, n: q.n, now: room.now() })
     spread(q)
     meet()
     ear.list()
+    if (known) ear.link?.(q)
   }
   const spread = (but) => {
     const m = roll()
     for (const q of [...mates.values()]) if (q !== but) send(q.id, m)
   }
   function enlist({ id, n, card, p }) {
-    const q = { id, n, card, p, box: null, link: null, a: 0, k: 0, out: [], had: new Set(), miss: new Set(), heard: now(), seen: -9e9, pinged: -9e9, retry: 0, step: 0, rtt: 0, rtts: [], gone: false }
+    const q = { id, n, card, p, box: null, link: null, a: Math.floor(Math.random() * 1e6), k: Math.floor(Math.random() * 1e9), out: [], had: new Set(), miss: new Set(), heard: now(), last: now(), seen: -9e9, pinged: -9e9, retry: 0, step: 0, rtt: 0, rtts: [], gone: false }
     mates.set(id, q)
     return q
   }
@@ -35994,11 +36149,7 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
     }
     if (!m.list.some((o) => o.id === id)) {
       // they have given you up: knock once more
-      if (room.inside) {
-        room.inside = false
-        knocks = 0
-        knocked = -9e9
-      }
+      if (room.inside) outside()
       return
     }
     const was = room.chief
@@ -36134,19 +36285,49 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
       m = { t: 'pi', a: now(), miss: [...mates.values()].filter((o) => o !== q && !straight(o)).map((o) => o.id), c: c && c !== q ? Math.round(now() - max(c.heard, c.seen)) : undefined }
     straight(q) ? q.link.fast.send(JSON.stringify(m)) : post(q, m)
   }
-  let last = now()
+  let last = now(),
+    day = Date.now()
   function watch() {
     if (shut) return
-    const t = now()
-    // (asleep in between: the phone was in a pocket. Nobody else is to blame for that)
-    if (t - last > 5000) for (const q of mates.values()) q.heard += t - last
-    last = t
-    if (!room.inside) {
-      if (t - knocked < 1700) return
-      if (knocks++ > 6) return end(mates.size ? 'lost' : 'nobody')
-      knocked = t
-      return void shout({ t: 'knock', v: PROTO, i: entry, card: room.card, p: pub })
+    // (some phones stop the one clock while they sleep, the other one goes on)
+    const t = now(),
+      gap = t - last
+    if (max(gap, Date.now() - day) > 5000) {
+      // asleep in between: the phone was in a pocket. Nobody else is to blame for that
+      slept = true
+      fog = t + 1500
+      for (const q of mates.values()) (q.heard += gap), (q.last = -9e9)
     }
+    last = t
+    day = Date.now()
+    // but they may have gone on without you: that is asked before anything is decided
+    if (slept && !document.hidden) {
+      slept = false
+      if (room.chief === id) seek = t + 60000
+      else if (room.inside) doubt = t + 20000
+    }
+    // (a new line: whatever was said into the old one has not been heard)
+    const anew = opened !== (opened = courier.opened())
+    if (!room.inside) {
+      // (whoever comes for the first time waits long: the friend who has sent the link may still be in the other app)
+      if (t - knocked < (anew ? 600 : knocks > 24 ? 4000 : 1700)) return
+      if (++knocks > (mates.size ? 24 : patience)) return end(mates.size ? 'lost' : 'nobody')
+      // (both halves have given up for the other one: then yours goes on after all)
+      if (ruled && knocks > 6 + 6 * Math.random()) {
+        room.inside = true
+        room.term = ruled
+        seek = t + 60000
+        return lead()
+      }
+      if (knocks === 6 && !mates.size) ear.waiting?.()
+      return void (shut || knock())
+    }
+    // (no line at all for a while, and now there is one again)
+    const up = courier.up() > 0
+    if (up && !linked && missed) seek = max(seek, t + 60000)
+    linked = up
+    if (t > doubt) doubt = 0
+    if (doubt && t - knocked > (anew ? 600 : 1700)) knock()
     for (const q of [...mates.values()]) {
       const near = straight(q),
         off = q.busy?.until > t
@@ -36165,12 +36346,13 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
     }
     meet()
     if (room.chief === id) {
-      for (const q of [...mates.values()]) if (q.quiet > (q.direct ? 13000 : 28000)) letGo(q)
+      for (const q of [...mates.values()]) if (q.quiet > (q.direct ? 13000 : 28000)) (seek = t + 120000), (missed = true), letGo(q)
+      if ((t < seek || missed) && t - calling > (t > seek ? 20000 : anew ? 600 : 4000)) here()
       return
     }
     // nothing from the chief: the next one takes over, if it is not you who have lost the line
     const c = mates.get(room.chief)
-    if (c && !c.gone && c.quiet < (c.direct ? 7500 : 17000)) return void (alone = 0)
+    if (doubt || (c && !c.gone && c.quiet < (c.direct ? 7500 : 17000))) return void (alone = echoed = 0)
     const others = [...mates.values()].filter((q) => q !== c && q.alive),
       next = [...room.heirs, ...everybody().map((o) => o.id)].find((h) => h !== room.chief && (h === id || others.some((q) => q.id === h)))
     alone ||= t
@@ -36179,18 +36361,22 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
       if (t - alone > 9000 && mates.has(next)) mates.get(next).gone = true
       return
     }
-    if (!others.length && t - echoed > 5000) {
+    // (nobody else to be heard: does your own voice come back? And whoever is there after all gets a moment to answer, if
+    // the chief has not said goodbye)
+    if (!others.length && !(echoed && (!c || c.gone || t - echoed > 2500))) {
       if (t - calling > 1500) {
         calling = t
         shout({ t: 'echo' })
+        knock()
       }
-      return t - alone > 40000 ? end('lost') : undefined
+      return t - alone > 90000 ? end('lost') : undefined
     }
-    if (c) drop(c)
+    if (c) (missed ||= !c.gone), drop(c)
+    seek = t + 120000
     lead()
   }
   function lead(given) {
-    alone = 0
+    alone = echoed = ruled = 0
     room.term++
     room.chief = id
     ear.chief?.(given)
@@ -36239,7 +36425,7 @@ function openRoom({ code, secret, id, card, founder = false, ear }) {
       if (!q || room.chief !== id) return
       barred.add(who)
       send(who, { t: 'no', why: 'kicked' })
-      setTimeout(() => mates.get(who) === q && letGo(q), 300)
+      setTimeout(() => mates.get(who) === q && ((q.gone = true), letGo(q)), 300)
     },
     leave() {
       if (shut) return
@@ -37620,8 +37806,12 @@ const hunt = (() => {
     for (const w of Object.values(s.who)) (w.n = nameFrom(w.n) || 'ผู้เล่น'), (w.c = num(w.c, 0, TINTS.length - 1, 5))
     s.things = s.things.filter((t) => Object.hasOwn(THINGS, t.kind) && s.who[t.by])
     s.hints = s.hints.filter((h) => Object.hasOwn(THINGS, h.kind) && s.who[h.by])
-    const anew = !g || g.no !== s.no
+    const anew = !g || g.no !== s.no,
+      lost = !anew && g.rev < 0
+    if (anew && s.phase === 'over') return
     g = s
+    // (what has been said while you were away is not told any more, only what came of it)
+    if (lost) read = s.logs - (s.phase === 'over' ? 1 : 0)
     if (anew) {
       // (somebody who comes in the middle is not told what was before)
       read = room().now() - g.t0 < 6000 && g.phase === 'hide' ? 0 : g.logs
@@ -38306,7 +38496,22 @@ const hunt = (() => {
       // (somebody who has said goodbye does not come back)
       if (club.chief() && on() && g.who[id]?.alive) g.who[id].gone = GONE - 3
     },
-    greet: (id) => on() && room().send(id, { t: 'hunt', g }),
+    // how it stands, or how it has ended for somebody who was in it
+    greet: (id) => g && (on() || (g.who[id] && room().now() - g.over < 180000)) && room().send(id, { t: 'hunt', g }),
+    // you had lost the others: how it stands with them counts, whatever you have seen since
+    doubt() {
+      if (g) g.rev = -1
+    },
+    // the match with this number is over for the others (what came of it may still be on its way)
+    lapse(no) {
+      if (!on() || !(no >= g.no)) return
+      const old = g
+      setTimeout(() => {
+        if (!on() || g.no !== old.no || club.chief()) return
+        club.news('รอบที่เล่นอยู่จบไปแล้ว')
+        end()
+      }, 4000)
+    },
     arrived() {
       if (g && el) el.classList.add('on'), draw(true)
     },
@@ -38352,9 +38557,15 @@ const club = (() => {
     write = (el, text) => el.textContent !== text && (el.textContent = text)
   let lent = {}, // what the drive has to offer: drive.js
     room = null,
-    hall = null, // what has been agreed: { rev, host, game, open, size, hide, meet: { name, at }, team: { id: 's' | 'h' }, no }
+    // what has been agreed: { rev, host, was (whose room it is, while they have fallen silent), game, open, size, hide,
+    // meet: { name, at }, team: { id: 's' | 'h' }, no }
+    hall = null,
     fresh = true, // you have just come in
+    strange = false, // you had lost the others: what they have agreed without you counts
+    again = null, // what you knew of the room before your page was loaded anew: { code, term, mine (you kept it), hall }
+    boss = '', // who keeps the room, as far as it has been said
     known = new Map(), // who has been announced already: id -> name
+    silent = new Set(), // who has gone without a goodbye
     going = 0, // counts the attempts to get in: an old one that is late does not count any more
     wish = { game: 'hide', size: 'small', hide: 90, open: true, meet: null },
     myId = ''
@@ -38414,7 +38625,7 @@ const club = (() => {
           <label class="open"><input type="checkbox"><span>ให้คนอื่นเห็นห้องนี้ในรายการ และเข้ามาเล่นได้</span></label>
         </section>
       </div>
-      <p class="say" role="status"></p>
+      <div class="tell"><p class="say" role="status"></p><button class="quit">ยกเลิก</button></div>
       <div class="end"><small>ไม่ต้องสมัคร ผู้เล่นหากันเจอผ่านเซิร์ฟเวอร์กลางสาธารณะ (Nostr) โดยข้อความถูกเข้ารหัส แล้วเชื่อมถึงกันโดยตรง เครื่องของคนในห้องเดียวกันจึงเห็นเลข IP ของกันได้</small><button class="back">กลับ</button><button class="start"></button></div>
     </div></div>`)
     document.body.append(sheet)
@@ -38428,6 +38639,13 @@ const club = (() => {
     for (const b of sheet.querySelectorAll('.sex button')) b.onclick = () => ((myCard.s = +b.dataset.s), changed())
     for (const b of sheet.querySelectorAll('.tints button')) b.onclick = () => ((myCard.c = +b.dataset.c), changed())
     part('.shut').onclick = shut
+    part('.quit').onclick = () => {
+      going++
+      if (room && fresh) leave()
+      busy(false)
+      say('')
+      browse()
+    }
     part('.make').onclick = () => step('new')
     part('.back').onclick = () => (going++, say(''), step(room || part('.sheet').classList.contains('busy') ? null : 'home'))
     part('.come').onsubmit = (e) => {
@@ -38502,11 +38720,12 @@ const club = (() => {
     // (whoever has been asked in by a friend sees that first, and not how to make a game)
     sheet.classList.toggle('due', !!due)
     part('.make b').textContent = due ? 'หรือสร้างเกมเอง' : 'สร้างเกม'
+    part('.come span').textContent = due ? 'รหัสห้อง' : 'มีรหัสห้องแล้ว'
     part('h2').textContent = due ? `${due.back ? 'กลับเข้าห้อง' : 'เพื่อนชวนเข้าห้อง'} ${spaced(due.code)}` : home ? (room ? 'ชื่อและตัวละคร' : 'เล่นออนไลน์กับเพื่อน') : room ? 'ตั้งค่าเกม' : 'สร้างเกม'
     part('header small').textContent = due ? (due.back ? 'กด “เข้าร่วม” เพื่อเล่นต่อ' : 'ตั้งชื่อ เลือกตัวละคร แล้วกด “เข้าร่วม”') : home ? (room ? 'เปลี่ยนแล้วเพื่อนในห้องเห็นทันที' : 'สร้างห้องแล้วส่งรหัสให้เพื่อน หรือเข้าห้องที่มีอยู่') : room ? 'มีผลกับรอบต่อไป' : 'เพื่อนเข้าห้องแล้วจะมาโผล่ที่จุดนัดพบ'
     part('.start').textContent = room ? (home ? 'เสร็จแล้ว' : 'บันทึก') : 'สร้างห้อง'
     // what there is to say stands where you have just pressed
-    home ? part('.rooms').before(part('.say')) : part('.end').before(part('.say'))
+    home ? part('.rooms').before(part('.tell')) : part('.end').before(part('.tell'))
     part('.body').scrollTo(0, 0)
     shows()
   }
@@ -38527,6 +38746,8 @@ const club = (() => {
   function shut() {
     if (!sheet?.classList.contains('on')) return
     going++
+    // (still in front of the door: you do not want to get in any more)
+    if (room && fresh) leave()
     sheet.classList.remove('on')
     lounge.unwatch()
     // (nobody to talk to: the lines are given back)
@@ -38534,7 +38755,11 @@ const club = (() => {
     lent.resume?.()
   }
   const shown = () => !!sheet?.classList.contains('on'),
-    busy = (on) => part('.sheet').classList.toggle('busy', on)
+    // (joins: it may take a while until somebody answers, and can be given up)
+    busy = (on, joins = false) => {
+      part('.sheet').classList.toggle('busy', on)
+      part('.sheet').classList.toggle('joins', on && joins)
+    }
   function say(text, bad = false) {
     if (!sheet) return
     part('.say').textContent = text
@@ -38599,12 +38824,17 @@ const club = (() => {
     for (const v of crypto.getRandomValues(new Uint8Array(6))) code += v % 10
     await enter(code, { rev: 1, host: '', game, size, hide, open, meet: meeting(), team: {}, no: 0 })
   }
-  const comeIn = (code) => enter(code, null)
+  const comeIn = (code) => enter(code, again?.code === code ? again : null)
+  // plan: what is agreed there, if you make it. (With a term: you were in it before your page was loaded anew. Whoever is
+  // there now is asked first; if nobody answers, it is opened again under the same number. The one who kept it does not
+  // wait as long for that as the others)
   async function enter(code, plan) {
-    const mine = ++going
+    const mine = ++going,
+      kept = plan?.term ? plan : null,
+      asks = !plan || (!!kept && !kept.sure)
     lounge.unwatch()
-    busy(true)
-    say(plan ? 'กำลังสร้างห้อง…' : `กำลังเข้าห้อง ${spaced(code)}…`)
+    busy(true, asks)
+    say(plan && !kept ? 'กำลังสร้างห้อง…' : `กำลัง${kept || (guest?.back && guest.code === code) ? 'กลับ' : ''}เข้าห้อง ${spaced(code)}…`)
     if (room) leave()
     // (looks of your own, now that others see you)
     if (!myCard.z) myCard.z = 1 + Math.floor(Math.random() * 9999)
@@ -38613,30 +38843,45 @@ const club = (() => {
     if (mine !== going) return
     if (!up) return busy(false), say('เชื่อมต่อเซิร์ฟเวอร์กลางไม่ได้ ลองใหม่อีกครั้ง หรือเครือข่ายนี้อาจปิดกั้นอยู่', true)
     known = new Map()
+    silent.clear()
     fresh = true
-    if (plan) plan.host = myId
-    const r = openRoom({ code, secret, id: myId, card: { ...myCard }, founder: !!plan, ear })
+    strange = false
+    boss = ''
+    again = asks ? kept : null
+    const r = openRoom({ code, secret, id: myId, card: { ...myCard }, founder: asks ? 0 : kept ? kept.term + 1 : 1, patience: !kept ? 80 : kept.mine ? 3 : 12, ear })
     room = r
-    hall = plan
+    hall = asks ? null : kept ? kept.hall : plan
     party.room = r
-    await r.start()
-    if (plan) {
-      side(myId)
-      arrive()
+    if (hall && hall.host !== myId) {
+      if (kept) hall.was ??= hall.host
+      hall.host = myId
     }
+    await r.start()
+    if (asks || room !== r) return
+    hall.team[myId] ? tellHall() : side(myId)
+    arrive(kept ? 'เปิดห้อง' : 'สร้างห้องแล้ว รหัส')
   }
   const ear = {
     inside() {},
     list: () => people(),
+    link: (q) => greet(q.id),
     left(q) {
       // (said goodbye; whoever has only fallen silent may be back in a moment)
       if (q.gone) hunt.left(q.id)
+      else if (q.quiet > 5000) silent.add(q.id)
+    },
+    waiting: () => say('ยังไม่มีใครตอบ กำลังรออยู่… ถ้าเพื่อนเพิ่งส่งลิงก์มา บอกให้เพื่อนกลับไปเปิดหน้าเกมไว้ หรือตรวจรหัสห้องอีกครั้ง'),
+    // the others have gone on without you, and you come after them
+    moved() {
+      strange = true
+      hunt.doubt()
     },
     cast(from, ds) {
       for (const d of ds) party.hear(from, d)
     },
     message: (from, m) => heard(from, m),
     chief(given) {
+      strange = false
       if (given?.hall) hall = given.hall
       if (hall) hall.rev += 5
       hunt.lead(given?.g)
@@ -38644,12 +38889,17 @@ const club = (() => {
     },
     heirs: () => everybody().sort((a, b) => !!b.q?.link?.open - !!a.q?.link?.open || a.n - b.n).map((o) => o.id),
     out(why) {
-      const was = room && hall && !fresh
+      const was = room && hall && !fresh,
+        { code } = room,
+        mine = again
       gone()
-      const text = { nobody: 'ไม่พบห้องนี้ ตรวจรหัสอีกครั้ง หรือห้องอาจปิดไปแล้ว', full: `ห้องนี้เต็มแล้ว (${MOST_MATES} คน)`, version: 'เกมคนละรุ่นกับคนในห้อง ให้ทั้งสองฝั่งรีเฟรชหน้าเว็บแล้วลองใหม่', kicked: 'หัวหน้าห้องให้คุณออกจากห้องแล้ว', lost: 'หลุดจากห้อง การเชื่อมต่อขาดหายไป' }[why] || 'เข้าห้องไม่ได้'
+      if (why === 'nobody' && mine) return void enter(code, { ...mine, sure: true })
+      if (why === 'lost') guest = { code, back: true }
+      const text = { nobody: 'ไม่มีใครตอบจากห้องนี้ ตรวจรหัสอีกครั้ง หรือห้องอาจปิดไปแล้ว', full: `ห้องนี้เต็มแล้ว (${MOST_MATES} คน)`, version: 'เกมคนละรุ่นกับคนในห้อง ให้ทั้งสองฝั่งรีเฟรชหน้าเว็บแล้วลองใหม่', kicked: 'หัวหน้าห้องให้คุณออกจากห้องแล้ว', lost: 'หลุดจากห้อง การเชื่อมต่อขาดหายไป' }[why] || 'เข้าห้องไม่ได้'
       if (was) news(text, 'bad')
-      if (!was || !lent.driving?.()) {
-        if (!shown()) open()
+      if (!was || guest || !lent.driving?.()) {
+        shown() ? (step('home'), browse()) : open()
+        if (guest) part('.come input').value = spaced(guest.code)
         busy(false)
         say(text, true)
       }
@@ -38669,11 +38919,12 @@ const club = (() => {
         continue
       }
       known.set(id, card.n)
-      if (!fresh) news(`${card.n} เข้ามาแล้ว`, 'in')
+      if (!fresh) news(`${card.n} ${silent.delete(id) ? 'กลับมาแล้ว' : 'เข้ามาแล้ว'}`, 'in')
       if (chief() && hall) {
+        // (the room is theirs, they had only fallen silent)
+        if (hall.was === id) (hall.host = id), (hall.was = null), tellHall()
         side(id)
-        room.send(id, { t: 'hall', hall })
-        hunt.greet(id)
+        greet(id)
       }
     }
     for (const [id, name] of [...known])
@@ -38681,9 +38932,14 @@ const club = (() => {
         known.delete(id)
         const p = party.pals.get(id)
         if (p) party.dismiss(p)
-        if (!fresh) news(`${name} ออกจากห้องแล้ว`, 'out')
-        if (hall?.host === id && chief()) (hall.host = myId), news('คุณเป็นหัวหน้าห้องแล้ว'), tellHall()
-        if (hall && chief()) delete hall.team[id]
+        if (!fresh) news(`${name} ${silent.has(id) ? 'ขาดการเชื่อมต่อ' : 'ออกจากห้องแล้ว'}`, 'out')
+        if (!hall || !chief()) continue
+        if (!silent.has(id)) delete hall.team[id]
+        if (hall.host !== id) continue
+        // (somebody has to be able to begin)
+        if (silent.has(id)) hall.was ??= id
+        hall.host = myId
+        tellHall()
       }
     if (chief()) lounge.tell()
     drawList()
@@ -38695,24 +38951,50 @@ const club = (() => {
     hall.team[id] = n('h') < n('s') ? 'h' : 's'
     tellHall()
   }
+  const agreed = () => ({ t: 'hall', hall, on: hunt.on() })
   function tellHall() {
     hall.rev++
-    room.tellAll({ t: 'hall', hall })
+    room.tellAll(agreed())
     hall.open ? lounge.keep(about) : lounge.drop(room.code)
+    keep()
+    crown()
     drawList()
+  }
+  // how it stands, for somebody who may have missed something
+  function greet(id) {
+    if (!chief() || !hall || fresh) return
+    room.send(id, agreed())
+    hunt.greet(id)
+  }
+  // should the phone throw this page away
+  function keep() {
+    try {
+      sessionStorage.setItem('tinyTownHall', JSON.stringify({ code: room.code, term: room.term, mine: chief(), hall }))
+    } catch {}
+  }
+  function crown() {
+    if (hall.host === boss) return
+    const name = boss && everybody().find((o) => o.id === hall.host)?.card.n
+    boss = hall.host
+    if (name) news(boss === myId ? 'คุณเป็นหัวหน้าห้องแล้ว' : `${name} เป็นหัวหน้าห้อง`)
   }
   const about = () => room && hall && { code: room.code, name: everybody().find((o) => o.id === hall.host)?.card.n || myCard.n, n: 1 + room.mates.size, game: hall.game, on: hunt.on(), meet: hall.meet.name }
   function heard(from, m) {
     if (m.t === 'blow') return party.struck(from, m)
     if (m.t === 'bump') return party.bumped(from, m)
     if (from === room?.chief) {
-      if (m.t === 'hall' && m.hall && (!hall || m.hall.rev > hall.rev || fresh)) {
+      // (the match you are still in has come to an end while you did not hear anything)
+      if (m.t === 'hall' && m.on === false && m.hall) hunt.lapse(m.hall.no)
+      if (m.t === 'hall' && m.hall && (!hall || m.hall.rev > hall.rev || fresh || strange)) {
         const h = m.hall
         if (!Array.isArray(h.meet?.at) || !h.meet.at.every(Number.isFinite) || !h.team) return
         h.meet.name = nameFrom(h.meet.name)
         if (!AREAS[h.size]) h.size = 'small'
         hall = h
+        strange = false
         if (fresh) arrive()
+        keep()
+        crown()
         return drawList()
       }
       if (m.t === 'hunt') return hunt.take(m.g)
@@ -38791,14 +39073,16 @@ const club = (() => {
     for (let k = i; k < slots.length; k += max(1, all.length)) if (!cars.some((p) => hypot(p.x - slots[k].x, p.z - slots[k].z) < 0.2)) return slots[k]
     return slots[i % slots.length]
   }
-  function arrive() {
+  function arrive(how = guest?.back ? 'กลับเข้าห้อง' : 'เข้าห้อง') {
     fresh = false
-    guest = null
+    guest = again = null
+    stayAwake()
     known = new Map([...known].filter(([id]) => room.mates.has(id)))
     try {
       const { pathname, hash } = location
       history.replaceState(null, '', pathname + '?room=' + room.code + hash)
       sessionStorage.setItem('tinyTownIn', room.code)
+      sessionStorage.setItem('tinyTownSeen', Date.now())
     } catch {}
     // (packing the town takes some seconds, in which nobody hears from you)
     room.tellAll({ t: 'busy', ms: 40000 })
@@ -38811,14 +39095,18 @@ const club = (() => {
       lent.go(placeFor(myId))
       room?.tellAll({ t: 'here' })
       people()
-      news(hall.host === myId ? `สร้างห้องแล้ว รหัส ${spaced(room.code)}` : `เข้าห้อง ${spaced(room.code)} แล้ว`)
+      news(`${how} ${spaced(room.code)}${/แล้ว/.test(how) ? '' : ' แล้ว'}`)
       pin(true)
       hunt.arrived()
     }, 60)
   }
   // out of it again
   function gone() {
+    // (a number that nobody has answered to stays in the address: it can be tried again)
+    const was = !fresh
     room = party.room = hall = null
+    fresh = true
+    lamp?.release()
     known.clear()
     for (const { li } of rows.values()) li.remove()
     rows.clear()
@@ -38828,8 +39116,9 @@ const club = (() => {
     pill()
     lent.dressUp?.()
     try {
-      history.replaceState(null, '', location.pathname + location.hash)
+      if (was) history.replaceState(null, '', location.pathname + location.hash)
       sessionStorage.removeItem('tinyTownIn')
+      sessionStorage.removeItem('tinyTownHall')
     } catch {}
   }
   function leave(say_ = false) {
@@ -38889,7 +39178,8 @@ const club = (() => {
     drawList()
   }
   function share() {
-    const url = location.origin === 'null' || !/^http/.test(location.protocol) ? '' : location.origin + location.pathname + '?room=' + room.code,
+    // (LINE opens a link in a window of its own that is gone as soon as you go back to the chat, unless it is told not to)
+    const url = location.origin === 'null' || !/^http/.test(location.protocol) ? '' : location.origin + location.pathname + '?room=' + room.code + '&openExternalBrowser=1',
       text = `มาเล่นเมืองจิ๋วหาดใหญ่ด้วยกัน รหัสห้อง ${spaced(room.code)}`,
       told = () => lent.tip?.('คัดลอกแล้ว ส่งให้เพื่อนได้เลย', 2200)
     if (touching && navigator.share) return navigator.share({ text, ...(url ? { url } : {}) }).catch(() => {})
@@ -38965,9 +39255,18 @@ const club = (() => {
     side_('.start').disabled = !ready
     write(side_('.hint'), !teams || playing ? '' : !ready ? (all.length < 2 ? `ส่งรหัส ${spaced(room.code)} ให้เพื่อน แล้วรอเพื่อนเข้ามา (ต้องมีอย่างน้อย 2 คน)` : 'ต้องมีคนทั้งสองทีมก่อนจึงเริ่มได้') : boss ? 'พร้อมแล้ว กด “เริ่มเกม” ได้เลย' : 'รอหัวหน้าห้อง (👑) กดเริ่มเกม')
   }
+  let seen = 0
   setInterval(() => {
     if (!room) return
     if (visible()) drawList()
+    // (somebody has come while your page was out of sight)
+    hidden()
+    if (!fresh && performance.now() - seen > 5000) {
+      seen = performance.now()
+      try {
+        sessionStorage.setItem('tinyTownSeen', Date.now())
+      } catch {}
+    }
     // (on the map you are still in the room, only not in the town)
     if (!fresh && !lent.driving?.()) party.tell(), pill()
   }, 500)
@@ -39006,16 +39305,40 @@ const club = (() => {
   const hidden = () => document.hidden && touching && chief() && room.mates.size && room.yield({ hall, g: hunt.state() })
   document.addEventListener('visibilitychange', hidden)
   addEventListener('pagehide', () => chief() && room.mates.size && room.yield({ hall, g: hunt.state() }))
-  // a link with the number of a room
+  // ---- the screen stays on while you are together with others: whoever lies in hiding does not touch it for minutes
+  let lamp = null,
+    lit = -9e9
+  function stayAwake() {
+    if (!room || fresh || lamp || document.hidden || !navigator.wakeLock || performance.now() - lit < 2500) return
+    lit = performance.now()
+    navigator.wakeLock.request('screen').then(
+      (l) => {
+        if (!room || lamp) return l.release()
+        lamp = l
+        l.onrelease = () => lamp === l && (lamp = null)
+      },
+      () => {},
+    )
+  }
+  document.addEventListener('visibilitychange', stayAwake)
+  addEventListener('pointerup', stayAwake, true)
+  // a link with the number of a room; or your page was loaded anew while you were in one
   function invited() {
-    const code = digits(new URLSearchParams(location.search).get('room') || '')
-    if (code.length !== 6) return
-    guest = { code, back: false }
+    let code = digits(new URLSearchParams(location.search).get('room') || ''),
+      was = '',
+      ago = Infinity
     try {
-      guest.back = sessionStorage.getItem('tinyTownIn') === code
+      was = sessionStorage.getItem('tinyTownIn') || ''
+      ago = Date.now() - sessionStorage.getItem('tinyTownSeen')
+      again = JSON.parse(sessionStorage.getItem('tinyTownHall') || 'null')
     } catch {}
+    if (code.length !== 6) code = was
+    if (code.length !== 6) return
+    guest = { code, back: was === code }
     open('home')
     part('.come input').value = spaced(code)
+    // (a moment ago: the phone has thrown the page away, or you have loaded it anew. You need not ask to be let in)
+    if (guest.back && ago < 900000) comeIn(code)
   }
   return {
     lend(o) {
@@ -39169,6 +39492,8 @@ scene.add(headLamp, headLamp.target)
   } catch {}
   const loudness = (k) => (volume[k] / 70) ** 1.7
   let dull = null
+  // (a browser lets nothing be heard before the first touch or key, and phones fall silent when the page was out of sight)
+  for (const e of ['pointerup', 'touchend', 'keydown']) addEventListener(e, () => drive && !startSeat && audio && audio.ctx.state !== 'running' && startAudio(), true)
   function startAudio() {
     if (audio) return audio.ctx.resume()
     const AC = window.AudioContext || window.webkitAudioContext
@@ -43153,7 +43478,7 @@ scene.add(headLamp, headLamp.target)
     },
   })
   club.invited()
-  // the browser took the graphics memory back (another tab, a sleeping laptop): pack the city again
+  // the browser took the graphics memory back (another app, a sleeping laptop): pack the city again
   canvas.addEventListener('webglcontextrestored', () => {
     if (!pack) return
     pack.use(false)
@@ -43167,6 +43492,25 @@ scene.add(headLamp, headLamp.target)
       lettering.start()
     }
   })
+  // (some phones never give it back, and there is nothing to be seen any more. Then the page has to be loaded anew: with
+  // friends at once, as you get back into the room by yourself)
+  let blank = 0
+  setInterval(() => {
+    blank = !document.hidden && renderer.getContext().isContextLost() ? blank + 1 : 0
+    if (blank !== 6) return
+    let last = 0
+    try {
+      last = +sessionStorage.getItem('tinyTownBlank')
+      sessionStorage.setItem('tinyTownBlank', Date.now())
+    } catch {}
+    if (club.room && Date.now() - last > 180000) return location.reload()
+    const card = document.createElement('div')
+    card.id = 'blank'
+    card.innerHTML = '<p>ภาพหายไป<br>เครื่องเอาหน่วยความจำกราฟิกคืน</p><button>โหลดใหม่</button>'
+    card.lastChild.onclick = () => location.reload()
+    document.body.append(card)
+    canvas.addEventListener('webglcontextrestored', () => card.remove(), { once: true })
+  }, 1000)
   const haze = new T.Fog(0xe6e1d3, 6, 25)
   // the camera under water: green and dim, and nothing to be seen further off than some fifteen metres
   let deepNow = false

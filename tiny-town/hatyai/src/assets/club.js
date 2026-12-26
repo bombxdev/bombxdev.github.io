@@ -16,9 +16,15 @@ const club = (() => {
     write = (el, text) => el.textContent !== text && (el.textContent = text)
   let lent = {}, // what the drive has to offer: drive.js
     room = null,
-    hall = null, // what has been agreed: { rev, host, game, open, size, hide, meet: { name, at }, team: { id: 's' | 'h' }, no }
+    // what has been agreed: { rev, host, was (whose room it is, while they have fallen silent), game, open, size, hide,
+    // meet: { name, at }, team: { id: 's' | 'h' }, no }
+    hall = null,
     fresh = true, // you have just come in
+    strange = false, // you had lost the others: what they have agreed without you counts
+    again = null, // what you knew of the room before your page was loaded anew: { code, term, mine (you kept it), hall }
+    boss = '', // who keeps the room, as far as it has been said
     known = new Map(), // who has been announced already: id -> name
+    silent = new Set(), // who has gone without a goodbye
     going = 0, // counts the attempts to get in: an old one that is late does not count any more
     wish = { game: 'hide', size: 'small', hide: 90, open: true, meet: null },
     myId = ''
@@ -78,7 +84,7 @@ const club = (() => {
           <label class="open"><input type="checkbox"><span>ให้คนอื่นเห็นห้องนี้ในรายการ และเข้ามาเล่นได้</span></label>
         </section>
       </div>
-      <p class="say" role="status"></p>
+      <div class="tell"><p class="say" role="status"></p><button class="quit">ยกเลิก</button></div>
       <div class="end"><small>ไม่ต้องสมัคร ผู้เล่นหากันเจอผ่านเซิร์ฟเวอร์กลางสาธารณะ (Nostr) โดยข้อความถูกเข้ารหัส แล้วเชื่อมถึงกันโดยตรง เครื่องของคนในห้องเดียวกันจึงเห็นเลข IP ของกันได้</small><button class="back">กลับ</button><button class="start"></button></div>
     </div></div>`)
     document.body.append(sheet)
@@ -92,6 +98,13 @@ const club = (() => {
     for (const b of sheet.querySelectorAll('.sex button')) b.onclick = () => ((myCard.s = +b.dataset.s), changed())
     for (const b of sheet.querySelectorAll('.tints button')) b.onclick = () => ((myCard.c = +b.dataset.c), changed())
     part('.shut').onclick = shut
+    part('.quit').onclick = () => {
+      going++
+      if (room && fresh) leave()
+      busy(false)
+      say('')
+      browse()
+    }
     part('.make').onclick = () => step('new')
     part('.back').onclick = () => (going++, say(''), step(room || part('.sheet').classList.contains('busy') ? null : 'home'))
     part('.come').onsubmit = (e) => {
@@ -166,11 +179,12 @@ const club = (() => {
     // (whoever has been asked in by a friend sees that first, and not how to make a game)
     sheet.classList.toggle('due', !!due)
     part('.make b').textContent = due ? 'หรือสร้างเกมเอง' : 'สร้างเกม'
+    part('.come span').textContent = due ? 'รหัสห้อง' : 'มีรหัสห้องแล้ว'
     part('h2').textContent = due ? `${due.back ? 'กลับเข้าห้อง' : 'เพื่อนชวนเข้าห้อง'} ${spaced(due.code)}` : home ? (room ? 'ชื่อและตัวละคร' : 'เล่นออนไลน์กับเพื่อน') : room ? 'ตั้งค่าเกม' : 'สร้างเกม'
     part('header small').textContent = due ? (due.back ? 'กด “เข้าร่วม” เพื่อเล่นต่อ' : 'ตั้งชื่อ เลือกตัวละคร แล้วกด “เข้าร่วม”') : home ? (room ? 'เปลี่ยนแล้วเพื่อนในห้องเห็นทันที' : 'สร้างห้องแล้วส่งรหัสให้เพื่อน หรือเข้าห้องที่มีอยู่') : room ? 'มีผลกับรอบต่อไป' : 'เพื่อนเข้าห้องแล้วจะมาโผล่ที่จุดนัดพบ'
     part('.start').textContent = room ? (home ? 'เสร็จแล้ว' : 'บันทึก') : 'สร้างห้อง'
     // what there is to say stands where you have just pressed
-    home ? part('.rooms').before(part('.say')) : part('.end').before(part('.say'))
+    home ? part('.rooms').before(part('.tell')) : part('.end').before(part('.tell'))
     part('.body').scrollTo(0, 0)
     shows()
   }
@@ -191,6 +205,8 @@ const club = (() => {
   function shut() {
     if (!sheet?.classList.contains('on')) return
     going++
+    // (still in front of the door: you do not want to get in any more)
+    if (room && fresh) leave()
     sheet.classList.remove('on')
     lounge.unwatch()
     // (nobody to talk to: the lines are given back)
@@ -198,7 +214,11 @@ const club = (() => {
     lent.resume?.()
   }
   const shown = () => !!sheet?.classList.contains('on'),
-    busy = (on) => part('.sheet').classList.toggle('busy', on)
+    // (joins: it may take a while until somebody answers, and can be given up)
+    busy = (on, joins = false) => {
+      part('.sheet').classList.toggle('busy', on)
+      part('.sheet').classList.toggle('joins', on && joins)
+    }
   function say(text, bad = false) {
     if (!sheet) return
     part('.say').textContent = text
@@ -263,12 +283,17 @@ const club = (() => {
     for (const v of crypto.getRandomValues(new Uint8Array(6))) code += v % 10
     await enter(code, { rev: 1, host: '', game, size, hide, open, meet: meeting(), team: {}, no: 0 })
   }
-  const comeIn = (code) => enter(code, null)
+  const comeIn = (code) => enter(code, again?.code === code ? again : null)
+  // plan: what is agreed there, if you make it. (With a term: you were in it before your page was loaded anew. Whoever is
+  // there now is asked first; if nobody answers, it is opened again under the same number. The one who kept it does not
+  // wait as long for that as the others)
   async function enter(code, plan) {
-    const mine = ++going
+    const mine = ++going,
+      kept = plan?.term ? plan : null,
+      asks = !plan || (!!kept && !kept.sure)
     lounge.unwatch()
-    busy(true)
-    say(plan ? 'กำลังสร้างห้อง…' : `กำลังเข้าห้อง ${spaced(code)}…`)
+    busy(true, asks)
+    say(plan && !kept ? 'กำลังสร้างห้อง…' : `กำลัง${kept || (guest?.back && guest.code === code) ? 'กลับ' : ''}เข้าห้อง ${spaced(code)}…`)
     if (room) leave()
     // (looks of your own, now that others see you)
     if (!myCard.z) myCard.z = 1 + Math.floor(Math.random() * 9999)
@@ -277,30 +302,45 @@ const club = (() => {
     if (mine !== going) return
     if (!up) return busy(false), say('เชื่อมต่อเซิร์ฟเวอร์กลางไม่ได้ ลองใหม่อีกครั้ง หรือเครือข่ายนี้อาจปิดกั้นอยู่', true)
     known = new Map()
+    silent.clear()
     fresh = true
-    if (plan) plan.host = myId
-    const r = openRoom({ code, secret, id: myId, card: { ...myCard }, founder: !!plan, ear })
+    strange = false
+    boss = ''
+    again = asks ? kept : null
+    const r = openRoom({ code, secret, id: myId, card: { ...myCard }, founder: asks ? 0 : kept ? kept.term + 1 : 1, patience: !kept ? 80 : kept.mine ? 3 : 12, ear })
     room = r
-    hall = plan
+    hall = asks ? null : kept ? kept.hall : plan
     party.room = r
-    await r.start()
-    if (plan) {
-      side(myId)
-      arrive()
+    if (hall && hall.host !== myId) {
+      if (kept) hall.was ??= hall.host
+      hall.host = myId
     }
+    await r.start()
+    if (asks || room !== r) return
+    hall.team[myId] ? tellHall() : side(myId)
+    arrive(kept ? 'เปิดห้อง' : 'สร้างห้องแล้ว รหัส')
   }
   const ear = {
     inside() {},
     list: () => people(),
+    link: (q) => greet(q.id),
     left(q) {
       // (said goodbye; whoever has only fallen silent may be back in a moment)
       if (q.gone) hunt.left(q.id)
+      else if (q.quiet > 5000) silent.add(q.id)
+    },
+    waiting: () => say('ยังไม่มีใครตอบ กำลังรออยู่… ถ้าเพื่อนเพิ่งส่งลิงก์มา บอกให้เพื่อนกลับไปเปิดหน้าเกมไว้ หรือตรวจรหัสห้องอีกครั้ง'),
+    // the others have gone on without you, and you come after them
+    moved() {
+      strange = true
+      hunt.doubt()
     },
     cast(from, ds) {
       for (const d of ds) party.hear(from, d)
     },
     message: (from, m) => heard(from, m),
     chief(given) {
+      strange = false
       if (given?.hall) hall = given.hall
       if (hall) hall.rev += 5
       hunt.lead(given?.g)
@@ -308,12 +348,17 @@ const club = (() => {
     },
     heirs: () => everybody().sort((a, b) => !!b.q?.link?.open - !!a.q?.link?.open || a.n - b.n).map((o) => o.id),
     out(why) {
-      const was = room && hall && !fresh
+      const was = room && hall && !fresh,
+        { code } = room,
+        mine = again
       gone()
-      const text = { nobody: 'ไม่พบห้องนี้ ตรวจรหัสอีกครั้ง หรือห้องอาจปิดไปแล้ว', full: `ห้องนี้เต็มแล้ว (${MOST_MATES} คน)`, version: 'เกมคนละรุ่นกับคนในห้อง ให้ทั้งสองฝั่งรีเฟรชหน้าเว็บแล้วลองใหม่', kicked: 'หัวหน้าห้องให้คุณออกจากห้องแล้ว', lost: 'หลุดจากห้อง การเชื่อมต่อขาดหายไป' }[why] || 'เข้าห้องไม่ได้'
+      if (why === 'nobody' && mine) return void enter(code, { ...mine, sure: true })
+      if (why === 'lost') guest = { code, back: true }
+      const text = { nobody: 'ไม่มีใครตอบจากห้องนี้ ตรวจรหัสอีกครั้ง หรือห้องอาจปิดไปแล้ว', full: `ห้องนี้เต็มแล้ว (${MOST_MATES} คน)`, version: 'เกมคนละรุ่นกับคนในห้อง ให้ทั้งสองฝั่งรีเฟรชหน้าเว็บแล้วลองใหม่', kicked: 'หัวหน้าห้องให้คุณออกจากห้องแล้ว', lost: 'หลุดจากห้อง การเชื่อมต่อขาดหายไป' }[why] || 'เข้าห้องไม่ได้'
       if (was) news(text, 'bad')
-      if (!was || !lent.driving?.()) {
-        if (!shown()) open()
+      if (!was || guest || !lent.driving?.()) {
+        shown() ? (step('home'), browse()) : open()
+        if (guest) part('.come input').value = spaced(guest.code)
         busy(false)
         say(text, true)
       }
@@ -333,11 +378,12 @@ const club = (() => {
         continue
       }
       known.set(id, card.n)
-      if (!fresh) news(`${card.n} เข้ามาแล้ว`, 'in')
+      if (!fresh) news(`${card.n} ${silent.delete(id) ? 'กลับมาแล้ว' : 'เข้ามาแล้ว'}`, 'in')
       if (chief() && hall) {
+        // (the room is theirs, they had only fallen silent)
+        if (hall.was === id) (hall.host = id), (hall.was = null), tellHall()
         side(id)
-        room.send(id, { t: 'hall', hall })
-        hunt.greet(id)
+        greet(id)
       }
     }
     for (const [id, name] of [...known])
@@ -345,9 +391,14 @@ const club = (() => {
         known.delete(id)
         const p = party.pals.get(id)
         if (p) party.dismiss(p)
-        if (!fresh) news(`${name} ออกจากห้องแล้ว`, 'out')
-        if (hall?.host === id && chief()) (hall.host = myId), news('คุณเป็นหัวหน้าห้องแล้ว'), tellHall()
-        if (hall && chief()) delete hall.team[id]
+        if (!fresh) news(`${name} ${silent.has(id) ? 'ขาดการเชื่อมต่อ' : 'ออกจากห้องแล้ว'}`, 'out')
+        if (!hall || !chief()) continue
+        if (!silent.has(id)) delete hall.team[id]
+        if (hall.host !== id) continue
+        // (somebody has to be able to begin)
+        if (silent.has(id)) hall.was ??= id
+        hall.host = myId
+        tellHall()
       }
     if (chief()) lounge.tell()
     drawList()
@@ -359,24 +410,50 @@ const club = (() => {
     hall.team[id] = n('h') < n('s') ? 'h' : 's'
     tellHall()
   }
+  const agreed = () => ({ t: 'hall', hall, on: hunt.on() })
   function tellHall() {
     hall.rev++
-    room.tellAll({ t: 'hall', hall })
+    room.tellAll(agreed())
     hall.open ? lounge.keep(about) : lounge.drop(room.code)
+    keep()
+    crown()
     drawList()
+  }
+  // how it stands, for somebody who may have missed something
+  function greet(id) {
+    if (!chief() || !hall || fresh) return
+    room.send(id, agreed())
+    hunt.greet(id)
+  }
+  // should the phone throw this page away
+  function keep() {
+    try {
+      sessionStorage.setItem('tinyTownHall', JSON.stringify({ code: room.code, term: room.term, mine: chief(), hall }))
+    } catch {}
+  }
+  function crown() {
+    if (hall.host === boss) return
+    const name = boss && everybody().find((o) => o.id === hall.host)?.card.n
+    boss = hall.host
+    if (name) news(boss === myId ? 'คุณเป็นหัวหน้าห้องแล้ว' : `${name} เป็นหัวหน้าห้อง`)
   }
   const about = () => room && hall && { code: room.code, name: everybody().find((o) => o.id === hall.host)?.card.n || myCard.n, n: 1 + room.mates.size, game: hall.game, on: hunt.on(), meet: hall.meet.name }
   function heard(from, m) {
     if (m.t === 'blow') return party.struck(from, m)
     if (m.t === 'bump') return party.bumped(from, m)
     if (from === room?.chief) {
-      if (m.t === 'hall' && m.hall && (!hall || m.hall.rev > hall.rev || fresh)) {
+      // (the match you are still in has come to an end while you did not hear anything)
+      if (m.t === 'hall' && m.on === false && m.hall) hunt.lapse(m.hall.no)
+      if (m.t === 'hall' && m.hall && (!hall || m.hall.rev > hall.rev || fresh || strange)) {
         const h = m.hall
         if (!Array.isArray(h.meet?.at) || !h.meet.at.every(Number.isFinite) || !h.team) return
         h.meet.name = nameFrom(h.meet.name)
         if (!AREAS[h.size]) h.size = 'small'
         hall = h
+        strange = false
         if (fresh) arrive()
+        keep()
+        crown()
         return drawList()
       }
       if (m.t === 'hunt') return hunt.take(m.g)
@@ -455,14 +532,16 @@ const club = (() => {
     for (let k = i; k < slots.length; k += max(1, all.length)) if (!cars.some((p) => hypot(p.x - slots[k].x, p.z - slots[k].z) < 0.2)) return slots[k]
     return slots[i % slots.length]
   }
-  function arrive() {
+  function arrive(how = guest?.back ? 'กลับเข้าห้อง' : 'เข้าห้อง') {
     fresh = false
-    guest = null
+    guest = again = null
+    stayAwake()
     known = new Map([...known].filter(([id]) => room.mates.has(id)))
     try {
       const { pathname, hash } = location
       history.replaceState(null, '', pathname + '?room=' + room.code + hash)
       sessionStorage.setItem('tinyTownIn', room.code)
+      sessionStorage.setItem('tinyTownSeen', Date.now())
     } catch {}
     // (packing the town takes some seconds, in which nobody hears from you)
     room.tellAll({ t: 'busy', ms: 40000 })
@@ -475,14 +554,18 @@ const club = (() => {
       lent.go(placeFor(myId))
       room?.tellAll({ t: 'here' })
       people()
-      news(hall.host === myId ? `สร้างห้องแล้ว รหัส ${spaced(room.code)}` : `เข้าห้อง ${spaced(room.code)} แล้ว`)
+      news(`${how} ${spaced(room.code)}${/แล้ว/.test(how) ? '' : ' แล้ว'}`)
       pin(true)
       hunt.arrived()
     }, 60)
   }
   // out of it again
   function gone() {
+    // (a number that nobody has answered to stays in the address: it can be tried again)
+    const was = !fresh
     room = party.room = hall = null
+    fresh = true
+    lamp?.release()
     known.clear()
     for (const { li } of rows.values()) li.remove()
     rows.clear()
@@ -492,8 +575,9 @@ const club = (() => {
     pill()
     lent.dressUp?.()
     try {
-      history.replaceState(null, '', location.pathname + location.hash)
+      if (was) history.replaceState(null, '', location.pathname + location.hash)
       sessionStorage.removeItem('tinyTownIn')
+      sessionStorage.removeItem('tinyTownHall')
     } catch {}
   }
   function leave(say_ = false) {
@@ -553,7 +637,8 @@ const club = (() => {
     drawList()
   }
   function share() {
-    const url = location.origin === 'null' || !/^http/.test(location.protocol) ? '' : location.origin + location.pathname + '?room=' + room.code,
+    // (LINE opens a link in a window of its own that is gone as soon as you go back to the chat, unless it is told not to)
+    const url = location.origin === 'null' || !/^http/.test(location.protocol) ? '' : location.origin + location.pathname + '?room=' + room.code + '&openExternalBrowser=1',
       text = `มาเล่นเมืองจิ๋วหาดใหญ่ด้วยกัน รหัสห้อง ${spaced(room.code)}`,
       told = () => lent.tip?.('คัดลอกแล้ว ส่งให้เพื่อนได้เลย', 2200)
     if (touching && navigator.share) return navigator.share({ text, ...(url ? { url } : {}) }).catch(() => {})
@@ -629,9 +714,18 @@ const club = (() => {
     side_('.start').disabled = !ready
     write(side_('.hint'), !teams || playing ? '' : !ready ? (all.length < 2 ? `ส่งรหัส ${spaced(room.code)} ให้เพื่อน แล้วรอเพื่อนเข้ามา (ต้องมีอย่างน้อย 2 คน)` : 'ต้องมีคนทั้งสองทีมก่อนจึงเริ่มได้') : boss ? 'พร้อมแล้ว กด “เริ่มเกม” ได้เลย' : 'รอหัวหน้าห้อง (👑) กดเริ่มเกม')
   }
+  let seen = 0
   setInterval(() => {
     if (!room) return
     if (visible()) drawList()
+    // (somebody has come while your page was out of sight)
+    hidden()
+    if (!fresh && performance.now() - seen > 5000) {
+      seen = performance.now()
+      try {
+        sessionStorage.setItem('tinyTownSeen', Date.now())
+      } catch {}
+    }
     // (on the map you are still in the room, only not in the town)
     if (!fresh && !lent.driving?.()) party.tell(), pill()
   }, 500)
@@ -670,16 +764,40 @@ const club = (() => {
   const hidden = () => document.hidden && touching && chief() && room.mates.size && room.yield({ hall, g: hunt.state() })
   document.addEventListener('visibilitychange', hidden)
   addEventListener('pagehide', () => chief() && room.mates.size && room.yield({ hall, g: hunt.state() }))
-  // a link with the number of a room
+  // ---- the screen stays on while you are together with others: whoever lies in hiding does not touch it for minutes
+  let lamp = null,
+    lit = -9e9
+  function stayAwake() {
+    if (!room || fresh || lamp || document.hidden || !navigator.wakeLock || performance.now() - lit < 2500) return
+    lit = performance.now()
+    navigator.wakeLock.request('screen').then(
+      (l) => {
+        if (!room || lamp) return l.release()
+        lamp = l
+        l.onrelease = () => lamp === l && (lamp = null)
+      },
+      () => {},
+    )
+  }
+  document.addEventListener('visibilitychange', stayAwake)
+  addEventListener('pointerup', stayAwake, true)
+  // a link with the number of a room; or your page was loaded anew while you were in one
   function invited() {
-    const code = digits(new URLSearchParams(location.search).get('room') || '')
-    if (code.length !== 6) return
-    guest = { code, back: false }
+    let code = digits(new URLSearchParams(location.search).get('room') || ''),
+      was = '',
+      ago = Infinity
     try {
-      guest.back = sessionStorage.getItem('tinyTownIn') === code
+      was = sessionStorage.getItem('tinyTownIn') || ''
+      ago = Date.now() - sessionStorage.getItem('tinyTownSeen')
+      again = JSON.parse(sessionStorage.getItem('tinyTownHall') || 'null')
     } catch {}
+    if (code.length !== 6) code = was
+    if (code.length !== 6) return
+    guest = { code, back: was === code }
     open('home')
     part('.come input').value = spaced(code)
+    // (a moment ago: the phone has thrown the page away, or you have loaded it anew. You need not ask to be let in)
+    if (guest.back && ago < 900000) comeIn(code)
   }
   return {
     lend(o) {
