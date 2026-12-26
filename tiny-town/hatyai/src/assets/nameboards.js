@@ -676,6 +676,10 @@ const PLACES = {
       ink.words('bold', "McDonald's", m0 - 2.2 - (k ? 0.6 : -0.4), 4.68, 0.6, 0.42, 0xf4f4f2, { deep: 0.04, wide: 3 })
       if (k) ink.words('bold', "McDonald's", m1 + 3.2, 4.68, 0.6, 0.42, 0xf4f4f2, { deep: 0.04 })
     }
+    // and the 7-Eleven beside it on the side street
+    on(1, D - 25, D - 16, 4.2, 5.6, 0.25, 0.6, 0xf6f7f4, g)
+    ;[0xee7f1b, 0xd8292f, 0x0b8457].forEach((c, i) => on(1, D - 25, D - 16, 3.7 + i * 0.17, 3.87 + i * 0.17, 0.25, 0.62, c, g))
+    ink.at(L, 0, -D, 1, -PI / 2).words('bold', '7-ELEVEN', D - 20.5, 4.58, 0.6, 0.68, 0x0b6b43, { deep: 0.04, wide: 8 })
     ink.at()
     // over the porch the building goes on
     block(hull, n0, n1, 7, H, -nd - 0.1, 0.05, white)
@@ -838,7 +842,7 @@ const PLACES = {
   },
   // ไดอาน่า: a grey front with white slashes, green steel branches climbing over it, an orange frame, and wide dark steps
   // up to the doors
-  diana(g, ink, b, { wide: W, deep: D, high: H, from: [n0, n1] }, { hull, hold }) {
+  diana(g, ink, b, { wide: W, deep: D, high: H, from: [n0, n1] }, { hull, hold, bare }) {
     const L = -W / 2,
       R = W / 2,
       grey = 0x9ba1a3,
@@ -850,6 +854,7 @@ const PLACES = {
       y0 = 6.6
     block(hull, L - 0.2, R + 0.2, y0, H + 0.8, 0, 0.3, grey)
     block(hull, n0, n1, y0, H, -nd - 0.1, 0.1, grey)
+    bare(n1 + 0.6, R, y0 - 0.3)
     // white slashes
     for (const [a, c, w] of [[0.02, 0.16, 1.6], [0.3, 0.12, 1.2], [0.24, 0.4, 1], [0.78, 0.94, 1.4], [0.99, 0.84, 1.1]]) {
       const [x0, x1] = [L + a * W, L + c * W]
@@ -1051,11 +1056,12 @@ const PLACES = {
     for (let i = 0; i < 27; i++) if (dice(i, 12, 5) < 0.42) park(L + 3.75 * (i + 1.5), 11.75, dice(i, 12, 6) < 0.6 ? 1 : -1)
   },
   // โลตัส (its mast after a photograph of 2020, with the name the chain has had since 2021)
-  lotus(g, ink, b, { wide: W, mast: [mx, mz] }, { hull, big, hold, park }) {
+  lotus(g, ink, b, { wide: W, mast: [mx, mz] }, { hull, big, hold, park, bare }) {
     const L = -W / 2,
       R = W / 2,
       mint = 0x10a79a,
       white = 0xeff2f0
+    bare(L, -16, 4.6) // (the restaurant beside the car park)
     block(hull, L, R, 5, 13.6, 0, 0.4, white)
     block(hull, L, R, 11.6, 13.6, 0.4, 0.5, mint)
     block(hull, L, R, 5, 5.5, 0.4, 0.5, 0xc9d0cc)
@@ -2249,11 +2255,12 @@ function sheetAcross(g, pts, y0, y1, color) {
 // is to be seen from anywhere larger
 const INK = 0.7,
   HULL = 2.5,
-  raised = [], // { place, solid, ink, hull, big }: the parts are geometries in metres, or nothing
+  raised = [], // { place, solid, ink, hull, lit, big }: the parts are geometries in metres, or nothing (lit: shines at night)
   carBays = [], // where cars stand in the car parks before them: { x, z, h }
   onMap = [], // their meshes on the map
-  // the room they take: { x, z, c, s, x0, x1, z0, z1, y0, y1, ahead }, in units of the town, by cells of four. ahead: how
-  // far before a board nothing else may stand, so that it can be read
+  // the room they take: { x, z, c, s, x0, x1, z0, z1, y0, y1, ahead, bare }, in units of the town, by cells of four. ahead:
+  // how far before a board nothing else may stand, so that it can be read. bare: [x0, x1, y1], where the wall below y1 is
+  // left as it is, so that shops may have their boards there
   signAreas = new Map(),
   AHEAD = { faculty: 5, school: 5, wat: 5, masjid: 5, shrine: 4, clinic: 5, arch: 4, post: 5, station: 5, fire: 5, office: 5, khoknao: 5, samankhun: 5, khlongrian: 4, riangate: 4, naigate: 4, parkwall: 6, parkgate: 5, busterminal: 6, yowowall: 5, saengthong: 5, hospital: 6, gateway: 13 }
 function claim(q) {
@@ -2296,6 +2303,7 @@ const atSign = (list, x, z, r, y0, y1) =>
       dz = z - q.z,
       u = dx * q.c - dz * q.s,
       w = dx * q.s + dz * q.c
+    if (q.bare && y1 < q.bare[2] && u > q.bare[0] && u < q.bare[1]) return false
     return u > q.x0 - r && u < q.x1 + r && w > q.z0 - r && w < q.z1 + r
   })
 // how high the house behind a board is as it was built (whole floors)
@@ -2322,6 +2330,7 @@ function raiseSigns(metre) {
       ink = inking(1 / INK),
       far = carving(),
       big = inking(1 / HULL),
+      lit = carving(),
       area = { x, z, c: cos(a), s: sin(a), x0: 0, x1: 0, z0: 0, z1: 0, y0: Infinity, y1: y, ahead: s.on ? 0 : (AHEAD[s.kind] ?? 2) * m },
       parts = { kind: s.kind, place },
       top = s.on ? behindBoard(x, z, a) : 0
@@ -2331,10 +2340,14 @@ function raiseSigns(metre) {
       // the same for any other outline, and for something round
       shut = (pts, top = 1) => posts.push(Object.assign(pts.map(([u, w]) => [x + (cos(a) * u + sin(a) * w) * m, z + (cos(a) * w - sin(a) * u) * m]), { top: y + top * m, wheels: true })),
       round = (r, top) => shut(Array.from({ length: 20 }, (_, i) => [r * cos((i / 20) * 2 * PI), r * sin((i / 20) * 2 * PI)]), top)
+    // a point of its own on the town's plan, and how much higher or lower the ground is there, in metres
+    const spot = (u, w) => [x + (cos(a) * u + sin(a) * w) * m, z + (cos(a) * w - sin(a) * u) * m],
+      level = (u, w) => (hillAt(...spot(u, w)) - y) / m
     // a car in a bay, its nose away from the front (out: 1) or towards it (-1)
     const park = (u, w, out) => carBays.push({ x: x + (cos(a) * u + sin(a) * w) * m, z: z + (cos(a) * w - sin(a) * u) * m, h: a - (out * PI) / 2 })
-    make(g, ink, frame(...place), s, { place, hull: far, big, hold, shut, round, park })
-    for (const [key, geo, size] of [['solid', g.done(), 1], ['hull', far.done(), 1 / HULL]]) {
+    const bare = (x0, x1, top) => (area.bare = [x0 * m, x1 * m, y + top * m])
+    make(g, ink, frame(...place), s, { place, hull: far, big, lit, hold, shut, round, park, spot, level, bare })
+    for (const [key, geo, size] of [['solid', g.done(), 1], ['hull', far.done(), 1 / HULL], ['lit', lit.done(), 1 / HULL]]) {
       if (!geo.attributes.position.count) continue
       if (size !== 1) geo.scale(size, size, size)
       geo.userData.firm = true
@@ -2350,10 +2363,12 @@ function raiseSigns(metre) {
     }
     if (!ink.empty()) parts.ink = ink.done()
     if (!big.empty()) parts.big = big.done()
+    // (the letters on a sign with a lamp in it shine with it)
+    if (parts.lit) for (const key of ['lit', 'ink', 'big']) if (parts[key]) parts[key].userData.lit = true
     raised.push(parts)
     claim(area)
   }
-  for (const [key, size] of [['solid', 1], ['hull', HULL], ['ink', INK], ['big', HULL]]) {
+  for (const [key, size] of [['solid', 1], ['hull', HULL], ['lit', HULL], ['ink', INK], ['big', HULL]]) {
     const parts = raised.filter((d) => d[key]),
       n = parts.reduce((q, d) => q + d[key].attributes.position.count, 0),
       pos = new Float32Array(n * 3),
@@ -2381,7 +2396,7 @@ function raiseSigns(metre) {
     geo.setIndex(new T.BufferAttribute(Uint32Array.from(idx), 1))
     const mesh = new T.Mesh(geo, painted)
     mesh.userData.mapOnly = true
-    mesh.castShadow = key === 'solid' || key === 'hull'
+    mesh.castShadow = key === 'solid' || key === 'hull' || key === 'lit'
     mesh.userData.from = { solid: 1.8, ink: 6 }[key] || 0
     onMap.push(mesh)
     mesh.receiveShadow = true
@@ -2392,10 +2407,11 @@ function raiseSigns(metre) {
 const seeSigns = (zoom) => onMap.forEach((m) => (m.visible = zoom > m.userData.from))
 // (called by packCity: signs.js)
 function setSigns() {
-  for (const { place, solid, hull, ink, big } of raised) {
+  for (const { place, solid, hull, lit, ink, big } of raised) {
     const b = frame(...place)
     if (solid) b(0, 0, 0, 1, 1, 1, 0xffffff, solid)
     if (hull) b(0, 0, 0, HULL, HULL, HULL, 0xffffff, hull)
+    if (lit) b(0, 0, 0, HULL, HULL, HULL, 0xffffff, lit)
     if (ink) b(0, 0, 0, INK, INK, INK, 0xffffff, ink)
     if (big) b(0, 0, 0, HULL, HULL, HULL, 0xffffff, big)
   }

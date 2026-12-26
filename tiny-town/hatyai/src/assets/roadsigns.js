@@ -477,7 +477,7 @@ function putUpSigns() {
     // may a post stand here, and is there room for its plates (from u0 to u1 beside it)? veil: how far before it there must
     // not be a lamp post either
     room = (x, z, h, u0, u1, wide, veil = 0) => {
-      if (tarEdge(x, z) < 0.0055 || buildingAt(x, z) || deckAt(x, z) || wet(x, z) || near(x, z, tracks, 0.03) || stakeNear(x, z, wide ? 0.008 : 0.014) || bySign(x, z, 0.012)) return false
+      if (tarEdge(x, z) < 0.0055 || buildingAt(x, z) || deckAt(x, z) || wet(x, z) || near(x, z, tracks, 0.03) || stakeNear(x, z, wide ? 0.008 : 0.014) || bySign(x, z, 0.012) || atPrices(x, z)) return false
       const [ex, ez] = [sin(h), cos(h)],
         half = (u1 - u0) / 2,
         n = wide ? 4 : 1
@@ -568,6 +568,7 @@ function putUpSigns() {
       }
       const [x, z] = at(o)
       if (guide ? !room(x, z, h, 0, 0, false) : !room(x, z, h, -t.half, t.half, false, veil)) return false
+      if (!FIXED[kind] && inYard(x, z)) return false // (not in the way into a petrol station)
       if (s === 'm' ? hypot(x - cx, z - cz) > 0.7 : !seen(x, z, road, m, way, lane)) return false
       const y = floorAt(x, z)
       return put(x, y, z, h, t, [{ x, z, r: guide ? 0.0066 : 0.0026, y, h: t.high }])

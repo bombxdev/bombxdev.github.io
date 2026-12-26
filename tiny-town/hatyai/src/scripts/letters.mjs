@@ -27,7 +27,7 @@ const KINDS = {
   carve: ['noto-serif-tc', 700], // Chinese, printed
 }
 const WORDS = JSON.parse(fs.readFileSync(new URL('./letters.json', import.meta.url), 'utf8')),
-  BOARDS = { arch: 'heavy', mall: 'heavy' }
+  BOARDS = { arch: 'heavy', mall: 'heavy', store: 'heavy' }
 if (plan) for (const s of JSON.parse(fs.readFileSync(plan, 'utf8')).signs || []) for (const t of s.text || []) (WORDS[BOARDS[s.kind] || 'book'] ||= []).push(t)
 // (and those on the traffic signs that show the way: rows of [arrow, Thai, English, how far])
 if (plan) for (const [kind, , , , , rows] of JSON.parse(fs.readFileSync(plan, 'utf8')).traffic?.signs || []) if (kind === 'blue' || kind === 'green') for (const row of rows) WORDS.loop.push(...row.slice(1).filter(Boolean))

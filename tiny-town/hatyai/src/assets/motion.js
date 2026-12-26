@@ -1228,7 +1228,7 @@ const placeLabels_ = (filter) => {
     if (filter(p)) {
       const c = cats.get(p.cat) || {}
       addLabel(p.name, p.at[0], hillAt(...p.at) + 0.12, p.at[1], false, {
-        cat: p.cat, icon: c.icon || '•', minZoom: IMPORTANT.has(p.cat) ? 5 : p.cat === 'food' ? 12 : 8, caption: c.name,
+        cat: p.cat, icon: c.icon || '•', minZoom: IMPORTANT.has(p.cat) ? 5 : p.cat === 'food' || p.cat === 'mini' ? 12 : 8, caption: c.name,
       })
     }
 }

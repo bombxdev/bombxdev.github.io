@@ -114,9 +114,9 @@ export function layout(data) {
       fail('each place needs a name, an at on the board and a cat from placeCategories')
     const signals = input.signals ?? []
     if (!signals.every(inside)) fail('signals must be [x,z] points on the board')
-    // name boards of real shops: [name, kind, x, z]
+    // name boards of real shops: [name, kind, x, z, the number of their house if it is known]
     const boards = input.boards ?? []
-    if (!boards.every((b) => typeof b[0] === 'string' && typeof b[1] === 'string' && inside([b[2], b[3]]))) fail('boards must be [name, kind, x, z]')
+    if (!boards.every((b) => typeof b[0] === 'string' && typeof b[1] === 'string' && inside([b[2], b[3]]) && (b.length < 5 || (Number.isInteger(b[4]) && b[4] >= 0 && b[4] < B.length)))) fail('boards must be [name, kind, x, z] and perhaps the number of a building')
     // the name signs of places, built after the real ones where photographs were found (nameboards.js)
     const signs = input.signs ?? []
     if (!signs.every((q) => typeof q.kind === 'string' && inside(q.at) && Number.isFinite(q.a ?? 0))) fail('signs must be { kind, at: [x, z], a }')
@@ -125,13 +125,17 @@ export function layout(data) {
       along = (ri, n) => Number.isInteger(ri) && input.roads?.[ri] && Number.isFinite(n) && n >= 0
     if (!traffic.signs.every(([kind, ri, n, way]) => typeof kind === 'string' && along(ri, n) && Math.abs(way) === 1) || ![...(traffic.crossings ?? []), ...(traffic.humps ?? [])].every((q) => along(...q)))
       fail('traffic needs signs: [kind, road, n, 1 or -1, side, more] and crossings: [road, n]')
+    // petrol stations: { brand, roofs: [{ at, a, size, lanes, islands: [[u, v, length]] }], sign: { kind, at, a }, yard: [[x, z], ...], gone: [building, ...] }
+    const stations = input.stations ?? []
+    if (!stations.every((s) => typeof s.brand === 'string' && s.roofs?.length && s.roofs.every((r) => inside(r.at) && Number.isFinite(r.a) && r.size.every((v) => v > 2) && r.islands.length) && inside(s.sign.at) && s.yard.length >= 3 && s.yard.every(inside) && (s.gone ?? []).every((k) => B[k])))
+      fail('stations must be { brand, roofs, sign, yard, gone }')
     const grounds = input.grounds ?? []
     if (!grounds.every((g) => Array.isArray(g.points) && g.points.length >= 3 && g.points.every(inside)))
       fail('each ground needs 3+ points on the board')
     if (input.buildingHeightScale !== undefined && !(input.buildingHeightScale > 0 && input.buildingHeightScale <= 5))
       fail('buildingHeightScale must be 0-5')
     Object.assign(real, {
-      realScale: true, buildings: B, buildingStyles: styles, placeCategories: cats, places, signals, grounds, boards, signs, traffic,
+      realScale: true, buildings: B, buildingStyles: styles, placeCategories: cats, places, signals, grounds, boards, signs, stations, traffic,
       buildingHeightScale: input.buildingHeightScale,
     })
   }

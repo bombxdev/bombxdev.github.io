@@ -3,7 +3,7 @@
 // y how far along, z how far it is to the nearest crossing (negative inside one), w what it is (KIND) plus half the
 // width of the asphalt. Lines, zebra crossings, painted kerbs, tyre marks, patches and joints are worked out from that
 // on the graphics card: sharp from close up, and fading into the right grey far away. Nothing is drawn as a raised box.
-const KIND = { soi: 0, street: 1, oneway: 2, divided: 3, tar: 4, water: 5, pave: 6, gutter: 7, plain: 8, median: 9, zebra: 16 }
+const KIND = { soi: 0, street: 1, oneway: 2, divided: 3, tar: 4, water: 5, pave: 6, gutter: 7, plain: 8, median: 9, court: 10, zebra: 16 }
 const TONE = { asphalt: 0x74767a, tar: 0x7d7d7d, concrete: 0xa7a39a, pave: 0xb3aca0, gutter: 0x9f988a, water: 0x3f7f78, shallow: 0x5b8f80, bank: 0xb39f7c, coping: 0xb5ac99 }
 // how far the water of a canal lies below the street, where it is only painted (on the slopes)
 const DEEP = '0.028'
@@ -26,12 +26,12 @@ const COVER = `
 function surfaceMaterial(o = {}) {
   const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, ...o })
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uGrain: { value: grain }, uTop: skyTint.top, uHaze: skyTint.haze })
+    Object.assign(sh.uniforms, { uGrain: { value: grain }, uTop: skyTint.top, uHaze: skyTint.haze, uDusk: windowGlow })
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 rd;\nvarying vec4 vRoad;\nvarying vec3 vDtl;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvRoad = rd;\nvDtl = (modelMatrix * vec4(transformed, 1.0)).xyz;')
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec4 vRoad;\nvarying vec3 vDtl;\nuniform sampler2D uGrain;\nuniform vec3 uTop, uHaze;\nfloat mirror = 0.0;${COVER}`)
+      .replace('#include <common>', `#include <common>\nvarying vec4 vRoad;\nvarying vec3 vDtl;\nuniform sampler2D uGrain;\nuniform vec3 uTop, uHaze;\nuniform float uDusk;\nfloat mirror = 0.0;\nvec3 lamps = vec3(0.0);${COVER}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -40,8 +40,9 @@ function surfaceMaterial(o = {}) {
           bool zebra = kind > 15.5;
           if (zebra) kind -= 16.0;
           // the pavement of a divided road: on the right it is only the kerb of the median
-          bool median = kind > 8.5 && vRoad.x > 0.0;
-          if (kind > 8.5) kind = 6.0;
+          bool court = kind > 9.5, median = kind > 8.5 && !court && vRoad.x > 0.0;
+          if (court) kind = 0.0;
+          else if (kind > 8.5) kind = 6.0;
           vec2 P = vDtl.xz;
           float fw = fwidth(P.x) + fwidth(P.y), close = 1.0 - smoothstep(0.02, 0.07, fw), closer = 1.0 - smoothstep(0.004, 0.013, fw);
           vec4 g1 = texture2D(uGrain, P * 0.140625), g2 = texture2D(uGrain, P * 0.7), g3 = texture2D(uGrain, P * 3.1);
@@ -62,8 +63,16 @@ function surfaceMaterial(o = {}) {
           }
           if (kind < 0.5) {
             // a soi of concrete slabs
-            float joint = beat(n, 0.15, 0.0014, wn) + band(x, -0.0008, 0.0008, wx);
+            float joint = beat(n + 9.0, 0.15, 0.0014, wn) + (court ? beat(x + 9.0, 0.15, 0.0014, wx) : band(x, -0.0008, 0.0008, wx));
             c *= 1.0 - 0.4 * min(joint, 1.0);
+            if (court) {
+              // The forecourt of a petrol station (gap: the half sizes of its roof): darker where the cars stand and drip,
+              // and bright at night, under the lamps
+              vec2 out_ = max(abs(vec2(x, n)) - vec2(floor(gap + 0.0005) * 0.001, fract(gap + 0.0005)), 0.0);
+              float far = length(out_);
+              c *= 1.0 - close * 0.22 * (1.0 - smoothstep(0.0, 0.05, far)) * smoothstep(0.46, 0.7, g2.r * 0.6 + g2.a * 0.4);
+              lamps = c * vec3(1.0, 0.97, 0.9) * uDusk * 0.62 * (1.0 - smoothstep(0.0, 0.34, far));
+            }
           } else if (kind < 3.5) {
             // the lanes: oil down the middle, polished where the wheels run
             float lane = abs(side - wide * 0.5);
@@ -132,7 +141,8 @@ function surfaceMaterial(o = {}) {
       )
       .replace(
         '#include <opaque_fragment>',
-        `if (mirror > 0.5) {
+        `outgoingLight += lamps;
+        if (mirror > 0.5) {
           // water: the sky in small waves
           vec3 eye = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition), up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
           float wave = isOrthographic ? 0.12 * (texture2D(uGrain, vDtl.xz * 2.3).g - 0.5) : 0.26 * (texture2D(uGrain, vDtl.xz * 2.3).g - 0.5) + 0.2 * (texture2D(uGrain, vDtl.xz * 11.0).b - 0.5);

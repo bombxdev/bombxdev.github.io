@@ -48,15 +48,16 @@ for (const p of streets) {
 }
 function onRoad(x, z) {
   const list = cellsR.get(cellKey(Math.floor(x / RCELL), Math.floor(z / RCELL)))
-  if (!list) return false
-  for (const p of list) {
-    const dx = x - p.x,
-      dz = z - p.z,
-      u = clamp(dx * p.c - dz * p.s, 0, p.l),
-      e = p.hw + 0.01
-    if ((dx - p.c * u) ** 2 + (dz + p.s * u) ** 2 < e * e && !overhead(p, u)) return true
-  }
-  return false
+  if (list)
+    for (const p of list) {
+      const dx = x - p.x,
+        dz = z - p.z,
+        u = clamp(dx * p.c - dz * p.s, 0, p.l),
+        e = p.hw + 0.01
+      if ((dx - p.c * u) ** 2 + (dz + p.s * u) ** 2 < e * e && !overhead(p, u)) return true
+    }
+  // (the forecourt of a petrol station is as good as one)
+  return inYard(x, z)
 }
 // the deck of a bridge under your wheels (or feet), if they are at height y: you are on it, or just rolling on
 // to it where the ramp begins. Lower down you are beside or below it

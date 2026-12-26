@@ -49,6 +49,8 @@ function findParking() {
       // the street there, and the line of its kerb
       const X = x0 + f.nx * t,
         Z = z0 + f.nz * t
+      // (nothing is left standing about on the forecourt of a petrol station)
+      if (inYard(X, Z)) continue
       let best = 9,
         p = null,
         m = 0
@@ -87,7 +89,8 @@ function findParking() {
       }
     }
   }
-  // the car parks of the big shops (nameboards.js)
+  // the car parks of the big shops (nameboards.js, stations.js)
+  fillLots()
   for (const [i, q] of carBays.entries()) if (!solid(q.x, q.z) && free(q.x, q.z)) add(q.x, q.z, q.h, true, dice(i, 7, 83))
   standAbout(free)
   // where there are many of them the riders keep a little further out

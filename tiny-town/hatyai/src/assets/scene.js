@@ -2253,6 +2253,8 @@ if (REAL && town.buildings?.length) {
   let trimmed = 0,
     dropped = 0
   town.buildings.forEach((b, k) => {
+    // (what the map takes for a house and is the roof of a petrol station: stations.js)
+    if (goneHouses.has(k)) return
     const pts = [[b[2] / 100, b[3] / 100]]
     for (let i = 4; i < b.length; i += 2) {
       const [px, pz] = pts.at(-1)
@@ -2274,6 +2276,8 @@ if (REAL && town.buildings?.length) {
         if (i >= 0 && j >= 0 && i < occW && j < occD && (small || insidePoly(pts, (i + 0.5) * OCC - W / 2, (j + 0.5) * OCC - D / 2)))
           occ[j * occW + i] = 1
   }
+  // (a forecourt counts as a soi: the houses there turn their fronts to it)
+  for (const s of stations) fillPlot(s.yard, 1)
   const { vertices, triangles } = raise(blds, styles, HS)
   dressPlaces(1 / MPU)
   raiseSigns(1 / MPU)
@@ -2334,6 +2338,7 @@ for (const g of town.grounds || []) {
   scene.add(mesh)
   groundShapes.push(g.points)
 }
+for (const s of stations) groundShapes.push(s.yard)
 function inGround(x, z) {
   return groundShapes.some((points) => {
     let inside = false
@@ -2594,7 +2599,7 @@ for (const [ri, road] of roads.entries())
         // lanes and sois: no pole models (too many to draw), only their lamp light at dusk, every ~40 m
         if (REAL && side > 0 && n % (2 * 5.6 * LS) < 5.6 * LS) {
           const [x, z] = road.at(n, roadW(ri)[0] / 2 - 0.02)
-          if (!built(x, z, 0.0)) lampGlows.push(x, hillAt(x, z) + 1.3 * LS, z)
+          if (!built(x, z, 0.0) && !inYard(x, z)) lampGlows.push(x, hillAt(x, z) + 1.3 * LS, z)
         }
         continue
       }
@@ -2604,7 +2609,12 @@ for (const [ri, road] of roads.entries())
         off = REAL ? max(roadW(ri)[0] / 2 - 0.03, roadW(ri)[1] / 2 + 0.0045) : roadW(ri)[0] / 2 + 0.22 * LS,
         m0 = n + (side > 0 ? 2.8 * LS : 0),
         // (a little further on where it would stand before a name board)
-        m = m0 + ([0, 0.14, -0.14, 0.26, -0.26].find((d) => !bySign(...road.at(m0 + d, side * off).slice(0, 2), 0.004, { before: true })) ?? 0),
+        m =
+          m0 +
+          ([0, 0.14, -0.14, 0.26, -0.26, 0.38].find((d) => {
+            const [x, z] = road.at(m0 + d, side * off)
+            return !bySign(x, z, 0.004, { before: true }) && !(REAL && atPrices(x, z))
+          }) ?? 0),
         [x, z, a] = road.at(m, side * off)
       if (deck && deck.up(m) > 0.01 && m > deck.n0 && m < deck.n1) {
         if (side > 0 && deck.pair !== undefined) continue
@@ -2629,7 +2639,7 @@ for (const [ri, road] of roads.entries())
         })
       )
         continue
-      if (REAL && (built(x, z, 0.0) || bySign(x, z, 0.004))) continue
+      if (REAL && (built(x, z, 0.0) || bySign(x, z, 0.004) || inYard(x, z))) continue
       lots.push([x, z, 0.2 * LS])
       lampGlows.push(x, hillAt(x, z) + 1.42 * LS, z)
       const pole = REAL && side < 0
@@ -2717,6 +2727,7 @@ for (let i = 0; i < W * D * (REAL ? 3 : 1.13) && trees < (REAL ? 22000 : S < 1 ?
     leaf,
   )
 }
+if (REAL) layYards()
 flushRibbons()
 for (const [key, list] of batches) {
   const isMaterial = key === glass || key === lamp

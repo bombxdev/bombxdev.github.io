@@ -10,7 +10,7 @@ const FRONT = { size: 256, bay: 4, storey: 3.4 }
 // the layers by group: a building picks from a group at random, so its members stay together
 const FRONT_LAYERS = {
   shop: ['goods', 'boxes', 'glass', 'food', 'half', 'roll', 'rollBlue', 'rollCream', 'fold', 'home'],
-  known: ['gold', 'seven', 'bank', 'cafe'],
+  known: ['gold', 'seven', 'bank', 'cafe', 'mart'],
   upper: ['louvre', 'slide', 'balcony', 'cage', 'fins', 'blocks', 'arches', 'grey'],
   worn: ['cooler', 'closed', 'cage2'],
   old: ['blue', 'blue2'],
@@ -359,6 +359,15 @@ function paintFronts(size = FRONT.size) {
       r(0, 2.36, 4, 0.14, '#d8292f', '#00c')
       r(0, 2.52, 4, 0.14, '#0b8457', '#00c')
       r(0, 2.66, 4, 0.74, '#f7f7f4', '#00c')
+    },
+    mart() {
+      wall()
+      r(0.16, 0, 3.68, 2.95, '#eef0ee')
+      for (let i = 0; i < 4; i++) pane(0.22 + i * 0.91, 0.1, 0.86, 2.2, '#dfeceb', '#8fa7a4')
+      for (let i = 0; i < 4; i++) if (i !== 1) for (let k = 0; k < 4; k++) for (let q = 0; q < 6; q++) r(0.26 + i * 0.91 + q * 0.13, 0.22 + k * 0.42, 0.11, 0.26, any(GOODS), LIT)
+      for (let i = 0; i < 4; i++) r(0.22 + i * 0.91, 1.98, 0.86, 0.3, i % 2 ? '#f2f4f0' : '#d8493a', LIT)
+      r(0.16, 2.4, 3.68, 0.55, '#f7f7f4', '#00c')
+      portal()
     },
     bank() {
       wall()
@@ -1387,6 +1396,9 @@ function raise(blds, styles, HS) {
     OLD = ['#dd8357', '#e19a86', '#84c3a0', '#e8cf8e', '#92c1d4', '#e8dfcb', '#d9795a'].map((c) => new T.Color(c)),
     [oldShop, oldUp, blind] = [rangeId('shop'), rangeId('old'), rangeId('side')]
   const low = new T.Color()
+  // the houses in which the map has a shop by name (town.boards, hung up by frontage.js)
+  const shops = new Map()
+  for (const [, , x, z, home] of town.boards || []) if (home !== undefined) shops.set(home, [...(shops.get(home) || []), [x, z]])
   for (const { b, k, pts } of blds) {
     const st = styles[b[0]] || styles[1],
       n = pts.length,
@@ -1452,6 +1464,20 @@ function raise(blds, styles, HS) {
         if (r.look < 2 && ((b[0] === 1 && r.look > best) || (b[0] === 0 && seen))) r.look = 2
         if (r.look < 2) seen = true
       }
+    }
+    // a shop has its front on the side nearest to it, those to the street before the others
+    for (const [x, z] of shops.get(k) || []) {
+      let front = null,
+        least = Infinity
+      for (const r of runs) {
+        if (r.l < BAY * 0.7) continue
+        for (const s of r.sides) {
+          const u = clamp((x - s.x) * s.ux + (z - s.z) * s.uz, 0, s.l),
+            d = hypot(x - s.x - s.ux * u, z - s.z - s.uz * u) + [0, 0, 0.25, 0.6][r.look]
+          if (d < least) [front, least] = [r, d]
+        }
+      }
+      if (front) front.look = min(front.look, 1)
     }
     let wall = st.walls[Math.floor(hash * st.walls.length)],
       old = false
