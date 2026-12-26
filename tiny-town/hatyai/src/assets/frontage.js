@@ -154,11 +154,20 @@ dressing.push(() => {
   })
   const taken = new Set(), // bays that carry a real name
     bayKey = (f, k) => f.i * 1024 + k
-  // (y0 to y1: is there something of a name sign on the wall between these floors?)
-  const covered = (f, a, b, y0, y1) => [0.1, 0.5, 0.9].some((t) => {
-    const p = at(f, mix(a, b, t), y0, 0.006)
-    return bySign(p[0], p[2], 0.002, { y0: p[1], y1: p[1] + (y1 - y0) * f.storey })
-  })
+  // (y0 to y1: is there something of a name sign on the wall between these floors? out: or of a traffic sign, up to so far
+  // before it)
+  const covered = (f, a, b, y0, y1, out = 0) => {
+    const list = (f.signs ||= signsBy(f.x, f.z, f.x + f.ux * f.l, f.z + f.uz * f.l, 0.1))
+    if (!list.length) return false
+    const n = out ? Math.ceil((b - a) * 5) : 2
+    for (let i = 0; i <= n; i++)
+      for (const o of out ? [0.006, 0.016, 0.026, 0.036] : [0.006]) {
+        if (o > out + 0.006) break
+        const p = at(f, mix(a, b, 0.1 + (0.8 * i) / n), y0, o)
+        if (atSign(list, p[0], p[2], 0.002, p[1], p[1] + (y1 - y0) * f.storey)) return true
+      }
+    return false
+  }
   const bayOf = (f, k) => {
     const lo = min(f.ua, f.ub),
       hi = max(f.ua, f.ub),
@@ -253,10 +262,12 @@ dressing.push(() => {
         slab(f, a + 0.02, b - 0.02, foot, foot + 0.32, lean, LAYER.sign0 + Math.floor(q / 3), [a + 0.02 - k, b - 0.02 - k, ((q % 3) + 0.01) / 3, ((q % 3) + 0.99) / 3], WHITE)
       }
       const ends = [!has(pair, k - 1), !has(pair, k + 1)]
-      if (dice(pair, own, SHOP.awning) < SHOP.awningShare[kind]) {
+      // (no room for an awning where a traffic sign stands)
+      const barred = covered(f, max(pair * 2, lo), min(pair * 2 + 2, hi), foot - 0.2, foot, 0.036)
+      if (!barred && dice(pair, own, SHOP.awning) < SHOP.awningShare[kind]) {
         const q = Math.floor(dice(pair, own, SHOP.cloth) * SHOP.awnings)
         awning(f, a, b, foot - 0.005, 0.1, 0.034, 0.06, LAYER.awning0 + Math.floor(q / 3), [a - k, b - k, ((q % 3) + 0.02) / 3, ((q % 3) + 0.98) / 3], WHITE, ends)
-      } else if (dice(pair, own, 62) < 0.4) {
+      } else if (!barred && dice(pair, own, 62) < 0.4) {
         // a sheet of metal on brackets
         awning(f, a, b, foot - 0.015, 0.055, 0.04, 0.02, LAYER.tin, [a - k, b - k, 0.02, 0.98], STEEL, ends)
       }
@@ -266,7 +277,7 @@ dressing.push(() => {
         const pick = dice(dice(0, own, SHOP.alike) < 0.6 ? 0 : pair, own, SHOP.window),
           spoilt = !f.old && dice(k, own, 16 + s) < 0.17,
           layer = f.old ? -1 : spoilt ? worn[0] + Math.floor(dice(k, own, 70 + s) * worn[1]) : upper[0] + Math.floor(pick * upper[1])
-        if (covered(f, a, b, s, s + 0.95)) continue
+        if (covered(f, a, b, s, s + 0.95, layer === LAYER.balcony ? 0.02 : 0)) continue
         if (layer === LAYER.balcony && (s > 1 || !signed)) {
           // a floor that juts out, and a steel railing one can see through
           slab(f, a + 0.01, b - 0.01, s - 0.02, s + 0.035, 0.02, LAYER.canopy, [0, 1, 0.1, 0.2], tone)
@@ -282,7 +293,7 @@ dressing.push(() => {
         }
       }
       // an upright sign across the pavement, to be read from both ends of the street
-      if (floors > 2 && k === pair * 2 && dice(pair, own, 63) < 0.13 && !covered(f, a, b, 1.2, floors)) {
+      if (floors > 2 && k === pair * 2 && dice(pair, own, 63) < 0.13 && !covered(f, a, b, 1.2, floors, 0.03)) {
         const j = Math.floor(dice(pair, own, 64) * 5),
           y0 = 1.28,
           y1 = min(floors - 0.1, y0 + 1.25),

@@ -282,8 +282,16 @@ function packCity() {
       before.call(m, sh, r)
       sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
       if (squared) sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb *= vColor.rgb;')
-      // (the piece of railing right in front of the camera would hide everything)
-      if (key === 'rail') sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (dot(vViewPosition, vViewPosition) < 0.0075) discard;')
+      if (key === 'rail') {
+        // (the piece of railing right in front of the camera would hide everything)
+        // Traffic signs are never quite dark, and at dusk they shine in the light of your lamps: the less the fourth
+        // byte of their colour, the more
+        sh.uniforms.uDusk = windowGlow
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform float uDusk;')
+          .replace('#include <color_fragment>', '#include <color_fragment>\nif (dot(vViewPosition, vViewPosition) < 0.0075) discard;')
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (1.0 - vColor.a) * (0.16 + uDusk * 1.1 / (1.0 + dot(vViewPosition, vViewPosition) * 0.12));')
+      }
       if (key === 'details') {
         sh.uniforms.uMurky = murky
         sh.uniforms.uDusk = windowGlow
@@ -566,11 +574,21 @@ function packCity() {
   const details = stretches(geometry(attributes(dPos, dCol), dIdx), material({}, 'details'), 0)
   details.castShadow = true
 
-  // the railings at the water: a mesh of their own, some of it breaks
+  // the railings at the water and the traffic signs: a mesh of their own, some of it breaks
   const rail = buildFences(),
-    railIdx = new Uint32Array(rail.idx.length),
-    railAt = byCell(rail.idx, rail.pos, railIdx, 0),
-    railing = (fenceSpot = stretches(geometry({ ...attributes(rail.pos, rail.col), position: new T.BufferAttribute(rail.pos, 3).setUsage(T.DynamicDrawUsage) }, railIdx), material({}, 'rail'), 0))
+    signs = bakeSigns(rail.pos.length / 3),
+    both = (a, b) => {
+      const all = new a.constructor(a.length + b.length)
+      all.set(a)
+      all.set(b, a.length)
+      return all
+    },
+    railPos = both(rail.pos, signs.pos),
+    standing = both(rail.idx, signs.far),
+    railIdx = new Uint32Array(standing.length + signs.near.length),
+    railAt = byCell(standing, railPos, railIdx, 0),
+    wordAt = byCell(signs.near, railPos, railIdx, standing.length), // (what is painted on the signs)
+    railing = (fenceSpot = stretches(geometry({ ...attributes(railPos, both(rail.col, signs.col)), position: new T.BufferAttribute(railPos, 3).setUsage(T.DynamicDrawUsage) }, railIdx), material({}, 'rail'), 0))
   railing.castShadow = true
 
   // what sticks out of the fronts (in the walls' own material), and the wires
@@ -660,6 +678,7 @@ function packCity() {
       push(details.view, iAt[c * CLASSES], iAt[c * CLASSES + (dist[c] < 8 * fine ? 3 : dist[c] < 15 * fine ? 2 : 1)])
       push(channel.view, digAt[c], digAt[c + 1])
       if (dist[c] < 9 * fine) push(railing.view, railAt[c], railAt[c + 1])
+      if (dist[c] < 4 * fine) push(railing.view, wordAt[c], wordAt[c + 1])
       if (dist[c] < 7 * fine) push(parts.view, partAt[c], partAt[c + 1])
       if (dist[c] < 10 * fine) push(lines.view, lineAt[c], lineAt[c + 1])
     }

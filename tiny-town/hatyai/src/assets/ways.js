@@ -657,7 +657,8 @@ function ask(c, time) {
       next = plan[i + 1],
       top = min(K.v, c.pace),
       when = (s) => timeFor(s + off - nose, c.v, top),
-      mine = rankOf(K.t)
+      // (on the free left turn everybody else goes first)
+      mine = K === c.exit && K.k.cl && turnsFree(c, K.k.cl) ? -1 : rankOf(K.t)
     if (K.gate !== null) {
       const { k } = K
       // somebody who has been waiting for longer?

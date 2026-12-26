@@ -214,6 +214,7 @@ function drawCityMap() {
 }
 // ---- where the busier streets cross each other ----
 // for every road the stretches [from, to, zebra] that lie inside a crossing: its lines stop there
+const ZEBRA = 0.05 // the middle of the stripes: so far from the edge of a crossing
 function findMouths() {
   const cells = new Map(),
     busy = (ri) => (town.roadClass?.[ri] || 'major') !== 'minor',
@@ -230,6 +231,9 @@ function findMouths() {
         cells.get(k).push(p)
       }
   }
+  // crossings for people, where the map has them: [road, n]
+  const across = new Map()
+  for (const [ri, n] of town.traffic?.crossings || []) across.set(ri, [...(across.get(ri) || []), n])
   return roads.map((road, ri) => {
     if (!busy(ri)) return []
     const inside = (n) => {
@@ -273,6 +277,22 @@ function findMouths() {
       const [x, z] = road.at((m[0] + m[1]) / 2)
       m.push((town.signals || []).some(([u, v]) => hypot(u - x, v - z) < 0.75))
     }
-    return joined
+    // (stripes need a straight piece of street: across a bend they would be crooked)
+    const straight = (n) => !road.parts.some((p, i) => i && Math.abs(p.start - n) < 0.075 && Math.abs(sin(p.a - road.parts[i - 1].a)) > 0.12) && n > 0.08 && n < road.length - 0.08
+    for (const n of across.get(ri) || []) {
+      // at the edge of a junction, or on its own between two of them
+      const m = joined.find((m) => n > min(m[0], m[1]) - 0.2 && n < max(m[0], m[1]) + 0.2)
+      if (m && m[0] > m[1]) continue
+      if (m) {
+        const side = n < (m[0] + m[1]) / 2 ? -1 : 1
+        if (m[2] === true || straight(side < 0 ? m[0] - ZEBRA : m[1] + ZEBRA)) {
+          m[2] = m[2] === true || m[2] === -side || side
+          continue
+        }
+      }
+      const at = [0, 0.05, -0.05, 0.1, -0.1, 0.15, -0.15, 0.2, -0.2, 0.26, -0.26, 0.32, -0.32, 0.4, -0.4].map((d) => n + d).find((v) => straight(v) && !joined.some((q) => v > min(q[0], q[1]) - 0.2 && v < max(q[0], q[1]) + 0.2))
+      if (at !== undefined) joined.push([at + ZEBRA, at - ZEBRA, true])
+    }
+    return joined.sort((p, q) => p[0] + p[1] - q[0] - q[1])
   })
 }

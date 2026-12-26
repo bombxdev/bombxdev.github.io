@@ -294,6 +294,11 @@ for (const [ri, list] of stopsOf)
     st.back = lo < Infinity ? st.n - lo + HALF : 0.22
     st.ahead = hi > -Infinity ? hi - st.n + HALF : 0.22
   }
+// where a sign lets those who turn left go on while the light is red (เลี้ยวซ้ายผ่านตลอด): from this side
+for (const [kind, ri, n, way] of town.traffic?.signs || []) {
+  const st = kind === 'freeleft' && (stopsOf.get(ri) || []).find((s) => Math.abs(s.n - n) < 1.8)
+  if (st) (st.left ||= {})[way] = true
+}
 // ---- traffic. A car knows how far along its lane it is (d), how far to the right of the middle of the road (s),
 // its speed (v) and which way it points against the road (turn, + to the right). It moves the way it points, so a car
 // that stands still never slides sideways. It speeds up gently, keeps a distance that grows with its speed and
@@ -335,7 +340,7 @@ function lane(ri, road, side, dir = side, thin = false) {
     deck = deckOf.get(ri)
   const stops = (stopsOf.get(ri) || [])
     // (motorcycles wait in front of the cars)
-    .map((s) => ({ ...s, d: (dir > 0 ? s.n - s.back : L - s.n - s.ahead) + (thin ? 0.05 : 0) }))
+    .map((s) => ({ ...s, free: !!s.left?.[dir], d: (dir > 0 ? s.n - s.back : L - s.n - s.ahead) + (thin ? 0.05 : 0) }))
     .filter((s) => s.d > 0.05)
     .sort((p, q) => p.d - q.d)
   // clear: how far a motorcycle keeps from the kerb; more where others are parked there (parked.js)
@@ -376,6 +381,8 @@ function follow(v, pace, gap = Infinity, lead = 0, rest = 0.045) {
   const want = rest + max(0, v * 0.45 + (v * (v - lead)) / (2 * Math.sqrt(PULL_AWAY * EASE_OFF)))
   return PULL_AWAY * max(free - (want / max(gap, 0.004)) ** 2, -SLAM / PULL_AWAY)
 }
+// it turns left there, where one need not wait for the light (but give way to everybody: ask() in ways.js)
+const turnsFree = (c, cl) => !!c.exit && !c.exit.pass && c.exit.turn > STRAIGHT && c.exit.k.cl === cl && c.ln.stops.some((st) => st.free && st.cl === cl)
 // the red (or amber) light a car has to stop for: the distance to its stop line, or Infinity
 function redAhead(c, time) {
   const { ln, d, v } = c
@@ -385,7 +392,7 @@ function redAhead(c, time) {
       gap = st.d - d
     // too late to stop: go on through
     if (v > 0.05 && v * v > 2 * 0.55 * max(gap, 0.001)) continue
-    if (light === 'G') continue
+    if (light === 'G' || (st.free && turnsFree(c, st.cl))) continue
     return gap
   }
   return Infinity

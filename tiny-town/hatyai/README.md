@@ -2,7 +2,14 @@
 
 เปิดดูออนไลน์: `/tiny-town/hatyai/` · เปิดออฟไลน์: ดับเบิลคลิก `output/hatyai.html` (ไฟล์เดียว รวม Three.js ไว้แล้ว ไม่ต้องต่อเน็ต)
 
-เวอร์ชัน 15: วางทั้งเมืองด้วย**สเกลเดียวตามพิกัดจริง** (1 กม. = 24 หน่วยบนโต๊ะ ประมาณ 1:42,000) ครอบคลุมพื้นที่ราว 8.8 × 6.8 กม. ตั้งแต่วัดหาดใหญ่ใน (ตะวันตก) ถึงเขาคอหงส์ (ตะวันออก) และจากตลาดน้ำคลองแห (เหนือ) ถึงเซ็นทรัล (ใต้)
+เวอร์ชัน 16: วางทั้งเมืองด้วย**สเกลเดียวตามพิกัดจริง** (1 กม. = 24 หน่วยบนโต๊ะ ประมาณ 1:42,000) ครอบคลุมพื้นที่ราว 8.8 × 6.8 กม. ตั้งแต่วัดหาดใหญ่ใน (ตะวันตก) ถึงเขาคอหงส์ (ตะวันออก) และจากตลาดน้ำคลองแห (เหนือ) ถึงเซ็นทรัล (ใต้)
+
+ใหม่ในเวอร์ชัน 16 (โหมด **ขับรถ**):
+- **ป้ายจราจรแบบไทยราว 1,900 ป้ายทั้งเมือง**: หยุด ให้ทาง ห้ามเข้า เดินรถทางเดียว เลี้ยวซ้ายผ่านตลอด ห้ามเลี้ยว ห้ามกลับรถ จุดกลับรถ ให้ชิดซ้าย วงเวียน จำกัดความเร็วและความสูง ห้ามจอด ห้ามหยุด ทางม้าลาย ทางตัน และป้ายเตือนสีเหลือง (สัญญาณไฟข้างหน้า โรงเรียน ทางรถไฟ ทางโค้ง ทางลาดชัน ลูกระนาด) อ่านออกตั้งแต่ไกล ตอนเย็นสะท้อนไฟหน้ารถ
+- **ป้ายบอกทาง**: ป้ายน้ำเงินของเทศบาลและป้ายเขียวเหนือถนน ลูกศรชี้ตามถนนที่ขับไปถึงได้จริง (สถานีรถไฟ สถานีขนส่ง ม.อ. ตลาดกิมหยง สงขลา สะเดา ปัตตานี สนามบิน ฯลฯ)
+- **เลี้ยวซ้ายผ่านตลอดใช้ได้จริง**: แยกไฟแดงที่มีป้ายนี้ รถในเมืองเลี้ยวซ้ายตอนไฟแดงได้ โดยให้รถอื่นไปก่อน แยกที่ขึ้น "เลี้ยวซ้ายรอสัญญาณไฟ" ต้องรอ
+- **ทางม้าลายและลูกระนาดตรงจุดจริง**: ทางม้าลาย 80 จุด (60 จุดอยู่กลางช่วงถนน) และลูกระนาด 6 จุดจาก OSM
+- **ชนแล้วป้ายล้ม**: ขับชนแรงพอเสาป้ายจะล้มไปตามแรงชน แล้วตั้งกลับเมื่อเราไปไกล (เสาไฟและต้นไม้ยังแข็งเหมือนเดิม)
 
 ใหม่ในเวอร์ชัน 15 (โหมด **ขับรถ**):
 - **ป้ายชื่อแบบที่สถานที่จริงใช้**: ตัวหนังสือนูนออกมาจากป้าย อ่านออกตั้งแต่ขับผ่าน เริ่มที่สถานีตำรวจภูธรหาดใหญ่: ป้ายแดงเข้มปลายแหลมเหนือประตู คำว่า POLICE บนหลังคา ธง บันไดกับทางลาด และลานปูนหน้าโรงพัก
@@ -103,6 +110,7 @@
 - ถนน ตึกแถว ป้ายชื่อถนน: รูปถ่ายจากรถบน [KartaView](https://kartaview.org) (CC BY-SA 4.0)
 - จุดเด่น: [Wikimedia Commons หมวด Hat Yai](https://commons.wikimedia.org/wiki/Category:Hat_Yai) เช่น *Thamnoonvithi 1.jpg* (สถานีรถไฟ), *Wat Chue Chang (I).jpg*, *Exterior Building of Central Hatyai.jpg*, *Hatyai-Hill-Kuan-Yin-Temple-Gigantic-Golden-Budda-440x1023.jpg*, *AT HAT YAI NAI.jpg* (พระนอน), *Kimyong 1–3.jpg*
 - ป้ายและหน้าอาคาร (เวอร์ชัน 15): สถานีตำรวจ [สงขลาโฟกัส](https://songkhlafocus.com/news/39208/27/) [ไทยโพสต์](https://www.thaipost.net/general-news/905661/) [แนวหน้า](https://www.naewna.com/local/934923) · [โรงพยาบาลหาดใหญ่](https://hatyaihospital.moph.go.th/frontpage) และ [Commons](https://commons.wikimedia.org/wiki/File:Hat_Yai_Hospital_2010-11-02.jpg) · [สถานีขนส่ง](https://commons.wikimedia.org/wiki/File:Hat_Yai_Bus_Terminal_1_01.jpg) · [แสงทองวิทยา](http://www.saengthong.ac.th/) · [หาดใหญ่วิทยาลัย](https://commons.wikimedia.org/wiki/File:YW.2.jpg) · [โรงพยาบาลสงขลานครินทร์](https://commons.wikimedia.org/wiki/File:Songklanakarind_Hospital%2C_Faculty_of_Medicine%2C_Prince_of_Songkla_University%2C_Hat_Yai%2C_Songkhla.jpg) · [สนามจิระนคร](https://thaifootballfever.blogspot.com/2025/02/chira-nakhon-stadium-hat-yai.html) · [ตึกเทศบาล](https://www.naewna.com/local/932016) · ตลาด ห้าง และวัด: [Wongnai](https://www.wongnai.com/listings/attractions-in-hatyai) [railtravelstation.com](https://railtravelstation.com/hat-yai-markets-hat-yai-plaza-trade-centre-lee-gardens-asean-night-bazaar/) [travel2unlimited.com](https://travel2unlimited.com/) [KTC](https://www.ktc.co.th/en/article/travel-guide/thailand/destinations-hatyai-songkhla)
+- ป้ายจราจร (เวอร์ชัน 16): แบบป้ายจากวิกิพีเดีย [ไทย](https://th.wikipedia.org/wiki/%E0%B8%9B%E0%B9%89%E0%B8%B2%E0%B8%A2%E0%B8%88%E0%B8%A3%E0%B8%B2%E0%B8%88%E0%B8%A3%E0%B9%83%E0%B8%99%E0%B8%9B%E0%B8%A3%E0%B8%B0%E0%B9%80%E0%B8%97%E0%B8%A8%E0%B9%84%E0%B8%97%E0%B8%A2) และ[อังกฤษ](https://en.wikipedia.org/wiki/Road_signs_in_Thailand) (วาดขึ้นใหม่เอง) · กติกาเลี้ยวซ้ายตอนไฟแดง [One2car](https://www.one2car.com/en/news/always-turn-left-146644/146644) · ป้ายจริง 11 ป้ายบนถนนศรีภูวนารถและกาญจนวณิชย์จากรูปปี 2019 ของ KartaView
 - ขนาดพระ: [พระพุทธมงคลมหาราช 19.90 ม.](https://travel.trueid.net/detail/nzn2nPk0NK4z) · [พระนอนยาว 35 ม. สูง 15 ม.](https://photodharma.net/Thailand/Wat-Hat-Yai-Nai/index.htm) · คลองเตยดาดปูน: [ผู้จัดการออนไลน์](https://mgronline.com/south/detail/9520000096743)
 
 **ตัวหนังสือบนป้ายชื่อสถานที่**: ลายเส้นจากฟอนต์ Sarabun, Trirong, Chonburi, Charm, Kanit, Prompt, LXGW WenKai TC และ Noto Serif TC ([SIL Open Font License 1.1](https://openfontlicense.org)) ชื่อผู้สร้างอยู่ต้นไฟล์ `src/assets/letters.js`
@@ -168,6 +176,7 @@
 | `output/preview/*.jpg` | ภาพทดสอบบนคอมและมือถือ |
 | `output/preview/compare-osm-vs-model.jpg` | แผนที่ OSM จริง (ซ้าย) เทียบกับโมเดลมองจากด้านบน (ขวา) |
 | `output/preview/overlay-plan-on-osm.jpg` | เส้นถนน/คลองของผังวาดทับแผนที่ OSM จริง |
+| `output/hatyai-v15.html`, `output/hatyai-plan-v15.json` | เวอร์ชัน 15 (ป้ายชื่อสถานที่จริง ขึ้นบันไดและหลังคาได้ แต่ยังไม่มีป้ายจราจร) |
 | `output/hatyai-v14.html`, `output/hatyai-plan-v14.json` | เวอร์ชัน 14.1 (คนรูปร่างจริง ต่อยเตะ ดำน้ำ แต่ยังขึ้นบันไดและหลังคาไม่ได้ และไม่มีป้ายชื่อสถานที่) |
 | `output/hatyai-v13.html`, `output/hatyai-plan-v13.json` | เวอร์ชัน 13 (คลองจริง เรือ ว่ายน้ำ ตกปลา แต่คนยังเป็นหุ่นทรงกระบอก) |
 | `output/hatyai-v12.html`, `output/hatyai-plan-v12.json` | เวอร์ชัน 12.1 (แข่งมอเตอร์ไซค์ เลือกจุดเริ่มได้ แต่ลงน้ำและตกปลาไม่ได้) |
@@ -193,6 +202,7 @@
 | `src/assets/fight.js`, `rage.js` | คนที่สู้กลับหรือวิ่งหนี, คนขับที่พุ่งใส่หรือหนีไป |
 | `src/assets/bodies.js`, `world.js`, `parked.js`, `strollers.js` | การชน น้ำหนัก และรอยบุบ, สิ่งกีดขวาง (ตึก เสา ต้นไม้ คลอง), รถที่จอดข้างถนน, คนหน้าร้าน |
 | `src/assets/nameboards.js`, `letters.js` | ป้ายชื่อสถานที่ หน้าอาคาร ซุ้มประตู และบันไดที่ปั้นตามรูปถ่าย, รูปตัวหนังสือบนป้าย (สร้างจากฟอนต์ด้วย `src/scripts/letters.mjs` คำทั้งหมดอยู่ใน `src/scripts/letters.json`) |
+| `src/assets/roadsigns.js` | ป้ายจราจรและป้ายบอกทาง (หน้าป้าย เสา ที่ปัก และการล้มเมื่อถูกชน) |
 | `src/assets/solids.js`, `ascent.js`, `roofs.js` | ทุกอย่างที่เดินชนและยืนบนได้, บันไดลิงและบันไดเหล็กขึ้นดาดฟ้า, ของบนดาดฟ้า |
 | `src/assets/water.js`, `waves.js` | คลอง แม่น้ำ และบึงที่ขุดลงไปจริง (กำแพง ตลิ่ง ผิวน้ำ เงาสะท้อน), ระลอกคลื่น ฟอง และน้ำกระเซ็น |
 | `src/assets/boats.js`, `market.js` | เรือสัญจร เรือจอด และท่าน้ำ, ตลาดน้ำคลองแห |
@@ -209,6 +219,7 @@
 | `src/tools/board.py` | ขอบเขตและสเกลของผัง (ใช้ร่วมกันทุกสคริปต์) |
 | `src/tools/hatyai-places.json`, `src/tools/places.py` | รูปอาคาร สถานที่ ไฟจราจร และพื้นที่ (โรงเรียน วัด สนาม) จาก OSM และกฎแต่งสี/ประมาณความสูง |
 | `src/tools/name_boards.py`, `src/tools/hatyai-sites.json` | วางป้ายชื่อสถานที่ แก้ชื่อสถานที่ และปรับรูปอาคารที่ปั้นตามรูปถ่าย (`signs` ในผัง), เขตโรงเรียน วัด และโรงพยาบาลจาก OSM |
+| `src/tools/traffic_signs.py`, `src/tools/hatyai-traffic.json` | เลือกว่าป้ายจราจรแบบไหนอยู่ตรงไหน (`traffic` ในผัง), ข้อมูลจราจรจาก OSM (ข้อห้ามเลี้ยว ความเร็ว ทางม้าลาย 25 ธ.ค. 2026) |
 | `src/tools/street_signs.py` | ชื่อภาษาอังกฤษบนป้ายชื่อถนน (`roadEnglish` ในผัง) |
 | `src/tools/shop_boards.py`, `src/tools/hatyai-shops.json` | ชื่อร้านจริงจาก OSM สำหรับป้ายหน้าร้าน (`boards` ในผัง) |
 | `src/tools/road_names.py`, `src/tools/road-names-th.json` | แปลงชื่อถนนเป็นภาษาไทย และรายชื่อถนนที่ยังไม่รู้ชื่อไทย (เติมได้) |
@@ -237,7 +248,8 @@ python3 src/tools/dem_grid.py src/tools/hatyai-dem.json   # (ถ้าต้อ�
 # (ถ้าต้องการ) ดึงอาคาร/สถานที่ใหม่: query อยู่ใน places.py (--query buildings|pois|areas) แล้วรวมเป็นไฟล์เดียว
 #   python3 src/tools/places.py compact buildings.json pois.json areas.json src/tools/hatyai-places.json
 python3 src/tools/osm_to_plan.py src/tools/hatyai-osm.json src/tools/hatyai-dem.json src/tools/hatyai-places.json plan-osm.json
-python3 src/tools/name_boards.py plan-osm.json output/hatyai-plan.json   # ป้ายชื่อสถานที่ (เลขอาคารในสคริปต์ตรงกับข้อมูล OSM ชุดวันที่ 22 ธ.ค. 2026)
+python3 src/tools/name_boards.py plan-osm.json plan-names.json   # ป้ายชื่อสถานที่ (เลขอาคารในสคริปต์ตรงกับข้อมูล OSM ชุดวันที่ 22 ธ.ค. 2026)
+python3 src/tools/traffic_signs.py plan-names.json output/hatyai-plan.json   # ป้ายจราจร (ใช้กับผังเดิมซ้ำได้)
 # (ถ้าแก้คำบนป้าย) สร้างรูปตัวหนังสือใหม่: FONTS = โฟลเดอร์ฟอนต์จาก npm @fontsource ต้องมี fontkit
 #   node src/scripts/letters.mjs FONTS src/assets/letters.js output/hatyai-plan.json
 python3 src/tools/compare_map.py output/hatyai-plan.json check.png   # ตรวจทับแผนที่จริง
@@ -248,6 +260,8 @@ cp output/hatyai-new.html index.html
 
 ถ้าไม่มีเน็ต ให้ใส่ `three@0.160.1/build/three.module.min.js` เป็นอาร์กิวเมนต์ที่สามของ `build.mjs`
 จะแก้ `output/hatyai-plan.json` ด้วยมือก็ได้ (พิกัด x = ตะวันออก, z = ใต้, หน่วยละ ~41.7 ม.)
+
+ฟีลด์ที่เพิ่มในเวอร์ชัน 16: `traffic` = `{ signs: [[แบบ, เลขถนน, ระยะตามแนวถนน, ทิศของรถที่อ่านป้าย (1 ตามแนวเส้น, -1 สวน), ฝั่ง (l ซ้าย, r ขวา, m เกาะกลาง, p เสาไฟแดง), ข้อมูลเพิ่ม]], crossings: [[เลขถนน, ระยะ]], humps: [[เลขถนน, ระยะ]] }` แบบของแต่ละป้ายอยู่ใน `src/assets/roadsigns.js`
 
 ฟีลด์ที่เพิ่มในเวอร์ชัน 15: `signs` (ป้ายชื่อ `{ kind, at: [x, z], a: ทิศที่หัน, text: [บรรทัด], wide, on: ความกว้างหน้าตึกถ้าติดผนัง, high }` แบบของแต่ละ `kind` อยู่ใน `src/assets/nameboards.js`) และ `grounds` แบบ `yard`, `lot` (ลานจอดรถ), `brick`, `track`
 
@@ -287,6 +301,9 @@ cp output/hatyai-new.html index.html
   - หารูปป้ายจริงไม่เจอ จึงใช้หน้าตาทั่วไป: ประตูใหญ่ ม.อ. และซุ้มทางเข้าเทศบาลนครหาดใหญ่ (หลังคาคร่อมทางมีจริงใน OSM ตึกเทศบาลปั้นตามรูป) สนามกีฬาจิระนคร ที่ว่าการอำเภอ ที่ทำการไปรษณีย์หาดใหญ่ โรงพยาบาลกรุงเทพหาดใหญ่ ราษฎร์ยินดี และศิครินทร์ มัสยิด หาดใหญ่พลาซ่า หน้าร้านโลตัสและบิ๊กซี ถ.ลพบุรีราเมศวร์ รวมทั้งป้าย 93 แห่งที่เหลือ
   - ป้ายโลตัสริมถนนมาจากรูปปี 2020 (ใส่ชื่อปัจจุบัน) ป้ายกรีนเวย์จากรูปปี 2018 · อักษรจีนสองตัวบนเสาซุ้มวัดฉื่อฉางถูกบังในรูป · ไม่ได้ใส่พระบรมฉายาลักษณ์ที่สถานีตำรวจ โรงพยาบาล และโรงเรียน
   - คำที่ยังไม่มีแหล่งยืนยันตัวสะกดไทย: มัสยิดปากีสถาน ตลาดผลไม้ทวีทรัพย์ โนราพลาซ่า สยามนครินทร์ จุลดิศ หาดใหญ่ พลาซ่า
+- **ป้ายจราจร**: ราว 1 ใน 3 มาจากข้อมูลจริง คือข้อมูล OSM (ทางเดินรถทางเดียว ห้ามเข้า ห้ามเลี้ยว ห้ามกลับรถ ความเร็ว ความสูง จุดกลับรถ ทางม้าลาย ลูกระนาด เลขทางหลวง) และรูปถ่ายถนน 11 ป้าย (ศรีภูวนารถและกาญจนวณิชย์ ตรงทั้งจุดและข้อความ ยกเว้นตัวหนังสือเล็กที่อ่านไม่ออก)
+  - ที่เหลือวางเองตามลักษณะถนนและแยก: ป้ายหยุดและให้ทางตรงซอยออกถนนใหญ่ เลี้ยวซ้ายผ่านตลอด (หาข้อมูลเปิดที่บอกว่าแยกไหนผ่านตลอดได้จริงไม่เจอ ยกเว้นจุดเดียวที่เห็นในรูป) ห้ามจอด โค้ง ทางลาด โรงเรียน สัญญาณไฟ และป้ายบอกทางนอกจากที่เห็นในรูป (ปลายทางและระยะคำนวณจากถนนในผัง)
+  - เสาอาจเลื่อนจากจุดจริงไม่กี่เมตรเพื่อไม่ให้ชนตึกหรือถูกเสาไฟบัง · ป้ายวาดใหญ่กว่าจริงราว 1.4 เท่าเหมือนรถ
 - **บันไดลิง บันไดเหล็ก และของบนดาดฟ้า**: วางเองตามที่ว่างข้างตึก ไม่ใช่ตำแหน่งจริง
 - **หอนาฬิกาและวงเวียนน้ำพุ**: หอนาฬิกาปั้นตามรูปปี 2016 และ 2020 ส่วนอ่างน้ำพุเป็นแบบทั่วไป · ทิศที่พระทั้งสององค์หันเป็นการประมาณ
 - **ป้ายชื่อถนน เสาไฟฟ้า เสาไฟ พุ่มไม้และต้นไม้ที่เกาะกลาง รถจอด คนหน้าร้าน**: ตำแหน่งคำนวณจากแนวถนน ไม่ใช่ตำแหน่งจริง

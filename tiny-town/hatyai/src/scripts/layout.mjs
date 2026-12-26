@@ -120,13 +120,18 @@ export function layout(data) {
     // the name signs of places, built after the real ones where photographs were found (nameboards.js)
     const signs = input.signs ?? []
     if (!signs.every((q) => typeof q.kind === 'string' && inside(q.at) && Number.isFinite(q.a ?? 0))) fail('signs must be { kind, at: [x, z], a }')
+    // traffic signs: [what, road, how far along it, for the traffic along it (1) or against it (-1), side, more]
+    const traffic = input.traffic ?? { signs: [], crossings: [] },
+      along = (ri, n) => Number.isInteger(ri) && input.roads?.[ri] && Number.isFinite(n) && n >= 0
+    if (!traffic.signs.every(([kind, ri, n, way]) => typeof kind === 'string' && along(ri, n) && Math.abs(way) === 1) || ![...(traffic.crossings ?? []), ...(traffic.humps ?? [])].every((q) => along(...q)))
+      fail('traffic needs signs: [kind, road, n, 1 or -1, side, more] and crossings: [road, n]')
     const grounds = input.grounds ?? []
     if (!grounds.every((g) => Array.isArray(g.points) && g.points.length >= 3 && g.points.every(inside)))
       fail('each ground needs 3+ points on the board')
     if (input.buildingHeightScale !== undefined && !(input.buildingHeightScale > 0 && input.buildingHeightScale <= 5))
       fail('buildingHeightScale must be 0-5')
     Object.assign(real, {
-      realScale: true, buildings: B, buildingStyles: styles, placeCategories: cats, places, signals, grounds, boards, signs,
+      realScale: true, buildings: B, buildingStyles: styles, placeCategories: cats, places, signals, grounds, boards, signs, traffic,
       buildingHeightScale: input.buildingHeightScale,
     })
   }

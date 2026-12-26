@@ -8,14 +8,14 @@
 // every letter once: its rings, straightened a little for small writing, and the triangles between them
 const types = new Map()
 function typeOf(kind, n, coarse) {
-  const key = kind + n + (coarse ? '~' : '')
+  const key = kind + n + (coarse ? '~' + coarse : '')
   if (types.has(key)) return types.get(key)
   const rings = LETTERS.kinds[kind].shapes[n].map((list) => {
     let x = 0,
       y = 0
     const ring = []
     for (let i = 0; i < list.length; i += 2) ring.push(new T.Vector2((x += list[i]), (y += list[i + 1])))
-    return coarse ? straighter(ring, coarse) : ring
+    return coarse < 0 ? sparest(ring, -coarse) : coarse ? straighter(ring, coarse) : ring
   })
   const areas = rings.map((r) => T.ShapeUtils.area(r)),
     way = Math.sign(areas.reduce((p, q) => (Math.abs(q) > Math.abs(p) ? q : p), 0)),
@@ -75,6 +75,33 @@ function straighter(ring, off) {
   }
   return p
 }
+// the fewest points of an outline that stay within `off` of it (for the smallest writing)
+function sparest(ring, off) {
+  const n = ring.length,
+    keep = new Set(),
+    split = (a, b) => {
+      // (from a on to b, round the end of the list if need be)
+      const p = ring[a],
+        q = ring[b % n],
+        l = hypot(q.x - p.x, q.y - p.y) || 1
+      let far = off,
+        at = -1
+      for (let i = a + 1; i < b; i++) {
+        const r = ring[i % n],
+          d = Math.abs((r.x - p.x) * (q.y - p.y) - (r.y - p.y) * (q.x - p.x)) / l
+        if (d > far) [far, at] = [d, i]
+      }
+      keep.add(a % n)
+      if (at < 0) return
+      split(a, at)
+      split(at, b)
+    }
+  let far = 0
+  ring.forEach((p, i) => hypot(p.x - ring[0].x, p.y - ring[0].y) > hypot(ring[far].x - ring[0].x, ring[far].y - ring[0].y) && (far = i))
+  split(0, far)
+  split(far, n)
+  return ring.filter((_, i) => keep.has(i))
+}
 // how wide a wording is when a plain letter is `high`
 function widthOf(kind, text, high) {
   const { tall, lines } = LETTERS.kinds[kind]
@@ -101,7 +128,8 @@ function inking(K = 1) {
     // `text` as letters.json has it, round x, standing on the line y. high: of a consonant without a tail, or a capital
     // wide: squeezed if it would be longer. deep: how far the letters stand out. side: -1 begins at x, 1 ends there
     // bend: on a drum of this radius that bulges towards you. along(x): how far the wall comes forward there. track: more room between the letters, in letters' heights
-    words(kind, text, x, y, z, high, color, { wide = Infinity, deep = 0.04, side = 0, bend = 0, along, track = 0, narrow = 1, lean = 0 } = {}) {
+    // coarse: how far the outlines may be straightened, in 1/250 of the letter's square (below 0: with as few points as can be)
+    words(kind, text, x, y, z, high, color, { wide = Infinity, deep = 0.04, side = 0, bend = 0, along, track = 0, narrow = 1, lean = 0, coarse = high < 0.16 ? 5 : high < 0.34 ? 2.4 : 0 } = {}) {
       const { tall, lines } = LETTERS.kinds[kind],
         line = lines[text]
       if (!line) return void console.warn('no letters for', kind, text)
@@ -110,8 +138,7 @@ function inking(K = 1) {
         extra = track * high,
         long = line[0] * s * narrow + extra * (n - 1),
         q = min(1, wide / long),
-        from = x - ((side + 1) / 2) * long * q,
-        coarse = high < 0.16 ? 5 : high < 0.34 ? 2.4 : 0
+        from = x - ((side + 1) / 2) * long * q
       tint.set(color)
       for (let i = 0; i < n; i++) {
         const type = typeOf(kind, line[1 + i * 3], coarse),
@@ -2251,6 +2278,26 @@ function bySign(x, z, r = 0, { y0 = -Infinity, y1 = Infinity, before = false } =
     return u > q.x0 - r && u < q.x1 + r && w > q.z0 - r && w < q.z1 + r + (before ? q.ahead : 0) && q.y1 > y0 && q.y0 < y1
   })
 }
+// the ones near the wall from (x, z) to (u, v): to be asked for one point after the other by atSign()
+function signsBy(x, z, u, v, r) {
+  const out = new Set(),
+    n = Math.ceil(hypot(u - x, v - z) / 1.5) + 1
+  for (let i = 0; i <= n; i++) {
+    const px = mix(x, u, i / n),
+      pz = mix(z, v, i / n)
+    for (const q of signAreas.get(cellKey(Math.floor(px / 4), Math.floor(pz / 4))) || []) if (hypot(q.x - px, q.z - pz) < r + 0.8 + max(-q.x0, q.x1)) out.add(q)
+  }
+  return [...out]
+}
+const atSign = (list, x, z, r, y0, y1) =>
+  list.some((q) => {
+    if (q.y1 <= y0 || q.y0 >= y1) return false
+    const dx = x - q.x,
+      dz = z - q.z,
+      u = dx * q.c - dz * q.s,
+      w = dx * q.s + dz * q.c
+    return u > q.x0 - r && u < q.x1 + r && w > q.z0 - r && w < q.z1 + r
+  })
 // how high the house behind a board is as it was built (whole floors)
 function behindBoard(x, z, a) {
   const [u, w] = [x - sin(a) * 0.02, z - cos(a) * 0.02]
