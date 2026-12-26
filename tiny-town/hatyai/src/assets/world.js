@@ -73,15 +73,15 @@ const flatPools = pools.filter((p) => !p.deep),
   shallow = (x, z) => shoreAt(x, z) > 0.04 && (near(x, z, water, -0.02) || inPool(x, z, 0, flatPools)) && !onRoad(x, z)
 const outside = (x, z) => Math.abs(x) > W / 2 - 0.1 || Math.abs(z) > D / 2 - 0.1
 // something that stops you at a point. canals: true for all water, 1 for the shallow ones only. y: the height you are at,
-// up: you are on a bridge (its parapets hold you in)
-function solid(x, z, canals = true, y = 0, up = false) {
+// up: you are on a bridge (its parapets hold you in). houses: false for people on foot, who have walls of their own (solids.js)
+function solid(x, z, canals = true, y = 0, up = false, houses = true) {
   if (outside(x, z)) return true
   const d = deckAt(x, z)
   if (d) {
     if (y > d.y - STEP_UP) return false
     if (d.up < CLEAR) return true // the side wall of the ramp
   } else if (up) return true
-  return !!buildingAt(x, z) || (canals && (canals === 1 ? shallow(x, z) : wet(x, z)))
+  return (houses && !!buildingAt(x, z)) || (canals && (canals === 1 ? shallow(x, z) : wet(x, z)))
 }
 // what the way from a free point (ox, oz) to a blocked one (px, pz) has run into: the direction it pushes back
 function wallAt(ox, oz, px, pz, y = 0, up = false) {
@@ -209,10 +209,10 @@ function stakeHit(b) {
       }
   return best
 }
-// is one closer to a point than r?
-function stakeNear(x, z, r) {
+// is one closer to a point than r? (y: for somebody at that height, who may be above its top; h: how high it is)
+function stakeNear(x, z, r, y = null) {
   for (let i = Math.floor((x - r) / SCELL); i <= Math.floor((x + r) / SCELL); i++)
     for (let j = Math.floor((z - r) / SCELL); j <= Math.floor((z + r) / SCELL); j++)
-      for (const q of stakesAt(i, j) || []) if (hypot(q.x - x, q.z - z) < r + q.r) return q
+      for (const q of stakesAt(i, j) || []) if (hypot(q.x - x, q.z - z) < r + q.r && (y === null || (y < q.y + (q.h || 0.1) && y > q.y - 0.05))) return q
   return null
 }

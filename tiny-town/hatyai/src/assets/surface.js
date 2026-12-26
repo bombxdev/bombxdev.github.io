@@ -83,6 +83,12 @@ function surfaceMaterial(o = {}) {
             float worn = 0.72 + 0.28 * smoothstep(0.3, 0.6, g2.b) - 0.35 * closer * step(0.6, fine);
             c = mix(c, vec3(0.8, 0.8, 0.77), min(white, 1.0) * worn);
             c = mix(c, vec3(0.78, 0.5, 0.06), min(yellow, 1.0) * worn);
+          } else if (kind < 4.5 && gap > 50.0) {
+            // a car park: two rows of bays back to back, then a lane, and so on (vehicles are drawn half as large again)
+            float row = fract(x / 0.58) * 0.58;
+            float lines = beat(n, 0.09, 0.0036, wn) * band(row, 0.004, 0.356, wx) + band(row, 0.1782, 0.1818, wx);
+            c = mix(c, vec3(0.8, 0.8, 0.77), min(lines, 1.0) * (0.7 + 0.25 * smoothstep(0.3, 0.6, g2.b) - 0.3 * closer * step(0.6, fine)));
+            c *= 1.0 - close * 0.1 * exp(-pow(row - 0.468, 2.0) / 0.0012);
           } else if (kind > 5.5 && kind < 6.5) {
             // the pavement: a kerb stone, painted red and white near a crossing, and tiles
             float out_ = side - wide;
@@ -100,7 +106,7 @@ function surfaceMaterial(o = {}) {
             else {
               // For whoever stands beside it, it is murky and lies lower than the street: the look goes on below the
               // surface drawn here, down to the water or to the wall of the canal, whichever it meets first
-              c = vec3(0.05, 0.064, 0.034) * (0.65 + 0.7 * g2.g);
+              c = vec3(0.04, 0.075, 0.048) * (0.65 + 0.7 * g2.g);
               vec2 q1 = dFdx(P), q2 = dFdy(P);
               vec2 g = vec2(dFdx(x) * q2.y - dFdy(x) * q1.y, dFdy(x) * q1.x - dFdx(x) * q2.x) * sign(q1.x * q2.y - q1.y * q2.x);
               if (wide > 0.0 && !zebra && dot(g, g) > 0.0) {
@@ -129,8 +135,9 @@ function surfaceMaterial(o = {}) {
         `if (mirror > 0.5) {
           // water: the sky in small waves
           vec3 eye = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition), up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
-          float face = clamp(dot(eye, up) + (texture2D(uGrain, vDtl.xz * 2.3).g - 0.5) * 0.12, 0.0, 1.0), f = 0.04 + (isOrthographic ? 0.8 : 0.62) * pow(1.0 - face, 4.0);
-          outgoingLight = mix(outgoingLight, mix(uHaze, uTop, 0.35 + 0.4 * face) * (isOrthographic ? vec3(1.0) : vec3(0.7, 0.76, 0.7)), f);
+          float wave = isOrthographic ? 0.12 * (texture2D(uGrain, vDtl.xz * 2.3).g - 0.5) : 0.26 * (texture2D(uGrain, vDtl.xz * 2.3).g - 0.5) + 0.2 * (texture2D(uGrain, vDtl.xz * 11.0).b - 0.5);
+          float face = clamp(dot(eye, up) + wave, 0.0, 1.0), f = 0.04 + (isOrthographic ? 0.8 : 0.66) * pow(1.0 - face, 4.0);
+          outgoingLight = mix(outgoingLight, mix(uHaze, uTop, 0.35 + 0.4 * face) * (isOrthographic ? vec3(1.0) : vec3(0.6, 0.83, 0.74)), f);
         }
         #include <opaque_fragment>`,
       )

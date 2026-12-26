@@ -445,6 +445,7 @@ function packCity() {
     sources = boxes.filter((m) => !m.geometry.userData.map)
   packed.push(...boxes, ...scene.children.filter((m) => m.userData.mapOnly))
   faceCells.clear()
+  solids.clear()
   for (const make of dressing) make()
   for (const [key, list] of batches) {
     const own = key === glass || key === lamp,
@@ -467,6 +468,12 @@ function packCity() {
   // the corners of a shape without the duplicates that carry texture and normals
   function corners(geo) {
     if (shapes.has(geo)) return shapes.get(geo)
+    if (geo.userData.ready) {
+      const { position, color } = geo.attributes,
+        s = { v: position.array, i: geo.index.array, c: color.array }
+      shapes.set(geo, s)
+      return s
+    }
     const p = geo.attributes.position.array,
       idx = geo.index ? geo.index.array : [...Array(p.length / 3).keys()],
       own = geo.userData.painted && geo.attributes.color.array, // (the landmarks: a colour for every triangle)
@@ -550,6 +557,7 @@ function packCity() {
       dCol[w * 4 + 3] = e
       grow(cell, X, Y, Z)
     }
+    solids.thing(m.geometry, a, o, shape)
     vNext[k] += n
     const at = iNext[k]
     for (let q = 0; q < shape.i.length; q++) dIdx[at + q] = v + shape.i[q]

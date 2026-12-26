@@ -109,12 +109,27 @@ dressing.push(() => {
     hung.quad(p[0], p[1], p[2], p[3])
     for (let i = 0; i < 4; i++) hung.quad(p[i], p[(i + 1) % 4], w[(i + 1) % 4], w[i])
   }
+  // what is deep enough to stand on, for whoever climbs (solids.js): from a to b along the front, joined to the one before
+  // it if they are in line
+  const shelves = []
+  const shelf = (f, a, b, y0, y1, out, drop = 0) => {
+    const last = shelves.findLast((q) => q.y1 === y1 && q.out === out && Math.abs(q.b - a) < 0.03)
+    last ? (last.b = b) : shelves.push({ a, b, y0, y1, out, drop })
+  }
+  const settle = (f) => {
+    for (const { a, b, y0, y1, out, drop } of shelves) {
+      const p = at(f, (a + b) / 2, y0, out / 2)
+      solids.box(p[0], p[2], atan2(f.nx, f.nz), (Math.abs(b - a) * f.l) / Math.abs(f.ub - f.ua) / 2, out / 2, p[1], f.y + y1 * f.storey, { fall: drop * f.storey })
+    }
+    shelves.length = 0
+  }
   // a cloth on a frame: down from the wall, over an edge, and a hem
   const awning = (f, a, b, y, drop, out, hem, layer, [s0, s1, t0, t1], c, ends) => {
     const fold = t0 + (t1 - t0) * 0.25,
       top = [corner(f, a, y, 0.0008, s0, t1, layer, c), corner(f, b, y, 0.0008, s1, t1, layer, c)],
       mid = [corner(f, a, y - drop, out, s0, fold, layer, c), corner(f, b, y - drop, out, s1, fold, layer, c)],
       low = [corner(f, a, y - drop - hem, out, s0, t0, layer, c), corner(f, b, y - drop - hem, out, s1, t0, layer, c)]
+    shelf(f, a, b, y - drop - hem, y, out, drop)
     hung.quad(top[0], top[1], mid[1], mid[0])
     hung.quad(mid[0], mid[1], low[1], low[0])
     for (const i of [0, 1]) {
@@ -139,12 +154,17 @@ dressing.push(() => {
   })
   const taken = new Set(), // bays that carry a real name
     bayKey = (f, k) => f.i * 1024 + k
+  // (y0 to y1: is there something of a name sign on the wall between these floors?)
+  const covered = (f, a, b, y0, y1) => [0.1, 0.5, 0.9].some((t) => {
+    const p = at(f, mix(a, b, t), y0, 0.006)
+    return bySign(p[0], p[2], 0.002, { y0: p[1], y1: p[1] + (y1 - y0) * f.storey })
+  })
   const bayOf = (f, k) => {
     const lo = min(f.ua, f.ub),
       hi = max(f.ua, f.ub),
       a = max(k, lo),
       b = min(k + 1, hi)
-    return b - a > 0.6 ? [a, b] : null
+    return b - a > 0.6 && !covered(f, a, b, 0.05, 1.25) ? [a, b] : null
   }
   let hangs = 0
   for (const [name, kind, x, z] of town.boards || []) {
@@ -246,9 +266,11 @@ dressing.push(() => {
         const pick = dice(dice(0, own, SHOP.alike) < 0.6 ? 0 : pair, own, SHOP.window),
           spoilt = !f.old && dice(k, own, 16 + s) < 0.17,
           layer = f.old ? -1 : spoilt ? worn[0] + Math.floor(dice(k, own, 70 + s) * worn[1]) : upper[0] + Math.floor(pick * upper[1])
+        if (covered(f, a, b, s, s + 0.95)) continue
         if (layer === LAYER.balcony && (s > 1 || !signed)) {
           // a floor that juts out, and a steel railing one can see through
           slab(f, a + 0.01, b - 0.01, s - 0.02, s + 0.035, 0.02, LAYER.canopy, [0, 1, 0.1, 0.2], tone)
+          shelf(f, a + 0.01, b - 0.01, s - 0.02, s + 0.035, 0.02)
           slab(f, a + 0.01, b - 0.01, s + 0.285, s + 0.3, 0.0205, LAYER.canopy, [0.4, 0.5, 0.1, 0.2], RAIL)
           for (let i = 0; i <= 6; i++) {
             const m = mix(a + 0.02, b - 0.02, i / 6)
@@ -260,7 +282,7 @@ dressing.push(() => {
         }
       }
       // an upright sign across the pavement, to be read from both ends of the street
-      if (floors > 2 && k === pair * 2 && dice(pair, own, 63) < 0.13) {
+      if (floors > 2 && k === pair * 2 && dice(pair, own, 63) < 0.13 && !covered(f, a, b, 1.2, floors)) {
         const j = Math.floor(dice(pair, own, 64) * 5),
           y0 = 1.28,
           y1 = min(floors - 0.1, y0 + 1.25),
@@ -273,6 +295,7 @@ dressing.push(() => {
         for (let i = 0; i < 4; i++) hung.quad(faces[0][i], faces[0][(i + 1) % 4], faces[1][(i + 1) % 4], faces[1][i])
       }
     }
+    settle(f)
   }
   if (window.tinyTownStats) window.tinyTownStats.boards = hangs
 })
@@ -304,7 +327,7 @@ dressing.push(() => {
         for (const w of [-1, 1]) b(0.0085, 0.201, w * 0.0035, 0.0018, 0.006, 0.0018, BROWN, disc)
       }
       const q = list[i + 1]
-      if (!q || q.m - p.m > 2.5 || hypot(q.x - p.x, q.z - p.z) > 2.5 || overBridge(p, q)) return
+      if (!q || q.m - p.m > 2.5 || hypot(q.x - p.x, q.z - p.z) > 2.5 || overBridge(p, q) || throughSign(p, q)) return
       const go = (y, w, sag, thick) => {
         const s0 = sin(p.a) * w, c0 = cos(p.a) * w, s1 = sin(q.a) * w, c1 = cos(q.a) * w
         wire(p.x + s0, p.y + y, p.z + c0, q.x + s1, q.y + y, q.z + c1, sag * hypot(q.x - p.x, q.z - p.z), thick)
@@ -317,6 +340,11 @@ dressing.push(() => {
     })
   }
 })
+// would the wires run through a gate or a canopy?
+function throughSign(p, q) {
+  for (let i = 0; i <= 12; i++) if (bySign(mix(p.x, q.x, i / 12), mix(p.z, q.z, i / 12), 0.004, { y0: p.y + 0.14, y1: p.y + 0.24 })) return true
+  return false
+}
 // is there a bridge between two poles?
 function overBridge(p, q) {
   const deck = deckOf.get(p.ri)

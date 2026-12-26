@@ -139,7 +139,7 @@ function placeMarket(l) {
   // its name over the gate, to be read from both sides
   for (const d of [1, -1]) {
     const [x, z] = m.at(gate * (half - 0.02), -0.073)
-    placeName([x, z, m.a + (d > 0 ? PI / 2 : -PI / 2), 0, 1], [{ text: 'ตลาดน้ำคลองแห', size: 62, y: 66, weight: 800 }, { text: 'KHLONG HAE FLOATING MARKET', size: 26, y: 108, weight: 600 }], 0, 0.121, 0.0032, 0.128, 0.029, '#8a2f22', '#ffe9b0')
+    placeName([x, z, m.a + (d > 0 ? PI / 2 : -PI / 2), 0, 1], [{ text: 'ตลาดน้ำคลองแห', size: 62, y: 66, weight: 800 }, { text: 'KLONGHAE FLOATING MARKET', size: 26, y: 108, weight: 600 }], 0, 0.121, 0.0032, 0.128, 0.029, '#8a2f22', '#ffe9b0')
   }
   return m
 }

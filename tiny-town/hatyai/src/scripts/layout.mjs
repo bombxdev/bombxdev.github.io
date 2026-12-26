@@ -117,13 +117,16 @@ export function layout(data) {
     // name boards of real shops: [name, kind, x, z]
     const boards = input.boards ?? []
     if (!boards.every((b) => typeof b[0] === 'string' && typeof b[1] === 'string' && inside([b[2], b[3]]))) fail('boards must be [name, kind, x, z]')
+    // the name signs of places, built after the real ones where photographs were found (nameboards.js)
+    const signs = input.signs ?? []
+    if (!signs.every((q) => typeof q.kind === 'string' && inside(q.at) && Number.isFinite(q.a ?? 0))) fail('signs must be { kind, at: [x, z], a }')
     const grounds = input.grounds ?? []
     if (!grounds.every((g) => Array.isArray(g.points) && g.points.length >= 3 && g.points.every(inside)))
       fail('each ground needs 3+ points on the board')
     if (input.buildingHeightScale !== undefined && !(input.buildingHeightScale > 0 && input.buildingHeightScale <= 5))
       fail('buildingHeightScale must be 0-5')
     Object.assign(real, {
-      realScale: true, buildings: B, buildingStyles: styles, placeCategories: cats, places, signals, grounds, boards,
+      realScale: true, buildings: B, buildingStyles: styles, placeCategories: cats, places, signals, grounds, boards, signs,
       buildingHeightScale: input.buildingHeightScale,
     })
   }

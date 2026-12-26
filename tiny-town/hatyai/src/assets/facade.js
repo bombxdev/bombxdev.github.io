@@ -1151,6 +1151,28 @@ function frontTextures() {
 // The map is a toy town seen from above (an orthographic camera): its colours are a little stronger than in the street
 const CHEER = `
         vec3 cheer(vec3 c, float k) { return max(mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, k), 0.0); }`
+// dice(a, b, c) as in the script below, and weathered concrete: blotches, damp patches, and specks as you come nearer (px:
+// how much of it one dot of the picture covers)
+const WEATHER = `
+        float dice(int a, int b, int c) {
+          uint h = uint(a + 1) * 0x9e3779b1u ^ uint(b + 1) * 0x85ebca6bu ^ uint(c + 1) * 0xc2b2ae35u;
+          h = (h ^ (h >> 15)) * 0x2c1b3c6du;
+          h = (h ^ (h >> 12)) * 0x297a2d39u;
+          h ^= h >> 15;
+          return float(h >> 8) / 16777216.0;
+        }
+        float speck(vec2 p) {
+          vec2 i = floor(p), f = p - i;
+          f *= f * (3.0 - 2.0 * f);
+          int a = int(i.x), b = int(i.y);
+          return mix(mix(dice(a, b, 3), dice(a + 1, b, 3), f.x), mix(dice(a, b + 1, 3), dice(a + 1, b + 1, 3), f.x), f.y);
+        }
+        float weathered(vec2 p, float px) {
+          float c = 1.0 + (speck(p * 7.0) - 0.5) * 0.2 - 0.17 * smoothstep(0.62, 0.8, speck(p * 11.0 + 40.0));
+          if (px < 0.02) c += (speck(p * 41.0) - 0.5) * 0.15 * (1.0 - smoothstep(0.006, 0.02, px));
+          if (px < 0.003) c += (speck(p * 290.0) - 0.5) * 0.13 * (1.0 - smoothstep(0.001, 0.003, px));
+          return c;
+        }`
 function wallMaterial(o = {}) {
   const mat = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: T.DoubleSide, ...o })
   mat.onBeforeCompile = (sh) => {
@@ -1178,14 +1200,7 @@ function wallMaterial(o = {}) {
         uniform float uDusk;
         varying vec2 vAt;
         varying vec4 vFront;
-        varying vec3 vSpot;
-        float dice(int a, int b, int c) {
-          uint h = uint(a + 1) * 0x9e3779b1u ^ uint(b + 1) * 0x85ebca6bu ^ uint(c + 1) * 0xc2b2ae35u;
-          h = (h ^ (h >> 15)) * 0x2c1b3c6du;
-          h = (h ^ (h >> 12)) * 0x297a2d39u;
-          h ^= h >> 15;
-          return float(h >> 8) / 16777216.0;
-        }${CHEER}`,
+        varying vec3 vSpot;${WEATHER}${CHEER}`,
       )
       .replace(
         '#include <color_fragment>',
@@ -1196,6 +1211,12 @@ function wallMaterial(o = {}) {
           // a roof: rows of tiles or sheet metal on a slope, weathered concrete on a flat one
           float row = vSpot.y * 190.0, rows = 1.0 - smoothstep(0.25, 0.6, fwidth(row));
           paint *= vFront.y > 0.5 ? 1.0 - 0.3 * smoothstep(0.55, 1.0, fract(row)) * rows : 1.0;
+          if (vFront.y < 0.5 && !isOrthographic) {
+            // (cast in fields of four metres: vAt counts them)
+            float px = max(length(dFdx(vSpot.xz)), length(dFdy(vSpot.xz)));
+            vec2 joint = abs(fract(vAt + 0.5) - 0.5), w = fwidth(vAt), dark = (1.0 - smoothstep(vec2(0.003), 0.003 + w * 1.2, joint)) * clamp(0.007 / w, 0.0, 1.0);
+            paint *= weathered(vSpot.xz, px) * (1.0 - 0.34 * max(dark.x, dark.y));
+          }
           diffuseColor.rgb = isOrthographic ? cheer(paint, 1.3) : paint;
         } else {
           vec2 at = vAt, gx = dFdx(vAt), gy = dFdy(vAt);
@@ -1312,6 +1333,8 @@ function tiles(side, out) {
   return null
 }
 const SLAB = new T.Color('#a8a298')
+// (the corners and triangles of all houses: their roofs carry you, see solids.js)
+let houseMesh = null
 function raise(blds, styles, HS) {
   const BAY = FRONT.bay / MPU,
     STOREY = FRONT.storey / MPU
@@ -1443,6 +1466,8 @@ function raise(blds, styles, HS) {
       rise = (y) => ((y - g0) / (top - g0)) * floors
     // roof height, for the drive camera (it is pulled in front of a building rather than into it)
     pts.top = top
+    pts.style = b[0]
+    pts.wall = wall
     buildingTops.push([cx, cz, top])
     const wear = DRESS[b[0]] || DRESS[1],
       s0 = rise(base)
@@ -1479,6 +1504,7 @@ function raise(blds, styles, HS) {
         tz = cz + ((hash * 29) % 1 - 0.5) * (z1 - z0) * 0.4
       frame(tx, tz, 0, top, 1)(0, 0.024, 0, 0.03, 0.036, 0.03, hash > 0.62 ? 0x2f6fa8 : 0xc9cdd1, disc)
     }
+    const f0 = f
     if (hip) {
       // hipped roof: a ridge along the long side, the typical Thai house and temple roof, with its eaves
       const len = (a, b) => hypot(pts[a][0] - pts[b][0], pts[a][1] - pts[b][1]),
@@ -1514,7 +1540,13 @@ function raise(blds, styles, HS) {
         flat = d ? inwards(side, out, d) : pts,
         y = (i) => (d ? top + d[i] * 0.68 : top),
         deck = d && max(...d) > 0.09 ? SLAB : roofC,
-        rf = flat.map(([x, z], i) => put(x, y(i), z, deck, 0, 0, PLAIN, 0, own, 0))
+        // (the fields of its concrete run along its longest wall)
+        run = side.reduce((a, b) => (b.l > a.l ? b : a)),
+        cu = flat.map(([x, z]) => ((x - run.x) * run.ux + (z - run.z) * run.uz) / BAY),
+        cw = flat.map(([x, z]) => ((x - run.x) * run.uz - (z - run.z) * run.ux) / BAY),
+        u0 = Math.floor(min(...cu)),
+        w0 = Math.floor(min(...cw)),
+        rf = flat.map(([x, z], i) => put(x, y(i), z, deck, cu[i] - u0, cw[i] - w0, PLAIN, 0, own, 0))
       for (const [a, b2, c] of T.ShapeUtils.triangulateShape(flat.map(([x, z]) => new T.Vector2(x, z)), [])) tri(rf[a], rf[b2], rf[c])
       if (d) {
         const e = d.map((q) => -min(0.015, q * 0.25)),
@@ -1525,9 +1557,13 @@ function raise(blds, styles, HS) {
           tri(eaves[i], eaves[j], upper[j])
           tri(eaves[i], upper[j], upper[i])
         }
+        pts.tiles = [f0, f]
       }
     }
+    // (which triangles are the roof, where it is not simply flat)
+    if (hip) pts.tiles = [f0, f]
   }
+  houseMesh = { pos, idx }
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.BufferAttribute(pos.subarray(0, v * 3), 3))
   geo.setAttribute('color', new T.BufferAttribute(col.subarray(0, v * 3), 3, true))

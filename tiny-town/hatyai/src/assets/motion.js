@@ -527,7 +527,8 @@ function driveLanes(time, dt) {
         c.offZ += dz * back
         p.x += dx * back
         p.z += dz * back
-        p.y += roadY(p.x, p.z) - y
+        if (isClose(c.car.o)) ground(c)
+        else p.y += roadY(p.x, p.z) - y
       }
       c.every = focus ? rhythm(c) : 1
     }
@@ -554,6 +555,21 @@ function spot(ln, d, s, close, out) {
   out[2] = atan2(AFT[1] - FORE[1], FORE[0] - AFT[0])
   return out
 }
+// a car near you stands on the ground under its own front and back wheels, wherever it is at the moment: on the outside
+// of a sharp bend the line of the lane jumps, the car does not. (On the crest of a hill its belly stays clear of the road)
+function ground({ ln: { dir, L, up }, car: { o, kind }, d }) {
+  const { x, z } = o.position,
+    m = dir > 0 ? d : L - d,
+    r = kind.axles / 2,
+    h = o.rotation.y,
+    u = cos(h) * r,
+    w = -sin(h) * r,
+    y1 = up(m + dir * r) + roadY(x + u, z + w),
+    y0 = up(m - dir * r) + roadY(x - u, z - w)
+  o.position.y = 0.151 * LV + max((y0 + y1) / 2, up(m) + roadY(x, z) - 0.7 * kind.roll)
+  o.rotation.x = tiltAt(x, z, h)[1]
+  o.rotation.z = atan2(y1 - y0, 2 * r)
+}
 const isClose = ({ position: p }) => !!focus && Math.abs(p.x - focus[0]) < 9 && Math.abs(p.z - focus[1]) < 9,
   HERE = [0, 0, 0]
 function placeCar(c) {
@@ -567,16 +583,13 @@ function placeCar(c) {
   if (isClose(o)) {
     // (a road goes on straight past its ends: that is where it turns into the next one)
     const [x, z, way] = spot(ln, d, c.s, true, HERE),
-      ex = c.offX || 0,
-      ez = c.offZ || 0,
-      y1 = up(m + dir * 0.05) + roadY(FORE[0] + ex, FORE[1] + ez),
-      y0 = up(m - dir * 0.05) + roadY(AFT[0] + ex, AFT[1] + ez)
+      h = way - c.turn
     c.way = way
-    o.position.set(x + ex, 0.151 * LV + (y0 + y1) / 2, z + ez)
-    o.rotation.set(tiltAt(x, z, way - c.turn)[1], way - c.turn, atan2(y1 - y0, 0.1))
+    o.position.set(x + (c.offX || 0), 0, z + (c.offZ || 0))
+    o.rotation.y = h
+    ground(c)
     // its wheels roll and steer, a motorcycle leans into the bend, a car rolls a little on its springs
-    const h = c.way - c.turn,
-      yaw = c.lastH === undefined || dtDrive <= 0 ? 0 : sin(h - c.lastH) / dtDrive,
+    const yaw = c.lastH === undefined || dtDrive <= 0 ? 0 : sin(h - c.lastH) / dtDrive,
       ease = min(1, dtDrive * 7),
       bike = car.kind.name === 'bike'
     c.lastH = h
@@ -909,22 +922,30 @@ for (const rail of S < 1 ? rails.filter((r) => r.length > 40).slice(0, 2) : rail
     })
   })
 }
-// fountain jets
+// fountain jets: a tall one in the middle, a ring of six round it and twelve small ones in the lowest basin
 for (const l of town.landmarks)
   if (l.kind === 'fountain') {
-    const jets = [],
-      k = l._k || 1
-    for (let i = 0; i < 7; i++) {
-      const t = (i / 6) * 2 * PI,
-        r = i ? 0.95 * k : 0
-      jets.push([model([[0, 0.5, 0, 0.09 * k, 1, 0.09 * k, 0xc9f4ee]]), l.at[0] + cos(t) * r, l.at[1] + sin(t) * r, i])
+    const k = l._k || 1,
+      cone_ = cone.clone().translate(0, 0.5, 0),
+      jets = [],
+      all = new T.InstancedMesh(cone_, new T.MeshLambertMaterial({ color: 0xe4fbf8 }), 19),
+      m = new T.Matrix4()
+    cone_.userData = {}
+    for (let i = 0; i < 19; i++) {
+      const [r, w, y, h] = i > 6 ? [6.2, 0.35, 0.9, 1.7] : i ? [3.2, 0.45, 1.8, 2.8] : [0, 1.1, 3.8, 6],
+        t = (i / (i > 6 ? 12 : 6)) * 2 * PI
+      all.setMatrixAt(i, m.makeScale(w * k, h * k, w * k).setPosition(l.at[0] + cos(t) * r * k, y * k, l.at[1] + sin(t) * r * k))
+      jets.push(h * k)
     }
+    all.computeBoundingSphere()
+    all.castShadow = true
+    all.userData.moves = true
+    scene.add(all)
     movers.push((time) => {
-      for (const [m, x, z, i] of jets) {
-        const h = i ? 0.55 + 0.35 * Math.abs(sin(time * 1.6 + i)) : 1.3 + 0.3 * sin(time * 2.3)
-        m.position.set(x, (i ? 0.5 : 1.55) * k, z)
-        m.scale.set(1, h * k, 1)
-      }
+      all.visible = !focus || hypot(l.at[0] - focus[0], l.at[1] - focus[1]) < 16
+      if (!all.visible) return
+      jets.forEach((h, i) => (all.instanceMatrix.array[i * 16 + 5] = h * (i > 6 ? 0.75 + 0.25 * sin(time * 2.6 + i * 1.05) : i ? 0.72 + 0.28 * Math.abs(sin(time * 1.6 + i)) : 0.88 + 0.12 * sin(time * 2.3))))
+      all.instanceMatrix.needsUpdate = true
     })
   }
 // aircraft at the airport
@@ -1088,8 +1109,8 @@ const crowds = {
   temple: { n: 3, c: [0, 2.3], r: [2.1, 0.3], v: 0.2 },
   church: { n: 3, c: [0, 2.4], r: [2.1, 0.3], v: 0.2 },
   police: { n: 3, c: [-0.6, 1.9], r: [2.2, 0.3], v: 0.18 },
-  clocktower: { n: 4, c: [0, 0], r: [1.75, 1.75], v: 0.22 },
-  reclining: { n: 6, c: [0, 14], r: [19, 1.6], v: 0.05 },
+  clocktower: { n: 4, c: [0, 0], r: [10, 8], v: 0.09 },
+  reclining: { n: 6, c: [7.5, 14], r: [11.5, 1.6], v: 0.07 },
   airport: { n: 6, c: [0, -7.25], r: [5.5, 0.2], v: 0.3 },
   hospital: { n: 6, c: [-1.2, 2.6], r: [2.6, 0.4], v: 0.2 },
   bus: { n: 8, c: [2.0, -1.6], r: [3.4, 0.4], v: 0.22 },
@@ -1097,7 +1118,7 @@ const crowds = {
   university: { n: 7, c: [1.2, 1.3], r: [2.0, 1.0], v: 0.3 },
   buddha: { n: 8, c: [0, 22], r: [9, 3], v: 0.08 },
   floating: { n: 8, c: [0, 2.0], r: [4.0, 0.35], v: 0.25 },
-  stadium: { n: 10, c: [0, 0], r: [3.2, 1.8], v: 0.8, small: true },
+  stadium: { n: 10, c: [0, 0], r: [82, 41], v: 0.05 },
 }
 for (const l of town.landmarks) {
   const cr = crowds[l.kind]
@@ -1115,7 +1136,7 @@ for (const l of town.landmarks) {
       dir = random() < 0.5 ? -1 : 1,
       speed = cr.v * (0.7 + random() * 0.6),
       wobble = random()
-    if (l.kind === 'school' || cr.small) obj.o.scale.multiplyScalar(0.8)
+    if (l.kind === 'school') obj.o.scale.multiplyScalar(0.8)
     const pos = (t) => {
       const q = phase + dir * t * speed
       const pause = l.kind === 'market' || l.kind === 'mall' ? 0.5 * sin(t * 0.6 + wobble * 9) : 0
@@ -1142,9 +1163,9 @@ labelLayer.id = 'labels'
 document.body.append(labelLayer)
 const labels = []
 const tall = {
-  mall: 10.8, station: 5, school: 4.4, market: 3.8, temple: 6.8, church: 8, police: 4.2, clocktower: 10,
-  fountain: 2.6, reclining: 23.5, airport: 6.4, central: 4.2, university: 6.2, buddha: 30.5, floating: 3.4, stadium: 5,
-  hospital: 8.4, bus: 3, chuechang: 29,
+  mall: 10.8, station: 5, school: 4.4, market: 3.8, temple: 6.8, church: 8, police: 4.2, clocktower: 24.6,
+  fountain: 9, reclining: 29, airport: 6.4, central: 4.2, university: 6.2, buddha: 30.5, floating: 3.4, stadium: 18,
+  hospital: 8.4, bus: 3, chuechang: 30,
 }
 const cats = new Map((town.placeCategories || []).map((c) => [c.id, c]))
 const off = new Set(JSON.parse(localStorage.getItem('tinyTownOff') || '[]'))
@@ -1812,7 +1833,10 @@ function draw(t) {
   // (the town first: you may stand on the roof of a car that drives, and the camera follows you)
   for (const move of movers) if (!move.box || nearFocus(move.box, 16)) move(t)
   if (drive) driveStep()
-  else needle.setAttribute('transform', `rotate(${(view.yaw * 180) / PI})`)
+  else {
+    needle.setAttribute('transform', `rotate(${(view.yaw * 180) / PI})`)
+    seeSigns(view.zoom)
+  }
   flushFleets()
   present()
   placeLabels()

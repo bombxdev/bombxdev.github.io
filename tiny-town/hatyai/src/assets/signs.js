@@ -322,6 +322,7 @@ function drawSigns() {
 
 // the names on the landmarks
 drawPlaceNames()
+dressing.push(setSigns)
 dressing.push(() => {
   for (const f of placeNames) addFace({ ...f, key: 'p' + f.lines.map((l) => l.text).join(), back: new T.Color(f.back), ink: new T.Color(f.ink), glow: 0.8 })
 })
