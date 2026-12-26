@@ -35511,17 +35511,33 @@ const courier = (() => {
   let on = false,
     lines = [],
     pen = null,
-    skew = 0, // how far the clock of this machine is off: relays do not take messages from the past or the future
+    skew = 0, // how far the clock of this machine is off: relays refuse what is a minute old, or from the future
+    stride = 0, // (how far it was moved the last time because of that,
+    near = false, // and whether that was too far once)
+    dated = new Map(), // message -> the skew it was dated with
     turn = 0,
     waiting = []
   const clock = () => Math.floor((Date.now() + skew) / 1000)
+  // Our own page comes with the time of day. Out of a cache it has an age as well: some caches leave the time as it was
+  // then, others (that of GitHub Pages) write that of now. Whichever is nearer to the clock of this machine is right
   async function setClock() {
     if (!/^http/.test(location.protocol)) return
     const r = await fetch(location.href.split(/[?#]/)[0], { method: 'HEAD', cache: 'no-store' }).catch(() => null),
-      then = Date.parse(r?.headers.get('date') || '') + 1000 * (+r?.headers.get('age') || 0)
-    if (Math.abs(then - Date.now()) > 15000) skew = then - Date.now()
+      off = Date.parse(r?.headers.get('date') || '') - Date.now(),
+      older = off + 1000 * (+r?.headers.get('age') || 0),
+      by = Math.abs(older) < Math.abs(off) ? older : off
+    if (Math.abs(by) > 15000 && !stride) skew = by
   }
-  const ask = (l) => l.ws.send(JSON.stringify(topics.size ? ['REQ', 'a', { kinds: [KIND], '#x': [...topics.keys()], since: clock() - 12 }] : ['CLOSE', 'a']))
+  // a relay says that our clock is wrong: put it right by steps, first longer and longer ones, then shorter
+  function misdated(id, early) {
+    if (dated.get(id) !== skew) return
+    const way = early ? -1 : 1
+    near ||= stride * way < 0
+    stride = way * (stride ? Math.abs(stride) * (near ? 0.5 : 2) : 120000)
+    skew += stride
+  }
+  // ("limit: 0": nothing of what was said before we came. Not "since": no two machines have the same time)
+  const ask = (l) => l.ws.send(JSON.stringify(topics.size ? ['REQ', 'a', { kinds: [KIND], '#x': [...topics.keys()], limit: 0 }] : ['CLOSE', 'a']))
   function dial(l) {
     if (!on || l.ws) return
     const ws = (l.ws = new WebSocket(l.url)),
@@ -35560,7 +35576,11 @@ const courier = (() => {
       seen.add(e.id)
       if (seen.size > 3000) for (const id of [...seen].slice(0, 1500)) seen.delete(id)
       topics.get(topic)(e.content)
-    } else if (d[0] === 'OK') l.bad = d[2] || /^duplicate/.test(d[3]) ? 0 : l.bad + 1
+    } else if (d[0] === 'OK') {
+      if (d[2] || /^duplicate/.test(d[3])) (l.bad = stride = 0), (near = false)
+      else if (/expired|too (late|early|old|new)|created_at/.test(d[3])) misdated(d[1], /late|new|future/.test(d[3]))
+      else l.bad++
+    }
     else if (d[0] === 'CLOSED' && topics.size) {
       // (it does not want us)
       l.tries = max(l.tries, 5)
@@ -35569,7 +35589,12 @@ const courier = (() => {
   }
   // some of them hang up when nothing was said for a minute
   setInterval(() => {
-    if (on) for (const l of lines) if (l.open && performance.now() - l.heard > 45000) ask(l), (l.heard = performance.now())
+    if (!on) return
+    for (const l of lines) {
+      if (l.open && performance.now() - l.heard > 45000) ask(l), (l.heard = performance.now())
+      // (one that has refused something gets another chance)
+      l.bad = min(l.bad, 2)
+    }
   }, 10000)
   return {
     up: () => lines.filter((l) => l.open).length,
@@ -35606,9 +35631,12 @@ const courier = (() => {
       const { pub: pubkey, sign } = await (pen ??= signer()),
         created_at = clock(),
         tags = [['x', topic]],
+        by = skew,
         id = await sha256(bytesOf(JSON.stringify([0, pubkey, created_at, KIND, tags, content]))),
         text = JSON.stringify(['EVENT', { id: hexOf(id), pubkey, created_at, kind: KIND, tags, content, sig: await sign(id) }]),
         good = lines.filter((l) => l.open && l.bad < 3)
+      dated.set(hexOf(id), by)
+      if (dated.size > 60) dated.delete(dated.keys().next().value)
       if (!wide && good.length > 2) {
         turn += 2
         good.push(...good.splice(0, turn % good.length))
