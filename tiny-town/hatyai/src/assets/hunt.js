@@ -133,8 +133,12 @@ const hunt = (() => {
     for (const w of Object.values(s.who)) (w.n = nameFrom(w.n) || 'ผู้เล่น'), (w.c = num(w.c, 0, TINTS.length - 1, 5))
     s.things = s.things.filter((t) => Object.hasOwn(THINGS, t.kind) && s.who[t.by])
     s.hints = s.hints.filter((h) => Object.hasOwn(THINGS, h.kind) && s.who[h.by])
-    const anew = !g || g.no !== s.no
+    const anew = !g || g.no !== s.no,
+      lost = !anew && g.rev < 0
+    if (anew && s.phase === 'over') return
     g = s
+    // (what has been said while you were away is not told any more, only what came of it)
+    if (lost) read = s.logs - (s.phase === 'over' ? 1 : 0)
     if (anew) {
       // (somebody who comes in the middle is not told what was before)
       read = room().now() - g.t0 < 6000 && g.phase === 'hide' ? 0 : g.logs
@@ -819,7 +823,22 @@ const hunt = (() => {
       // (somebody who has said goodbye does not come back)
       if (club.chief() && on() && g.who[id]?.alive) g.who[id].gone = GONE - 3
     },
-    greet: (id) => on() && room().send(id, { t: 'hunt', g }),
+    // how it stands, or how it has ended for somebody who was in it
+    greet: (id) => g && (on() || (g.who[id] && room().now() - g.over < 180000)) && room().send(id, { t: 'hunt', g }),
+    // you had lost the others: how it stands with them counts, whatever you have seen since
+    doubt() {
+      if (g) g.rev = -1
+    },
+    // the match with this number is over for the others (what came of it may still be on its way)
+    lapse(no) {
+      if (!on() || !(no >= g.no)) return
+      const old = g
+      setTimeout(() => {
+        if (!on() || g.no !== old.no || club.chief()) return
+        club.news('รอบที่เล่นอยู่จบไปแล้ว')
+        end()
+      }, 4000)
+    },
     arrived() {
       if (g && el) el.classList.add('on'), draw(true)
     },

@@ -18,7 +18,6 @@ const pacer = (() => {
       .replace(/ (Direct3D|vs_|ps_|OpenGL).*$/i, ''),
     // the browser draws with the processor: far too slow for this, whatever the settings here
     soft = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(card),
-    timer = gl.getExtension('EXT_disjoint_timer_query_webgl2'),
     STEP = 0.86, // each level has 0.86 x the width and height of the one before: a quarter fewer pixels
     KEY = 'tinyTownPerf'
   const p = {
@@ -34,7 +33,8 @@ const pacer = (() => {
     late: 0, // share of late frames lately
     fps: 60,
   }
-  let probe = null, // the beats measured at the start, before anything is drawn
+  let timer = gl.getExtension('EXT_disjoint_timer_query_webgl2'),
+    probe = null, // the beats measured at the start, before anything is drawn
     drawn = -1e9, // when the last picture was drawn
     asked = 0,
     recent = [], // the last frames: 1 = late
@@ -227,9 +227,14 @@ const pacer = (() => {
   // how long the graphics card works on a frame, where the browser can tell (the answer comes some frames later)
   p.begin = () => {
     if (!timer || queries.length > 2 || asked++ % 4) return
-    query = gl.createQuery()
-    gl.beginQuery(timer.TIME_ELAPSED_EXT, query)
+    query = gl.isContextLost() ? null : gl.createQuery()
+    if (query) gl.beginQuery(timer.TIME_ELAPSED_EXT, query)
   }
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    timer = gl.getExtension('EXT_disjoint_timer_query_webgl2')
+    query = p.gpu = null
+    queries = []
+  })
   p.end = () => {
     if (query) {
       gl.endQuery(timer.TIME_ELAPSED_EXT)
