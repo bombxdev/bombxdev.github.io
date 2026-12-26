@@ -1120,10 +1120,12 @@ const laneOf = roads.map((road, ri) => {
   return (side, n) => (n <= sp.n0 || n >= sp.n1 ? at(side, n) : clamp(at(side, n), 0.044 - sp.left(n), sp.right(n) - 0.044))
 })
 // the stretches of the busier roads that lie inside a crossing, and how far any place on them is from the next one
+// (a crossing for people between two of them stands in the list as well, with its ends the wrong way round: there the
+// distance never gets to 0, so that its stripes lie right across it)
 const mouths = REAL ? findMouths() : roads.map(() => [])
 const gapAt = (ri, n) => {
   let far = 9
-  for (const [a, b] of mouths[ri]) far = min(far, n < a ? a - n : n > b ? n - b : -min(n - a, b - n))
+  for (const [a, b] of mouths[ri]) far = min(far, a > b ? max(a - n, n - b) : n < a ? a - n : n > b ? n - b : -min(n - a, b - n))
   return far
 }
 // where a divided road crosses dug-out water close beside its twin: the stretches where the deck reaches to the middle
@@ -1137,11 +1139,14 @@ const surfaceOf = roads.map((road, ri) => {
     kind = minor ? ((ri * 7919) % 100 < 62 ? KIND.soi : KIND.tar) : way === 2 ? KIND.divided : way ? KIND.oneway : KIND.street,
     stops = [],
     list = mouths[ri],
-    mark = (m) => (m[2] ? KIND.zebra : 0)
-  stops.mark = list.length ? mark(list[0]) : 0
+    // (m[2]: zebra stripes on both sides of it, or -1: only before it, 1: only behind it)
+    mark = (m, side) => (m[2] === true || m[2] === side ? KIND.zebra : 0)
+  stops.mark = list.length ? mark(list[0], -1) : 0
   list.forEach((m, i) => {
-    if (i) stops.push({ n: (list[i - 1][1] + m[0]) / 2 }, { n: (list[i - 1][1] + m[0]) / 2, mark: mark(m) })
-    stops.push({ n: m[0] }, { n: (m[0] + m[1]) / 2 }, { n: m[1] })
+    const mid = (m[0] + m[1]) / 2
+    if (i) stops.push({ n: (list[i - 1][1] + m[0]) / 2 }, { n: (list[i - 1][1] + m[0]) / 2, mark: mark(m, -1) })
+    stops.push({ n: min(m[0], m[1]) }, { n: mid }, { n: max(m[0], m[1]) })
+    if (mark(m, 1) !== mark(m, -1)) stops.push({ n: mid, mark: mark(m, 1) })
   })
   // (cut short where its twin runs close by: each carriageway ends in the middle between the two)
   if (between[ri]) for (let n = 0.25; n < road.length; n += 0.25) stops.push({ n })
@@ -1430,6 +1435,15 @@ for (const [ri, road] of roads.entries())
     }
     n += 6
   }
+// speed humps: yellow and black pieces of rubber right across the street
+for (const [ri, n] of town.traffic?.humps || []) {
+  const wide = roadW(ri)[1] - 0.006,
+    k = Math.round(wide / 0.02)
+  for (let i = 0; i < k; i++) {
+    const [x, z, a] = roads[ri].at(n, ((i + 0.5) / k - 0.5) * wide)
+    frame(x, z, a, roadY(x, z))(0, 0.0035, 0, 0.015, 0.003, wide / k, i % 2 ? 0x26282a : 0xf0b81c)
+  }
+}
 // building lots live in a coarse grid so clear() stays fast on a large board
 const lotGrid = new Map(),
   LOT = 4,

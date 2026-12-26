@@ -205,9 +205,15 @@ function stakeHit(b) {
           k = Math.sign(front ? u : w) || 1,
           depth = front ? ou : ow
         if (best && best.depth > depth) continue
-        best = { nx: front ? c * k : s * k, nz: front ? -s * k : c * k, depth, px: q.x, pz: q.z }
+        best = { nx: front ? c * k : s * k, nz: front ? -s * k : c * k, depth, px: q.x, pz: q.z, of: q }
       }
   return best
+}
+// one that is gone (stakes: it may be put up again)
+function unstake(q) {
+  const list = stakesAt(Math.floor(q.x / SCELL), Math.floor(q.z / SCELL)),
+    i = list ? list.indexOf(q) : -1
+  if (i >= 0) list.splice(i, 1)
 }
 // is one closer to a point than r? (y: for somebody at that height, who may be above its top; h: how high it is)
 function stakeNear(x, z, r, y = null) {

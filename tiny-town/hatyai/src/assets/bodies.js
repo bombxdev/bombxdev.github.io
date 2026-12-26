@@ -145,7 +145,20 @@ function meet(a, b, hit) {
 }
 let crashes = 0
 // into a lamp post, a power pole or a tree: that does not move an inch. Returns how hard
+const SNAP = 0.075 // (a traffic sign does: from some 11 km/h on)
 function rammed(b, post) {
+  if (post.of.sign) {
+    const v = -(b.vx * post.nx + b.vz * post.nz)
+    if (v > SNAP) {
+      const less = 1 - min(0.35, 0.018 / v)
+      knockOver(post.of.sign, b.vx, b.vz)
+      b.vx *= less
+      b.vz *= less
+      dent(b, post.px, post.pz, post.nx, post.nz, min(0.035, v * 0.06))
+      if (b.unit.kind.thin && v > (b.mine ? 0.24 : 0.12)) thrown(b, v)
+      return 0.06 + v * 0.3
+    }
+  }
   shift(b, post.nx * post.depth, post.nz * post.depth)
   const hard = strike(b, null, post)
   if (hard < 0.06) return hard

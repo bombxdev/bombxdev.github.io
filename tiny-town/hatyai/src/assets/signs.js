@@ -327,6 +327,19 @@ dressing.push(() => {
   for (const f of placeNames) addFace({ ...f, key: 'p' + f.lines.map((l) => l.text).join(), back: new T.Color(f.back), ink: new T.Color(f.ink), glow: 0.8 })
 })
 
+// how far a point is from the asphalt of the streets near it, or of one by name
+function tarEdge(x, z, name) {
+  let out = 9
+  for (const p of cellsR.get(cellKey(Math.floor(x / RCELL), Math.floor(z / RCELL))) || []) {
+    if (name && town.roadNames[p.ri] !== name) continue
+    const dx = x - p.x,
+      dz = z - p.z,
+      u = clamp(dx * p.c - dz * p.s, 0, p.l),
+      d = hypot(dx - p.c * u, dz + p.s * u) - roadW(p.ri)[1] / 2
+    if (d < out && !overhead(p, u)) out = d
+  }
+  return out
+}
 // ---- the poles at the corners ----
 const signPoles = []
 dressing.push(() => {
@@ -337,19 +350,6 @@ dressing.push(() => {
     lamps.get(key).push([lampGlows[i], lampGlows[i + 2]])
   }
   const byLamp = (x, z) => (lamps.get(cellKey(Math.floor(x), Math.floor(z))) || []).some(([a, b]) => hypot(a - x, b - z) < 0.03)
-  // how far a point is from the asphalt of the streets near it, and of one by name
-  const edge = (x, z, name) => {
-    let out = 9
-    for (const p of cellsR.get(cellKey(Math.floor(x / RCELL), Math.floor(z / RCELL))) || []) {
-      if (name && town.roadNames[p.ri] !== name) continue
-      const dx = x - p.x,
-        dz = z - p.z,
-        u = clamp(dx * p.c - dz * p.s, 0, p.l),
-        d = hypot(dx - p.c * u, dz + p.s * u) - roadW(p.ri)[1] / 2
-      if (d < out && !overhead(p, u)) out = d
-    }
-    return out
-  }
   // the panels a pole at (x, z) would carry, each along its own street
   const bladesAt = (x, z, names, c) => {
     const blades = []
@@ -394,15 +394,15 @@ dressing.push(() => {
         sa = sin(a)
       // out over the asphalt to the kerb: the edge of the road, not the foot of the houses
       let r = 0.06
-      for (let d; r < 1 && (d = edge(c.x + ca * r, c.z + sa * r)) < 0.01; ) r += max(0.006, (0.01 - d) * 0.7)
+      for (let d; r < 1 && (d = tarEdge(c.x + ca * r, c.z + sa * r)) < 0.01; ) r += max(0.006, (0.01 - d) * 0.7)
       for (const more of [0, 0.022]) {
         const x = c.x + ca * (r + more),
           z = c.z + sa * (r + more)
         if (r >= 1 || buildingAt(x, z) || wet(x, z) || near(x, z, tracks, 0.02) || signalPoles.some((q) => hypot(q.x - x, q.z - z) < 0.05)) continue
-        if (more && edge(x, z) < 0.01) continue
+        if (more && tarEdge(x, z) < 0.01) continue
         // a corner lies at the edge of both streets
         let score = r + more * 2 + (byLamp(x, z) || stakeNear(x, z, 0.03) ? 0.25 : 0)
-        for (const n of c.names) score += 2.5 * min(0.2, max(0, edge(x, z, n) - 0.02))
+        for (const n of c.names) score += 2.5 * min(0.2, max(0, tarEdge(x, z, n) - 0.02))
         spots.push({ x, z, a, score })
       }
     }

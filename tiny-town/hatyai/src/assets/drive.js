@@ -4175,6 +4175,7 @@ scene.add(headLamp, headLamp.target)
     // everybody else that a crash has set in motion; and you, on foot
     rage.step(frameDt)
     drawLoose(frameDt, t)
+    tipSigns(frameDt)
     brawl.step(frameDt)
     let px = x,
       pz = z,
