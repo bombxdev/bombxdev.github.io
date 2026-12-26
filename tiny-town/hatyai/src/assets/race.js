@@ -462,7 +462,7 @@ function barriersAt(c, ri, road, n, way, list) {
   for (let k = 0; k < count; k++) {
     const [x, z, a] = road.at(m, ((k + 0.5) / count - 0.5) * asphalt),
       q = nearestOn(c, x, z, 0.4)
-    if ((q && q.away < max(c.left[q.i], c.right[q.i]) + 0.045) || buildingAt(x, z) || deckAt(x, z) || list.some((p) => hypot(p.x - x, p.z - z) < 0.045)) continue
+    if ((q && q.away < max(c.left[q.i], c.right[q.i]) + 0.045) || buildingAt(x, z) || deckAt(x, z) || noGround(x, z) || list.some((p) => hypot(p.x - x, p.z - z) < 0.045)) continue
     list.push({ x, y: floorAt(x, z, true), z, h: a, white: list.length % 2 > 0, vx: 0, vy: 0, vz: 0, spin: 0, tilt: 0, roll: 0, x0: x, z0: z, h0: a, hit: false })
   }
 }

@@ -1184,7 +1184,8 @@ const movingPaint = `
     bool whole = vHurt < 0.35 && (lamps & 32) == 0;
     bool dusk_ = (lamps & 16) != 0;
     if (!whole) vTint *= 0.25;
-    else if (part == 5) vGlow = dusk_ ? vec3(1.5, 1.42, 1.2) : vec3(0.0);
+    // (dark ones are the windows of a train)
+    else if (part == 5) vGlow = !dusk_ ? vec3(0.0) : aCol.r < 0.4 ? vec3(0.66, 0.54, 0.33) : vec3(1.5, 1.42, 1.2);
     else if (part == 6) vGlow = (lamps & 8) != 0 ? vec3(1.0) : vec3(0.0);
     else if ((lamps & (part == 3 ? 2 : 4)) != 0) vGlow = vec3(2.2, 0.75, 0.05);
     else if ((lamps & 1) != 0) vGlow = vec3(2.2, 0.08, 0.04);
@@ -1195,13 +1196,13 @@ function movingMaterial(o = {}) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uMurky: murky, uDents: { value: dentTable }, uTop: skyTint.top, uHaze: skyTint.haze, uFloorTint: skyTint.ground, uSunAt: skyTint.sun, uDay: skyTint.day, ...m.userData.uniforms })
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\n  attribute vec4 aCol;\n  varying vec3 vTint, vGlow;\n  varying float vShine, vHurt, vHigh;\n  varying vec3 vAt;' + movingVertex)
+      .replace('#include <common>', '#include <common>\n  attribute vec4 aCol;\n  varying vec3 vTint, vGlow;\n  varying float vShine, vHurt, vHigh;\n  varying vec3 vAt;' + DRY + movingVertex)
       .replace('#include <beginnormal_vertex>', movingShape + movingPaint)
       .replace('#include <begin_vertex>', `vec3 transformed = P;
         #ifdef USE_INSTANCING
-          vHigh = (instanceMatrix * vec4(P, 1.0)).y;
+          vHigh = dry((instanceMatrix * vec4(P, 1.0)).xyz);
         #else
-          vHigh = (modelMatrix * vec4(P, 1.0)).y;
+          vHigh = dry((modelMatrix * vec4(P, 1.0)).xyz);
         #endif`)
       .replace('#include <color_vertex>', '')
     sh.fragmentShader = sh.fragmentShader

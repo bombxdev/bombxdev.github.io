@@ -129,7 +129,8 @@ const dressing = []
       riders.begin(time, renderer.domElement.height)
       for (const k of kinds) {
         const reach = min(r, k.reach || r),
-          { fine, rough } = k
+          { fine, rough } = k,
+          room = max(0.4, k.long + 0.15) // (a coach is long)
         for (const p of k.shown) p.n = 0
         for (const u of around(k, x, z, reach)) {
           const o = u.o,
@@ -142,7 +143,7 @@ const dressing = []
             dz = p.z - cz,
             along = dx * ux + dz * uz,
             across = Math.abs(dx * uz - dz * ux)
-          if ((!by || u.still) && (along < -0.4 || across > along * slope + 0.4)) continue
+          if ((!by || u.still) && (along < -room || across > along * slope + room)) continue
           // a car waiting right behind you stands where the camera is, and would fill the whole picture: left out
           if (k.car && u !== mine && along > -0.1 && along < back - 0.1 && across < 0.08 && Math.abs(p.y - e[13]) < 0.2) continue
           if (k.legs) {
@@ -298,9 +299,9 @@ function packCity() {
         sh.uniforms.uGrain = { value: grain }
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDtl;').replace('#include <project_vertex>', '#include <project_vertex>\nvDtl = (modelMatrix * vec4(transformed, 1.0)).xyz;')
         sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', `#include <common>\nuniform float uDusk;\nuniform sampler2D uGrain;\nvarying vec3 vDtl;${SUNK}`)
-          .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (vDtl.y < LEVEL_) normal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, sunk(vDtl.y)));'.replace('LEVEL_', LEVEL.toFixed(4)))
-          .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, ${MURK}, sunk(vDtl.y));\nif (vColor.a > 0.994 && vColor.a < 0.998) ${foliage('diffuseColor.rgb', 'vDtl', 'normalize(cross(dFdx(vDtl), dFdy(vDtl)))')}`)
+          .replace('#include <common>', `#include <common>\nuniform float uDusk;\nuniform sampler2D uGrain;\nvarying vec3 vDtl;${SUNK}${DRY}`)
+          .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (vDtl.y < LEVEL_) normal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, sunk(dry(vDtl))));'.replace('LEVEL_', LEVEL.toFixed(4)))
+          .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, ${MURK}, sunk(dry(vDtl)));\nif (vColor.a > 0.994 && vColor.a < 0.998) ${foliage('diffuseColor.rgb', 'vDtl', 'normalize(cross(dFdx(vDtl), dFdy(vDtl)))')}`)
           .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n// (a sign with a lamp in it shines in its own colours)\ntotalEmissiveRadiance += vColor.a > 0.002 && vColor.a < 0.006 ? diffuseColor.rgb * uDusk * 0.85 : uDusk * (1.0 - vColor.a) * vec3(1.0, 0.58, 0.16);')
       }
     }

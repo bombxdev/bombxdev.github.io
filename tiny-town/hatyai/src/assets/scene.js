@@ -368,6 +368,11 @@ const overhead = (p, u) => {
     n = p.start + u
   return !!sp && n > sp.n0 && n < sp.n1 && sp.up(n) > CLEAR
 }
+// streets that go down under the railway, and the railway on its banks and bridges (underpass.js). Half widths: of the top of
+// a bank, of the broken stone on it, of a bridge; and how thick a bridge is
+const TRACK = { top: 0.115, bed: 0.1, deck: 0.128, thick: 0.022 },
+  dips = (town.underpasses || []).map(dipFrom),
+  mounds = (town.railway || []).map(moundFrom)
 // terrain: real elevation grid (metres) when the plan has one, otherwise drawn hills
 const hills = town.hills || []
 const TR = town.terrain
@@ -685,9 +690,30 @@ function ribbon(route, width, height, color, o = {}) {
         for (let k = 2; k < id.length; k++) if (id[0] !== id[k - 1] && id[k - 1] !== id[k] && id[k] !== id[0]) out.push(id[0], id[k - 1], id[k])
       })
 }
-// lays a flat piece (corners [x, z, whatever else, which is carried along]) on the terrain: cut along the edges of
-// the triangles it covers, so that it lies on each of them exactly. out(corners, the height of one)
+// the part of a flat piece (corners [x, z, whatever else, which is carried along]) where f is not below 0
+function cutPiece(list, f) {
+  const part = []
+  for (let k = 0; k < list.length; k++) {
+    const v = list[k],
+      w = list[(k + 1) % list.length],
+      fv = f(v),
+      fw = f(w)
+    if (fv >= 0) part.push(v)
+    if ((fv > 0 && fw < 0) || (fv < 0 && fw > 0)) {
+      const t = fv / (fv - fw),
+        m = v.map((q, n) => q + (w[n] - q) * t)
+      m.cut = true
+      part.push(m)
+    }
+  }
+  return part
+}
+// lays such a piece on the terrain: cut along the edges of the triangles it covers, so that it lies on each of them
+// exactly. out(corners, the height of one). Where a street goes down under the railway there is nothing to lie on
 function drape(poly, out) {
+  for (const part of besideDips(poly)) layDown(part, out)
+}
+function layDown(poly, out) {
   const FLAT = () => 0
   if (!TR) return out(poly, FLAT)
   const X = (v) => (v[0] + W / 2) / TR.step,
@@ -707,25 +733,8 @@ function drape(poly, out) {
   let hilly = false
   for (let j = j0; j <= j1 + 1 && !hilly; j++) for (let i = i0; i <= i1 + 1 && !hilly; i++) hilly = up(i, j) > 0
   if (!hilly) return out(poly, FLAT)
-  // the part of a piece where f is not below 0
-  const cut = (list, f) => {
-    const part = []
-    for (let k = 0; k < list.length; k++) {
-      const v = list[k],
-        w = list[(k + 1) % list.length],
-        fv = f(v),
-        fw = f(w)
-      if (fv >= 0) part.push(v)
-      if ((fv > 0 && fw < 0) || (fv < 0 && fw > 0)) {
-        const t = fv / (fv - fw),
-          m = v.map((q, n) => q + (w[n] - q) * t)
-        m.cut = true
-        part.push(m)
-      }
-    }
-    return part
-  }
-  const lay = (list, level) => list.length > 2 && out(list, level)
+  const cut = cutPiece,
+    lay = (list, level) => list.length > 2 && out(list, level)
   for (let i = i0; i <= i1; i++) {
     let column = i > i0 ? cut(poly, (v) => X(v) - i) : poly
     if (i < i1) column = cut(column, (v) => i + 1 - X(v))
@@ -1398,11 +1407,26 @@ for (const sp of REAL ? [] : spans) {
     if (k % 2 === 0 && y > 0.4 * Q) b(0, y + 0.215 * Q, 0, 0.5 * Q, 0.01, 0.05 * Q, 0xffebc2)
   }
 }
-for (const rail of rails) {
-  // black steel truss where the railway crosses water (สะพานดำ)
+// the railway under which streets pass: its banks and bridges, and those streets
+const trackSolids = new Map()
+buildUnderpasses(trackSolids)
+// the stretches of a rail that lie on the ground
+const levelOf = (i) => {
+  const list = []
+  let from = 0
+  for (const m of mounds)
+    if (m.rail === i) {
+      if (m.from > from + 0.01) list.push([from, m.from])
+      from = m.to
+    }
+  if (from < rails[i].length - 0.01) list.push([from, rails[i].length])
+  return list
+}
+for (const [i, rail] of rails.entries()) {
+  // black steel truss where the railway crosses water at the level of the ground
   for (let n = 0.25 * RS, k = 0; n < rail.length; n += 0.5 * RS, k++) {
     const [x, z, a] = rail.at(n)
-    if (!near(x, z, water, 0.25)) continue
+    if (!near(x, z, water, 0.25) || mounds.some((m) => m.rail === i && n >= m.from && n <= m.to)) continue
     const b = frame(x, z, a, 0, RS),
       black = 0x24262b
     for (const s of [-1, 1]) {
@@ -1413,6 +1437,17 @@ for (const rail of rails) {
     }
     if (k % 2 === 0) b(0, 1.66, 0, 0.09, 0.09, 2.1, black)
     b(0, 0.24, 0, 0.54, 0.1, 2.2, 0x3a3c40)
+  }
+  if (REAL) {
+    // broken stone, on which the driver sees sleepers and rails (surface.js; the rails themselves: underpass.js). The map has
+    // some of its own, large enough to be seen from up there
+    for (const [a, b] of levelOf(i)) {
+      strip(stretchOf(rail, a, b), 2 * TRACK.top, 0.1 * LV, 0xa1957f, { from: a })
+      strip(stretchOf(rail, a, b), 2 * TRACK.bed, 0.115 * LV, TONE.ballast, { from: a, kind: KIND.track, half: TRACK.bed })
+    }
+    for (const { x, z, a, y, l, pitch } of railBits(i, 0.084)) frame(x, z, a, y)(0, 0.13 * LV, 0, 0.03, 0.05 * LV, 0.205, 0x6b4f3a, fenceBox, 0, 0, pitch)
+    for (const { x, z, a, y, l, pitch } of railBits(i)) for (const side of [-0.07, 0.07]) frame(x, z, a, y)(0, 0.19 * LV, side, l + 0.006, 0.07 * LV, 0.013, 0x9aa0a6, fenceBox, 0, 0, pitch)
+    continue
   }
   strip(rail, 2.1 * RS, 0.1 * LV, 0xa39788)
   strip(rail, 1.7 * RS, 0.115 * LV, 0x8a7f74)
@@ -1425,7 +1460,7 @@ const noCrossing = town.noCrossing || []
 for (const [ri, road] of roads.entries())
   for (let n = 0.25; n < road.length; n += 0.5) {
     const [x, z, a] = road.at(n)
-    if (!near(x, z, tracks, -0.05) || lift[ri](n) > (REAL ? 0.05 : 0.3)) continue
+    if (!near(x, z, tracks, -0.05) || lift[ri](n) > (REAL ? 0.05 : 0.3) || noGround(x, z, 0.1)) continue
     if (noCrossing.some(({ at: [u, v] }) => hypot(x - u, z - v) < 3)) continue
     for (const side of [-1, 1]) {
       const [px, pz] = road.at(n - side * (1.05 * RS + (REAL ? 0.12 : 0.9 * max(S, 0.5))), side * (roadW(ri)[0] / 2 + 0.2 * BS))
@@ -2612,10 +2647,12 @@ for (const [ri, road] of roads.entries())
         m =
           m0 +
           ([0, 0.14, -0.14, 0.26, -0.26, 0.38].find((d) => {
-            const [x, z] = road.at(m0 + d, side * off)
+            const [x, z] = road.at(m0 + d, side * behindWall(road, m0 + d, side, off))
             return !bySign(x, z, 0.004, { before: true }) && !(REAL && atPrices(x, z))
           }) ?? 0),
-        [x, z, a] = road.at(m, side * off)
+        beside = behindWall(road, m, side, off),
+        [x, z, a] = road.at(m, side * beside)
+      if (!beside || railwayAt(x, z, 0.04)) continue
       if (deck && deck.up(m) > 0.01 && m > deck.n0 && m < deck.n1) {
         if (side > 0 && deck.pair !== undefined) continue
         // on a bridge they stand on the parapet

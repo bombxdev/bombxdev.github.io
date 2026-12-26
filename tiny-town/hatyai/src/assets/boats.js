@@ -325,7 +325,7 @@ function onCourse(b, c, now, dt) {
     if (!b.turn) b.r += (clamp(turn / dt, -1, 1) - b.r) * f
   }
   // (on the map a bridge hides it)
-  u.visible = drive ? true : !near(b.x, b.z, streets, 0.06) && !near(b.x, b.z, tracks, 0.02)
+  u.visible = drive ? true : !near(b.x, b.z, streets, 0.06) && !railOver(b.x, b.z)
   if (k.paddle) {
     // stroke by stroke: a push each time, and the bow swings away from the paddle a little
     const on = b.v > 0.004,

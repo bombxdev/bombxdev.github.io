@@ -150,9 +150,9 @@ const figures = (() => {
   material.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms, { uMurky: murky, uTop: skyTint.top, uHaze: skyTint.haze, uFloorTint: skyTint.ground, uSunAt: skyTint.sun, uDay: skyTint.day })
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\n' + varyings + shape)
+      .replace('#include <common>', '#include <common>\n' + varyings + DRY + shape)
       .replace('#include <beginnormal_vertex>', move + '\n  vDenim = 0.0;' + dye)
-      .replace('#include <begin_vertex>', 'vec3 transformed = P;\n  vHigh = P.y;')
+      .replace('#include <begin_vertex>', 'vec3 transformed = P;\n  vHigh = dry(P);')
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform vec3 uTop, uHaze, uFloorTint, uSunAt; uniform float uDay;

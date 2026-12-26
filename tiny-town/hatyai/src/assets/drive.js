@@ -240,12 +240,67 @@ scene.add(headLamp, headLamp.target)
       audio.horn = null
     }
   }
+  // a train near you: a low rumble, and two soft notes of its horn when it comes to a level crossing, or when you are in its way
+  function trainSound(s, dt) {
+    if (!audio) return
+    const { ctx, engines, noise } = audio,
+      t = ctx.currentTime,
+      near = s.far < 4 && s.v > 0.01
+    s.rest = max(0, (s.rest || 0) - dt)
+    if (!near && !audio.train) return
+    if (!audio.train) {
+      const from = ctx.createBufferSource(),
+        low = ctx.createBiquadFilter(),
+        loud = ctx.createGain()
+      from.buffer = noise
+      from.loop = true
+      from.playbackRate.value = 0.5
+      low.type = 'lowpass'
+      low.frequency.value = 150
+      loud.gain.value = 0
+      from.connect(low)
+      low.connect(loud)
+      loud.connect(engines)
+      from.start()
+      audio.train = { from, loud }
+    }
+    // (over the joints of the rails: two axles, two axles)
+    const beat = (s.n / 0.45) % 1,
+      knock = s.v > 0.06 && (beat < 0.1 || (beat > 0.22 && beat < 0.32)) ? 1.5 : 1
+    audio.train.loud.gain.setTargetAtTime(near ? (0.34 * min(1, s.v / 0.3) * knock) / (1 + (s.far / 0.55) ** 2) : 0, t, 0.05)
+    if (!near && audio.train.loud.gain.value < 0.001) {
+      audio.train.from.stop()
+      audio.train = null
+      return
+    }
+    const [x, z] = focus,
+      front = trains.cars[0],
+      to = (x - front.x) * cos(front.h) - (z - front.z) * sin(front.h) - front.long,
+      off = Math.abs((x - front.x) * sin(front.h) + (z - front.z) * cos(front.h))
+    if (s.rest || !front.on || s.v < 0.05 || !(to > 0 && to < 2.6 && off < 0.09) && !trains.gates.some((g) => g.shut && hypot(g.x - front.x, g.z - front.z) < 2.6 && hypot(g.x - x, g.z - z) < 3)) return
+    s.rest = 7
+    for (const f of [277, 370]) {
+      const o = ctx.createOscillator(),
+        g = ctx.createGain()
+      o.type = 'triangle'
+      o.frequency.value = f
+      g.gain.setValueAtTime(0.0001, t)
+      g.gain.linearRampToValueAtTime(0.075 / (1 + s.far * 0.5), t + 0.08)
+      g.gain.setValueAtTime(0.075 / (1 + s.far * 0.5), t + 0.75)
+      g.gain.linearRampToValueAtTime(0.0001, t + 1.05)
+      o.connect(g)
+      g.connect(engines)
+      o.start(t)
+      o.stop(t + 1.1)
+    }
+  }
   // out of the game: everything falls silent
   function hush() {
     if (!audio) return
     audio.own?.stop()
     audio.horn?.stop()
-    audio.own = audio.horn = null
+    audio.train?.from.stop()
+    audio.own = audio.horn = audio.train = null
     for (const { voice } of audio.others.splice(0)) voice.stop()
   }
   function bump(strength) {
@@ -942,7 +997,8 @@ scene.add(headLamp, headLamp.target)
       const d = hypot(l.at[0] - x, l.at[1] - z)
       if (d < bd) [bd, area] = [d, l.name]
     }
-    const street = deck ? deck.name || deckOf.get(deck.pair)?.name || town.roadNames?.[deck.road] || '' : ri >= 0 ? town.roadNames[ri] : ''
+    const dip = !deck && dips.find((d) => depthIn(d, x, z) > 0.012),
+      street = deck ? deck.name || deckOf.get(deck.pair)?.name || town.roadNames?.[deck.road] || '' : dip ? dip.name : ri >= 0 ? town.roadNames[ri] : ''
     streetNow = street
     const name = street + '|' + area
     if (name === placeName) return
@@ -1137,11 +1193,14 @@ scene.add(headLamp, headLamp.target)
         dz = p.z - c.z,
         along = dx * fx + dz * fz,
         across = -dx * fz + dz * fx
-      if (Math.abs(along) > c.long + 0.012 || Math.abs(across) > c.wide + 0.012) continue
+      // (not whoever walks below the bridge that it is on)
+      if (Math.abs(along) > c.long + 0.012 || Math.abs(across) > c.wide + 0.012 || Math.abs(p.y - c.g) > 0.07) continue
       // thrown along with the car and a little out to the side it was struck on
       const side = Math.sign(across) || 1,
-        vx = c.vx * 0.9 - fz * side * sp * 0.35,
-        vz = c.vz * 0.9 + fx * side * sp * 0.35
+        // (a train does not stop: well out of its way)
+        [on, out] = c.rails ? [1.6, 1] : [0.9, 0.35],
+        vx = c.vx * on - fz * side * sp * out,
+        vz = c.vz * on + fx * side * sp * out
       u.knock = { t0: time, x: p.x, y: p.y, z: p.z, vx, vz, a: atan2(vz, -vx), lie: 2.6, hop: min(0.05, sp * 0.06), dive: false }
       c.vx *= 0.92
       c.vz *= 0.92
@@ -1198,7 +1257,8 @@ scene.add(headLamp, headLamp.target)
     const o = q.car.o
     ghost.x = o.position.x
     ghost.z = o.position.z
-    if (Math.abs(ghost.x - a.x) > 0.26 || Math.abs(ghost.z - a.z) > 0.26) return null
+    const far = max(0.26, a.long + 0.18)
+    if (Math.abs(ghost.x - a.x) > far || Math.abs(ghost.z - a.z) > far) return null
     ghost.h = o.rotation.y
     ghost.g = o.position.y
     ghost.long = q.long
@@ -1240,6 +1300,12 @@ scene.add(headLamp, headLamp.target)
       if ((!b.vx && !b.vz) || b.mad) continue
       clashes(b)
     }
+    // (a train gives way to nobody)
+    if (trains)
+      for (const b of trains.state.near) {
+        const hit = clash(c, b)
+        if (hit) felt(c, meet(c, b, hit), hit)
+      }
   }
   // and whatever they run into in turn
   function clashes(b) {
@@ -1573,6 +1639,7 @@ scene.add(headLamp, headLamp.target)
     about = [drive.body, ...loose]
     for (const { b, hit } of parkedNear) if (b && !hit) about.push(b)
     for (const q of traffic) if (!q.free) about.push(boxOfCar(q))
+    if (trains) about.push(...trains.state.near)
   }
   const there = (b, p) => {
     const { q } = b
@@ -1595,7 +1662,8 @@ scene.add(headLamp, headLamp.target)
       if (!there(b, p)) continue
       const dx = x - b.x,
         dz = z - b.z
-      if (Math.abs(dx) > 0.13 || Math.abs(dz) > 0.13) continue
+      const far = max(0.13, b.long + b.wide)
+      if (Math.abs(dx) > far || Math.abs(dz) > far) continue
       const c = cos(b.h),
         s = sin(b.h),
         u = dx * c - dz * s,
@@ -1883,7 +1951,7 @@ scene.add(headLamp, headLamp.target)
       // (hardly moves until it faces the way it wants to go)
       want *= max(p.v > WALK * 1.4 ? 0.3 : 0.12, cos(clamp(d, -1.5, 1.5)))
       // through shallow water you wade; up and down stairs it goes a little slower
-      if (p.y < LEVEL && !p.on) want *= 1 - 0.55 * clamp((LEVEL - p.y) / STAND, 0, 1)
+      if (p.y < LEVEL && !p.on && !dipAt(p.x, p.z)) want *= 1 - 0.55 * clamp((LEVEL - p.y) / STAND, 0, 1)
       want *= 1 - 0.36 * min(1, Math.abs(p.steep))
     }
     // round it goes like something heavy on a spring: it starts and ends softly, and at a run it takes a bend
@@ -2005,7 +2073,7 @@ scene.add(headLamp, headLamp.target)
           top = topAt(k, clamp(u, -b.long + 0.001, b.long - 0.001), clamp(w, -b.wide + 0.001, b.wide - 0.001))
         if (k.thin ? above > (rider ? 0.06 : min(top, 0.034)) : top <= above + STEP_ON) return
       }
-      const bySide = ow < (p.auto ? max(ou, 0.009) : ou),
+      const bySide = b.flank || ow < (p.auto ? max(ou, 0.009) : ou),
         nx = bySide ? s * Math.sign(w) : c * Math.sign(u),
         nz = bySide ? c * Math.sign(w) : -s * Math.sign(u),
         // (not in one leap when you come down beside it)
@@ -2013,7 +2081,9 @@ scene.add(headLamp, headLamp.target)
         hard = vx * nx + vz * nz
       p.touch = b
       go(p.x + nx * out, p.z + nz * out)
-      if (hard > 0.09 && !me.knock && !act) tumble(p, vx, vz, hard)
+      // (a train throws you off its track)
+      const off = b.rails ? 0.17 * (Math.sign(w) || 1) : 0
+      if (hard > 0.09 && !me.knock && !act) tumble(p, vx * (b.rails ? 1.3 : 1) + s * off, vz * (b.rails ? 1.3 : 1) + c * off, hard)
     }
     // nor through people: you step round them, and run into one and they stagger
     for (const u of people) {
@@ -2101,6 +2171,8 @@ scene.add(headLamp, headLamp.target)
     const rose = y + p.air - height
     if (Math.abs(rose) > 0.0012) p.ease -= rose
     // too deep to stand in
+    // (an underpass lies as low as that, and is dry)
+    if (height < LEVEL && dipAt(p.x, p.z)) return
     if (y < LEVEL - STAND - 0.004 && height < LEVEL - 0.004 && !me.knock) dive(p, height)
     else if (p.air > 0 && height < LEVEL && p.vy < -0.05) splash(p.x, p.z, 0.12, 0.012)
   }
@@ -2430,7 +2502,7 @@ scene.add(headLamp, headLamp.target)
       p.z = o.z
       p.y = o.y
       const hips = o.y + (a.at[4] * (a.limp.X[1] + a.limp.X[4])) / 2
-      if (o.y < LEVEL - STAND && hips < LEVEL) {
+      if (o.y < LEVEL - STAND && hips < LEVEL && !dipAt(o.x, o.z)) {
         // into the water
         delete me.knock
         a.job = a.limp = null
@@ -2721,7 +2793,7 @@ scene.add(headLamp, headLamp.target)
     },
     car: () => (drive ? { x: drive.body.x, y: drive.body.g, z: drive.body.z } : null),
     people: () => people,
-    hulls: () => [drive.body, ...loose, ...parkedNear.filter((q) => q.b && !q.hit).map((q) => q.b), ...traffic.filter((q) => !q.free).map(boxOfCar)],
+    hulls: () => [drive.body, ...loose, ...parkedNear.filter((q) => q.b && !q.hit).map((q) => q.b), ...traffic.filter((q) => !q.free).map(boxOfCar), ...(trains?.state.near || [])],
     hurt: hurtYou,
     swish,
     // somebody has fallen into the canal: they swim ashore
@@ -3507,7 +3579,7 @@ scene.add(headLamp, headLamp.target)
     // (out of the water you come with it)
     const car = d.mode === 'car' || !!d.walker.swim || !!d.walker.rungs,
       at = d.mode === 'car' ? d.body : d.walker,
-      s = spawnPoint(at.x, at.z, at.deck?.up || 0, car ? null : at)
+      s = spawnPoint(at.x, at.z, at.deck?.up || -dipAt(at.x, at.z), car ? null : at)
     if (!s) return
     const { unit } = d.body
     if (unit.kind.boat) {
@@ -3789,6 +3861,7 @@ scene.add(headLamp, headLamp.target)
     glowMat.needsUpdate = true
     pack.use(true)
     crowd.use(true)
+    trains?.set(s.x, s.z)
     pacer.start()
     atmosphere()
     document.body.classList.add('driving')
@@ -3851,6 +3924,7 @@ scene.add(headLamp, headLamp.target)
     renderer.setPixelRatio(min(2, devicePixelRatio))
     pack.use(false)
     crowd.use(false)
+    trains?.hide()
     signFaces.visible = false
     signFaces.count = 0
     hush()
@@ -3940,7 +4014,7 @@ scene.add(headLamp, headLamp.target)
   // the height something is drawn at: exactly on the hill or the bridge, but eased over the edge of the asphalt
   function heightOf(c, x, z, ease) {
     const deck = deckUnder(x, z, c.g),
-      base = deck ? deck.y - 0.15 * LV : max(0, meshAt(x, z)),
+      base = deck ? deck.y - 0.15 * LV : -dipAt(x, z) || max(0, meshAt(x, z)),
       rise = (deck ? deck.y : floorAt(x, z, c.road)) - base
     c.rise = c.rise == null ? rise : c.rise + (rise - c.rise) * ease
     return base + c.rise
@@ -4081,6 +4155,14 @@ scene.add(headLamp, headLamp.target)
         if (w.on) [w.on.pu, w.on.pw] = [w.on.u, w.on.w]
       }
       for (const q of loose) keep(q)
+      if (trains) {
+        const { near, v } = trains.step(STEP, focus[0], focus[1])
+        if (v > 0.02)
+          for (const q of near) {
+            clashes(q)
+            if (people.length) hitPeople(q)
+          }
+      }
       carStep(b, STEP)
       for (const q of loose) {
         slide(q, STEP)
@@ -4172,6 +4254,7 @@ scene.add(headLamp, headLamp.target)
         w = spec.thin ? 0 : spec.wide * 0.86
       for (const [k, s] of spec.thin ? [[0, 0]] : [[0, 1], [1, -1]]) skidMark(k, x - fx * half + sin(h) * w * s, gy, z - fz * half + cos(h) * w * s, h)
     } else lastMark[0] = lastMark[1] = null
+    if (trains) trainSound(trains.show(clamp(d.acc / STEP, 0, 1)), frameDt)
     // everybody else that a crash has set in motion; and you, on foot
     rage.step(frameDt)
     drawLoose(frameDt, t)
@@ -4193,7 +4276,7 @@ scene.add(headLamp, headLamp.target)
       // footsteps, when a foot comes down (acts.js)
       const beat = me.act ? Math.floor(me.act.phase * 2 + 0.94) : 0
       if (beat !== d.beat && w.v > 0.02 && !inAir(w)) {
-        if (w.y < LEVEL && !w.on) {
+        if (w.y < LEVEL && !w.on && !dipAt(w.x, w.z)) {
           // through the water
           ring(px, pz, 0.02, 1.3, 0.4)
           spray(px, pz, 0.035, 3)
@@ -4336,27 +4419,38 @@ scene.add(headLamp, headLamp.target)
       roof = Infinity,
       // (on foot the ground under the view is all that you could walk on from where you stand: stairs, a terrace, a roof)
       tread = foot && !swims && !high ? who.y + who.air : null
-    const treadAt = (x, z) => max(solids.floor(x, z, tread + 0.02), max(0, meshAt(x, z)))
+    const treadAt = (x, z) => max(solids.floor(x, z, tread + 0.02), landAt(x, z)),
+      // (down in an underpass, between its walls)
+      sunk = dipAt(pivotX, pivotZ)
     for (let k = 1; k <= 10; k++) {
       const r = (dist * k) / 10,
         qx = pivotX - dx * flat * r,
         qz = pivotZ - dz * flat * r,
         qy = pivotY + sin(pitch) * r
       const b = buildingAt(qx, qz),
-        over = high ? null : deckAt(qx, qz)
+        over = high ? null : deckAt(qx, qz),
+        rail = railwayAt(qx, qz)
       // (a bridge over the canal you are in)
-      if (pivotY < -0.015 && onRoad(qx, qz) && openWater(qx, qz, -1)) roof = min(roof, ((-THICK_DECK - 0.005 - pivotY) / r) * dist)
+      if (pivotY < -0.015 && !sunk && onRoad(qx, qz) && openWater(qx, qz, -1)) roof = min(roof, ((-THICK_DECK - 0.005 - pivotY) / r) * dist)
       // (down there the walls of the canal are in the way)
       if (diving && shoreAt(qx, qz) > -0.006) {
         reach = max(0.03, (dist * (k - 1)) / 10)
         break
       }
       if (over && over.up > CLEAR) roof = min(roof, ((over.y - 0.045 - pivotY) / r) * dist)
+      // (a bridge of the railway)
+      if (rail?.over && pivotY < rail.y - TRACK.thick) roof = min(roof, ((rail.y - TRACK.thick - 0.009 - pivotY) / r) * dist)
       // (and the roof of a petrol station)
       const lid = foot || high ? null : lidOver(qx, qz)
       if (lid && lid.y > pivotY + 0.02) roof = min(roof, ((lid.y - 0.014 - pivotY) / r) * dist)
       if (tread !== null) tread = treadAt(qx, qz)
-      if ((b && !b.post && qy < b.top + 0.01) || (over && over.up > STEP_UP && over.up <= CLEAR && qy < over.y) || (tread !== null && solids.hides(qx, qy, qz))) {
+      if (
+        (b && !b.post && qy < b.top + 0.01) ||
+        (over && over.up > STEP_UP && over.up <= CLEAR && qy < over.y) ||
+        (tread !== null && solids.hides(qx, qy, qz)) ||
+        // (the bank of the railway, or the wall of an underpass)
+        (tread === null && ((rail && !rail.over && qy < rail.top + 0.006) || (sunk > 0.012 && qy < 0.034 && !dipAt(qx, qz))))
+      ) {
         reach = max(foot ? 0.035 : 0.05, (dist * (k - 1)) / 10)
         break
       }
@@ -4364,9 +4458,18 @@ scene.add(headLamp, headLamp.target)
     d.reach = d.reach == null ? reach : d.reach + (reach - d.reach) * ease(reach < d.reach ? 22 : 2.5)
     const cx = pivotX - dx * flat * d.reach,
       cz = pivotZ - dz * flat * d.reach
-    const under = tread !== null && openWater(cx, cz) <= 0.012 ? treadAt(cx, cz) : high ? (deckUnder(cx, cz, who.g ?? who.y)?.y ?? max(0, meshAt(cx, cz))) : diving ? BED - 0.002 : openWater(cx, cz, pivotY < -0.015 ? -1 : 0) > 0.012 ? LEVEL - 0.007 : max(0, meshAt(cx, cz)),
+    const under = tread !== null && openWater(cx, cz) <= 0.012 ? treadAt(cx, cz) : high ? (deckUnder(cx, cz, who.g ?? who.y)?.y ?? landAt(cx, cz)) : diving ? BED - 0.002 : openWater(cx, cz, pivotY < -0.015 ? -1 : 0) > 0.012 ? LEVEL - 0.007 : landAt(cx, cz),
       cy = min(max(pivotY + min(sin(pitch) * d.reach, (roof * d.reach) / dist), under + 0.012), diving ? LEVEL - 0.006 : 99)
-    d.camY = d.camY == null ? cy : d.camY + (cy - d.camY) * ease(cy < d.camY && roof < Infinity ? 20 : foot ? 18 : 12)
+    d.camY = d.camY == null ? cy : d.camY + (cy - d.camY) * ease(cy < d.camY && roof < Infinity ? 20 + 45 * speed : foot ? 18 : 12)
+    // (right under a bridge of the railway: never up into it)
+    const above = railwayAt(cx, cz, 0.012),
+      belly = above?.over && pivotY < above.y - TRACK.thick ? above.y - TRACK.thick : Infinity
+    d.camY = min(d.camY, belly - 0.0045)
+    // (down in an underpass and up again it goes through the level of the ground around it, which has an edge there: never
+    // to stand right in it)
+    const below = dipAt(cx, cz) > 0
+    if ((sunk || above) && !above?.over) d.camY = max(d.camY, landAt(cx, cz) + 0.004)
+    if (below && Math.abs(d.camY - 0.0005) < 0.0016) d.camY = 0.0005 + (d.camY < 0.0005 ? -0.0016 : 0.0016)
     // a knock swings the camera once and back; a soft, smooth rumble on rough ground
     const tt = now / 1000,
       since = performance.now() / 1000 - swing.t,
@@ -4377,10 +4480,17 @@ scene.add(headLamp, headLamp.target)
     // (nor the ground: it is never nearer than about the camera's height)
     let clear = min(0.09, d.reach * 0.42, max(0.004, (d.camY - under) * 0.78))
     for (let k = -2; k <= 2; k++) {
-      const b = buildingAt(cx + (dx * cos(k * 0.7) - dz * sin(k * 0.7)) * clear * 1.9, cz + (dz * cos(k * 0.7) + dx * sin(k * 0.7)) * clear * 1.9)
-      if (b && !b.post && b.top > d.camY - clear) clear = 0.004
+      const u = cx + (dx * cos(k * 0.7) - dz * sin(k * 0.7)) * clear * 1.9,
+        w = cz + (dz * cos(k * 0.7) + dx * sin(k * 0.7)) * clear * 1.9,
+        b = buildingAt(u, w),
+        bank = railwayAt(u, w)
+      if ((b && !b.post && b.top > d.camY - clear) || (bank && !bank.over && bank.top > d.camY - clear)) clear = 0.004
+      // (the wall of an underpass between the two)
+      if (below !== dipAt(u, w) > 0) clear = min(clear, max(0.004, (d.camY - 0.026) * 0.78))
     }
-    if (d.camY < 0.004) clear = min(clear, max(0.004, -shoreAt(cx, cz) * 0.8))
+    if (below) clear = min(clear, max(0.0012, Math.abs(d.camY - 0.0005) * 0.75))
+    if (d.camY < 0.004 && !below) clear = min(clear, max(0.004, -shoreAt(cx, cz) * 0.8))
+    clear = min(clear, max(0.004, (belly - d.camY) * 1.4))
     v3.set(pivotX + dx * 0.08, pivotY + (foot ? 0.004 : 0.008) + Math.tan(tiltUp) * (d.reach + 0.08), pivotZ + dz * 0.08)
     // fishing it has a place of its own (fishing.js), and goes over to it and back
     if (fishing) d.angle = fishView(frameDt, yaw, look.pitch, innerWidth / innerHeight)
@@ -4392,7 +4502,7 @@ scene.add(headLamp, headLamp.target)
       v3.lerp(shoot.set(a.ax, a.ay, a.az), g)
       clear = mix(clear, min(clear, 0.016), g)
     }
-    chase.near = diving || chase.position.y < LEVEL ? min(clear, 0.006) : clear
+    chase.near = diving || (chase.position.y < LEVEL && !below) ? min(clear, 0.006) : clear
     murk(chase.position.y < LEVEL - 0.0004 && openWater(chase.position.x, chase.position.z, -1) > 0)
     chase.lookAt(v3)
     // wider on a tall (portrait) screen, and opening up with speed

@@ -24,7 +24,7 @@ function addStroll(q) {
 // someone before the shop at this bay (k, own: its dice), on this side of the street
 function strollAt(p, m, side, k, own) {
   const n = p.start + m
-  if (lift[p.ri](n) > 0.003) return
+  if (Math.abs(lift[p.ri](n)) > 0.003) return
   const [kerb, asphalt] = roadW(p.ri),
     big = (town.roadClass?.[p.ri] || 'major') === 'major',
     id = Math.floor(dice(k, own, 92) * 1e6)

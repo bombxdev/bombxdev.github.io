@@ -316,7 +316,7 @@ const limp = (() => {
       most = way * 1.4 + 0.012
     for (let i = 0; i < n; i++) {
       const y = o.y + X[i * 3 + 1] * m, r = FAT[i] * m
-      if (y - b.g < 0.3 * m) continue
+      if (y - b.g < 0.3 * m && !b.rails) continue
       const dx = wx(i) - b.x, dz = wz(i) - b.z, p = dx * C - dz * S, q = dx * S + dz * C,
         ou = b.long + r - Math.abs(p), ow = b.wide + r - Math.abs(q)
       if (ou <= 0 || ow <= 0) continue

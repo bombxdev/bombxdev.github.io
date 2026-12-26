@@ -129,13 +129,25 @@ export function layout(data) {
     const stations = input.stations ?? []
     if (!stations.every((s) => typeof s.brand === 'string' && s.roofs?.length && s.roofs.every((r) => inside(r.at) && Number.isFinite(r.a) && r.size.every((v) => v > 2) && r.islands.length) && inside(s.sign.at) && s.yard.length >= 3 && s.yard.every(inside) && (s.gone ?? []).every((k) => B[k])))
       fail('stations must be { brand, roofs, sign, yard, gone }')
+    // streets below the ground: { name, at, ways: [the roads on the left, on the right], rows: [[x, z of the left wall, x, z of the
+    // right wall, depth], ...] }; the raised railway: { rail, rows: [[n, height, foot of the bank to the left, to the right], ...],
+    // bridges: [{ from, to, look, piers: [n, ...] }] }; gone: houses that are not there (src/tools/underpasses.py)
+    const underpasses = input.underpasses ?? [],
+      railway = input.railway ?? [],
+      gone = input.gone ?? []
+    if (!underpasses.every((u) => inside(u.at) && u.ways?.flat().every((i) => roads[i]) && u.rows?.length > 2 && u.rows.every((r) => r.length === 5 && inside(r.slice(0, 2)) && inside(r.slice(2, 4)) && r[4] >= 0 && r[4] < 0.2)))
+      fail('underpasses must be { name, at, ways, rows: [[x, z, x, z, depth], ...] }')
+    const rising = (list) => list.every((v, i) => Number.isFinite(v) && (!i || v > list[i - 1]))
+    if (!railway.every((s) => rails[s.rail] && s.rows?.length > 1 && rising(s.rows.map((r) => r[0])) && s.rows.every((r) => r.length === 4 && r.every((v) => v >= 0 && v < 400)) && s.bridges.every((b) => rising([b.from, b.to]) && [b.from, b.to].every((n) => s.rows.some((r) => r[0] === n)) && rising([b.from, ...b.piers, b.to]))))
+      fail('railway must be [{ rail, rows: [[n, height, left, right], ...], bridges: [{ from, to, look, piers }] }], a bridge from row to row')
+    if (!gone.every((k) => B[k])) fail('gone must be the numbers of buildings')
     const grounds = input.grounds ?? []
     if (!grounds.every((g) => Array.isArray(g.points) && g.points.length >= 3 && g.points.every(inside)))
       fail('each ground needs 3+ points on the board')
     if (input.buildingHeightScale !== undefined && !(input.buildingHeightScale > 0 && input.buildingHeightScale <= 5))
       fail('buildingHeightScale must be 0-5')
     Object.assign(real, {
-      realScale: true, buildings: B, buildingStyles: styles, placeCategories: cats, places, signals, grounds, boards, signs, stations, traffic,
+      realScale: true, buildings: B, buildingStyles: styles, placeCategories: cats, places, signals, grounds, boards, signs, stations, traffic, underpasses, railway, gone,
       buildingHeightScale: input.buildingHeightScale,
     })
   }

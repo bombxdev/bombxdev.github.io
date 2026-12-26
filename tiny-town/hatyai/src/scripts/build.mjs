@@ -58,7 +58,7 @@ async function main() {
       '\nconst PEOPLE=' +
       JSON.stringify(people) +
       '\n' +
-      (await Promise.all(['facade', 'surface', 'landmarks', 'letters', 'nameboards', 'stations', 'scene', 'models', 'motion', 'folk', 'figures', 'cast', 'acts', 'limp', 'riders', 'ways', 'traffic', 'pack', 'pacer', 'world', 'solids', 'water', 'signs', 'roadsigns', 'frontage', 'planting', 'bodies', 'waves', 'boats', 'market', 'climb', 'ascent', 'roofs', 'parked', 'strollers', 'engine', 'course', 'race', 'start', 'fish', 'fishing', 'wild', 'fight', 'rage', 'drive'].map((name) => read(`assets/${name}.js`)))).join('\n') +
+      (await Promise.all(['facade', 'surface', 'landmarks', 'letters', 'nameboards', 'stations', 'scene', 'models', 'motion', 'folk', 'figures', 'cast', 'acts', 'limp', 'riders', 'ways', 'traffic', 'pack', 'pacer', 'world', 'solids', 'water', 'underpass', 'trains', 'signs', 'roadsigns', 'frontage', 'planting', 'bodies', 'waves', 'boats', 'market', 'climb', 'ascent', 'roofs', 'parked', 'strollers', 'engine', 'course', 'race', 'start', 'fish', 'fishing', 'wild', 'fight', 'rage', 'drive'].map((name) => read(`assets/${name}.js`)))).join('\n') +
       '\n</script></body>'
   }
   await writeFile(output, result, { flag: 'wx' })

@@ -133,7 +133,9 @@ function think(c, cars, me, time, dt) {
   }
   const yours = me.map((m) => ({ me: m, ahead: (dir > 0 ? m.n : L - m.n) - c.d, side: dir * m.off, v: dir * m.along, across: dir * m.across, long: m.long, wide: m.wide })),
     all = [...yours, ...seen]
-  const red = redAhead(c, time),
+  let still = Infinity
+  if (ln.stops.some((st) => st.over)) for (const k of all) if (k.ahead > 0 && k.v < 0.1 && Math.abs(k.side - c.s) < k.wide + HW) still = min(still, k.ahead - k.long - HL)
+  const red = redAhead(c, time, still),
     slow = 1 - min(1, c.v / 0.18),
     apart = (k) => k.wide + HW + SPACE,
     // where I will be sideways once I have gone `far` on, steering for a line

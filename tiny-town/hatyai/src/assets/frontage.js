@@ -356,7 +356,7 @@ dressing.push(() => {
         for (const w of [-1, 1]) b(0.0085, 0.201, w * 0.0035, 0.0018, 0.006, 0.0018, BROWN, disc)
       }
       const q = list[i + 1]
-      if (!q || q.m - p.m > 2.5 || hypot(q.x - p.x, q.z - p.z) > 2.5 || overBridge(p, q) || throughSign(p, q)) return
+      if (!q || q.m - p.m > 2.5 || hypot(q.x - p.x, q.z - p.z) > 2.5 || overBridge(p, q) || throughBank(p, q) || throughSign(p, q)) return
       const go = (y, w, sag, thick) => {
         const s0 = sin(p.a) * w, c0 = cos(p.a) * w, s1 = sin(q.a) * w, c1 = cos(q.a) * w
         wire(p.x + s0, p.y + y, p.z + c0, q.x + s1, q.y + y, q.z + c1, sag * hypot(q.x - p.x, q.z - p.z), thick)
@@ -418,7 +418,7 @@ dressing.push(() => {
         let off = half,
           [x, z, a] = river.at(n, side * off)
         while (off > 0.05 && onRoad(x, z)) [x, z] = river.at(n, side * (off -= 0.012))
-        if (off <= 0.05 || open.some(([p, q]) => n > p - 0.03 && n < q + 0.03) || !nearStreet(x, z, 0.35) || deckAt(x, z) || buildingAt(x, z) || near(x, z, tracks, 0.05) || stakeNear(x, z, 0.004)) {
+        if (off <= 0.05 || open.some(([p, q]) => n > p - 0.03 && n < q + 0.03) || !nearStreet(x, z, 0.35) || deckAt(x, z) || buildingAt(x, z) || near(x, z, tracks, 0.05) || noGround(x, z) || stakeNear(x, z, 0.004)) {
           last = null
           continue
         }

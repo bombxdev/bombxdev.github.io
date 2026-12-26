@@ -82,6 +82,8 @@ function solid(x, z, canals = true, y = 0, up = false, houses = true) {
     if (y > d.y - STEP_UP) return false
     if (d.up < CLEAR) return true // the side wall of the ramp
   } else if (up) return true
+  const dip = houses && dipWall(x, z, y)
+  if (dip) return dip !== 1
   return (houses && !!buildingAt(x, z)) || (canals && (canals === 1 ? shallow(x, z) : wet(x, z)))
 }
 // what the way from a free point (ox, oz) to a blocked one (px, pz) has run into: the direction it pushes back
@@ -95,8 +97,10 @@ function wallAt(ox, oz, px, pz, y = 0, up = false) {
     if (l > 1e-9 && nx * mx + nz * mz < 0) n = [nx / l, nz / l]
   }
   const deck = deckAt(up ? ox : px, up ? oz : pz),
+    dip = dipWall(px, pz, y),
     house = !up && buildingAt(px, pz)
-  if (outside(px, pz)) push(Math.abs(px) > W / 2 - 0.1 ? -px : 0, Math.abs(pz) > D / 2 - 0.1 ? -pz : 0)
+  if (dip && dip !== 1) push(dip[0], dip[1])
+  else if (outside(px, pz)) push(Math.abs(px) > W / 2 - 0.1 ? -px : 0, Math.abs(pz) > D / 2 - 0.1 ? -pz : 0)
   else if (up || (deck && deck.up < CLEAR && y <= deck.y - STEP_UP)) {
     // a parapet pushes back to the middle of the bridge, the side of a ramp away from it
     if (deck) {
@@ -153,21 +157,33 @@ function wallAt(ox, oz, px, pz, y = 0, up = false) {
   if (!n) push(-mx, -mz)
   return n || [0, 0]
 }
+// where the railway crosses water at the level of the ground: a closed floor
+const railOver = (x, z) => near(x, z, tracks, 0) && !railwayAt(x, z, 0.1)
 // the piers at the water, by square (boats.js)
 const pierCells = new Map()
-// the surface under a point for something at height y: the bridge, the road, the terrain (the flat board is at 0), the
-// planks of a pier, or the bank and the bottom of a canal. Whoever is down there has the streets that cross it overhead
+// the surface under a point for something at height y: the bridge, the road (down in a dip as well), the terrain (the flat board
+// is at 0), the planks of a pier, or the bank and the bottom of a canal. Whoever is down there has the streets that cross it
+// overhead
 function floorAt(x, z, road = onRoad(x, z), y = 0) {
+  const deep = dipAt(x, z)
+  if (deep) return 0.15 * LV - deep
   if (road && y > -0.02) return roadY(x, z) + 0.15 * LV
   if (dug.cells.has(cellKey(Math.floor(x), Math.floor(z)))) {
     const d = shoreAt(x, z)
-    if (d < 0 && (y <= -0.02 || !near(x, z, tracks, 0))) {
+    if (d < 0 && (y <= -0.02 || !railOver(x, z))) {
       const { stone } = shore,
         planks = pierAt(x, z)
       return planks !== null && y > planks - 0.02 ? planks : stone ? BED : bankY(x, z) ?? bankAt(d, false)
     }
   }
   return max(0, meshAt(x, z))
+}
+// the bare ground at a point: the terrain, the street down in a dip, or the bank of the railway
+function landAt(x, z) {
+  const deep = dipAt(x, z)
+  if (deep) return 0.15 * LV - deep
+  const bank = railwayAt(x, z)
+  return max(0, meshAt(x, z), bank && !bank.over ? bank.top : 0)
 }
 const groundY = (x, z, y = 0, road) => deckUnder(x, z, y)?.y ?? floorAt(x, z, road, y)
 // on a bridge, high enough that its parapets hold you in

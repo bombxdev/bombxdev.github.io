@@ -252,7 +252,8 @@ const LINKS = new Set(town.links || []),
 const CYCLE = 18
 function lightOf(cl, phase, time) {
   // (where a street is closed for a race: see course.js)
-  if (cl.closed) return 'R'
+  if (cl.closed || cl.shut) return 'R'
+  if (cl.rail !== undefined) return 'G'
   const t = (((time + cl.shift) % CYCLE) + CYCLE) % CYCLE
   if (phase === 0) return t < 7 ? 'G' : t < 8.5 ? 'Y' : 'R'
   return t < 9 ? 'R' : t < 16 ? 'G' : t < 17.5 ? 'Y' : 'R'
@@ -293,6 +294,39 @@ for (const [ri, list] of stopsOf)
     const HALF = 0.1
     st.back = lo < Infinity ? st.n - lo + HALF : 0.22
     st.ahead = hi > -Infinity ? hi - st.n + HALF : 0.22
+  }
+// where a street of the city traffic crosses the railway on the level it waits for the train (trains.js): { rail, at: how far along
+// the rail, x, z, ri, n, shut }
+const levelGates = []
+if (REAL)
+  for (const [i, rail] of rails.entries()) {
+    if (rail.length < 40) continue
+    for (const [ri, road] of roads.entries()) {
+      if (!busy(ri)) continue
+      for (const p of road.parts)
+        for (const q of rail.parts) {
+          const den = -p.c * q.s + p.s * q.c,
+            dx = q.x - p.x,
+            dz = q.z - p.z,
+            t = (-dx * q.s - dz * q.c) / den,
+            u = (-dx * p.s - dz * p.c) / den
+          if (Math.abs(den) < 0.1 || !(t >= 0 && t < p.l && u >= 0 && u < q.l)) continue
+          const n = p.start + t,
+            at = q.start + u
+          if (Math.abs(riseAt(i, at) - lift[ri](n)) > 0.05) continue
+          const gate = { rail: i, at, x: p.x + t * p.c, z: p.z - t * p.s, ri, n, shut: false },
+            half = roadW(ri)[1] / 2,
+            clearOf = (m) => [-1, -0.5, 0, 0.5, 1].every((k) => closest(...road.at(clamp(m, 0, road.length), k * half).slice(0, 2), rail.parts)[2] > 0.075)
+          let [lo, hi] = [n, n]
+          while (lo > n - 1.5 && !clearOf(lo)) lo -= 0.02
+          while (hi < n + 1.5 && !clearOf(hi)) hi += 0.02
+          levelGates.push(gate)
+          if (!stopsOf.has(ri)) stopsOf.set(ri, [])
+          // (the nose of a car stays a little behind the arm of the barrier)
+          stopsOf.get(ri).push({ n, cl: gate, phase: 0, back: n - lo + 0.17, ahead: hi - n + 0.17 })
+          Object.assign(gate, { back: n - lo + 0.045, ahead: hi - n + 0.045 })
+        }
+    }
   }
 // where a sign lets those who turn left go on while the light is red (เลี้ยวซ้ายผ่านตลอด): from this side
 for (const [kind, ri, n, way] of town.traffic?.signs || []) {
@@ -340,7 +374,8 @@ function lane(ri, road, side, dir = side, thin = false) {
     deck = deckOf.get(ri)
   const stops = (stopsOf.get(ri) || [])
     // (motorcycles wait in front of the cars)
-    .map((s) => ({ ...s, free: !!s.left?.[dir], d: (dir > 0 ? s.n - s.back : L - s.n - s.ahead) + (thin ? 0.05 : 0) }))
+    // (over: how far the track of a level crossing reaches behind the line)
+    .map((s) => ({ ...s, free: !!s.left?.[dir], over: s.cl.rail === undefined ? 0 : s.back + s.ahead - 0.12, d: (dir > 0 ? s.n - s.back : L - s.n - s.ahead) + (thin ? 0.05 : 0) }))
     .filter((s) => s.d > 0.05)
     .sort((p, q) => p.d - q.d)
   // clear: how far a motorcycle keeps from the kerb; more where others are parked there (parked.js)
@@ -383,8 +418,9 @@ function follow(v, pace, gap = Infinity, lead = 0, rest = 0.045) {
 }
 // it turns left there, where one need not wait for the light (but give way to everybody: ask() in ways.js)
 const turnsFree = (c, cl) => !!c.exit && !c.exit.pass && c.exit.turn > STRAIGHT && c.exit.k.cl === cl && c.ln.stops.some((st) => st.free && st.cl === cl)
-// the red (or amber) light a car has to stop for: the distance to its stop line, or Infinity
-function redAhead(c, time) {
+// the red (or amber) light a car has to stop for: the distance to its stop line, or Infinity.
+// still: how much room there is up to the next one that stands: nobody waits on the track of the railway
+function redAhead(c, time, still = Infinity) {
   const { ln, d, v } = c
   for (const st of ln.stops) {
     if (st.d < d - 0.06 || (c.past === st.cl && time < c.pastAt)) continue
@@ -392,7 +428,7 @@ function redAhead(c, time) {
       gap = st.d - d
     // too late to stop: go on through
     if (v > 0.05 && v * v > 2 * 0.55 * max(gap, 0.001)) continue
-    if (light === 'G' || (st.free && turnsFree(c, st.cl))) continue
+    if ((light === 'G' && !(st.over && still < gap + st.over + c.long)) || (st.free && turnsFree(c, st.cl))) continue
     return gap
   }
   return Infinity
@@ -711,7 +747,8 @@ function pavements(road, off) {
   for (let n = 0; n <= road.length; n += STEP) {
     const [x, z] = road.at(n, off),
       // nobody walks along the bridge itself: it has no pavement
-      on = deck && n > deck.n0 && n < deck.n1 ? 2 : asphaltAt(x, z)
+      // (nor across the track of a train)
+      on = (deck && n > deck.n0 && n < deck.n1) || levelGates.some((g) => hypot(g.x - x, g.z - z) < 1 && closest(x, z, rails[g.rail].parts)[2] < 0.1) ? 2 : asphaltAt(x, z)
     if (on === 2) close(soi ?? n)
     else if (on === 1) {
       soi ??= n
@@ -871,64 +908,7 @@ function heading(obj, x0, z0, x1, z1) {
   if (hypot(x1 - x0, z1 - z0) > 1e-5) obj.rotation.y = atan2(-(z1 - z0), x1 - x0)
 }
 const smooth = (f) => f * f * (3 - 2 * f)
-for (const rail of S < 1 ? rails.filter((r) => r.length > 40).slice(0, 2) : rails.slice(0, 2)) {
-  const st = town.landmarks.find((l) => l.kind === 'station')
-  let stop = rail.length / 2
-  if (st) {
-    let best = Infinity
-    for (let n = 0; n < rail.length; n += 0.1) {
-      const [x, z] = rail.at(n),
-        d = hypot(x - st.at[0], z - st.at[1])
-      if (d < best) [best, stop] = [d, n]
-    }
-  }
-  const cars = [],
-    gap = 2.42 * RS,
-    count = 5
-  for (let k = 0; k < count; k++) {
-    const loco = k === 0
-    const body = loco ? 0xe8732a : 0x2d5591
-    cars.push(
-      scaled(RS, [
-        [0, 0.55, 0, 2.2, 0.72, 0.92, body],
-        [0, 0.97, 0, 2.15, 0.12, 0.86, loco ? 0x2d3a4a : 0xe9eef2],
-        [0, 0.62, 0, 2.21, 0.12, 0.93, loco ? 0xfff2d9 : 0xf2c14e],
-        [0, 0.74, 0, 1.9, 0.2, 0.94, loco ? 0x294658 : 0x9fd2e8],
-        ...(loco ? [[0.95, 0.74, 0, 0.32, 0.28, 0.95, 0x294658]] : []),
-        [0, 0.18, 0, 1.7, 0.16, 0.7, 0x2b2b2b],
-      ]),
-    )
-    // nearer the real proportions, and low enough to pass under the road bridges
-    if (REAL) cars.at(-1).scale.set(RS, RS * 0.75, RS * 0.85)
-  }
-  const travel = S < 1 ? 15 : 11,
-    dwell = 6,
-    rest = 3,
-    period = 2 * travel + dwell + rest,
-    over = count * gap + 6 * RS
-  movers.push((time) => {
-    const cycle = Math.floor(time / period),
-      t = time - cycle * period,
-      dir = cycle % 2 ? -1 : 1
-    const mid = ((count - 1) * gap) / 2,
-      halt = stop + dir * mid
-    const from = dir > 0 ? -over : rail.length + over,
-      to = dir > 0 ? rail.length + over : -over
-    let head
-    if (t < travel) head = mix(from, halt, 1 - (1 - t / travel) ** 2)
-    else if (t < travel + dwell) head = halt
-    else if (t < 2 * travel + dwell) head = mix(halt, to, ((t - travel - dwell) / travel) ** 2)
-    else head = to
-    cars.forEach((car, k) => {
-      const n = head - dir * k * gap
-      car.visible = n > 0.6 && n < rail.length - 0.6
-      if (!car.visible) return
-      const [x, z, a] = rail.at(clamp(n, 0, rail.length))
-      car.position.set(x, REAL ? 0.025 : 0.17, z)
-      car.rotation.y = a + (dir > 0 ? 0 : PI)
-    })
-  })
-}
+// (the trains: trains.js)
 // fountain jets: a tall one in the middle, a ring of six round it and twelve small ones in the lowest basin
 for (const l of town.landmarks)
   if (l.kind === 'fountain') {
@@ -1216,7 +1196,7 @@ for (const l of town.landmarks)
   }
 for (const pk of town.peaks || []) addLabel(pk.name, pk.at[0], hillAt(...pk.at) + (REAL ? 0.1 : 0.4), pk.at[1], false, { cat: 'landmark', zoomTo: 10 })
 for (const h of hills) if (h.name) addLabel(h.name, h.at[0] + h.r[0] * 0.35, h.h * 0.7, h.at[1] + h.r[1] * 0.3, false)
-for (const o of town.labels || []) addLabel(o.text, o.at[0], REAL ? 0.2 : o.y || 1, o.at[1], o.minor ?? false, { cat: 'landmark', minZoom: 3 })
+for (const o of town.labels || []) addLabel(o.text, o.at[0], REAL ? o.high || 0.2 : o.y || 1, o.at[1], o.minor ?? false, { cat: 'landmark', minZoom: 3 })
 for (const sp of spans)
   if (sp.name) {
     const [x, z] = roads[sp.road].at((sp.n0 + sp.n1) / 2)

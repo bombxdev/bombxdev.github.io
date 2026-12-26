@@ -204,7 +204,7 @@ function makeCourse(legs) {
   let end = 0,
     best = Infinity
   for (let i = zero + COURSE.short / CSTEP; i < min(n - COURSE.after / CSTEP, zero + COURSE.long / CSTEP); i += 2) {
-    if (min(left[i], right[i]) < 0.05 || pts[i].turn || deckAt(x[i], z[i])) continue
+    if (min(left[i], right[i]) < 0.05 || pts[i].turn || deckAt(x[i], z[i]) || noGround(x[i], z[i], 0.1)) continue
     const bent = straight(i - 44, i + 30)
     if (bent > 0.4) continue
     const cost = Math.abs((i - zero) * CSTEP - COURSE.ideal) / 6 + bent * 4
@@ -334,7 +334,7 @@ function layCourse(px, pz, h, r = 8) {
       const [x, z, a] = lineAt(ln, d),
         back = lineAt(ln, d - COURSE.before),
         on = lineAt(ln, d + 0.6)
-      if (Math.abs(wrapped(a - back[2])) + Math.abs(wrapped(on[2] - a)) > 0.12 || deckAt(x, z) || deckAt(back[0], back[1])) continue
+      if (Math.abs(wrapped(a - back[2])) + Math.abs(wrapped(on[2] - a)) > 0.12 || deckAt(x, z) || deckAt(back[0], back[1]) || noGround(x, z, 0.1) || noGround(back[0], back[1], 0.1)) continue
       const [lo, hi] = ln.room(d, 0.0122)
       if (hi - lo < 0.14) continue
       const cost = hypot(x - px, z - pz) + 0.8 * (1 - cos(a - h)) + max(0, 0.26 - (hi - lo)) * 14
