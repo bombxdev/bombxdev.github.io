@@ -114,11 +114,24 @@ function knockPose(u) {
     rz = o.position.z,
     ry = o.position.y
   const slide = (1 - Math.exp(-4 * min(e, k.lie))) / 4,
-    x = k.x + k.vx * slide,
-    z = k.z + k.vz * slide,
     PSc = o.scale.x
-  // (on a slope or a ramp the ground goes along)
-  k.g = groundY(x, z, k.g ?? k.y)
+  let x = k.x + k.vx * slide,
+    z = k.z + k.vz * slide
+  // (not through a wall or a railing)
+  if (k.vx || k.vz) {
+    const g = (k.g ?? k.y) + 0.014
+    k.free ??= !solids.stuck(k.x, k.z, g, g + 0.02, 0.005)
+    if (k.free && solids.stuck(x, z, g, g + 0.02, 0.005)) {
+      ;[x, z] = k.last || [k.x, k.z]
+      Object.assign(k, { x, z, vx: 0, vz: 0 })
+    } else k.last = [x, z]
+  }
+  // (on a slope, a ramp or a terrace the floor goes along; over the edge of one they fall)
+  const floor = floorFor(x, z, k.g ?? k.y),
+    since = min(0.05, time - (k.now ?? time))
+  k.now = time
+  k.fall = k.g === undefined || floor > k.g - 0.004 ? 0 : k.fall + GRAVITY * since
+  k.g = k.fall ? max(floor, k.g - k.fall * since) : floor
   let tilt = 0,
     px = x,
     pz = z,
@@ -148,7 +161,7 @@ function knockPose(u) {
       g = f * f * (3 - 2 * f)
     px = mix(x, rx, g)
     pz = mix(z, rz, g)
-    py = groundY(px, pz, mix(k.g, ry, g))
+    py = floorFor(px, pz, mix(k.g, ry, g))
     if (hypot(rx - x, rz - z) > 0.01) a = atan2(-(rz - z), rx - x)
     swing = sin(time * 8) * 0.57
   }
@@ -1136,7 +1149,10 @@ for (const l of town.landmarks) {
       const [x, z] = pos(time),
         [x1, z1] = pos(time + 0.05)
       const y = (l._y || 0) + (l.kind === 'station' ? 0.44 * k : l.kind === 'floating' ? 0.29 * k : l.inset ? 0.06 : REAL ? 0.01 : 0.094)
-      obj.o.position.set(x, y + 0.016 * (REAL ? PS : 1) * Math.abs(sin(time * 8 + i)), z)
+      // (in the drive you come so close that you see whether their feet are on the floor)
+      if (!focus || Math.abs(x - focus[0]) > 4 || Math.abs(z - focus[1]) > 4) obj.floor = null
+      else if (obj.floor == null || (drive.frame + i) % 4 === 0) obj.floor = floorFor(x, z, y)
+      obj.o.position.set(x, obj.floor ?? y + 0.016 * (REAL ? PS : 1) * Math.abs(sin(time * 8 + i)), z)
       heading(obj.o, x, z, x1, z1)
       const moving = hypot(x1 - x, z1 - z) > 0.002
       obj.swing = moving ? sin(time * 8 + i) * 0.57 : 0

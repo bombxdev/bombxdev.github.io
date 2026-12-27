@@ -3211,7 +3211,7 @@ scene.add(headLamp, headLamp.target)
         f.x += cos(f.h) * f.v * dt
         f.z -= sin(f.h) * f.v * dt
       }
-      f.y = floorAt(f.x, f.z)
+      f.y = floorFor(f.x, f.z, f.y ?? floorAt(f.x, f.z))
       const p = (f.phase = (f.phase || 0) + (f.v * dt * 2 * PI) / 0.075)
       u.o.position.set(f.x, f.y, f.z)
       u.o.rotation.set(0, f.h, 0)

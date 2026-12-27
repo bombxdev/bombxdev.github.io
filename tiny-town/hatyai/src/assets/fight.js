@@ -42,9 +42,9 @@ const brawl = (() => {
     const { position: p, rotation: e } = u.o,
       h = u.h ?? e.y,
       off = u.side || 0
-    r = { u, x: p.x + sin(h) * off, y: groundY(p.x, p.z, p.y), z: p.z + cos(h) * off, h, v: u.v || 0, state: 'stand', t: 0, life: 100, mood: null, home: [p.x, p.y, p.z, e.y], push: [0, 0], cool: 0, no: 0, way: null, lie: 0.5, stay: false }
+    r = { u, x: p.x + sin(h) * off, y: floorFor(p.x, p.z, p.y + 0.002), z: p.z + cos(h) * off, h, v: u.v || 0, state: 'stand', t: 0, life: 100, mood: null, home: [p.x, p.y, p.z, e.y], push: [0, 0], cool: 0, no: 0, way: null, lie: 0.5, stay: false }
     u.side = 0
-    a.ground = (x, z) => groundY(x, z, r.y)
+    a.ground = (x, z) => floorFor(x, z, r.y + 0.002)
     a.v = r.v
     all.set(u, r)
     r.k = u.knock = { t0: time, lie: Infinity, own: true, up: true, x: r.x, y: r.y, z: r.z, vx: 0, vz: 0, a: h }
@@ -96,7 +96,8 @@ const brawl = (() => {
   }
 
   // ---- on their feet: at v metres a second along h, not into walls, posts or the water. False: there is no way
-  const open = (r, x, z) => !solid(x, z, true, r.y) && !stakeNear(x, z, 0.008) && Math.abs(groundY(x, z, r.y) - r.y) < 0.03
+  // (up and down steps and on terraces as well, but not over the edge of one)
+  const open = (r, x, z) => !solid(x, z, true, r.y, false, false) && !stakeNear(x, z, 0.008) && !solids.stuck(x, z, r.y + 0.0125, r.y + 0.049, 0.005) && Math.abs(floorFor(x, z, r.y) - r.y) < 0.03
   function walk(r, v, dt) {
     r.v += clamp(v - r.v, -9 * dt, 6.5 * dt)
     const s = r.v * MAN * dt,
@@ -114,7 +115,8 @@ const brawl = (() => {
     for (const q of all.values()) if (q !== r && q.k.up) apart(r, q.x, q.z, 0.0195)
     const you = lent.you()
     if (you && !you.down && Math.abs(you.y - r.y) < 0.04) apart(r, you.x, you.z, 0.0195)
-    r.y = groundY(r.x, r.z, r.y)
+    const f = floorFor(r.x, r.z, r.y + 0.002)
+    r.y = Math.abs(f - r.y) > 0.02 ? f : r.y + clamp(f - r.y, -0.14 * dt, 0.14 * dt)
     r.u.act.v = r.v
     return free
   }
@@ -198,7 +200,7 @@ const brawl = (() => {
           nx = r.x + (x * cos(r.h) + z * sin(r.h)) * MAN,
           nz = r.z + (z * cos(r.h) - x * sin(r.h)) * MAN
         if (open(r, nx, nz)) (r.x = nx), (r.z = nz)
-        r.y = groundY(r.x, r.z, r.y)
+        r.y = floorFor(r.x, r.z, r.y)
         r.v = a.v = 0
         j.t += dt
         if (r.t > r.long) next(r)
@@ -479,7 +481,7 @@ const brawl = (() => {
       // (where it happened, whatever its mover says by now)
       r.x = k.x
       r.z = k.z
-      r.y = groundY(k.x, k.z, k.y)
+      r.y = floorFor(k.x, k.z, k.y + 0.002)
     }
     r.mood = r.mood && r.mood !== 'back' ? r.mood : k.mood || 'back'
     if (k.stray) r.stray = true
