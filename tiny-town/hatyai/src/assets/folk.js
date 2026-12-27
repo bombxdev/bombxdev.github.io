@@ -229,6 +229,31 @@ const folk = (() => {
     let fx, fy, fz
     if (pole) [fx, fy, fz] = pole
     else (fx = P[m * 3] - sx), (fy = P[m * 3 + 1] - sy), (fz = P[m * 3 + 2] - sz)
+    if (leg && !pole) {
+      // where the knee is from the line between hip and foot as it is now. (A leg that is all but straight does not say which
+      // way it bends: to the front of the thigh, never the other way.) And that line turns to where the foot is to go
+      let ox = P[e * 3] - sx, oy = P[e * 3 + 1] - sy, oz = P[e * 3 + 2] - sz
+      const l0 = hypot(ox, oy, oz) || 1e-6
+      ox /= l0
+      oy /= l0
+      oz /= l0
+      let d = fx * ox + fy * oy + fz * oz
+      fx -= ox * d
+      fy -= oy * d
+      fz -= oz * d
+      const w = hypot(fx, fy, fz)
+      if (w < 0.1) {
+        turnBy(V, 0, G, u * 4, (0.1 - w) * 1.5, 0, 0)
+        d = V[0] * ox + V[1] * oy + V[2] * oz
+        fx += V[0] - ox * d
+        fy += V[1] - oy * d
+        fz += V[2] - oz * d
+      }
+      d = (fx * nx + fy * ny + fz * nz) / max(0.1, 1 + ox * nx + oy * ny + oz * nz)
+      fx -= (ox + nx) * d
+      fy -= (oy + ny) * d
+      fz -= (oz + nz) * d
+    }
     let d = fx * nx + fy * ny + fz * nz
     fx -= nx * d
     fy -= ny * d

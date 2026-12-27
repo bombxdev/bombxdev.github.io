@@ -1698,17 +1698,19 @@ scene.add(headLamp, headLamp.target)
   const WALK = 0.052,
     RUN = 0.155,
     FOOT = 0.011, // how wide you are
-    FALL = 0.42, // a jump lasts nine tenths of a second ...
-    LEAP = 0.188, // ... and takes your feet higher than the bonnet of a car
+    FALL = 0.42,
+    LEAP = 0.165, // a jump takes you a good metre up ...
+    FLIGHT = (2 * LEAP) / FALL, // ... and lasts eight tenths of a second
+    KNEES = 0.01, // (what is under your feet in the middle of it is lower still: your knees are up)
     STEP_ON = 0.012, // what your feet get onto without help
-    GRIP = 0.058, // and your hands, when you jump at something: they take hold of its edge and pull you up
+    GRIP = 0.0675, // and your hands, when you jump at something: they take hold of its edge and pull you up
     REACH = 0.104, // (from standing, with a jump)
     GIRTH = 0.0085, // how near to a wall the middle of you comes
     TALL = 0.049 // and what is lower than this you bump your head on
   // y: the height of the ground where you are, air: how far above it your feet are, vy: rising or falling; on: the
   // vehicle you stand on, climb: on your way up onto one; push: the speed that something moving has given you
   function newWalker(x, z, y, h) {
-    return { x, z, y, h, v: 0, real: 0, steep: 0, acc: 0, spin: 0, phase: 0, deck: deckUnder(x, z, y), air: 0, vy: 0, on: null, climb: null, push: [0, 0], ease: 0, dip: 0, touch: null, turn: 0, auto: null, prev: null, blow: null, swim: null, rungs: null, flung: false, steel: false, lean: 0 }
+    return { x, z, y, h, v: 0, real: 0, steep: 0, acc: 0, spin: 0, phase: 0, deck: deckUnder(x, z, y), air: 0, vy: 0, on: null, climb: null, jump: null, push: [0, 0], ease: 0, dip: [0, 0], touch: null, turn: 0, auto: null, prev: null, blow: null, swim: null, rungs: null, flung: false, steel: false, lean: 0 }
   }
   const inAir = (p) => p.air > 0 && !p.on
   let burden = 1
@@ -1851,6 +1853,7 @@ scene.add(headLamp, headLamp.target)
     p.on = { b, q: b.q || b.c || null, u, w, pu: u, pw: w, x: b.x, z: b.z, h: b.h, vx: b.vx, vz: b.vz, lag: [0, 0] }
   }
   function climbOn(p, up) {
+    p.jump = null
     p.vy = p.v = 0
     p.push[0] = p.push[1] = 0
     p.blow = p.touch = null
@@ -1870,10 +1873,43 @@ scene.add(headLamp, headLamp.target)
       b = brink(p, a ? min(far, a.r0) : far, most)
     return b || a
   }
-  // the jump button: up onto what stands in front of you, or else into the air
+  // the jump button: up onto what stands in front of you, or else down into your knees and off
   function leap(p) {
     const up = hold(p, 0.034, REACH)
     if (up && up.y - p.air > 0.02) return climbOn(p, up)
+    // (already on your way down into your knees)
+    if (p.jump?.f < 0) return
+    // on the way you push off with one foot: the one that is on the ground, or will be in a moment
+    const at = (((me.act?.phase || 0) % 1) + 1) % 1,
+      goes = p.v > WALK * 0.5,
+      runs = p.v > WALK * 1.4,
+      right = runs ? at > 0.87 || at < 0.37 : at > 0.92 || at < 0.42,
+      // (how much of its time on the ground is over)
+      over = runs ? ((at - (right ? 0.03 : 0.53) + 1) % 1) / 0.35 : 1
+    p.jump = { f: !goes ? -1 : over < 1 ? clamp(over - 1, -0.6, -0.3) : -0.6, run: !goes ? 0 : right ? 2 : 1, fall: 0, shown: true }
+  }
+  // f: how far you are with it (see acts.js). -1 … 0 on the ground, 0 … 1 in the air, 1 … 2 on the ground again
+  function jumping(p, want, dt) {
+    const j = p.jump
+    if (inAir(p)) {
+      // over an edge: the first half of it is left out. (Of a kerb nobody makes a jump)
+      const k = j || (p.jump = { f: 0.42, run: p.v > WALK * 0.5 ? 1 : 0, fall: 0, shown: false }),
+        left = (p.vy + Math.sqrt(p.vy * p.vy + 2 * FALL * p.air)) / FALL
+      k.shown ||= p.air > 0.007
+      // the legs go out for the ground when it is near. (From high up you wait for that, and your arms go round)
+      k.f = clamp(1 - left / FLIGHT, k.f + (k.f > 0.42 && k.f < 0.7 ? dt * 0.25 : 0), min(1, k.f + dt * 4))
+      k.fall += ((p.vy < -0.24 && left > 0.2 ? 1 : 0) - k.fall) * min(1, dt * 5)
+    } else if (j?.f < 0) {
+      j.f += dt / (j.run ? 0.22 : 0.19)
+      if (j.f >= 0) (j.f = 0), off(p)
+    } else if (j) {
+      // down again: your knees take it up. Running you go on at once, walking after the step that comes with it
+      const k = j.run ? clamp(p.v / (1.7 * MAN), 0.9, 1.4) / 0.54 : 1 / 0.42
+      j.f = max(1, j.f) + dt * k
+      if (!j.shown || j.f >= 2 || (j.run ? p.v > WALK * 1.35 || (!want && p.v < WALK * 0.3 && j.f > 1.3) : want > 0.02 && j.f > 1.3)) p.jump = null
+    }
+  }
+  function off(p) {
     p.vy = LEAP
     if (p.on) [p.push[0], p.push[1]] = [p.on.vx, p.on.vz]
     p.on = null
@@ -1950,12 +1986,15 @@ scene.add(headLamp, headLamp.target)
     puff('bandpass', 420, min(0.6, 0.1 + v * 1.6), 0.08)
     puff('lowpass', 190, min(0.8, v * 2.4), 0.12)
   }
+  // your knees take it up: down, and slowly up again. k: 1 would be as deep as they go
+  const gives = (p, k) => (p.dip[1] += k * 9 * Math.E)
   function landed(p, b) {
     const fall = -p.vy,
       vx = cos(p.h) * p.v + p.push[0],
       vz = p.push[1] - sin(p.h) * p.v
     p.vy = 0
-    p.dip = min(1, fall / 0.26)
+    // (after a jump of your own the figure shows it: acts.js)
+    gives(p, p.jump?.shown && (!p.jump.run || p.v < WALK * 1.35) ? clamp((fall - LEAP) / 0.25, 0, 0.8) : min(1, fall / 0.27) * mix(1, 0.5, clamp((p.v - WALK) / (RUN - WALK), 0, 1)))
     b ? knocking(fall) : footfall(0.06 + fall * 0.5)
     if (b) {
       // (from now on your own speed is the one across its roof)
@@ -2031,6 +2070,8 @@ scene.add(headLamp, headLamp.target)
         } else if (p.v < WALK * 1.2) want = min(want, 0.012)
       }
     }
+    // (from where you stand you jump straight up, and when you are down again it takes a moment until you walk on)
+    if (p.jump && !p.jump.run && !inAir(p) && p.jump.f < 1.3) want = 0
     const l = hypot(mx, mz)
     let d = 0
     if (want && l > 0) {
@@ -2059,6 +2100,7 @@ scene.add(headLamp, headLamp.target)
       if (!p.v && p.acc < 0) p.acc = 0
     }
     // in the air: up, and down again
+    if (p.jump || inAir(p)) jumping(p, want, dt)
     if (inAir(p)) {
       p.vy -= FALL * dt
       // (your head against an awning)
@@ -2096,8 +2138,9 @@ scene.add(headLamp, headLamp.target)
       caught = !p.deck && solids.stuck(p.x, p.z, lo, hi, girth) ? solids.hit.deep : 0
     // walk round buildings and along parapets, railings and the flat waters: try the full step, then each axis on its own.
     // (over the edge of a canal you may go: you fall in. And a ledge higher than your knee is a wall)
+    const knees = p.air > 0 && p.jump ? KNEES * sin(PI * clamp(p.jump.f, 0, 1)) : 0
     const rail = (x, z) => {
-      const f = !up && !p.flung && !p.on && fenceAt(p.x, p.z, x, z, FOOT * 0.6, p.y + p.air)
+      const f = !up && !p.flung && !p.on && fenceAt(p.x, p.z, x, z, FOOT * 0.6, p.y + p.air + knees)
       return f && (x - p.x) * f.nx + (z - p.z) * f.nz < 0 ? f : null
     }
     const open = (x, z) => ((!solid(x, z, feet > 0.03 ? false : 1, p.y, up, false) && (p.y > -0.02 || p.air > 0 || floorFor(x, z, p.y) < p.y + 0.02)) || solid(p.x, p.z, 1, p.y, up, false)) && !rail(x, z)
@@ -2158,7 +2201,7 @@ scene.add(headLamp, headLamp.target)
         // your feet are above it, or as good as (a motorcycle you can only jump over)
         const { kind: k, rider } = b.unit,
           top = topAt(k, clamp(u, -b.long + 0.001, b.long - 0.001), clamp(w, -b.wide + 0.001, b.wide - 0.001))
-        if (k.thin ? above > (rider ? 0.06 : min(top, 0.034)) : top <= above + STEP_ON) return
+        if (k.thin ? above + knees > (rider ? 0.06 : min(top, 0.034)) : top <= above + STEP_ON) return
       }
       const bySide = b.flank || ow < (p.auto ? max(ou, 0.009) : ou),
         nx = bySide ? s * Math.sign(w) : c * Math.sign(u),
@@ -2275,8 +2318,8 @@ scene.add(headLamp, headLamp.target)
     p.swim = { y: height, vy: p.vy * 0.8, lie: 0, at: 0, t: 0, next: 0.3, fast: 0, under: false, duck: 0, breath: 1, bubble: 0, freed: true, dives: false }
     if (hard > 0.1) splash(p.x, p.z, hard, 0.014)
     p.push = [p.push[0] + cos(p.h) * p.v, p.push[1] - sin(p.h) * p.v]
-    p.air = p.vy = p.ease = p.dip = p.v = 0
-    p.on = p.climb = p.blow = p.deck = p.touch = null
+    p.air = p.vy = p.ease = p.dip[0] = p.dip[1] = p.v = 0
+    p.on = p.climb = p.blow = p.deck = p.touch = p.jump = null
     p.flung = false
     p.y = height
   }
@@ -2482,7 +2525,7 @@ scene.add(headLamp, headLamp.target)
     p.v = p.real = p.acc = p.spin = p.air = p.vy = p.lean = p.steep = p.turn = 0
     p.push[0] = p.push[1] = 0
     p.y = y
-    p.climb = p.blow = p.touch = p.prev = null
+    p.climb = p.blow = p.touch = p.prev = p.jump = null
     knocking(0.05)
     if ((climbs_ = (climbs_ || 0) + 1) < 3) tip(touch ? 'ดันคันโยกขึ้น/ลงเพื่อไต่ · แตะ “กระโดด” = ปล่อยมือ' : 'W ขึ้น · S ลง · Shift เร็วขึ้น (ขาลง = รูดลง) · Space ปล่อยมือ', 4200)
   }
@@ -2521,7 +2564,7 @@ scene.add(headLamp, headLamp.target)
         // the ground under your feet
         p.rungs = null
         p.y = r.y
-        p.dip = min(1, -r.v / 0.2)
+        gives(p, min(1, -r.v / 0.2))
         p.steel = false
         footfall(0.06 - r.v * 0.3)
         return grounded(p)
@@ -2568,8 +2611,8 @@ scene.add(headLamp, headLamp.target)
     limp.fall(me, { v, hit: hit || { high: 0.6, x: v[0] * 0.5, y: 0.6, z: v[2] * 0.5 }, wish: ahead > max(0.6, by) ? 1 : ahead < -max(0.6, by) ? 0 : 2, tone })
     a.job = { name: 'limp', quick: 30 }
     me.knock = { t0: time, lie: Infinity, own: true, stay, long: 0 }
-    p.on = p.climb = p.blow = null
-    p.air = p.vy = p.ease = p.dip = p.v = p.acc = p.spin = p.push[0] = p.push[1] = 0
+    p.on = p.climb = p.blow = p.jump = null
+    p.air = p.vy = p.ease = p.dip[0] = p.dip[1] = p.v = p.acc = p.spin = p.push[0] = p.push[1] = 0
     p.prev = null
     // (being run over, or coming off something fast, costs you more than a stumble)
     if (hurt) {
@@ -2674,8 +2717,7 @@ scene.add(headLamp, headLamp.target)
       return
     }
     // (your knees give when you land)
-    p.dip = max(0, p.dip - dt * 3.4)
-    a.give = p.dip * p.dip * (3 - 2 * p.dip) * mix(1, 0.4, clamp((p.v - WALK) / (RUN - WALK), 0, 1))
+    a.give = clamp(acts.follow1(p.dip, 0, 9, dt), 0, 1)
     if (p.on) {
       o.position.copy(aboard(p, t))
       o.position.y += p.ease
@@ -2691,7 +2733,13 @@ scene.add(headLamp, headLamp.target)
       a.job = { name: 'climb', f, ahead: ahead / metre, high: (edge - p.air) / metre, quick: 11 }
       return
     }
-    if (inAir(p) && (p.vy > 0.02 || p.air > 0.007 || a.key === 'air')) a.job = { name: 'air', f: clamp(0.5 - p.vy / (2 * LEAP), 0, 1), run: clamp((p.v - WALK * 0.3) / (RUN * 0.5), 0, 1), quick: 16 }
+    const { jump } = p
+    if (jump?.shown) {
+      // (whether you run on when you are down: as fast as you are now)
+      const on = clamp((p.v - WALK * 1.2) / (WALK * 0.5), 0, 1)
+      jump.on = jump.on == null ? on : jump.on + (on - jump.on) * min(1, dt * 8)
+      a.job = { name: 'air', f: jump.f, run: jump.run, on: jump.on, fall: jump.fall, quick: jump.f < 0 ? 26 : 15 }
+    }
     if (p.blow && !(p.blow.pre > 0)) a.job = p.blow.job
     // into the bend, forward when you set off, back when you stop
     a.lean = [clamp(p.acc * 0.42, -0.17, 0.12), clamp(-p.spin * p.v * 0.42, -0.26, 0.26)]
@@ -2918,7 +2966,7 @@ scene.add(headLamp, headLamp.target)
       { unit } = b,
       k = 1 / unit.kind.scale,
       deep = troddenAt(unit, u, w)
-    p.dip = 0.4
+    gives(p, 0.35)
     crunch(0.07)
     knocking(0.2)
     const its = b.q || b.c
@@ -3384,7 +3432,7 @@ scene.add(headLamp, headLamp.target)
     o.rotation.set(0, p.h, 0, 'YXZ')
     m.job = over
       ? { name: 'climb', f, ahead: clamp((hypot(to[0] - o.position.x, to[2] - o.position.z) / MAN) * 0.6, 0.15, 0.5), high: (to[1] + (a.wet ? 0.011 : 0) - o.position.y) / MAN, quick: 11 }
-      : { name: 'air', f: f * 0.92, run: 0.3, quick: 15 }
+      : { name: 'air', f: mix(-0.35, 1.25, f), run: 0, quick: 18 }
     ;[p.x, p.z] = [o.position.x, o.position.z]
     p.prev = null
     if (f < 1) return

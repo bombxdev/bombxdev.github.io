@@ -92,7 +92,7 @@ const party = (() => {
         switch (j.name) {
           case 'air':
             how = HOW.air
-            ;[a, b] = [j.f, j.run]
+            ;[a, b, c, e] = [j.f, j.run, j.on || 0, j.fall || 0]
             break
           case 'swim':
             how = HOW.swim
@@ -267,6 +267,8 @@ const party = (() => {
     const round = a.how === HOW.swim ? 'b' : a.how === HOW.ladder ? 'a' : ''
     for (const k of ['a', 'b', 'c', 'e']) N[k] = same ? (k === round && Math.abs(b[k] - a[k]) > 0.5 ? mix(a[k], b[k] + Math.sign(a[k] - b[k]), f) : mix(a[k], b[k], f)) : a[k]
     if (a.how === HOW.blow && !(same && a.a === b.a && a.c === b.c)) (N.a = a.a), (N.b = a.b + (T_ - a.t) / 1000), (N.c = a.c)
+    // (nor does the next jump come out of the end of the last one)
+    if (a.how === HOW.air && same) (N.b = a.b), b.a < a.a - 0.3 && (N.a = a.a)
     return N
   }
 
@@ -350,7 +352,7 @@ const party = (() => {
         else a.job = { name: 'rise', t: 0.6, roll: 0, pace: 2.15, quick: 9 }
         return
       case HOW.air:
-        return void (a.job = { name: 'air', f: N.a, run: N.b, quick: 16 })
+        return void (a.job = { name: 'air', f: N.a, run: N.b, on: N.c, fall: N.e, quick: N.a < 0 ? 26 : 15 })
       case HOW.swim:
         if (y > LEVEL - 0.05) N.v > 0.01 ? wake(p, x, z, h, N.v, dt, SWIMMER) : Math.random() < dt * 1.6 && ring(x, z, 0.02 + Math.random() * 0.008, 1.5, 0.26)
         return void (a.job = { name: 'swim', lie: N.a, at: ((N.b % 1) + 1) % 1, fast: N.c, quick: 8 })
