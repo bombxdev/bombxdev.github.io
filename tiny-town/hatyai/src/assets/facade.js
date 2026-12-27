@@ -1533,10 +1533,15 @@ function wallMaterial(o = {}) {
           // windows with a lamp behind them, shops open to the street, lighted signs
           shines = uDusk * lit * mark.g * mix(f.rgb * 1.7, vec3(1.0, 0.7, 0.36) * 0.85, mark.r);
           if (mark.b > 0.004) {
-            // through a hole into the room behind it. (Far off, where a bay is only a few dots wide: how light such a room is)
+            // through a hole into the room behind it. (Far off, where a bay is only a dozen dots wide: the colour of its back
+            // wall, as light as it is in there)
             int room = int(mark.a * 255.0 + 0.5);
-            float near = 1.0 - smoothstep(0.2, 0.3, wide), lamp = texelFetch(uRooms, ivec2(1, room), 0).w;
-            vec4 seen = vec4(vec3(0.115, 0.105, 0.09) * (1.0 + lamp), lamp);
+            float near = 1.0 - smoothstep(0.07, 0.1, wide);
+            vec4 seen = vec4(0.0);
+            if (near < 1.0) {
+              vec4 way = texelFetch(uRooms, ivec2(1, room), 0);
+              seen = vec4(skin(way.y, BAY * 0.5, vec2(BAY.x, 0.0), vec2(0.0, BAY.y), paint) * (0.2 + 0.66 * exp(-0.3 * way.x) + way.w * 0.34), way.w);
+            }
             if (near > 0.0) {
               // the wall's own directions as the camera has them: up, out of the wall, to the right; and how many of its metres go into
               // a unit of the town

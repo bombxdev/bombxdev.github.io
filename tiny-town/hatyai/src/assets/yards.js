@@ -14,19 +14,22 @@ const yards = (() => {
     GLAZE = [0x2f5a7a, 0xe6e2d6, 0x3a4a40, 0x7a3a2a, 0xd9d4c5, 0x56606a],
     BOTTLE = [0x2f7a4a, 0x2f5fa0, 0xc9702c, 0x8a9296]
   const cellOf = (x, z) => clamp(Math.floor((z + D / 2) / CELL_), 0, ROWS - 1) * COLS + clamp(Math.floor((x + W / 2) / CELL_), 0, COLS - 1)
-  // parts, each a carving() and its role, as one shape
+  // parts, each a carving() and its role, as one shape. Where some of them are 'plain in the shade', only they cast one
   function shape(...parts) {
     const pos = [],
       col = [],
       role = []
-    for (const [g, r = 0] of parts) {
+    let casts = 0
+    for (const [g, r = 0, body] of parts) {
       const { position, color } = g.done().attributes
       for (const v of position.array) pos.push(v)
       // (their roots: a byte is fine enough for them, dark ones too)
       for (const v of color.array) col.push(Math.round(Math.sqrt(v) * 255))
       for (let i = 0; i < position.count; i++) role.push(r)
+      if (body) casts = role.length
     }
     const geo = new T.BufferGeometry()
+    if (casts) geo.userData.casts = casts
     geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
     geo.setAttribute('color', new T.BufferAttribute(Uint8Array.from(col), 3, true))
     geo.setAttribute('role', new T.BufferAttribute(Uint8Array.from(role), 1))
@@ -55,6 +58,7 @@ const yards = (() => {
   const cooler = () => {
     // 80 x 55 x 30 cm, its back 5 cm off the wall; z runs out into the open
     const g = carving(),
+      hole = carving(),
       f = carving(),
       s = carving(),
       [x0, x1, y0, y1, z0, z1] = [-0.4, 0.4, 0, 0.55, 0.05, 0.35],
@@ -74,8 +78,8 @@ const yards = (() => {
     g.quad([0.19, y0, z1], [x1, y0, z1], [x1, y1, z1], [0.19, y1, z1], 0xe9e7de)
     for (let i = 0; i < n; i++) {
       g.quad(rim(i, r, z1), edge(i), edge(i + 1), rim(i + 1, r, z1), 0xe9e7de)
-      f.quad(rim(i, r, z1), rim(i + 1, r, z1), rim(i + 1, r, z1 - 0.1), rim(i, r, z1 - 0.1), 0x4a4e50)
-      f.tri([cx, cy, z1 - 0.1], rim(i, r, z1 - 0.1), rim(i + 1, r, z1 - 0.1), 0x1f2224)
+      hole.quad(rim(i, r, z1), rim(i + 1, r, z1), rim(i + 1, r, z1 - 0.1), rim(i, r, z1 - 0.1), 0x4a4e50)
+      hole.tri([cx, cy, z1 - 0.1], rim(i, r, z1 - 0.1), rim(i + 1, r, z1 - 0.1), 0x1f2224)
       // (the grille: a ring, and spokes)
       f.quad(rim(i, 0.128, z1 + 0.012), rim(i, 0.14, z1 + 0.012), rim(i + 1, 0.14, z1 + 0.012), rim(i + 1, 0.128, z1 + 0.012), 0xd2d2cb)
     }
@@ -106,7 +110,7 @@ const yards = (() => {
       s.quad(p(0.05, 0, -0.03), p(0.2, -0.1, -0.03), p(0.2, 0.75, -0.075), p(0.05, 0.9, -0.075), 0x8f9698)
     }
     s.limb([[cx, cy, z1 - 0.08, 0.05], [cx, cy, z1 - 0.02, 0.045]], 0x6d7375, 8)
-    return shape([g, ROLE.tint], [f], [s, ROLE.spin])
+    return shape([g, ROLE.tint, true], [hole, ROLE.plain, true], [f], [s, ROLE.spin])
   }
   // (from across the street)
   const coolerFar = () => {
@@ -115,13 +119,19 @@ const yards = (() => {
       disc_ = (r, z, c) => {
         for (let i = 0; i < 8; i++) f.tri([-0.12, 0.275, z], [-0.12 + r * cos((i / 8) * 2 * PI), 0.275 + r * sin((i / 8) * 2 * PI), z], [-0.12 + r * cos(((i + 1) / 8) * 2 * PI), 0.275 + r * sin(((i + 1) / 8) * 2 * PI), z], c)
       }
-    g.box(0, 0.275, 0.2, 0.8, 0.55, 0.3, 0xe9e7de)
+    g.quad([-0.4, 0, 0.35], [0.4, 0, 0.35], [0.4, 0.55, 0.35], [-0.4, 0.55, 0.35], 0xe9e7de)
+    g.quad([-0.4, 0, 0.05], [-0.4, 0, 0.35], [-0.4, 0.55, 0.35], [-0.4, 0.55, 0.05], 0xe9e7de)
+    g.quad([0.4, 0, 0.35], [0.4, 0, 0.05], [0.4, 0.55, 0.05], [0.4, 0.55, 0.35], 0xe9e7de)
+    g.quad([-0.4, 0.55, 0.35], [0.4, 0.55, 0.35], [0.4, 0.55, 0.05], [-0.4, 0.55, 0.05], 0xe9e7de)
+    g.quad([-0.4, 0, 0.05], [0.4, 0, 0.05], [0.4, 0, 0.35], [-0.4, 0, 0.35], 0xe9e7de)
     disc_(0.225, 0.352, 0x2c3032)
-    disc_(0.08, 0.355, 0x7f8588)
-    f.box(0.295, 0.39, 0.352, 0.14, 0.2, 0.004, 0xb5b5ad)
-    for (const x of [-0.29, 0.29]) f.box(x, -0.05, 0.18, 0.035, 0.09, 0.34, 0x8b8f90)
-    f.box(0.45, 0.24, 0.045, 0.055, 0.38, 0.055, 0xe4e2d8)
-    return shape([g, ROLE.tint], [f])
+    f.quad([-0.19, 0.205, 0.355], [-0.05, 0.205, 0.355], [-0.05, 0.345, 0.355], [-0.19, 0.345, 0.355], 0x7f8588)
+    f.quad([0.225, 0.29, 0.354], [0.365, 0.29, 0.354], [0.365, 0.49, 0.354], [0.225, 0.49, 0.354], 0xb5b5ad)
+    // (the brackets, and the pipes in their sleeve: only what the street sees of them)
+    for (const x of [-0.29, 0.29]) f.quad([x, -0.095, 0.01], [x, -0.095, 0.35], [x, -0.005, 0.35], [x, -0.005, 0.01], 0x8b8f90)
+    f.quad([0.422, 0.05, 0.072], [0.478, 0.05, 0.072], [0.478, 0.43, 0.072], [0.422, 0.43, 0.072], 0xe4e2d8)
+    f.quad([0.478, 0.05, 0.072], [0.478, 0.05, 0.017], [0.478, 0.43, 0.017], [0.478, 0.43, 0.072], 0xe4e2d8)
+    return shape([g, ROLE.tint, true], [f])
   }
   const croton = () => {
     const p = carving(),
@@ -291,7 +301,13 @@ const yards = (() => {
       const K = KINDS[kind]
       return (K.far ? [[K.make, K.close, 0, K.near], [K.far, K.most, K.near, 0]] : [[K.make, K.most, 0, 0]]).map(([make, most, more, less]) => {
         const end = { value: 1 },
-          m = new T.InstancedMesh(make(), material(end), most)
+          geo = make(),
+          { casts } = geo.userData,
+          m = new T.InstancedMesh(geo, material(end), most)
+        if (casts) {
+          m.onBeforeShadow = () => geo.setDrawRange(0, casts)
+          m.onAfterShadow = () => geo.setDrawRange(0, Infinity)
+        }
         m.instanceColor = new T.InstancedBufferAttribute(new Float32Array(most * 3), 3)
         for (const a of [m.instanceMatrix, m.instanceColor]) a.setUsage(T.DynamicDrawUsage)
         m.frustumCulled = m.visible = false
