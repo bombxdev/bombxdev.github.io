@@ -352,7 +352,7 @@ const party = (() => {
       case HOW.air:
         return void (a.job = { name: 'air', f: N.a, run: N.b, quick: 16 })
       case HOW.swim:
-        if (Math.random() < dt * 2.6 && y > LEVEL - 0.05) ring(x, z, 0.02 + Math.random() * 0.008, 1.5, 0.3)
+        if (y > LEVEL - 0.05) N.v > 0.01 ? wake(p, x, z, h, N.v, dt, SWIMMER) : Math.random() < dt * 1.6 && ring(x, z, 0.02 + Math.random() * 0.008, 1.5, 0.26)
         return void (a.job = { name: 'swim', lie: N.a, at: ((N.b % 1) + 1) % 1, fast: N.c, quick: 8 })
       case HOW.ladder:
         return void (a.job = { name: 'clip', clip: 'ladder', at: ((N.a % 1) + 1) % 1, quick: 12 })
@@ -436,6 +436,7 @@ const party = (() => {
     p.horn = horn
     b.r = clamp(atan2(sin(N.h - b.h), cos(N.h - b.h)) / max(dt, 0.008), -6, 6)
     Object.assign(b, { x: N.x, z: N.z, h: N.h, g: N.y, vx: N.vx, vz: N.vz })
+    if (k.boat && Math.abs(N.x - focus[0]) < 6 && Math.abs(N.z - focus[1]) < 6) wake(b, N.x, N.z, N.h, N.vx * cos(N.h) - N.vz * sin(N.h), dt)
   }
   function standing(p, dt) {
     const { left } = p

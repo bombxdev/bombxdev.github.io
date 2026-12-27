@@ -1,6 +1,6 @@
 // ---- what happens on the water: rings, foam, the wake of a boat, and drops that fly ----
 // Flat patches that lie on the surface, one instance each: they spread, drift and fade. kind 0: a ring that grows; 1: foam;
-// 2: the crest of a wave, across the way it runs
+// 2: a whirl, as the blade of a paddle leaves it (what a hull does to the water: wakes.js)
 const PATCHES = 420,
   patches = []
 const patchMesh = (() => {
@@ -45,9 +45,10 @@ const patchMesh = (() => {
           float g = texture2D(uGrain, q * 9.0 + vShape.w * vec2(3.7, 8.1)).g * 0.6 + texture2D(uGrain, q * 23.0 + vShape.w * vec2(5.3, 1.9)).b * 0.4;
           a = smoothstep(0.42 + 0.2 * vInk.y, 0.62 + 0.2 * vInk.y, g + (0.22 - 0.45 * r)) * (1.0 - smoothstep(0.7, 1.0, r));
         } else {
-          float e = 1.0 - vAt.x * vAt.x, v = vAt.y * 2.6;
-          a = exp(-v * v) * e;
-          pale = smoothstep(-0.5, 0.5, vAt.y);
+          // two arms wound round a hollow, turning ever more slowly
+          float t = atan(vAt.y, vAt.x) * (vShape.w > 0.5 ? 1.0 : -1.0), arm = sin(t + 6.0 * sqrt(r) - 4.0 * sqrt(vInk.y));
+          a = mix(0.55, 0.2 + 0.6 * abs(arm), smoothstep(0.0, 0.35, r)) * smoothstep(1.0, 0.2, r);
+          pale = smoothstep(-0.2, 0.9, arm) * smoothstep(0.1, 0.4, r) * 0.8;
         }
         a *= vInk.x * (1.0 - vFog);
         if (a < 0.01) discard;
@@ -69,8 +70,8 @@ function patch(kind, x, z, l, w, o) {
 }
 const ring = (x, z, size, life = 1.6, ink = 0.4) => patch(0, x, z, size * 0.25, size * 0.25, { life, ink, longer: (size * 1.6) / life, wider: (size * 1.6) / life }),
   foam = (x, z, size, life = 1.6, ink = 0.6, o) => patch(1, x, z, size, size, { a: Math.random() * 6, life, ink, longer: (size * 0.7) / life, wider: (size * 0.7) / life, ...o })
-// a wave that runs off along (nx, nz)
-const crest = (x, z, nx, nz, l, w, v, life, ink) => patch(2, x, z, l, w, { a: atan2(nx, nz), vx: nx * v, vz: nz * v, longer: l * 0.35, wider: w * 0.25, life, ink })
+// a whirl that drifts off
+const whirl = (x, z, size, vx, vz, life, ink) => patch(2, x, z, size * 0.6, size * 0.6, { a: Math.random() * 6, vx, vz, longer: (size * 0.5) / life, wider: (size * 0.5) / life, life, ink })
 // a drop: falls back into the water
 function drop(x, y, z, vx, vy, vz, size, ink = 0.75) {
   mote(x, y, z, vx, vy, vz, size, 0xdfe9e6, 2.5, 0.4, ink)

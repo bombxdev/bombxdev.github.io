@@ -2409,10 +2409,11 @@ scene.add(headLamp, headLamp.target)
       s.vy = max(0, s.vy)
     }
     p.y = s.y
-    // rings round you, foam where your feet beat the water
+    // rings round you while you tread water; the water parts before you when you swim; foam where your feet beat it
+    wake(s, p.x, p.z, p.h, p.v, dt, SWIMMER)
     if (s.t > s.next) {
       s.next = s.t + (p.v > 0.01 ? 0.32 : 0.7)
-      ring(p.x, p.z, 0.02 + p.v * 0.35, 1.5, p.v > 0.01 ? 0.36 : 0.22)
+      if (p.v < 0.01) ring(p.x, p.z, 0.02, 1.5, 0.22)
       if (s.lie > 0.5) {
         const back = 0.036
         foam(p.x - cos(p.h) * back + either(0.004), p.z + sin(p.h) * back + either(0.004), 0.008 + p.v * 0.12, 1.1, 0.5)
@@ -3429,18 +3430,18 @@ scene.add(headLamp, headLamp.target)
       buzz(min(60, 10 + hard * 160))
     }
     if (!k.paddle) return
-    // the blade goes in: a soft gurgle, a ring, a few drops; and it comes out again, dripping
+    // the blade goes in: a soft gurgle, a few drops; it comes out again, dripping, and leaves a small whirl that it has
+    // pushed off backwards
     const past = (f) => Math.floor(was - f) !== Math.floor((c.stroke || 0) - f)
     if (past(0.03) && c.pull !== undefined && Math.abs(c.over) > 0.9) {
       const [x, , z] = bladeAt(c)
-      ring(x, z, 0.03, 1.4, 0.42)
-      foam(x, z, 0.007, 0.9, 0.5)
+      foam(x, z, 0.006, 0.8, 0.5, { vx: -cos(c.h) * 0.02, vz: sin(c.h) * 0.02 })
       spray(x, z, 0.022, 3)
       puff('bandpass', 520 + Math.random() * 240, 0.12, 0.3, 0.09)
     } else if (past(0.5) && Math.abs(c.over) > 0.9) {
       const [x, , z] = bladeAt(c)
-      ring(x, z, 0.022, 1.2, 0.3)
-      foam(x, z, 0.01, 1.2, 0.55)
+      whirl(x, z, 0.011, -cos(c.h) * 0.02, sin(c.h) * 0.02, 1.8, 0.4)
+      foam(x, z, 0.007, 1.1, 0.5, { vx: -cos(c.h) * 0.022, vz: sin(c.h) * 0.022 })
       puff('bandpass', 1300 + Math.random() * 500, 0.05, 0.16, 0.03)
     }
   }
@@ -3995,7 +3996,7 @@ scene.add(headLamp, headLamp.target)
     window.driveStep(1 / 60)
     flushFleets()
     crowd.warm()
-    cloud.visible = patchMesh.visible = true // (smoke, and rings on the water: the same)
+    cloud.visible = patchMesh.visible = wakeMesh.visible = true // (smoke, rings on the water and the wake of a boat: the same)
     for (const m of wildThings.children) m.visible = true
     renderer.render(scene, chase)
     if (party.room) treasures.clear()
@@ -4054,6 +4055,8 @@ scene.add(headLamp, headLamp.target)
     tip('', 0)
     pressed('drive', false)
     btn.textContent = 'ขับรถ'
+    patches.length = motes.length = 0
+    cloud.visible = patchMesh.visible = wakeMesh.visible = false
     // back to the map, looking at where you stopped, facing the same way
     flyTo(x, z, max(view.zoom, 40))
     view.yaw = PI / 2 - yaw
@@ -4600,6 +4603,7 @@ scene.add(headLamp, headLamp.target)
     for (const b of loose) smoulder(b.unit, frameDt)
     drift(frameDt)
     stir(frameDt)
+    layWakes()
     focus[0] = px
     focus[1] = pz
     focus[2] = chase.far + 2
