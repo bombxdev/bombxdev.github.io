@@ -1276,7 +1276,7 @@ scene.add(headLamp, headLamp.target)
         oz = c.z - sin(oldH) * u + cos(oldH) * w,
         rail = up ? null : railing(c, ox, oz, px, pz)
       if (rail) return [px, pz, ox, oz, rail.nx, rail.nz]
-      if (!solid(px, pz, (a !== 0 || b === 0) && 1, c.g, up) || solid(ox, oz, 1, c.g, up)) continue
+      if (!solid(px, pz, (a !== 0 || b === 0) && 1, c.g, up, 2) || solid(ox, oz, 1, c.g, up, 2)) continue
       return [px, pz, ox, oz]
     }
     return null
@@ -1454,18 +1454,23 @@ scene.add(headLamp, headLamp.target)
       wheelie(c, dt, up && !c.braking && c.shift <= 0.1, inCar && (keys.has('run') || keys.has('lift')), down, vF)
     }
     c.load += ((up && !c.braking ? 1 : revs ? 0.7 : down && vF <= 0.02 && !held ? 0.6 : 0) - c.load) * min(1, dt * 8)
-    // up and down hill, and up a ramp
-    const ahead = groundY(c.x + fx * 0.06, c.z + fz * 0.06, c.g, c.road),
-      behind = groundY(c.x - fx * 0.06, c.z - fz * 0.06, c.g, c.road)
-    // (not where one end of it is over the wall of a canal: that is no slope)
-    if (min(ahead, behind) > c.g - 0.05) a -= GRAVITY * clamp((ahead - behind) / 0.12, -0.35, 0.35) * 0.7
+    // up and down hill, and up a ramp; or up the steps of a terrace, and over its edge into the air (wheels.js)
+    const flies = !!c.sus && !c.sus.on
+    if (flies) a = 0
+    else if (c.sus) a -= GRAVITY * clamp(sin(c.sus.p), -0.45, 0.45) * 0.7
+    else {
+      const ahead = groundY(c.x + fx * 0.06, c.z + fz * 0.06, c.g, c.road),
+        behind = groundY(c.x - fx * 0.06, c.z - fz * 0.06, c.g, c.road)
+      // (not where one end of it is over the wall of a canal: that is no slope)
+      if (min(ahead, behind) > c.g - 0.05) a -= GRAVITY * clamp((ahead - behind) / 0.12, -0.35, 0.35) * 0.7
+    }
     // rolling resistance and air drag (much more on grass), the handbrake drags too
-    const roll = c.road ? 0.012 : 0.05,
-      drag = c.road ? 0.075 : 0.42
+    const roll = c.firm ? 0.012 : 0.05,
+      drag = c.firm ? 0.075 : 0.42
     // the handbrake locks the rear wheels: a firm drag, lighter while you keep the power on (to hold a slide). Nearly
     // standing and no pedal down: it holds, on a ramp as well
     const holds = !up && !down && Math.abs(vF) < 0.03 ? 0.14 : 0,
-      resist = Math.sign(vF) * (roll + holds + c.daze * 0.1 + (hand ? (drive.mode !== 'car' ? 0.5 : up ? 0.05 : 0.14) : 0)) + drag * vF * Math.abs(vF)
+      resist = flies ? 0 : Math.sign(vF) * (roll + holds + c.daze * 0.1 + (hand ? (drive.mode !== 'car' ? 0.5 : up ? 0.05 : 0.14) : 0)) + drag * vF * Math.abs(vF)
     let v = vF + (a - resist) * dt
     if (vF !== 0 && Math.sign(v) !== Math.sign(vF) && (c.braking || (!up && !down))) v = 0
     if (Math.abs(v) < 0.002 && !up && !down) v = 0
@@ -1482,11 +1487,12 @@ scene.add(headLamp, headLamp.target)
     let rT = (vF / spec.axles) * Math.tan(c.steer)
     // (with the front wheel in the air you only turn by leaning)
     if (c.th > 0) rT *= 1 - 0.65 * min(1, c.th / 0.3)
-    const grip = c.road ? 0.62 : 0.42,
+    const grip = c.firm ? 0.62 : 0.42,
       hold = 1 - c.daze
     if (Math.abs(rT * vF) > grip) rT = (Math.sign(rT) * grip) / Math.abs(vF)
     const sliding = hand && Math.abs(vF) > 0.12 && drive.mode === 'car'
     if (sliding) rT *= 1.7
+    if (flies) rT = c.r
     // after a crash the push of it turns the car, not the steering wheel, until the tyres hold again
     c.r += (rT - c.r) * min(1, dt * mix(1.1, sliding ? 5 : 12, hold * hold))
     c.daze = max(0, c.daze - dt * 1.25)
@@ -1499,7 +1505,7 @@ scene.add(headLamp, headLamp.target)
     lx = -sin(c.h)
     lz = -cos(c.h)
     vF = wx * fx + wz * fz
-    vL = (wx * lx + wz * lz) * Math.exp(-(sliding ? 1.6 : mix(1.8, c.road ? 12 : 7, hold * hold)) * dt)
+    vL = (wx * lx + wz * lz) * Math.exp(-(flies ? 0 : sliding ? 1.6 : mix(1.8, c.firm ? 12 : 7, hold * hold)) * dt)
     c.vx = fx * vF + lx * vL
     c.vz = fz * vF + lz * vL
     c.lat = vF * c.r
@@ -1538,9 +1544,11 @@ scene.add(headLamp, headLamp.target)
     }
     const post = aloft(c) ? null : stakeHit(c)
     if (post) felt(c, rammed(c, post), post)
+    if (!aloft(c)) builtUp(c, dt)
     collide(c, dt)
-    // the level you are on: up on a bridge or down on the ground
+    // the level you are on: up on a bridge or down on the ground, or on something that is built there
     c.deck = deckUnder(c.x, c.z, c.g)
+    const stands = rides(c, dt)
     if (aloft(c)) {
       // a wheel that was over the edge where the ramp began is brought back in as the ramp rises
       const { sp, n, off } = c.deck,
@@ -1555,9 +1563,11 @@ scene.add(headLamp, headLamp.target)
       }
     }
     // over the edge of a canal: down it goes
-    if (!c.deck && openWater(c.x, c.z) > 0.004) return launch(c, drive.slope, drive.tilt)
+    if (!c.deck && !c.sus?.built && openWater(c.x, c.z) > 0.004) return launch(c, drive.slope, drive.tilt)
     c.road = !!c.deck || onRoad(c.x, c.z)
-    c.g = c.deck ? c.deck.y : floorAt(c.x, c.z, c.road)
+    c.firm = c.road || !!c.sus?.built
+    if (!stands) c.g = c.deck ? c.deck.y : floorAt(c.x, c.z, c.road)
+    else if (c.sus.hit > 0.03) touchDown(c)
     // wheels roll with the distance, the front ones turn with the steering
     c.unit.roll = (c.unit.roll - (vF * dt) / spec.roll) % (2 * PI)
     // body: squats when it pulls away, dives when it brakes, leans out of the turn (springs that settle).
@@ -1580,6 +1590,27 @@ scene.add(headLamp, headLamp.target)
       c.pitch += c.pv * dt
       c.lean += c.rv * dt
     }
+  }
+  // walls, terraces, benches: the bodywork is pushed off them. (Wedged in for good? Then what holds you gives way)
+  function builtUp(c, dt) {
+    for (let k = 0; k < 2; k++) {
+      const wall = (c.wedged || 0) < 1.2 && wallHit(c)
+      if (!wall) {
+        if (!k) c.wedged = max(0, (c.wedged || 0) - dt * ((c.wedged || 0) > 1.2 ? 0.5 : 3))
+        return
+      }
+      felt(c, rammed(c, wall), wall)
+      if (!k) c.wedged = wall.depth > 0.004 && hypot(c.vx, c.vz) < 0.03 && (keys.has('up') || keys.has('down')) ? (c.wedged || 0) + dt : max(0, (c.wedged || 0) - dt)
+    }
+  }
+  // back on its wheels after a hop over an edge
+  function touchDown(c) {
+    const { hit } = c.sus
+    if (hit > 0.09) lands(c)
+    bump(min(0.5, hit * 1.6))
+    c.pv -= min(0.9, hit * 4)
+    if (hit > 0.12) jolt(min(0.5, hit * 1.6), 0, 0)
+    if (hit > 0.16) c.daze = min(1, c.daze + (hit - 0.16) * 4)
   }
   // ---- the front wheel of your motorcycle in the air. th: how far it is up (radians), tq: how fast it goes up; they are
   // the angle and the spin of motorcycle and rider about the place where the rear wheel stands. Their weight pulls it down
@@ -2971,6 +3002,7 @@ scene.add(headLamp, headLamp.target)
         for (const far of [1, 1.3, 1.6]) {
           const [x, z] = spot(b, u, w * s * far)
           if (solid(x, z, true, b.g, aloft(b))) continue
+          if (b.sus && (Math.abs(floorFor(x, z, b.g) - b.g) > 0.03 || solids.stuck(x, z, b.g + STEP_ON, b.g + TALL, GIRTH))) continue
           if (!room || !others.some((o) => clash({ x, z, h: b.h, g: b.g, long: 0.012, wide: 0.012 }, o))) return s * far
         }
     return 0
@@ -3097,12 +3129,13 @@ scene.add(headLamp, headLamp.target)
       b.unit.signal = 0
       b.unit.dead = false
       b.unit.keepDents = true
-      d.body = act.b = Object.assign(newCar(b.unit, b.x, b.z, b.h, b.g), { down: b.down, fall: b.fall, lean: b.unit.lean })
+      d.body = act.b = Object.assign(newCar(b.unit, b.x, b.z, b.h, b.g), { down: b.down, fall: b.fall, lean: b.unit.lean, sus: b.sus })
     }
   }
   function leaveBehind(old) {
     const b = bodyOf(old.unit, old.x, old.z, old.h, old.g)
     if (old.sea) b.sea = old.sea
+    b.sus = old.sus
     b.unit.keepDents = b.unit.brake = b.unit.back = false
     b.unit.rider = false
     b.down = old.down
@@ -3495,7 +3528,7 @@ scene.add(headLamp, headLamp.target)
           z = mix(a.on[1], sz, to)
         if (swingDoor) live.unit.door = ease3(clamp((f - 0.32) / 0.68, 0, 1)) * 1.1
         p.h = a.from + wrap(facing - a.from) * (k.thin ? 0 : ease3(min(1, f * 1.5)))
-        o.position.set(x, groundY(x, z, live.g), z)
+        o.position.set(x, floorFor(x, z, live.g), z)
         o.rotation.set(0, p.h, 0)
         a.eye = { x, y: o.position.y, z }
         m.v = hypot(sx - a.on[0], sz - a.on[1]) > 0.004 && f < 0.6 && !k.thin ? 0.7 : 0
@@ -3555,7 +3588,7 @@ scene.add(headLamp, headLamp.target)
         o.position.set(sx, live.g, sz)
         o.rotation.set(0, ends, 0)
         p.h = ends
-        p.y = groundY(sx, sz, live.g)
+        p.y = floorFor(sx, sz, live.g)
         p.deck = deckUnder(sx, sz, p.y)
       }
     }
@@ -4427,7 +4460,21 @@ scene.add(headLamp, headLamp.target)
       c.y = unit.o.position.y
       d.slope = c.sea.p
       d.tilt = c.sea.q
+    } else if (unit.visible && c.sus) {
+      // (on something built, or in the air above it; the springs take the edge off every step)
+      const { sus: s } = c,
+        y = mix(s.y0, s.y, t),
+        k = ease(s.on ? 22 : 60)
+      c.y = c.y == null || Math.abs(c.y - y) > 0.03 ? y : c.y + (y - c.y) * k
+      d.slope += (mix(s.p0, s.p, t) - d.slope) * k
+      d.tilt += (mix(s.r0, s.r, t) - d.tilt) * k
+      c.rise = null
+      c.up = c.y
+      unit.o.position.set(x, c.y, z)
+      unit.o.rotation.set(d.tilt, h, d.slope, 'YXZ')
     } else if (unit.visible) {
+      // (from there back onto the ground in one smooth move)
+      if (c.up != null) (c.rise = c.up - heightOf(c, x, z, 1) + c.rise), (c.up = null)
       c.y = heightOf(c, x, z, ease(14))
       const over = hangs(x, z, h, c.g, spec.long, spec.wide)
       d.slope += ((over ? over[0] : atan2(groundY(x + fx * half, z + fz * half, c.g, c.road) - groundY(x - fx * half, z - fz * half, c.g, c.road), 2 * half)) - d.slope) * ease(over ? 7 : 16)
@@ -4462,7 +4509,7 @@ scene.add(headLamp, headLamp.target)
     }
     // skid marks under the rear wheels while they slide
     if (c.slip > 0.07 && !foot) {
-      const gy = groundY(x, z, c.g, c.road) + 0.0008,
+      const gy = (c.sus ? c.g : groundY(x, z, c.g, c.road)) + 0.0008,
         w = spec.thin ? 0 : spec.wide * 0.86
       for (const [k, s] of spec.thin ? [[0, 0]] : [[0, 1], [1, -1]]) skidMark(k, x - fx * half + sin(h) * w * s, gy, z - fz * half + cos(h) * w * s, h)
     } else lastMark[0] = lastMark[1] = null
@@ -4732,7 +4779,7 @@ scene.add(headLamp, headLamp.target)
     const tt = now / 1000,
       since = performance.now() / 1000 - swing.t,
       kick = since < 1 ? swing.size * 0.016 * Math.exp(-6 * since) * sin(since * 22) : 0,
-      rumble = !foot && !c.road ? min(speed, 1) * 0.0012 : 0
+      rumble = !foot && !c.firm ? min(speed, 1) * 0.0012 : 0
     chase.position.set(cx + swing.x * kick, d.camY - Math.abs(kick) * 0.4 + (sin(tt * 37) + sin(tt * 23.7)) * rumble, cz + swing.z * kick)
     // what stands right in front of the camera (a street sign, a branch) is left out of the picture, but never a wall
     // (nor the ground: it is never nearer than about the camera's height)

@@ -7,7 +7,7 @@
 const GRAVITY = 9.8 / MPU
 function bodyOf(unit, x, z, h, g = floorAt(x, z)) {
   const { long, wide, heavy } = unit.kind
-  return { unit, long, wide, heavy, inertia: (heavy * (long * long + wide * wide)) / 3, x, z, h, g, vx: 0, vz: 0, r: 0, deck: deckUnder(x, z, g), t0: 0, wait: 0, brakes: true, c: null, down: 0, rest: 0, mad: null }
+  return { unit, long, wide, heavy, inertia: (heavy * (long * long + wide * wide)) / 3, x, z, h, g, vx: 0, vz: 0, r: 0, deck: deckUnder(x, z, g), t0: 0, wait: 0, brakes: true, c: null, down: 0, rest: 0, mad: null, sus: null }
 }
 // do two boxes overlap? { nx, nz: which way a has to go, depth, px, pz: the place }
 function clash(a, b) {
@@ -188,7 +188,7 @@ function shift(b, dx, dz) {
   const l = hypot(dx, dz),
     x = b.x + dx + (dx / l) * b.wide,
     z = b.z + dz + (dz / l) * b.wide
-  if (l < 1e-7 || b.sea || solid(x, z, 1, b.g, aloft(b)) || fenceAt(b.x, b.z, x, z, 0, b.g)) return
+  if (l < 1e-7 || b.sea || solid(x, z, 1, b.g, aloft(b), 2) || fenceAt(b.x, b.z, x, z, 0, b.g)) return
   b.x += dx
   b.z += dz
 }
@@ -251,7 +251,7 @@ function slide(b, dt) {
   if (b.sea) return plunge(b, dt)
   const sp = hypot(b.vx, b.vz),
     { mad } = b // (somebody furious at the wheel: rage.js)
-  if (sp < 0.0015 && Math.abs(b.r) < 0.02 && !mad?.gas) {
+  if (sp < 0.0015 && Math.abs(b.r) < 0.02 && !mad?.gas && (!b.sus || b.sus.still)) {
     b.vx = b.vz = b.r = 0
     b.rest += dt
     return
@@ -264,10 +264,11 @@ function slide(b, dt) {
     vF = b.vx * c - b.vz * s,
     vL = b.vx * s + b.vz * c
   const down = b.down > 0.5,
-    gF = GRAVITY * (down ? 0.5 : b.brakes ? 0.68 : 0.08) * dt,
-    gL = GRAVITY * (down ? 0.5 : 0.8) * dt,
+    holds = b.sus && !b.sus.on ? 0 : dt, // (in the air no tyre holds)
+    gF = GRAVITY * (down ? 0.5 : b.brakes ? 0.68 : 0.08) * holds,
+    gL = GRAVITY * (down ? 0.5 : 0.8) * holds,
     k = sp > 1e-4 ? 1 / sp : 0
-  if (mad) vF += mad.gas * dt
+  if (mad) vF += mad.gas * holds
   vF -= clamp(vF, -gF * (b.brakes ? Math.abs(vF) * k + 0.1 : 1), gF * (b.brakes ? Math.abs(vF) * k + 0.1 : 1))
   if (mad && !b.brakes) {
     // the tyres roll where the front wheels point, as long as they hold
@@ -292,7 +293,7 @@ function slide(b, dt) {
     const ox = c * u * b.long + s * w * b.wide,
       oz = -s * u * b.long + c * w * b.wide
     const rail = up ? null : railing(b, b.x + ox, b.z + oz, nx + ox, nz + oz)
-    if (!rail && (!solid(nx + ox, nz + oz, 1, b.g, up) || solid(b.x + ox, b.z + oz, 1, b.g, up))) continue
+    if (!rail && (!solid(nx + ox, nz + oz, 1, b.g, up, 2) || solid(b.x + ox, b.z + oz, 1, b.g, up, 2))) continue
     const n = rail ? [rail.nx, rail.nz] : wallAt(b.x + ox, b.z + oz, nx + ox, nz + oz, b.g, up),
       hard = strike(b, null, { nx: n[0], nz: n[1], px: b.x + ox, pz: b.z + oz })
     if (hard > 0.06) {
@@ -304,12 +305,23 @@ function slide(b, dt) {
   }
   b.x = nx
   b.z = nz
-  const post = up ? null : stakeHit(b)
-  if (post) crunch(rammed(b, post) * 0.6)
+  for (const find of up ? [] : [stakeHit, wallHit]) {
+    const post = find(b)
+    if (post) crunch(rammed(b, post) * 0.6)
+  }
   b.deck = deckUnder(b.x, b.z, b.g)
+  const stands = rides(b, dt)
   // over the edge of a canal
-  if (!b.deck && openWater(b.x, b.z) > 0.004) return launch(b, b.slope, b.tilt)
-  b.g = b.deck ? b.deck.y : floorAt(b.x, b.z)
+  if (!b.deck && !b.sus?.built && openWater(b.x, b.z) > 0.004) return launch(b, b.slope, b.tilt)
+  if (!stands) b.g = b.deck ? b.deck.y : floorAt(b.x, b.z)
+  else if (b.sus.hit > 0.09) lands(b)
+}
+// down from somewhere high
+function lands(b) {
+  const { hit } = b.sus
+  crunch(hit * 1.1)
+  if (hit > 0.13) b.unit.damage = (b.unit.damage || 0) + (hit - 0.13) * 1.6
+  if (b.unit.kind.thin && hit > (b.mine ? 0.19 : 0.12)) thrown(b, hit)
 }
 // how a vehicle stands that has one end, or one side, out over the edge of a canal: [along, across], or null
 function hangs(x, z, h, g, long, wide) {
@@ -344,7 +356,12 @@ function drawLoose(dt, t = 1) {
       continue
     }
     o.position.set(x, b.g + 0.001 * LV, z)
-    if (b.rest < 0.5) {
+    if (b.sus) {
+      const { sus: s } = b
+      o.position.y = mix(s.y0, s.y, b.rest ? 1 : t) + 0.001 * LV
+      b.slope = mix(s.p0, s.p, b.rest ? 1 : t)
+      b.tilt = mix(s.r0, s.r, b.rest ? 1 : t)
+    } else if (b.rest < 0.5) {
       const over = hangs(b.x, b.z, b.h, b.g, b.long, b.wide)
       b.slope = over ? over[0] : atan2(groundY(b.x + fx, b.z + fz, b.g) - groundY(b.x - fx, b.z - fz, b.g), 0.1)
       b.tilt = over ? over[1] : tiltAt(b.x, b.z, b.h)[1]
