@@ -87,14 +87,17 @@ const solids = (() => {
   }
   // an upright box: its middle, the way its length runs (as frame() has it), half its length and depth, from lo to hi.
   // fall: how much lower its top lies on the +w side (an awning). holy: nobody climbs onto it. rail: too thin to stand on
-  function box(x, z, a, hu, hw, lo, hi, { fall = 0, holy = false, steel = false } = {}) {
+  // soft: leaves and twigs, a vehicle goes right through
+  // yard: a pot or an air conditioner, which gives way to a ladder that is put up there (ascent.js): `bare` leaves them out
+  let bare = false
+  function box(x, z, a, hu, hw, lo, hi, { fall = 0, holy = false, steel = false, soft = false, yard = false } = {}) {
     const c = cos(a),
       s = sin(a),
       ex = Math.abs(c) * hu + Math.abs(s) * hw,
       ez = Math.abs(s) * hu + Math.abs(c) * hw
-    return enter({ k: BOX, x, z, c, s, hu, hw, lo, hi, fall, holy, steel }, x - ex, x + ex, z - ez, z + ez)
+    return enter({ k: BOX, x, z, c, s, hu, hw, lo, hi, fall, holy, steel, soft, yard }, x - ex, x + ex, z - ez, z + ez)
   }
-  const round = (x, z, r, lo, hi, holy = false) => enter({ k: ROUND, x, z, r, lo, hi, holy }, x - r, x + r, z - r, z + r)
+  const round = (x, z, r, lo, hi, { holy = false, soft = false, yard = false } = {}) => enter({ k: ROUND, x, z, r, lo, hi, holy, soft, yard }, x - r, x + r, z - r, z + r)
   // a triangle as something to stand on (seen from above, y = p x + q z + d) and to bump into
   function triangle(ax, ay, az, bx, by, bz, cx, cy, cz, holy = false) {
     const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz),
@@ -142,7 +145,7 @@ const solids = (() => {
       }
       // (a parasol, a pointed roof: nothing to stand on)
       if (geo === cone) return void round(x, z, max(su, sw) * 0.3, lo, hi, true)
-      return void box(x, z, atan2(-a[o + 2], a[o]), su / 2, sw / 2, lo, hi)
+      return void box(x, z, atan2(-a[o + 2], a[o]), su / 2, sw / 2, lo, hi, { soft: geo === hedge || geo === blooms })
     }
     // tilted: its triangles, if it is large enough to matter
     if (shape.v.length > 30 * 3 || max(su, sv, sw) < 0.03) return
@@ -241,11 +244,44 @@ const solids = (() => {
     })
     return best
   }
+  // ---- the same for wheels (wheels.js), who have the houses as walls already. These three are asked many times for every
+  // picture, and nearly always where nothing is built. (Nor do they wait until a carved place is taken apart: `ahead`)
+  const MARGIN = RIM - 0.001,
+    row = (p, r, s) => Math.floor((p + s * max(0, r - MARGIN)) / CELL)
+  // is anything built nearer to a point than r?
+  function any(x, z, r) {
+    for (let i = row(x, r, -1); i <= row(x, r, 1); i++) for (let j = row(z, r, -1); j <= row(z, r, 1); j++) if (cells.has(cellKey(i, j))) return true
+    return false
+  }
+  // the highest place at a point that a wheel can stand on, not above `most`; -Infinity: nothing but the ground
+  function tread(x, z, most) {
+    const list = cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL)))
+    let best = -Infinity
+    if (list)
+      for (const q of list) {
+        if (q.lo > most || q.hi <= best || q.holy || q.soft) continue
+        const y = topOf(q, x, z)
+        if (y !== null && y <= most && y > best) best = y
+      }
+    return best
+  }
+  // what stands in the way of something round between two heights: false, or true with `hit`
+  function bars(x, z, lo, hi, r) {
+    hit.deep = 1e-6
+    hit.by = null
+    for (let i = row(x, r, -1); i <= row(x, r, 1); i++)
+      for (let j = row(z, r, -1); j <= row(z, r, 1); j++) {
+        const list = cells.get(cellKey(i, j))
+        if (list) for (const q of list) if (!q.soft) meet(q, x, z, lo, hi, r)
+      }
+    return !!hit.by
+  }
+
   // the lowest thing over a point that is higher than `from`
   function ceiling(x, z, from) {
     let best = Infinity
     for (const q of at(x, z)) {
-      if (q.hi < from || q.lo >= best) continue
+      if (q.hi < from || q.lo >= best || (bare && q.yard)) continue
       if (q.k === TRI) {
         const y = over(q, x, z)
         if (y !== null && y > from && y < best) best = y
@@ -390,7 +426,7 @@ const solids = (() => {
   function stuck(x, z, lo, hi, r) {
     hit.deep = 1e-6
     hit.by = null
-    for (const q of at(x, z)) meet(q, x, z, lo, hi, r)
+    for (const q of at(x, z)) if (!bare || !q.yard) meet(q, x, z, lo, hi, r)
     homes(x, z, (fp) => meetHome(fp, x, z, lo, hi, r))
     return !!hit.by
   }
@@ -457,7 +493,13 @@ const solids = (() => {
       works.length = count = 0
     },
     ahead,
-    box, round, thing, floor, ceiling, stuck, fit, hides, out, hit, at, insideOf, isHoly,
+    box, round, thing, floor, ceiling, stuck, fit, hides, any, tread, bars, out, hit, at, insideOf, isHoly,
+    without(ask) {
+      bare = true
+      const answer = ask()
+      bare = false
+      return answer
+    },
     get count() {
       return count
     },

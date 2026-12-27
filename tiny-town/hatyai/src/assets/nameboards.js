@@ -528,7 +528,7 @@ const PLACES = {
       for (const [w, h] of [[1.7, H + 1.15], [3.5, 1]]) g.limb([[x, h - 0.8, w, 0.03], [x, h, w, 0.03]], 0xb5babd, 5)
     }
     const rl = min(10, W / 2 - 4)
-    hold(-3.1 - rl, 3.1, 0, 3.4)
+    hold(-3.1 - rl, 3.1, 0, 3.4, 1, true)
     g.skin([0.25, 1.7].map((w) => [[-3.1, 0, w], [-3.1, H, w], [-3.1 - rl, 0.02, w], [-3.1 - rl, 0, w]]), 0xb8b2a6)
     g.railing([-3.2, H, 1.65], [-3.1 - rl, 0.02, 1.65], 0xe9eaea, { h: 0.95, post: 1.6, bars: 9, thick: 0.05 })
     // the paving in front with its red and white kerb
@@ -703,7 +703,7 @@ const PLACES = {
       g.turned([[up + 0.95, 0.24, 0.24, x + 0.3, 0.7], [up + 1.05, 0.42, 0.42, x + 0.3, 0.7], [up + 1.3, 0.5, 0.5, x + 0.3, 0.7]].map(([y, ...q]) => [y - up - 0.5, ...q]), 0x1f5a41, 10)
       hold(x - 1, x + 1, -1.6, 0.4, 7)
     }
-    hold(n0, n1, -1.6, 1.4, up)
+    hold(n0, n1, -1.6, 1.4, up, true)
     // the stone front with the name, its ends slanting back
     const front = [[n0 - 0.5, 0], [n0 + 0.6, 1.25], [n1 - 0.6, 1.25], [n1 + 0.5, 0]],
       slab = (y0, y1, grow, color) => g.skin([y0, y1].map((y) => [[front[0][0], -0.1], ...front, [front[3][0], -0.1]].map(([x, z], i) => [x + (i < 3 ? -grow : grow), y, z + (i > 1 && i < 4 ? grow : 0)])), color)
@@ -893,7 +893,7 @@ const PLACES = {
     block(g, n0, n1, 0, up, -nd, -1.9, 0x3b3c3f)
     steps(g, n0, n1, -1.9, up, 5, 0.42, 0x4a4b4f, 0x26272a)
     for (const x of [n0, n1]) block(g, x - 0.35, x + 0.35, 0, y0, -1.2, -0.1, 0x55585b)
-    hold(n0, n1, -3, -0.6, up)
+    hold(n0, n1, -3, -0.6, up, true)
   },
   // กรีนเวย์: over the lane into the market a gate of black steel lattice, the lit name on top, a banner under it
   greenway(g, ink, b, { wide: W }, { hold, big }) {
@@ -1290,8 +1290,8 @@ const PLACES = {
     block(g, px + 4.35, px + 5.55, 1.05, 1.62, 15.05, 15.12, 0x1f3f8f)
     ink.words('loop', 'วิหารพระพุทธมหัตตมงคล', px + 4.95, 1.38, 15.12, 0.09, 0xf4f4f2, { deep: 0.01, wide: 1.1 })
     ink.words('loop', '(พระนอน)', px + 4.95, 1.17, 15.12, 0.09, 0xf4f4f2, { deep: 0.01 })
-    hold(-24, 24, -10, 10, P)
-    hold(px - 5.6, px + 5.6, 10, 15.4, P)
+    hold(-24, 24, -10, 10, P, true)
+    hold(px - 5.6, px + 5.6, 10, 15.4, P, true)
   },
   // วัดมหัตตมังคลาราม (วัดหาดใหญ่ใน), the gate over the lane beside the school
   naigate(g, ink, b, s, { hull, hold }) {
@@ -1356,6 +1356,17 @@ const PLACES = {
       const h = y - i * 0.19
       if ([-4, 0, 4].every((u) => ground(u, f + 0.4) > h)) break
       block(g, -4.4, 4.4, h - 2.5, h, f - 0.1, f + 0.42, i % 2 ? 0xc9c3b6 : 0xbdb7aa)
+    }
+    // the way up for cars: on the side where the hill reaches nearly up to the forecourt its paving slopes down to it
+    const edge = 20,
+      foot = (w) => min(y, ground(edge + 6.5, w) - 0.12)
+    for (let w = -5; w < 19; w += 2) {
+      const a = foot(w),
+        b = foot(w + 2)
+      g.quad([edge, y, w], [edge, y, w + 2], [edge + 6.5, b, w + 2], [edge + 6.5, a, w], (w + 5) % 4 ? 0xb3aca2 : 0xaaa39a)
+      // (its two ends)
+      if (w === -5) g.tri([edge, y, w], [edge + 6.5, a, w], [edge, y - 3.2, w], 0x9a938a)
+      if (w > 16) g.tri([edge, y, w + 2], [edge, y - 1.5, w + 2], [edge + 6.5, b, w + 2], 0x9a938a)
     }
     block(g, -2.6, 2.6, 7.3, 7.86, 3.08, 3.2, 0xa8241f)
     block(g, -2.66, 2.66, 7.24, 7.3, 3.08, 3.24, 0xe2a92f)
@@ -1621,8 +1632,8 @@ const PLACES = {
     for (const [r, y] of [[1.75, 20.6], [1.45, 20.95], [1.15, 21.3], [0.85, 21.65]]) block(hull, -r, r, y, y + 0.36, -r, r, r > 1.7 || r < 0.9 ? gold : pale)
     hull.turned([[22, 0.6], [22.6, 0.52], [23.4, 0.24], [24.6, 0.02]].map(([y, r]) => [y, r, r]), cream, 4)
     for (const [i, [x, z]] of [[-6.6, 3.4], [-5.1, 4.6], [5.4, 4.4], [6.9, 3.1]].entries()) flag(g, i % 3 ? 'king' : 'thai', x, 1.1, z, 13 + (i % 2), 2.4)
-    hold(-8, 8, -4, 4, 4)
-    hold(-5, 5, -6.2, 6.2, 4)
+    hold(-8, 8, -4, 4, 4, true)
+    hold(-5, 5, -6.2, 6.2, 4, true)
   },
   // วงเวียนน้ำพุ: a round island with a black and white kerb, a clipped hedge, beds of flowers, red railings and the basins
   fountain(g, ink, b, s, { hull, round }) {
@@ -1661,7 +1672,7 @@ const PLACES = {
       hull.turned([[y1 - 0.12, r - 0.3], [y1 - 0.1, 0.05]].map(([y, q]) => [y, q, q]), 0x63cfd0, 24)
     }
     hull.turned([[3, 0.5], [3.3, 0.5], [3.7, 0.9], [3.85, 0.2]].map(([y, q]) => [y, q, q]), 0xf3e9da, 12)
-    round(15.9, 1)
+    round(15.9, 1, true)
   },
   // the open pavilions at the corners of its square: a pyramid of brown shingles on posts
   sala(g, ink, b, { wide: W, deep: D }) {
@@ -2335,11 +2346,12 @@ function raiseSigns(metre) {
       parts = { kind: s.kind, place },
       top = s.on ? behindBoard(x, z, a) : 0
     if (top) s.high = (top - y) / m
-    // what stops wheels: x0 to x1, z0 to z1 in metres (people have the steps and walls themselves: solids.js)
-    const hold = (x0, x1, z0, z1, top) => shut([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], top),
+    // what stops wheels: x0 to x1, z0 to z1 in metres (people have the steps and walls themselves: solids.js). climb: so
+    // have the vehicles that you drive; it is only to keep others from being put there
+    const hold = (x0, x1, z0, z1, top, climb) => shut([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], top, climb),
       // the same for any other outline, and for something round
-      shut = (pts, top = 1) => posts.push(Object.assign(pts.map(([u, w]) => [x + (cos(a) * u + sin(a) * w) * m, z + (cos(a) * w - sin(a) * u) * m]), { top: y + top * m, wheels: true })),
-      round = (r, top) => shut(Array.from({ length: 20 }, (_, i) => [r * cos((i / 20) * 2 * PI), r * sin((i / 20) * 2 * PI)]), top)
+      shut = (pts, top = 1, climb = false) => posts.push(Object.assign(pts.map(([u, w]) => [x + (cos(a) * u + sin(a) * w) * m, z + (cos(a) * w - sin(a) * u) * m]), { top: y + top * m, wheels: true, climb })),
+      round = (r, top, climb) => shut(Array.from({ length: 20 }, (_, i) => [r * cos((i / 20) * 2 * PI), r * sin((i / 20) * 2 * PI)]), top, climb)
     // a point of its own on the town's plan, and how much higher or lower the ground is there, in metres
     const spot = (u, w) => [x + (cos(a) * u + sin(a) * w) * m, z + (cos(a) * w - sin(a) * u) * m],
       level = (u, w) => (hillAt(...spot(u, w)) - y) / m

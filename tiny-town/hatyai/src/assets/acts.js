@@ -51,8 +51,29 @@ const acts = (() => {
       vel[K + k] = clamp((shown.r[k] - last.r[k]) * per, -2, 2)
     }
     a.rate = rate
+    a.first.q.set(to.q)
+    a.first.r.set(to.r)
+    a.seen = 0
+  }
+  // the new movement does not stand still either: as soon as there is a second posture of it, what it does by itself is
+  // taken off the speed. (Without that a leg shoots off when one quick movement turns into another one)
+  const OWN_ = new Float32Array(3)
+  function onItsOwn(a, to, dt) {
+    const { off, vel, first } = a
+    for (let i = 0; i < N * 3; i += 3) {
+      const q = (i / 3) * 4, l = hypot(off[i], off[i + 1], off[i + 2]), s = l < 1e-6 ? 0 : sin(l / 2) / l
+      apart(OWN_, 0, to.q, q, first.q, q)
+      T4[0] = off[i] * s
+      T4[1] = off[i + 1] * s
+      T4[2] = off[i + 2] * s
+      T4[3] = cos(l / 2)
+      folk.turnBy(OWN_, 0, T4, 0, OWN_[0], OWN_[1], OWN_[2])
+      for (let k = 0; k < 3; k++) vel[i + k] -= clamp(OWN_[k] / dt, -14, 14)
+    }
+    for (let k = 0; k < 3; k++) vel[K + k] -= clamp((to.r[k] - first.r[k]) / dt, -3, 3)
   }
   function settle(a, want, dt, out) {
+    if (a.seen < 2 && ++a.seen === 2 && dt > 0) onItsOwn(a, want, dt)
     const { off, vel, rate: w } = a,
       e = Math.exp(-w * dt)
     let left = 0
@@ -82,17 +103,17 @@ const acts = (() => {
     if (!free.length) return null
     if (!u.look || u.sex === undefined) cast.look(u)
     const a = (u.act = {
-      line: free.pop(), key: null, job: null, dt: 0, rate: 14, shown: posture(), last: posture(), off: new Float32Array(K + 3), vel: new Float32Array(K + 3),
+      line: free.pop(), key: null, job: null, dt: 0, rate: 14, shown: posture(), last: posture(), first: posture(), seen: 2, off: new Float32Array(K + 3), vel: new Float32Array(K + 3),
       v: 0, // how fast, ahead (metres of a person a second)
       phase: u.step || 0, stood: true, idle: 0, watch: 0,
       tip: [0, 0], roll: [0, 0], sink: [0, 0], yaw: [0, 0], nod: [0, 0], // leaning ahead and aside, hips down, the head
-      feet: [0, 1].map(() => ({ on: false, x: 0, z: 0, h: 0, ox: 0, oz: 0, oh: 0, far: 0, step: -1, fx: 0, fz: 0, fh: 0, y: 0, g: 0 })),
+      feet: [0, 1].map(() => ({ on: false, x: 0, z: 0, h: 0, ox: 0, oz: 0, oh: 0, far: 0, step: -1, fx: 0, fz: 0, fh: 0, y: 0, g: 0, up: 0, gone: false })),
       jolt: new Float32Array(12), // what a blow does to trunk and head: turns and their speeds
       guard: [0, 0], ready: false, side: 1, // fists up (ready: they should be); side: 1 with the left foot ahead, 0 with the right one
       buckle: [0, 0], shaken: false,
       cover: [0, 0], hides: 0, // arms before the face
       P: new Float32Array(N * 3), P0: new Float32Array(N * 3), at: [0, 0, 0, 0, 1], // where the bones were in the last picture and in the one before; place, heading, size
-      ground: null, give: 0, look: null, limp: null,
+      ground: null, give: 0, down: 0, look: null, limp: null,
     })
     u.line = a.line
     // (from where the others left off)
@@ -178,10 +199,10 @@ const acts = (() => {
     else if (s < p.v) stride *= mix(0.62, 1, s / p.v)
     if (w < 0.02) a.stood = true
     else if (a.stood) {
-      // the first step: the foot that is behind
+      // the first step: the foot that is behind goes past the other one, which stands under you
       a.stood = false
-      a.phase = a.leapt ? 0.06 : a.behind ? 0.7 : 0.2
-      a.leapt = false
+      a.phase = a.leapt || (a.behind ? 0.85 : 0.35)
+      a.leapt = 0
     }
     if (w > 0) a.phase += (a.v * dt) / stride
     a.idle += dt
@@ -211,7 +232,7 @@ const acts = (() => {
     return 'feet'
   }
 
-  // ---- in the air: off the ground, knees up, legs out for the ground. f: 0 going up … 1 coming down as fast
+  // ---- postures of our own: [when, up or down, trunk, legs, arms]
   const keyed = (list) => list.map(([t, r, trunk, legs, arms]) => {
     const p = posture()
     grip(p, 0.35)
@@ -233,21 +254,12 @@ const acts = (() => {
     })
     return [t, p]
   })
-  // (from a standstill, and at a run)
-  const LEAPS = [
-    keyed([
-      [0, 0, -0.08, [[0.12, 0.08, 0.2, -0.7], [0.05, 0.08, 0.15, -0.8]], [[1.35, 0.4, 1.0], [1.2, 0.4, 1.15]]],
-      [0.4, 0, -0.26, [[1.15, 0.14, 1.5, -0.25], [0.75, 0.14, 1.25, -0.35]], [[0.75, 0.85, 1.1], [0.55, 0.9, 1.25]]],
-      [0.72, 0, -0.16, [[0.7, 0.12, 0.95, -0.2], [0.46, 0.12, 0.75, -0.2]], [[0.45, 1.05, 0.75], [0.3, 1.1, 0.8]]],
-      [1, 0, -0.18, [[0.42, 0.1, 0.5, -0.12], [0.32, 0.1, 0.45, -0.15]], [[0.2, 0.75, 0.85], [0.1, 0.75, 0.85]]],
-    ]),
-    keyed([
-      [0, 0, -0.16, [[1.15, 0.05, 1.25, 0], [-0.45, 0.05, 0.25, -0.8]], [[-0.55, 0.25, 1.1], [0.95, 0.2, 1.3]]],
-      [0.4, 0, -0.22, [[1.2, 0.08, 0.75, 0.05], [-0.5, 0.08, 0.95, -0.5]], [[-0.3, 0.55, 0.9], [0.95, 0.5, 0.9]]],
-      [0.72, 0, -0.16, [[0.8, 0.08, 0.4, 0.05], [-0.25, 0.08, 1.05, -0.4]], [[0.1, 0.7, 0.8], [0.55, 0.7, 0.8]]],
-      [1, 0, -0.2, [[0.48, 0.06, 0.28, 0.05], [0.05, 0.06, 0.95, -0.2]], [[0.35, 0.5, 0.95], [0.15, 0.5, 0.95]]],
-    ]),
-  ]
+  // ---- a jump, as two people did it: up from where you stand, or off one foot on the way
+  const jumpOf = (run) => (run > 1.5 ? mirror('bound') : run > 0.5 ? clips.bound : clips.hop),
+    STAY = [1, 1],
+    BOTH = [2, 2],
+    RIGHT = [1, 0],
+    LEFT = [0, 1]
 
   // up onto something: hands on the edge, a pull, one knee over it, and up on your feet
   const CLIMB = keyed([
@@ -341,14 +353,41 @@ const acts = (() => {
       })
       return j.clip + (j.no || 0)
     },
-    // f, run: 0 standing … 1 at full speed
+    // f: −1 … 0 down into your knees and up again, with your feet on the ground; 0 … 1 in the air, from the moment they leave it
+    // until they are back; 1 … 2 your knees take it up. run: 0 from where you stand, 1 off the left foot, 2 off the right one;
+    // on: 0 … 1 so fast that you come down on one foot in the middle of a step, and run on; fall: 0 … 1 a long way down
     air(a, j, sex, dt, out) {
-      through(LEAPS[0], j.f, A1)
-      through(LEAPS[1], j.f, B1)
-      blend(A1, B1, soft(j.run), out)
-      out.r[1] = bodies[sex].hip
-      a.leapt = j.run > 0.35 // (down again on the right foot, and on)
-      return 'air'
+      const c = jumpOf(j.run), { off, on } = c, f = clamp(j.f, -1, 2), left = j.run < 1.5,
+        runs = j.run > 0.5 ? soft(j.on || 0) : 0,
+        // (the leg that has pushed you off stays behind you then)
+        way = mix(f, 0.42 * (1 - Math.exp(-max(f, 0) / 0.42)), runs)
+      sample(c, (f < 0 ? off * (1 + f) : f <= 1 ? mix(off, on, way) : mix(on, (c.n - 1) / c.fps, f - 1)) * c.fps, out, sex)
+      if (j.run > 0.5 && runs < 1 && f > 0.1 && f < 1.5) {
+        // (not with your hands before your eyes all the way: in front of you, for the balance)
+        const h = clips.hop
+        sample(h, (f <= 1 ? mix(h.off, h.on, f) : mix(h.on, (h.n - 1) / h.fps, f - 1)) * h.fps, E1, sex)
+        over(out, E1, 0.75 * soft((f - 0.1) / 0.4) * (1 - soft((f - 1) / 0.5)) * (1 - runs))
+      }
+      if (runs > 0 && f > 0.25 && f <= 1) {
+        a.stood = false
+        a.phase = (left ? 0.07 : 0.57) - (1 - f) * 0.36
+        onFoot(a, sex, 0, E1)
+        blend(out, E1, soft((f - 0.25) / 0.5) * runs, out)
+      }
+      if (j.fall > 0.01) {
+        // (the arms go round for something to hold on to)
+        a.flail = (a.flail || 0) + dt * 8.5
+        for (const [s, e, t] of [['R', 1, 0], ['L', -1, 1.9]]) more(out, 'arm' + s, -e * j.fall * (0.75 + 0.3 * sin(a.flail + t)), 0, j.fall * 0.5 * cos(a.flail + t))
+      }
+      j.stands = f < 0 || f > 1
+      // (on the way you push off with one foot and come down on the other: a moment later the first one goes on)
+      j.feet = j.run < 0.5 ? (f > 1 ? BOTH : STAY) : f > 1 && f < 1.32 ? STAY : f > 1 === left ? RIGHT : LEFT
+      a.walks = 0
+      a.leapt = j.run > 0.5 ? (left ? 0.07 : 0.57) + 0.47 * max(0, f - 1) : 0
+      // (one jump after the other)
+      if (f < (a.flew ?? 2) - 0.4) a.hops = (a.hops || 0) + 1
+      a.flew = f
+      return (a.hops || 0) & 1 ? 'air' : 'air_'
     },
     // lie: 0 upright in the water … 1 on the way; at: how far through the stroke; fast: 0 breaststroke … 1 crawl
     swim(a, j, sex, dt, out) {
@@ -400,21 +439,24 @@ const acts = (() => {
     const p = posture()
     p.r[1] = b.hip
     lay(p, sex)
-    return { ankle: P[bone.footR * 3 + 1], toe: P[bone.toesR * 3 + 1] }
+    const long = ['shinR', 'footR'].reduce((l, q) => l + hypot(...[0, 1, 2].map((k) => b.o[bone[q] * 3 + k])), 0)
+    return { ankle: P[bone.footR * 3 + 1], toe: P[bone.toesR * 3 + 1], long }
   })
   function plant(u, a, dt, size, modes) {
     const { x: ox, y: oy, z: oz } = u.o.position,
       h = u.h ?? u.o.rotation.y,
       c = cos(h),
       s = sin(h)
-    LEGS.forEach(([, foot, , , ball], k) => {
-      const F = a.feet[k], i = bone[foot] * 3, E = spots[k],
+    a.down = 0
+    LEGS.forEach(([leg, foot, , , ball], k) => {
+      const F = a.feet[k], i = bone[foot] * 3, E = spots[k], hip = bone[leg] * 3,
         ax = P[ball], ay = P[i + 1], az = P[ball + 2],
         X = ox + size * (c * ax + s * az), Z = oz + size * (c * az - s * ax)
-      const { ankle, toe } = soles[u.sex],
+      const { ankle, toe, long } = soles[u.sex],
         still = modes[k] === 2
+      if (modes[k] !== 1 || hypot(F.ox, F.oz) < 0.02 * size) F.gone = false
       let x = X, z = Z, turned = 0, lift = 0,
-        stands = modes[k] === 1
+        stands = modes[k] === 1 && !F.gone
       if (!a.placed) (F.on = false), (F.step = -1), (F.ox = F.oz = F.oh = F.far = 0)
       if (still) {
         const other = a.feet[1 - k]
@@ -472,11 +514,21 @@ const acts = (() => {
           x = F.x
           z = F.z
           turned = round(F.h - h)
-          if (hypot(x - X, z - Z) / size > 0.2 + 0.03 * Math.abs(a.v) || Math.abs(turned) > 0.9) stands = false
+          const dx = (x - X) / size, dz = (z - Z) / size
+          if (hypot(dx, dz) > 0.2 + 0.03 * Math.abs(a.v) || Math.abs(turned) > 0.9) stands = false
+          else {
+            // (a leg is only so long: for a foot that stands far behind you your hips come down a little, or it is lifted sooner)
+            const lx = P[i] - P[hip], ly = P[hip + 1] - P[i + 1], lz = P[i + 2] - P[hip + 2], fx = c * dx - s * dz, fz = s * dx + c * dz,
+              l2 = long * long * 0.984, high = Math.sqrt(max(0, l2 - lx * lx - lz * lz)), reaches = Math.sqrt(max(0, l2 - (lx + fx) * (lx + fx) - (lz + fz) * (lz + fz))),
+              need = min(ly, high) - reaches
+            if (need > 0.045) stands = false
+            else a.down = max(a.down, need)
+          }
         }
         if (!stands) {
           if (F.on) {
             F.on = false
+            F.gone = modes[k] === 1
             F.ox = F.x - X
             F.oz = F.z - Z
             F.oh = round(F.h - h)
@@ -494,6 +546,9 @@ const acts = (() => {
           if (F.far > 0.05) lift = 0.5 * d * (1 - d / F.far)
         } else (F.ox = x - X), (F.oz = z - Z), (F.oh = turned)
       }
+      // (no foot drops out of the air because you have made up your mind)
+      if (a.placed) lift = clamp(lift, F.up - 1.3 * dt, F.up + 1.3 * dt)
+      F.up = lift
       // (never through the ground, and what stands on it does not hover)
       let high = ay + lift + max(0, ankle * 0.86 - ay, toe - P[ball + 1])
       if (still && F.step < 0) high = min(high, ankle + 0.07)
@@ -510,6 +565,29 @@ const acts = (() => {
       E[3] = turned
     })
     a.behind = spots[0][0] < spots[1][0]
+    a.placed = true
+  }
+
+  // off the ground: the feet leave it from where they stood, and not from where the recording has them. (Up from where you
+  // stand they stay as far apart as they were)
+  function loosen(u, a, dt, size, stay) {
+    const h = u.h ?? u.o.rotation.y,
+      c = cos(h),
+      s = sin(h),
+      e = Math.exp((stay ? -0.9 : -11) * dt)
+    LEGS.forEach(([leg, foot], k) => {
+      const F = a.feet[k], i = bone[foot] * 3
+      if (!a.placed) F.ox = F.oz = F.oh = 0
+      F.on = false
+      F.step = -1
+      F.ox *= e
+      F.oz *= e
+      F.oh *= e
+      F.y = u.o.position.y
+      F.g = 0
+      const x = (F.ox * c - F.oz * s) / size, z = (F.ox * s + F.oz * c) / size
+      if (Math.abs(x) + Math.abs(z) > 3e-3) reach(leg, P[i] + x, P[i + 1], P[i + 2] + z)
+    })
     a.placed = true
   }
 
@@ -626,9 +704,10 @@ const acts = (() => {
     if (j && j.name !== 'feet') {
       key = JOBS[j.name](a, j, sex, dt, want, contact)
       stands = !!j.stands
-      if (!stands) a.placed = false
+      if (!stands && j.name !== 'air') a.placed = false
       if (!a.walks) a.stood = true
       if (j.steps) contact.forEach((c, k) => (modes[k] = a.walks > 0.5 ? (c ? 1 : 0) : c ? 2 : 0))
+      else if (j.feet) [modes[0], modes[1]] = j.feet
     } else {
       key = onFoot(a, sex, dt, want)
       if (a.walks >= 0.5) contact.forEach((c, k) => (modes[k] = c ? 1 : 0))
@@ -684,7 +763,7 @@ const acts = (() => {
       }
     }
     // knees that give, and a foot that stands lower than you
-    const low = stands ? min(0, a.feet[0].g, a.feet[1].g) : 0,
+    const low = stands ? min(0, a.feet[0].g, a.feet[1].g) - a.down : 0,
       give = min(1, a.give + max(0, a.buckle[0])),
       sink = follow1(a.sink, low, 14, dt) - 0.2 * give
     if (sink < -1e-3) {
@@ -713,6 +792,7 @@ const acts = (() => {
           folk.below(bone[foot])
         }
       })
+    else if (j.name === 'air') loosen(u, a, dt, size, j.run < 0.5)
     if (j?.hands) j.hands(sex, u, size)
     // getting up: no hand, elbow, knee or foot sinks into the ground on the way
     if (key === 'rise') for (const l of LIMBS) above(...l)

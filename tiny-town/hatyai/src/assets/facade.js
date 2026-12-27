@@ -5,7 +5,8 @@
 // What has a colour of its own (glass, shutters, goods) is stored as that colour; what is wall is left black, and its
 // alpha says how light or shaded it is, to be multiplied with the paint of the building. Both add up, so that the
 // smaller copies of the texture that are used far away keep the right colour. A second texture, half as fine, marks
-// the glass (it mirrors the sky) and what shines at night.
+// the glass (it mirrors the sky), what shines at night, and what is a hole: there one looks into a room with walls, a
+// floor, a ceiling and things that stand in it (ROOMS), each where the eye's own line meets it.
 const FRONT = { size: 256, bay: 4, storey: 3.4 }
 // the layers by group: a building picks from a group at random, so its members stay together
 const FRONT_LAYERS = {
@@ -31,6 +32,8 @@ const FRONT_LAYERS = {
   awning: ['awning0', 'awning1'],
   tall: ['tall'],
   part: ['coolerBox', 'canopy', 'tin', 'advert0', 'advert1', 'rail'],
+  // seen through the holes: the walls of the rooms, and the faces of what stands in them
+  room: ['wGoods', 'wCarton', 'wTile', 'wHome', 'wFridge', 'wOffice', 'wCafe', 'wGold', 'wPlain', 'wCase', 'wFruit', 'wDoor', 'wClass', 'wFan', 'wWood', 'wSofa'],
 }
 const LAYER = {},
   GROUP = {}
@@ -42,6 +45,49 @@ const LAYER = {},
   }
 }
 const LAYERS = Object.keys(LAYER).length
+// ---- the rooms behind the fronts, in the metres of a bay (a person is 2.2 of them tall) ----
+// at: the opening it lies behind (left, right, bottom, top), deep: how far it goes back; back, side: what its walls show (a
+// layer, or a plain colour); lamp: how light it is by itself; things: [left, right, bottom, top, front, back, skin, legs]:
+// boxes that stand in it (legs: only a top and four posts; a row: so many of them side by side)
+const ROOMS = (() => {
+  const shop = [0.16, 3.84, 0, 2.95],
+    table = (x0, x1, z0, z1, c = '#d9dcdc') => [x0, x1, 0, 0.95, z0, z1, c, 'legs'],
+    stools = (x0, x1, z, c, n) => [x0, x1, 0, 0.56, z, z + 0.36, c, n]
+  return {
+    goods: { at: shop, deep: 5.2, back: 'wGoods', side: 'wGoods', lamp: 0.45, floor: '#9b9486', top: '#cbc6b8', things: [[2.35, 3.8, 0, 1.3, 0.5, 1.15, 'wCase'], [0.95, 1.95, 0, 1.9, 1.7, 4.4, 'wGoods']] },
+    boxes: { at: shop, deep: 5.6, back: 'wCarton', side: 'wPlain', lamp: 0.25, floor: '#8f897d', top: '#bdb7a9', things: [[0.18, 1.35, 0, 1.75, 0.3, 1.5, 'wCarton'], [2.7, 3.82, 0, 0.95, 0.35, 1.7, '#ded6c1'], [2.3, 3.8, 0, 2.2, 2.6, 4.2, 'wCarton']] },
+    glass: { at: shop, deep: 4.6, back: 'wOffice', side: 'wPlain', lamp: 0.5, floor: '#b9b6ad', top: '#dcdad2', things: [[0.8, 2.5, 0, 1.0, 2.3, 3.1, 'wWood'], stools(1.1, 2.2, 1.5, '#39424a', 2), [3.0, 3.8, 0, 2.3, 3.5, 4.2, 'wGoods']] },
+    food: { at: shop, deep: 6, back: 'wTile', side: 'wTile', lamp: 0.55, floor: '#b3a48e', top: '#d9d5c8', things: [[0.2, 1.55, 0, 1.25, 0.25, 0.95, 'wCase'], table(2.1, 3.5, 1.2, 2.1), stools(1.75, 3.75, 2.35, '#c23a2c', 3)] },
+    half: { at: [0.16, 3.84, 0, 1.6], deep: 4.4, back: 'wHome', side: 'wPlain', lamp: 0.2, floor: '#8f887b', top: '#a9a395', things: [[0.2, 1.3, 0, 1.75, 2.2, 3.4, 'wCarton'], [2.4, 3.8, 0, 0.62, 1.3, 2.2, 'wSofa'], [1.5, 2.2, 0, 0.88, 3.2, 4.0, 'wCarton']] },
+    fold: { at: shop, deep: 5.4, back: 'wHome', side: 'wPlain', lamp: 0.25, floor: '#a79c8a', top: '#cfc9bb', things: [[0.18, 0.9, 0, 2.0, 2.4, 3.9, 'wWood'], [2.75, 3.8, 0, 0.62, 2.0, 3.6, 'wSofa'], table(1.5, 2.35, 2.5, 3.3, '#8a6240')] },
+    home: { at: shop, deep: 4.8, back: 'wHome', side: 'wPlain', lamp: 0.2, floor: '#b9ab93', top: '#d6d1c4', things: [[0.3, 2.0, 0, 0.62, 2.6, 3.5, 'wSofa'], [2.6, 3.8, 0, 1.9, 3.7, 4.4, 'wWood']] },
+    gold: { at: [0.4, 3.6, 0, 2.6], deep: 3.6, back: 'wGold', side: 'wGold', lamp: 1, floor: '#b89a72', top: '#e9dcc0', things: [[0.4, 1.15, 0, 1.3, 0.9, 3.0, 'wCase'], [2.85, 3.6, 0, 1.3, 0.9, 3.0, 'wCase'], [1.15, 2.85, 0, 1.3, 2.3, 3.0, 'wCase']] },
+    seven: { at: [0.16, 3.84, 0, 2.2], deep: 6.4, back: 'wFridge', side: 'wGoods', lamp: 1, floor: '#e3e4e0', top: '#f2f3f0', things: [[2.75, 3.8, 0, 1.35, 1.0, 2.4, 'wCase'], [0.35, 1.0, 0, 1.75, 1.4, 5.0, 'wGoods'], [1.7, 2.35, 0, 1.75, 1.9, 5.0, 'wGoods']] },
+    mart: { at: [0.16, 3.84, 0, 2.4], deep: 6, back: 'wFridge', side: 'wGoods', lamp: 0.85, floor: '#dcd9d0', top: '#eeeeea', things: [[0.2, 1.4, 0, 1.35, 0.9, 1.6, 'wCase'], [1.9, 2.6, 0, 1.8, 1.6, 4.8, 'wGoods'], [3.1, 3.8, 0, 1.8, 1.6, 4.8, 'wGoods']] },
+    bank: { at: [0.16, 2.95, 0, 2.95], deep: 5.4, back: 'wOffice', side: 'wOffice', lamp: 0.8, floor: '#c9c8c2', top: '#e8e8e4', things: [[0.16, 2.95, 0, 1.4, 3.6, 4.1, 'wWood'], stools(0.4, 2.7, 1.7, '#2f4f7a', 4)] },
+    cafe: { at: shop, deep: 4.6, back: 'wCafe', side: 'wCafe', lamp: 0.55, floor: '#8d6f52', top: '#6a5442', things: [[1.6, 3.8, 0, 1.4, 2.6, 3.3, 'wCase'], table(0.45, 1.25, 1.0, 1.7, '#caa57a'), stools(2.4, 3.4, 1.2, '#3a2d24', 2)] },
+    stall: { at: [0.14, 4, 0, 2.9], deep: 6, back: 'wGoods', side: 'wGoods', lamp: 0.6, floor: '#8a8780', top: '#8f8b80', things: [[0.25, 1.75, 0, 1.45, 0.12, 1.2, 'wFruit'], [2.35, 3.9, 0, 1.45, 0.12, 1.2, 'wFruit'], [0.25, 3.9, 0, 1.45, 2.8, 3.8, 'wFruit']] },
+    stall2: { at: [0.14, 4, 0, 2.9], deep: 6, back: 'wGoods', side: 'wPlain', lamp: 0.6, floor: '#8a8780', top: '#8f8b80', things: [[0.25, 2.2, 0, 1.2, 0.12, 1.1, 'wCase'], [2.6, 3.9, 0, 2.3, 0.4, 1.6, 'wGoods'], [0.25, 2.4, 0, 1.45, 2.7, 3.6, 'wFruit']] },
+    mallGlass: { at: [0, 4, 0, 2.75], deep: 8, back: 'wOffice', side: 'wOffice', lamp: 0.9, floor: '#dedcd4', top: '#f0f0ec', things: [[0.5, 1.7, 0, 1.3, 2.6, 3.4, '#d9c39a'], [2.7, 3.2, 0, 2.75, 3.0, 3.5, '#e4e3dd'], stools(2.0, 3.8, 5.0, '#a8553c', 3)] },
+    // behind a folding gate that is shut: nobody is at home
+    hGate: { at: [0.28, 3.72, 0, 2.75], deep: 6.6, back: 'wPlain', side: 'wPlain', lamp: 0, floor: '#a39c8f', top: '#b9b3a6', things: [[0.35, 1.1, 0, 1.7, 5.2, 6.4, 'wWood'], [2.6, 3.65, 0, 0.88, 5.2, 6.4, 'wCarton']] },
+    hSlide: { at: [0.5, 3.5, 0.1, 2.55], deep: 4.6, back: 'wHome', side: 'wPlain', lamp: 0.2, floor: '#b8a78c', top: '#d6d1c4', things: [[0.7, 2.3, 0, 0.62, 2.4, 3.3, 'wSofa'], [2.7, 3.5, 0, 1.9, 3.7, 4.4, 'wWood']] },
+    // the open upper floors: a wall with a door and a window one step back
+    balcony: { at: [0.12, 3.88, 0.12, 2.87], deep: 1.5, back: 'wDoor', side: 'wPlain', lamp: 0, floor: '#a59d8f', top: '#c9c3b6' },
+    arches: { at: [0.2, 3.8, 0.1, 3.0], deep: 1.5, back: 'wDoor', side: 'wPlain', lamp: 0, floor: '#a59d8f', top: '#c9c3b6' },
+    // (the washing hangs in the cage before the window)
+    cage2: {
+      at: [0.45, 3.55, 0.8, 2.65], deep: 0.95, back: 'wDoor', side: 'wPlain', lamp: 0, floor: '#8f8a80', top: '#a8a398',
+      things: [[0.75, 1.15, 1.45, 2.4, 0.4, 0.45, '#b55b4a'], [1.35, 1.65, 1.3, 2.4, 0.4, 0.45, '#d9d2c0'], [2.3, 2.75, 1.5, 2.4, 0.4, 0.45, '#6f8fae']],
+    },
+    hUp2: { at: [0.3, 3.7, 0.1, 2.6], deep: 1.4, back: 'wDoor', side: 'wPlain', lamp: 0, floor: '#b0987c', top: '#cfc9bb' },
+    hotel: { at: [0.25, 3.75, 0.2, 2.85], deep: 1.4, back: 'wDoor', side: 'wPlain', lamp: 0, floor: '#a59d8f', top: '#d2cec2' },
+    corridor: { at: [0.2, 4, 0.1, 2.85], deep: 2.2, back: 'wClass', side: 'wPlain', lamp: 0, floor: '#a59d8f', top: '#c9c3b6' },
+    corridor2: { at: [0.2, 4, 0.1, 2.85], deep: 2.2, back: 'wClass', side: 'wPlain', lamp: 0, floor: '#a59d8f', top: '#c9c3b6' },
+    // (the front of an air conditioner is as large as a bay: here a metre is a fifth of one)
+    coolerBox: { at: [0.2, 2.9, 0.1, 3.3], deep: 0.7, back: 'wFan', side: '#33363a', lamp: 0, floor: '#33363a', top: '#26282b' },
+  }
+})()
 function paintFronts(size = FRONT.size) {
   const pen = () => {
     const c = document.createElement('canvas')
@@ -50,12 +96,17 @@ function paintFronts(size = FRONT.size) {
   }
   const g = pen(),
     m = pen(), // the picture, and what each dot of it is made of
+    o = pen(), // how much one sees through it
     X = size / FRONT.bay,
     Y = size / FRONT.storey,
     PAINT = '#f00', // the wall itself
     OWN = '#000', // something with a colour of its own
     GLASS = '#0ff', // mirrors the sky by day, lit from inside at night
-    LIT = '#009' // a shop open to the street, a sign with lamps: shines at night
+    LIT = '#009', // a shop open to the street, a sign with lamps: shines at night
+    HOLE = '#fff', // the open air: the room behind it shows
+    PANE = '#0f0' // glass that one looks through
+  // the three pens with what each of them has to draw with
+  const pens = (color, of) => (of ? [[g, of === HOLE ? '#000' : color], [m, of === HOLE ? '#000' : of], [o, of === HOLE ? '#fff' : of === PANE ? '#d0d0d0' : '#000']] : [[g, color]])
   let s = 77
   const rnd = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296,
     any = (list) => list[Math.floor(rnd() * list.length)],
@@ -65,12 +116,16 @@ function paintFronts(size = FRONT.size) {
     }
   // a rectangle, in metres from the bottom left corner of the bay
   const r = (x, y, w, h, color, of = OWN) => {
-    g.fillStyle = color
-    g.fillRect(x * X, size - (y + h) * Y, w * X, h * Y)
-    if (!of) return
-    m.fillStyle = of
-    m.fillRect(x * X, size - (y + h) * Y, w * X, h * Y)
+    for (const [ctx, c] of pens(color, of)) {
+      ctx.fillStyle = c
+      ctx.fillRect(x * X, size - (y + h) * Y, w * X, h * Y)
+    }
   }
+  const hole = (x, y, w, h) => r(x, y, w, h, '#000', HOLE),
+    glass = (x, y, w, h) => {
+      r(x, y, w, h, '#0c1113', PANE)
+      r(x, y + h * 0.55, w, h * 0.05, 'rgba(255,255,255,0.05)', null)
+    }
   // light and shadow on what is there, whatever it is made of
   const shade = (x, y, w, h, a) => r(x, y, w, h, a > 0 ? `rgba(0,0,0,${a})` : `rgba(255,255,255,${-a})`, null)
   // from full strength at the top to nothing at the bottom
@@ -81,8 +136,7 @@ function paintFronts(size = FRONT.size) {
     r(x, y, w, h, f, null)
   }
   const shape = (points, color, of = OWN) => {
-    for (const [ctx, c] of [[g, color], [m, of]]) {
-      if (!c) continue
+    for (const [ctx, c] of pens(color, of)) {
       ctx.fillStyle = c
       ctx.beginPath()
       points.forEach(([x, y], i) => (i ? ctx.lineTo(x * X, size - y * Y) : ctx.moveTo(x * X, size - y * Y)))
@@ -90,8 +144,7 @@ function paintFronts(size = FRONT.size) {
     }
   }
   const round = (x, y, rx, ry, color, of = OWN) => {
-    for (const [ctx, c] of [[g, color], [m, of]]) {
-      if (!c) continue
+    for (const [ctx, c] of pens(color, of)) {
       ctx.fillStyle = c
       ctx.beginPath()
       ctx.ellipse(x * X, size - y * Y, rx * X, ry * Y, 0, 0, 7)
@@ -99,8 +152,7 @@ function paintFronts(size = FRONT.size) {
     }
   }
   const line = (x0, y0, x1, y1, w, color, of = OWN) => {
-    for (const [ctx, c] of [[g, color], [m, of]]) {
-      if (!c) continue
+    for (const [ctx, c] of pens(color, of)) {
       ctx.strokeStyle = c
       ctx.lineWidth = w * X
       ctx.beginPath()
@@ -183,15 +235,8 @@ function paintFronts(size = FRONT.size) {
     shade(0, 0, 0.16, 0.3, 0.18)
     shade(3.84, 0, 0.16, 0.3, 0.18)
   }
-  // a room seen from the street: dim, with a floor that comes towards you and a tube on the ceiling
-  const room = (back = '#8c8573', floor = '#6e685d', x = 0.16, w = 3.68, h = 2.95) => {
-    r(x, 0, w, h, '#3a342d', LIT)
-    shape([[x + 0.5, 0.55], [x + w - 0.5, 0.55], [x + w - 0.5, 2.45], [x + 0.5, 2.45]], back, LIT)
-    shape([[x, 0], [x + w, 0], [x + w - 0.5, 0.55], [x + 0.5, 0.55]], floor, LIT)
-    shape([[x, h], [x + w, h], [x + w - 0.5, 2.45], [x + 0.5, 2.45]], '#4c463e', LIT)
-    r(x + w * 0.3, 2.52, w * 0.4, 0.07, '#ffffff', '#00f')
-    fade(x, h - 0.7, w, 0.7, 0.5)
-  }
+  // open to the street from column to column
+  const room = (h = 2.95) => hole(0.16, 0, 3.68, h)
   const GOODS = ['#c8402f', '#e0a42c', '#3f7fb0', '#f0ead8', '#4f9a58', '#d9d4c5', '#8a4f7d', '#e37a35', '#2f5d8a', '#e8d15a', '#b9302a', '#7fb7c9']
   const shelf = (x, y, w, h, rows, tones = GOODS) => {
     r(x, y, w, h, '#4d463c', LIT)
@@ -207,10 +252,6 @@ function paintFronts(size = FRONT.size) {
       r(x, y + k * rh, w, 0.03, '#b9b2a2', LIT)
     }
   }
-  const plant = (x, w = 0.4, h = 0.8) => {
-    r(x + w * 0.2, 0, w * 0.6, h * 0.35, any(['#a4573a', '#8d8a82', '#5f7480']))
-    for (let i = 0; i < 26; i++) round(x + rnd() * w, h * (0.35 + rnd() * 0.65), 0.05 + rnd() * 0.07, 0.04 + rnd() * 0.06, any(['#3d6b35', '#55853f', '#2f5a30', '#6f9a48']))
-  }
   const balusters = (y, h, color = '#f1efe8') => {
     // (behind it: whatever is there already, in its shadow)
     shade(0, y, 4, h, 0.35)
@@ -221,17 +262,6 @@ function paintFronts(size = FRONT.size) {
     r(0, y, 4, 0.1, color)
     r(0, y + h - 0.12, 4, 0.12, color)
     shade(0, y + h - 0.15, 4, 0.03, 0.4)
-  }
-  const cooler = (x, y) => {
-    shade(x + 0.05, y - 0.14, 0.86, 0.72, 0.3)
-    r(x, y, 0.84, 0.58, '#d8d7cf')
-    round(x + 0.31, y + 0.29, 0.245, 0.24, '#4a4d4f')
-    for (let i = 0; i < 5; i++) line(x + 0.08, y + 0.09 + i * 0.1, x + 0.55, y + 0.09 + i * 0.1, 0.012, '#b9bab6')
-    r(x + 0.63, y + 0.05, 0.15, 0.48, '#c3c3bb')
-    r(x + 0.04, y - 0.05, 0.06, 0.05, '#6b6a64')
-    r(x + 0.72, y - 0.05, 0.06, 0.05, '#6b6a64')
-    drip(x + 0.6, y - 0.05, 1.1, 0.07, 0.3)
-    line(x + 0.8, y + 0.5, x + 0.8, y + 1.3, 0.05, '#cfcdc4')
   }
   const cage = (x, y, w, h, color = '#e4e6e3', step = 0.13) => {
     for (let q = x; q <= x + w + 0.001; q += step) r(q, y, 0.022, h, color)
@@ -244,117 +274,79 @@ function paintFronts(size = FRONT.size) {
     rollBlue: () => (wall(), roller('#8fa3ad'), portal()),
     rollCream: () => (wall(), roller('#c9c1ab'), portal()),
     fold() {
-      // a folding steel gate, half of it pushed aside, a room behind
+      // a folding steel gate, half of it pushed aside
       wall()
-      room('#a39a84', '#7f786a')
-      shelf(0.75, 0.55, 1.1, 1.5, 4)
-      r(2.2, 0.55, 0.9, 1.0, '#6d5136')
-      for (let x = 0.16; x < 3.84; x += x > 2.7 ? 0.045 : 0.12) r(x, 0, 0.025, 2.8, '#c4c1b6')
-      for (let x = 0.16; x < 2.7; x += 0.24) for (const y of [0.1, 0.9, 1.7]) {
-        line(x, y, x + 0.24, y + 0.8, 0.014, '#aeaba0')
-        line(x + 0.24, y, x, y + 0.8, 0.014, '#aeaba0')
+      room()
+      for (let x = 0.16; x < 3.84; x += x > 2.7 ? 0.06 : 0.24) r(x, 0, 0.03, 2.8, '#c4c1b6')
+      for (let x = 0.16; x < 2.6; x += 0.24) for (const y of [0.1, 0.9, 1.7]) {
+        line(x, y, x + 0.24, y + 0.8, 0.018, '#aeaba0')
+        line(x + 0.24, y, x, y + 0.8, 0.018, '#aeaba0')
       }
-      r(0.16, 2.78, 3.68, 0.1, '#8f8c82')
-      fade(0.16, 2.3, 3.68, 0.6, 0.45)
+      r(0.16, 2.78, 3.68, 0.12, '#8f8c82')
       portal()
     },
     goods() {
       wall()
       room()
-      shelf(0.2, 0.15, 0.95, 2.1, 6)
-      shelf(2.85, 0.15, 0.95, 2.1, 6)
-      shelf(1.2, 0.6, 1.6, 1.6, 5)
-      r(1.35, 0, 1.3, 0.8, '#b8b0a0')
-      r(1.35, 0.78, 1.3, 0.05, '#e4e0d4')
-      for (let i = 0; i < 9; i++) r(0.3 + rnd() * 3.2, 2.15 + rnd() * 0.3, 0.1 + rnd() * 0.12, 0.35, any(GOODS))
-      fade(0.16, 2.2, 3.68, 0.75, 0.42)
+      // (what hangs from the beam)
+      for (let i = 0; i < 9; i++) r(0.3 + rnd() * 3.2, 2.2 + rnd() * 0.3, 0.1 + rnd() * 0.12, 0.42, any(GOODS))
+      r(0.16, 2.62, 3.68, 0.03, '#8d8a80')
       portal()
     },
     boxes() {
-      // a wholesaler: cartons and sacks out to the pavement
       wall()
-      room('#9b9482')
-      for (let k = 0; k < 4; k++) for (let x = 0.2; x < 1.7; x += 0.38) r(x + rnd() * 0.04, k * 0.36, 0.35, 0.34, any(['#b48a56', '#c39a66', '#a67c4a', '#d0b28a']))
-      for (let k = 0; k < 3; k++) for (let x = 2.4; x < 3.7; x += 0.46) r(x, k * 0.27, 0.43, 0.25, any(['#e4dfd0', '#d8cfb6', '#efe9dc']))
-      shelf(1.75, 0.55, 0.6, 1.6, 4)
-      for (let i = 0; i < 8; i++) shade(0.2 + rnd() * 1.4, rnd() * 1.4, 0.3, 0.02, 0.25)
-      fade(0.16, 2.1, 3.68, 0.85, 0.45)
+      room()
       portal()
     },
     glass() {
       wall()
       r(0.16, 0, 3.68, 2.95, '#c9ccca')
-      for (let i = 0; i < 4; i++) pane(0.22 + i * 0.91, 0.12, 0.85, 2.15, '#7f939c', '#3c4a50')
-      for (let i = 0; i < 4; i++) pane(0.22 + i * 0.91, 2.35, 0.85, 0.52, '#8a9ea7', '#5a6a71')
-      r(1.96, 0.9, 0.03, 0.5, '#efefec')
-      r(2.05, 0.9, 0.03, 0.5, '#efefec')
-      for (const [x, w, h, c] of [[0.3, 0.5, 0.7, '#e6e1d2'], [3.05, 0.55, 0.75, '#d8493a'], [0.36, 0.38, 0.4, '#3f7fb0']]) r(x, 0.9 + rnd() * 0.3, w, h, c)
-      r(0.22, 0.62, 3.58, 0.09, 'rgba(255,255,255,0.55)', null)
-      fade(0.16, 2.3, 3.68, 0.65, 0.35)
+      for (let i = 0; i < 4; i++) glass(0.22 + i * 0.91, 0.12, 0.85, 2.35)
+      for (let i = 0; i < 4; i++) glass(0.22 + i * 0.91, 2.55, 0.85, 0.34)
+      r(1.96, 1.1, 0.04, 0.6, '#efefec')
+      r(2.08, 1.1, 0.04, 0.6, '#efefec')
+      for (const [x, w, h, c] of [[0.3, 0.5, 0.7, '#e6e1d2'], [3.05, 0.55, 0.75, '#d8493a'], [0.36, 0.38, 0.4, '#3f7fb0']]) r(x, 1.1 + rnd() * 0.4, w, h, c)
       portal()
     },
     food() {
-      // a restaurant open to the street: tiled wall, menu, steel tables, plastic stools, the cart in front
       wall()
-      room('#cbd6c4', '#a49d90')
-      for (let x = 0.7; x < 3.3; x += 0.2) shade(x, 0.55, 0.012, 1.9, 0.12)
-      for (let y = 0.6; y < 2.4; y += 0.2) shade(0.66, y, 2.68, 0.012, 0.12)
-      r(1.0, 1.6, 0.8, 0.6, '#f3e6bd')
-      for (let i = 0; i < 5; i++) r(1.06, 1.68 + i * 0.1, 0.4 + rnd() * 0.25, 0.035, '#9a3a2c')
-      r(2.2, 1.65, 0.7, 0.5, '#c8402f')
-      for (const x of [1.95, 2.95]) {
-        r(x, 0.62, 0.8, 0.05, '#dfe3e4')
-        r(x + 0.36, 0.1, 0.06, 0.52, '#9aa0a3')
-        for (const d of [-0.12, 0.62]) r(x + d, 0.05, 0.26, 0.36, any(['#c9302a', '#2f6db0', '#c9302a']))
-      }
-      r(0.25, 0.1, 1.35, 0.75, '#bfc5c7')
-      pane(0.25, 0.85, 1.35, 0.55, '#a9b7b9', '#6f7f80')
-      for (let i = 0; i < 6; i++) round(0.4 + i * 0.2, 1.0, 0.07, 0.12, any(['#b4562e', '#c98a45', '#8f3f24']))
-      r(0.2, 1.4, 1.45, 0.06, '#8d9395')
-      fade(0.16, 2.25, 3.68, 0.7, 0.4)
+      room()
       portal()
     },
     half() {
       wall()
-      room('#857c6a')
-      shelf(0.6, 0.55, 1.5, 1.2, 3)
-      r(2.4, 0.1, 1.1, 0.75, '#7a5a3a')
+      room(1.6)
       roller('#9fa5a6', 1.55)
       portal()
     },
     home() {
-      // somebody lives here: folding glass doors behind a grille, flower pots
+      // somebody lives here: folding glass doors behind a grille
       wall()
       r(0.16, 0, 3.68, 2.95, '#e2e0d8')
-      for (let i = 0; i < 4; i++) pane(0.24 + i * 0.9, 0.35, 0.8, 1.95, '#64757c', '#2f3b40')
       for (let i = 0; i < 4; i++) {
+        glass(0.24 + i * 0.9, 0.35, 0.8, 2.1)
         r(0.24 + i * 0.9, 0.08, 0.8, 0.25, '#cfcabd')
-        pane(0.24 + i * 0.9, 2.4, 0.8, 0.45, '#75878e', '#48565c')
+        glass(0.24 + i * 0.9, 2.52, 0.8, 0.35)
       }
-      cage(0.2, 0.35, 3.6, 2.4, '#bdbdb4', 0.15)
-      plant(0.2)
-      plant(3.3, 0.45, 1.0)
-      plant(0.65, 0.3, 0.5)
-      fade(0.16, 2.3, 3.68, 0.65, 0.35)
+      for (const [x, w] of [[0.24, 0.42], [3.3, 0.44]]) r(x, 0.35, w, 2.1, any(['#c9bda4', '#b9c2bd', '#d3b9a4']))
+      cage(0.2, 0.35, 3.6, 2.45, '#bdbdb4', 0.3)
       portal()
     },
     // ---- shops whose name is known (OpenStreetMap): their fronts say what they are
     gold() {
       wall()
       r(0.16, 0, 3.68, 2.95, '#8e1512')
-      r(0.4, 0.95, 3.2, 1.6, '#c0211c', LIT)
-      for (let k = 0; k < 4; k++) for (let x = 0.5; x < 3.45; x += 0.11) round(x + 0.03, 1.1 + k * 0.38, 0.035, 0.12, any(['#ffcf4a', '#f3b52c', '#ffe08a']), '#00f')
-      r(0.3, 0, 3.4, 0.8, '#a8201a')
-      pane(0.35, 0.78, 3.3, 0.22, '#ffe9a8', '#e0a030', '#00f')
-      for (const x of [0.16, 3.6]) r(x, 0, 0.24, 2.95, '#d8a02c')
-      r(0.16, 2.7, 3.68, 0.25, '#d8a02c')
+      hole(0.42, 0, 3.16, 2.6)
+      for (const x of [0.16, 3.58]) r(x, 0, 0.26, 2.95, '#d8a02c')
+      r(0.16, 2.6, 3.68, 0.35, '#d8a02c')
+      r(0.16, 2.68, 3.68, 0.18, '#b3201b')
       portal()
     },
     seven() {
       wall()
       r(0.16, 0, 3.68, 2.95, '#e9ecec')
-      for (let i = 0; i < 4; i++) pane(0.22 + i * 0.91, 0.1, 0.86, 2.0, '#dfeceb', '#93aaa8')
-      for (let i = 0; i < 4; i++) if (i !== 2) for (let k = 0; k < 4; k++) for (let q = 0; q < 6; q++) r(0.26 + i * 0.91 + q * 0.13, 0.25 + k * 0.38, 0.1, 0.24, any(GOODS), LIT)
+      for (let i = 0; i < 4; i++) glass(0.22 + i * 0.91, 0.08, 0.86, 2.08)
+      r(1.98, 0.9, 0.05, 0.6, '#d9dcdc')
       r(0, 2.2, 4, 0.14, '#ee7f1b', '#00c')
       r(0, 2.36, 4, 0.14, '#d8292f', '#00c')
       r(0, 2.52, 4, 0.14, '#0b8457', '#00c')
@@ -363,32 +355,30 @@ function paintFronts(size = FRONT.size) {
     mart() {
       wall()
       r(0.16, 0, 3.68, 2.95, '#eef0ee')
-      for (let i = 0; i < 4; i++) pane(0.22 + i * 0.91, 0.1, 0.86, 2.2, '#dfeceb', '#8fa7a4')
-      for (let i = 0; i < 4; i++) if (i !== 1) for (let k = 0; k < 4; k++) for (let q = 0; q < 6; q++) r(0.26 + i * 0.91 + q * 0.13, 0.22 + k * 0.42, 0.11, 0.26, any(GOODS), LIT)
-      for (let i = 0; i < 4; i++) r(0.22 + i * 0.91, 1.98, 0.86, 0.3, i % 2 ? '#f2f4f0' : '#d8493a', LIT)
+      for (let i = 0; i < 4; i++) glass(0.22 + i * 0.91, 0.08, 0.86, 2.28)
+      for (const i of [0, 3]) r(0.22 + i * 0.91, 1.5, 0.86, 0.62, i ? '#f0c23c' : '#d8493a')
       r(0.16, 2.4, 3.68, 0.55, '#f7f7f4', '#00c')
       portal()
     },
     bank() {
       wall()
       r(0.16, 0, 3.68, 2.95, '#b8c0c4')
-      for (let i = 0; i < 3; i++) pane(0.22 + i * 0.9, 0.1, 0.85, 2.75, '#7fa0b4', '#34505f')
+      for (let i = 0; i < 3; i++) glass(0.22 + i * 0.9, 0.1, 0.85, 2.75)
       for (const x of [2.95, 3.38]) {
-        r(x, 0.1, 0.4, 1.9, '#d5dadd')
-        pane(x + 0.07, 1.2, 0.26, 0.24, '#cfe8f5', '#6fa6c4')
-        r(x + 0.07, 0.95, 0.26, 0.14, '#4a5054')
+        r(x, 0.1, 0.4, 2.2, '#d5dadd')
+        shade(x, 0.1, 0.03, 2.2, 0.3)
+        pane(x + 0.07, 1.42, 0.26, 0.26, '#cfe8f5', '#6fa6c4')
+        r(x + 0.07, 1.15, 0.26, 0.16, '#4a5054')
       }
       portal()
     },
     cafe() {
       wall()
       r(0.16, 0, 3.68, 2.95, '#4a382c')
-      pane(0.3, 0.7, 1.9, 1.95, '#a88f6a', '#4e4032')
-      pane(2.4, 0.1, 1.25, 2.55, '#a08a68', '#4a3d30')
-      for (let i = 0; i < 3; i++) round(0.7 + i * 0.55, 2.2, 0.09, 0.09, '#fff0c0', '#00f')
-      r(0.3, 0.62, 1.9, 0.08, '#8d6a48')
-      plant(0.2, 0.35, 0.7)
-      plant(2.05, 0.35, 0.9)
+      glass(0.3, 0.8, 1.95, 1.95)
+      glass(2.45, 0.1, 1.2, 2.65)
+      r(2.55, 1.05, 0.05, 0.6, '#d8c39a')
+      r(0.3, 0.7, 1.95, 0.1, '#8d6a48')
       portal()
     },
     // ---- the floors above them
@@ -412,13 +402,10 @@ function paintFronts(size = FRONT.size) {
     balcony() {
       // a deep balcony in the shade, door and window behind, steel railing
       wall()
-      r(0.12, 0.12, 3.76, 2.75, grey(0.5), PAINT)
-      fade(0.12, 1.4, 3.76, 1.5, 0.5)
-      sash(0.5, 1.0, 1.4, 1.3, 2, '#a9a294', { curtain: 0.4 })
-      r(2.3, 0.15, 0.95, 2.2, '#6e4d35')
-      r(2.38, 1.3, 0.34, 0.9, '#59402c')
-      r(2.82, 1.3, 0.34, 0.9, '#59402c')
-      for (let i = 0; i < 4; i++) r(0.5 + rnd() * 2.4, 1.3 + rnd() * 0.5, 0.25, 0.5, any(['#c9d6dd', '#d88a7a', '#e9e2cf', '#5f86a8']))
+      hole(0.12, 0.12, 3.76, 2.75)
+      // (washing on a line)
+      for (let i = 0; i < 4; i++) r(0.5 + i * 0.36 + rnd() * 0.1, 1.45 + rnd() * 0.2, 0.28, 0.75, any(['#c9d6dd', '#d88a7a', '#e9e2cf', '#5f86a8']))
+      r(0.4, 2.2, 1.7, 0.02, '#d9d6cc')
       r(0, 0, 4, 0.14, grey(1), PAINT)
       for (let x = 0.1; x < 3.95; x += 0.125) r(x, 0.14, 0.024, 0.85, '#3f4245')
       r(0, 0.96, 4, 0.05, '#34373a')
@@ -460,24 +447,20 @@ function paintFronts(size = FRONT.size) {
     arches() {
       // an arch over the whole bay and a white balustrade
       wall()
-      r(0.2, 0.1, 3.6, 1.9, grey(0.48), PAINT)
-      for (const [ctx, c] of [[g, grey(0.48)], [m, PAINT]]) {
+      hole(0.2, 0.1, 3.6, 1.9)
+      for (const [ctx, c] of pens('#000', HOLE)) {
         ctx.fillStyle = c
         ctx.beginPath()
         ctx.ellipse(2 * X, size - 2.0 * Y, 1.8 * X, 1.0 * Y, 0, Math.PI, 2 * Math.PI)
         ctx.fill()
       }
-      g.strokeStyle = '#f4f2ea'
-      m.strokeStyle = OWN
-      for (const ctx of [g, m]) {
+      for (const [ctx, c] of pens('#f4f2ea', OWN)) {
+        ctx.strokeStyle = c
         ctx.lineWidth = 0.09 * X
         ctx.beginPath()
         ctx.ellipse(2 * X, size - 2.0 * Y, 1.84 * X, 1.04 * Y, 0, Math.PI, 2 * Math.PI)
         ctx.stroke()
       }
-      sash(0.6, 0.9, 1.2, 1.4, 2, '#8d877a', { curtain: 0.3 })
-      r(2.2, 0.15, 0.9, 2.1, '#5f4430')
-      fade(0.2, 1.4, 3.6, 1.5, 0.3)
       balusters(0.08, 0.95)
       r(0, 0, 4, 0.1, grey(1), PAINT)
     },
@@ -493,9 +476,9 @@ function paintFronts(size = FRONT.size) {
       slab(0)
       sash(0.4, 1.1, 1.7, 1.35, 2, '#c5c7c2', { curtain: 0.7 })
       sill(0.35, 1.1, 1.8)
-      cooler(2.55, 1.7)
-      cooler(2.75, 0.55)
+      // (the air conditioners themselves hang in front of it: frontage.js)
       drips(0.3, 0.9, 3.3, 9, 0.2)
+      line(2.45, 2.75, 2.45, 0.7, 0.06, '#cfcdc4')
     },
     closed() {
       wall(0.95)
@@ -509,9 +492,7 @@ function paintFronts(size = FRONT.size) {
     cage2() {
       wall(0.97)
       slab(0)
-      r(0.45, 0.8, 3.1, 1.85, '#3a3732')
-      for (let i = 0; i < 6; i++) r(0.6 + rnd() * 2.6, 1.2 + rnd() * 0.5, 0.25, 0.6, any(['#d9d2c0', '#b55b4a', '#6f8fae', '#e6dcc8', '#7d9a6e']))
-      plant(0.5, 0.4, 1.4)
+      hole(0.45, 0.8, 3.1, 1.85)
       cage(0.4, 0.75, 3.2, 1.95, '#6e7476', 0.12)
       r(0.35, 2.68, 3.3, 0.1, '#8a4f3a')
       drips(0.4, 0.75, 3.2, 10, 0.24)
@@ -585,7 +566,6 @@ function paintFronts(size = FRONT.size) {
       r(0.5, 0, 0.9, 2.1, '#74808a')
       shade(0.5, 0, 0.03, 2.1, 0.4)
       sash(2.0, 1.2, 1.4, 1.0, 2, '#a8a69c')
-      cooler(2.3, 2.45)
       line(1.7, 0, 1.7, 3.4, 0.08, '#bdbab0')
       drips(0.3, 3.4, 3.4, 10, 0.2)
     },
@@ -609,44 +589,52 @@ function paintFronts(size = FRONT.size) {
     },
     hDoor() {
       wall()
-      fade(0, 2.7, 4, 0.7, 0.3)
-      r(0.5, 0, 1.0, 2.2, '#6b4a33')
-      for (const y of [0.25, 1.25]) for (const x of [0.6, 1.05]) r(x, y, 0.35, 0.8, '#573a27')
-      r(0.42, 0, 0.08, 2.28, '#e4dfd2')
-      r(1.5, 0, 0.08, 2.28, '#e4dfd2')
-      r(0.42, 2.2, 1.16, 0.08, '#e4dfd2')
-      sash(2.1, 0.95, 1.4, 1.25, 2, '#ece9e0', { curtain: 0.8 })
-      sill(2.1, 0.95, 1.4)
-      r(1.6, 0, 2.4, 0.3, grey(0.78), PAINT)
-      r(0, 0, 0.42, 0.3, grey(0.78), PAINT)
+      fade(0, 2.9, 4, 0.5, 0.3)
+      r(0.45, 0, 1.2, 2.6, '#6b4a33')
+      for (const y of [0.25, 1.45]) for (const x of [0.57, 1.08]) {
+        r(x, y, 0.42, 0.95, '#573a27')
+        shade(x, y + 0.9, 0.42, 0.05, 0.4)
+        shade(x, y, 0.42, 0.04, -0.12)
+      }
+      r(1.5, 1.2, 0.06, 0.1, '#c9b98a')
+      r(0.37, 0, 0.08, 2.68, '#e4dfd2')
+      r(1.65, 0, 0.08, 2.68, '#e4dfd2')
+      r(0.37, 2.6, 1.36, 0.08, '#e4dfd2')
+      brow(0.35, 2.78, 1.4)
+      sash(2.2, 1.0, 1.4, 1.5, 2, '#ece9e0', { curtain: 0.8 })
+      brow(2.15, 2.62, 1.5)
+      sill(2.2, 1.0, 1.4)
+      r(1.73, 0, 2.27, 0.3, grey(0.78), PAINT)
+      r(0, 0, 0.37, 0.3, grey(0.78), PAINT)
     },
     hSlide() {
       wall()
       fade(0, 2.6, 4, 0.8, 0.35)
-      sash(0.55, 0.1, 2.9, 2.15, 4, '#cfd2cf', { curtain: 0.9 })
-      cage(0.5, 0.1, 3.0, 2.2, '#e9e8e2', 0.24)
-      plant(0.1, 0.4, 0.8)
-      plant(3.5, 0.4, 1.0)
+      r(0.45, 0.05, 3.1, 2.55, '#cfd2cf')
+      for (let i = 0; i < 4; i++) glass(0.53 + i * 0.75, 0.14, 0.69, 2.38)
+      for (const [x, w] of [[0.53, 0.5], [2.95, 0.52]]) r(x, 0.14, w, 2.38, any(['#d9cfb9', '#c3cbc6', '#d9c0ab']))
+      r(1.98, 1.1, 0.04, 0.4, '#5d6265')
+      brow(0.45, 2.66, 3.1)
     },
     hPlain() {
       wall()
       fade(0, 2.7, 4, 0.7, 0.3)
       sash(1.5, 1.75, 0.9, 0.5, 2, '#ece9e0')
-      cooler(2.6, 0.5)
       r(0, 0, 4, 0.3, grey(0.78), PAINT)
       drips(0.2, 2.6, 3.5, 5, 0.1)
     },
     hGate() {
-      // the garage under the house
+      // the garage under the house, behind a folding gate that is shut (the open ones with a car in them: garages.js)
       wall()
-      r(0.3, 0, 3.4, 2.4, '#38332d')
-      r(0.7, 0.2, 2.6, 0.55, '#8f959a')
-      pane(1.0, 0.72, 2.0, 0.45, '#5e6d75', '#38434a')
-      for (const x of [0.95, 2.75]) round(x + 0.15, 0.22, 0.24, 0.24, '#1b1b1c')
-      for (let x = 0.3; x < 3.7; x += 0.14) r(x, 0, 0.025, 2.0, '#bfbfb8')
-      r(0.3, 1.95, 3.4, 0.05, '#bfbfb8')
-      r(0.3, 0.9, 3.4, 0.05, '#bfbfb8')
-      fade(0.3, 1.8, 3.4, 0.6, 0.5)
+      hole(0.28, 0, 3.44, 2.75)
+      for (let x = 0.28; x < 3.72; x += 0.215) r(x, 0.05, 0.035, 2.6, '#aab4b0')
+      for (let x = 0.28; x < 3.6; x += 0.215) for (const y of [0.12, 0.98, 1.84]) {
+        line(x, y, x + 0.215, y + 0.8, 0.02, '#8f9a96')
+        line(x + 0.215, y, x, y + 0.8, 0.02, '#8f9a96')
+      }
+      for (const y of [0, 0.93, 1.79, 2.62]) r(0.28, y, 3.44, 0.07, '#9da7a3')
+      r(0.28, 2.69, 3.44, 0.08, '#6f7976')
+      brow(0.28, 2.8, 3.44)
     },
     hUp() {
       wall()
@@ -659,9 +647,8 @@ function paintFronts(size = FRONT.size) {
     hUp2() {
       wall()
       fade(0, 2.6, 4, 0.8, 0.34)
-      r(0.3, 0.1, 3.4, 2.4, grey(0.55), PAINT)
-      sash(0.8, 0.2, 2.2, 1.95, 4, '#e4e2d9', { curtain: 0.8 })
-      balusters(0.05, 0.85)
+      hole(0.3, 0.1, 3.4, 2.5)
+      balusters(0.05, 0.95)
     },
     hWood() {
       // the upper floor of an old Thai house: planks, wooden shutters
@@ -689,13 +676,10 @@ function paintFronts(size = FRONT.size) {
     // ---- hotels and flats
     hotel() {
       wall()
-      r(0.25, 0.2, 3.5, 2.6, grey(0.5), PAINT)
-      sash(0.45, 0.25, 2.3, 2.1, 3, '#c5c8c6', { curtain: 0.8, top: '#8aa0ab' })
-      fade(0.25, 1.8, 3.5, 1.0, 0.45)
+      hole(0.25, 0.2, 3.5, 2.65)
       r(0, 0, 4, 0.2, grey(1.05), PAINT)
       r(0.1, 0.2, 3.8, 0.75, grey(0.98), PAINT)
       shade(0.1, 0.92, 3.8, 0.04, -0.25)
-      cooler(2.9, 0.98)
       shade(0, 0, 4, 0.03, 0.25)
     },
     grid() {
@@ -719,10 +703,7 @@ function paintFronts(size = FRONT.size) {
     corridor() {
       // the open gallery along every floor of a Thai school
       wall()
-      r(0.18, 0.1, 3.82, 2.75, grey(0.56), PAINT)
-      r(0.5, 0.15, 0.95, 2.1, '#5d7f93')
-      sash(1.75, 1.05, 1.9, 1.2, 3, '#d9d8d0', { curtain: 0.3 })
-      fade(0.18, 1.5, 3.82, 1.4, 0.5)
+      hole(0.18, 0.1, 3.82, 2.75)
       r(0, 0, 4, 0.95, grey(1.0), PAINT)
       for (let x = 0.4; x < 3.9; x += 0.3) r(x, 0.3, 0.14, 0.4, grey(0.55), PAINT)
       shade(0, 0.9, 4, 0.05, -0.3)
@@ -731,10 +712,7 @@ function paintFronts(size = FRONT.size) {
     },
     corridor2() {
       wall()
-      r(0.18, 0.1, 3.82, 2.75, grey(0.56), PAINT)
-      sash(0.45, 1.05, 1.5, 1.2, 2, '#d9d8d0', { curtain: 0.3 })
-      sash(2.2, 1.05, 1.5, 1.2, 2, '#d9d8d0', { curtain: 0.3 })
-      fade(0.18, 1.5, 3.82, 1.4, 0.5)
+      hole(0.18, 0.1, 3.82, 2.75)
       for (let x = 0.24; x < 3.98; x += 0.13) r(x, 0.12, 0.03, 0.85, '#6d86a0')
       r(0.18, 0.95, 3.82, 0.06, '#54708c')
       r(0, 0, 4, 0.13, grey(1.02), PAINT)
@@ -837,33 +815,31 @@ function paintFronts(size = FRONT.size) {
     },
     mallGlass() {
       r(0, 0, 4, 3.4, '#d9dcdc')
-      for (let i = 0; i < 3; i++) pane(0.06 + i * 1.32, 0.1, 1.24, 2.6, '#9fbac4', '#54707c')
-      for (const [x, c] of [[0.3, '#d8493a'], [1.7, '#f0c23c'], [3.0, '#3f7fb0']]) r(x, 0.5, 0.7, 1.4, c)
+      for (let i = 0; i < 3; i++) glass(0.06 + i * 1.32, 0.06, 1.24, 2.64)
+      for (const [x, c] of [[0.3, '#d8493a'], [3.0, '#3f7fb0']]) r(x, 1.0, 0.6, 1.1, c)
       r(0, 2.75, 4, 0.65, '#f3f3ef')
     },
     stall() {
-      // an open market hall: piles of fruit and vegetables under bare bulbs
-      r(0, 0, 4, 3.4, '#2e2a25', LIT)
-      for (let k = 0; k < 3; k++) for (let x = 0.1 + k * 0.1; x < 3.9; x += 0.5) {
-        const c = any(['#c8402f', '#e0902c', '#6fa03c', '#d9c23a', '#4f8a3a', '#b03a5a', '#e8d9a0'])
-        for (let i = 0; i < 10; i++) round(x + rnd() * 0.42, 0.5 + k * 0.34 + rnd() * 0.2, 0.07, 0.07, c, LIT)
+      // an open market hall under bare bulbs
+      wall(0.9)
+      hole(0.14, 0, 3.86, 2.9)
+      for (let i = 0; i < 6; i++) {
+        r(0.44 + i * 0.64, 2.42, 0.015, 0.48, '#2b2723')
+        round(0.45 + i * 0.64, 2.38, 0.06, 0.07, '#fff2c4', '#00f')
       }
-      r(0, 0, 4, 0.45, '#6d8f9a')
-      for (let i = 0; i < 6; i++) round(0.4 + i * 0.64, 2.35, 0.06, 0.07, '#fff2c4', '#00f')
-      for (let i = 0; i < 12; i++) r(rnd() * 3.8, 1.75 + rnd() * 0.3, 0.12 + rnd() * 0.12, 0.4, any(GOODS))
+      for (let i = 0; i < 7; i++) r(0.3 + rnd() * 3.4, 2.0 + rnd() * 0.25, 0.12 + rnd() * 0.12, 0.5, any(GOODS))
       r(0, 2.9, 4, 0.5, grey(0.9), PAINT)
       r(0, 0, 0.14, 3.4, grey(0.85), PAINT)
-      fade(0, 2.3, 4, 0.6, 0.5)
     },
     stall2() {
-      r(0, 0, 4, 3.4, '#332d27', LIT)
-      shelf(0.2, 0.6, 1.7, 1.7, 5)
-      for (let i = 0; i < 9; i++) r(2.1 + (i % 5) * 0.35, 1.1 + Math.floor(i / 5) * 0.7, 0.3, 0.62, any(GOODS))
-      r(0, 0, 4, 0.6, '#8a5f3c')
-      for (let i = 0; i < 5; i++) round(0.4 + i * 0.8, 2.45, 0.06, 0.07, '#fff2c4', '#00f')
+      wall(0.9)
+      hole(0.14, 0, 3.86, 2.9)
+      // (clothes on a rail)
+      r(0.3, 2.62, 1.9, 0.03, '#9a9d9b')
+      for (let i = 0; i < 6; i++) r(0.32 + i * 0.31, 1.75 + rnd() * 0.12, 0.26, 0.86, any(GOODS))
+      for (let i = 0; i < 5; i++) round(0.4 + i * 0.8, 2.75, 0.06, 0.07, '#fff2c4', '#00f')
       r(0, 2.9, 4, 0.5, grey(0.9), PAINT)
       r(0, 0, 0.14, 3.4, grey(0.85), PAINT)
-      fade(0, 2.3, 4, 0.6, 0.5)
     },
     stripe() {
       // ลีการ์เด้นส์ พลาซ่า: blue bands of glass between white ones
@@ -874,11 +850,20 @@ function paintFronts(size = FRONT.size) {
     },
     // ---- parts that stick out: made into boxes and sheets in front of the wall (streets.js)
     coolerBox() {
-      r(0, 0, 4, 3.4, '#d3d2ca')
-      round(1.5, 1.7, 1.2, 1.4, '#3e4143')
-      for (let i = 0; i < 8; i++) line(0.3, 0.4 + i * 0.38, 2.7, 0.4 + i * 0.38, 0.05, '#aeb0ac')
-      r(3.0, 0.3, 0.7, 2.8, '#bcbcb4')
-      r(3.0, 0.3, 0.06, 2.8, '#8f8f88')
+      // (0.8 x 0.55 m: a metre here is a fifth of one across, a sixth up)
+      r(0, 0, 4, 3.4, '#dcdbd4')
+      for (const y of [0.0, 3.32]) r(0, y, 4, 0.08, '#c6c5bd')
+      round(1.55, 1.7, 1.27, 1.52, '#bfc0ba')
+      round(1.55, 1.7, 1.2, 1.44, '#000', HOLE)
+      for (const q of [0.28, 0.5, 0.72, 0.9]) for (let i = 0; i < 28; i++) {
+        const t = (i / 28) * 2 * PI, u = ((i + 1) / 28) * 2 * PI
+        line(1.55 + 1.22 * q * cos(t), 1.7 + 1.46 * q * sin(t), 1.55 + 1.22 * q * cos(u), 1.7 + 1.46 * q * sin(u), 0.05, '#cfd0ca')
+      }
+      for (let i = 0; i < 8; i++) line(1.55, 1.7, 1.55 + 1.22 * cos((i * PI) / 4), 1.7 + 1.46 * sin((i * PI) / 4), 0.05, '#cfd0ca')
+      round(1.55, 1.7, 0.2, 0.24, '#d6d6d0')
+      r(3.0, 0, 0.04, 3.4, '#a9a9a1')
+      for (let i = 0; i < 7; i++) r(3.2, 1.9 + i * 0.16, 0.6, 0.06, '#a6a69e')
+      r(3.25, 0.55, 0.5, 0.35, '#3f7fb0')
     },
     canopy() {
       r(0, 0, 4, 3.4, grey(0.93), PAINT)
@@ -897,6 +882,181 @@ function paintFronts(size = FRONT.size) {
       for (let x = 0; x < 4; x += 0.4) r(x + 0.1, 0.4, 0.2, 2.6, '#3a3d3f')
     },
   }
+  // ---- the rooms behind the holes: walls 4 m long
+  Object.assign(T_, {
+    wGoods() {
+      r(0, 0, 4, 3.4, '#cdc7b7')
+      shelf(0, 0.1, 4, 2.55, 6)
+      for (let x = 0; x < 4; x += 1) r(x - 0.025, 0, 0.05, 2.7, '#a39d8e')
+      r(0, 0, 4, 0.12, '#6f685b')
+      for (let i = 0; i < 3; i++) r(0.3 + i * 1.3 + rnd() * 0.3, 2.82, 0.7, 0.45, any(['#c8402f', '#f0ead8', '#3f7fb0', '#e0a42c']))
+    },
+    wCarton() {
+      r(0, 0, 4, 3.4, '#b9b2a2')
+      for (let k = 0; k < 6; k++) for (let x = k % 2 ? -0.2 : 0; x < 4; x += 0.5) {
+        const c = any(['#b48a56', '#c39a66', '#a67c4a', '#d0b28a', '#bf9a6c'])
+        r(x + 0.01, k * 0.44, 0.48, 0.42, c)
+        r(x + 0.21, k * 0.44, 0.08, 0.42, '#d9c49a')
+        shade(x + 0.01, k * 0.44, 0.48, 0.03, 0.3)
+        if (rnd() < 0.5) r(x + 0.05, k * 0.44 + 0.08, 0.13, 0.12, any(['#a8402f', '#2f5d8a', '#3a3a38']))
+      }
+    },
+    wTile() {
+      r(0, 0, 4, 3.4, '#ece4cf')
+      r(0, 0, 4, 2.0, '#d3ddd2')
+      for (let x = 0; x < 4; x += 0.25) shade(x, 0, 0.018, 2.0, 0.14)
+      for (let y = 0; y < 2.0; y += 0.25) shade(0, y, 4, 0.018, 0.14)
+      r(0, 1.96, 4, 0.06, '#7f9a84')
+      r(0.5, 2.1, 1.3, 0.95, '#f3e6bd')
+      for (let i = 0; i < 6; i++) r(0.58, 2.2 + i * 0.13, 0.5 + rnd() * 0.5, 0.05, '#9a3a2c')
+      r(2.3, 2.15, 0.7, 0.85, '#c8402f')
+      r(2.36, 2.2, 0.58, 0.42, '#f0d98a')
+      round(3.5, 2.65, 0.22, 0.24, '#f4f2ea')
+      line(3.5, 2.65, 3.5, 2.82, 0.03, '#33312d')
+      line(3.5, 2.65, 3.62, 2.62, 0.03, '#33312d')
+    },
+    wHome() {
+      r(0, 0, 4, 3.4, '#ddd3bd')
+      r(2.55, 0, 1.15, 2.6, '#8a6a4a')
+      r(2.65, 0, 0.95, 2.5, '#2c2824')
+      r(0.35, 1.35, 1.25, 0.8, '#17191b')
+      r(0.4, 1.4, 1.15, 0.7, '#2a3238')
+      r(1.8, 2.2, 0.5, 0.65, '#f2efe4')
+      r(1.86, 2.5, 0.38, 0.28, '#5f8a5a')
+      r(0.6, 2.62, 0.75, 0.08, '#8e2a1f')
+      round(0.97, 2.86, 0.12, 0.17, '#d8a02c')
+      r(0, 0, 4, 0.14, '#8c7a62')
+      fade(0, 2.4, 4, 1.0, 0.18)
+    },
+    wFridge() {
+      r(0, 0, 4, 3.4, '#eceeec')
+      for (let i = 0; i < 5; i++) {
+        const x = 0.04 + i * 0.79
+        r(x, 0.25, 0.74, 2.15, '#dfe8ea')
+        for (let k = 0; k < 5; k++) for (let q = 0; q < 7; q++) r(x + 0.04 + q * 0.097, 0.3 + k * 0.42, 0.075, 0.31, any(GOODS))
+        r(x, 0.25, 0.03, 2.15, '#9aa0a3')
+        r(x + 0.66, 1.0, 0.03, 0.6, '#5d6366')
+      }
+      r(0, 2.42, 4, 0.4, '#2f8f5f')
+      r(0, 0, 4, 0.24, '#8d9395')
+    },
+    wOffice() {
+      r(0, 0, 4, 3.4, '#eceae2')
+      r(0, 1.75, 4, 0.16, '#3f6f9a')
+      r(0.45, 2.05, 1.2, 0.8, '#5f8fb5')
+      r(0.52, 2.12, 1.06, 0.4, '#dfe8ee')
+      r(2.7, 0, 1.0, 2.55, '#b8a184')
+      r(3.55, 1.15, 0.06, 0.1, '#6d6a60')
+      r(2.0, 1.2, 0.45, 0.6, '#f7f5ee')
+      r(0, 0, 4, 0.14, '#9aa0a3')
+      fade(0, 2.6, 4, 0.8, 0.1)
+    },
+    wCafe() {
+      for (let x = 0; x < 4; x += 0.25) {
+        r(x, 0, 0.25, 3.4, any(['#8a6446', '#7d5a3f', '#96704f']))
+        shade(x, 0, 0.02, 3.4, 0.3)
+      }
+      r(0.4, 1.7, 1.7, 1.1, '#23282a')
+      for (let i = 0; i < 6; i++) r(0.5, 1.8 + i * 0.15, 0.6 + rnd() * 0.8, 0.05, '#e8e2d2')
+      for (const y of [1.7, 2.25]) {
+        r(2.4, y, 1.4, 0.06, '#5b3f2b')
+        for (let q = 2.45; q < 3.7; q += 0.17) r(q, y + 0.06, 0.12, 0.16 + rnd() * 0.16, any(['#f0ead8', '#3f6f5a', '#c98a45', '#d9d4c5']))
+      }
+    },
+    wGold() {
+      r(0, 0, 4, 3.4, '#a3221c')
+      for (let i = 0; i < 4; i++) {
+        r(0.06 + i, 1.1, 0.88, 1.5, '#d8a02c')
+        r(0.11 + i, 1.15, 0.78, 1.4, '#c0211c')
+        for (let k = 0; k < 4; k++) for (let q = 0; q < 6; q++) round(0.19 + i + q * 0.125, 1.32 + k * 0.33, 0.035, 0.13, any(['#ffcf4a', '#f3b52c', '#ffe08a']))
+      }
+      r(0, 2.72, 4, 0.1, '#d8a02c')
+    },
+    wPlain() {
+      // plaster in the colour of the house
+      r(0, 0, 4, 3.4, grey(0.93), PAINT)
+      for (let i = 0; i < 20; i++) round(rnd() * 4, rnd() * 3.4, 0.2 + rnd() * 0.7, 0.1 + rnd() * 0.5, `rgba(0,0,0,${0.012 + rnd() * 0.025})`, null)
+      r(0, 0, 4, 0.2, grey(0.7), PAINT)
+      for (let i = 0; i < 7; i++) fade(rnd() * 4, 0.9 + rnd() * 1.6, 0.05 + rnd() * 0.2, 0.5 + rnd(), 0.09)
+      r(3.1, 1.6, 0.16, 0.2, '#e9e7df')
+    },
+    wCase() {
+      // counters, and glass cases on them
+      r(0, 0, 4, 3.4, '#cfd4d5')
+      r(0, 0, 4, 0.6, '#a07a52')
+      for (let x = 0; x < 4; x += 0.8) shade(x, 0, 0.03, 0.6, 0.3)
+      shelf(0, 0.62, 4, 0.62, 2)
+      r(0, 1.22, 4, 0.1, '#e3e6e6')
+      for (let x = 0; x < 4; x += 0.8) r(x, 0.6, 0.04, 0.7, '#b9bec0')
+    },
+    wFruit() {
+      r(0, 0, 4, 3.4, '#3a342c')
+      r(0, 0, 4, 0.75, '#5f8390')
+      for (let x = 0; x < 4; x += 0.5) shade(x, 0, 0.03, 0.75, 0.3)
+      for (let k = 0; k < 2; k++) for (let x = 0; x < 4; x += 0.5) {
+        const c = any(['#c8402f', '#e0902c', '#6fa03c', '#d9c23a', '#4f8a3a', '#b03a5a', '#e8d9a0'])
+        r(x, 0.75 + k * 0.34, 0.5, 0.34, '#4a4238')
+        for (let i = 0; i < 16; i++) round(x + 0.05 + rnd() * 0.4, 0.82 + k * 0.34 + rnd() * 0.24, 0.07, 0.07, c)
+      }
+    },
+    wDoor() {
+      // what lies behind a balcony: a door and a window
+      r(0, 0, 4, 3.4, grey(0.95), PAINT)
+      sash(0.45, 1.05, 1.45, 1.45, 2, '#d9d6cb', { curtain: 0.7 })
+      sill(0.45, 1.05, 1.45)
+      r(2.35, 0, 1.15, 2.65, '#ded9cc')
+      r(2.43, 0, 0.99, 2.57, '#6e4d35')
+      r(2.52, 1.35, 0.36, 1.05, '#59402c')
+      r(2.97, 1.35, 0.36, 1.05, '#59402c')
+      r(2.52, 0.2, 0.36, 1.0, '#59402c')
+      r(2.97, 0.2, 0.36, 1.0, '#59402c')
+      r(0, 0, 4, 0.18, grey(0.7), PAINT)
+    },
+    wClass() {
+      r(0, 0, 4, 3.4, grey(0.95), PAINT)
+      r(0.4, 0, 1.15, 2.55, '#d9d8d0')
+      r(0.48, 0, 0.99, 2.47, '#5d7f93')
+      r(1.32, 1.1, 0.06, 0.2, '#d9d8d0')
+      sash(1.95, 1.15, 1.8, 1.35, 3, '#d9d8d0', { curtain: 0.3 })
+      r(0, 0, 4, 0.95, 'rgba(70,95,110,0.25)', null)
+    },
+    wFan() {
+      // the fan of an air conditioner behind its grille
+      r(0, 0, 4, 3.4, '#1d1f21')
+      for (let i = 0; i < 3; i++) {
+        const t = i * 2.094 + 0.4, at = (q, u) => [1.55 + 1.08 * q * cos(t + u), 1.7 + 1.3 * q * sin(t + u)]
+        shape([at(0.15, 0), at(0.6, -0.1), at(1, 0.05), at(1, 0.95), at(0.6, 1.1), at(0.2, 0.9)], '#7e8486')
+        shape([at(0.15, 0), at(0.6, -0.1), at(1, 0.05), at(1, 0.3), at(0.6, 0.25), at(0.2, 0.3)], '#9aa0a1')
+      }
+      round(1.55, 1.7, 0.26, 0.31, '#4a4e50')
+    },
+    wWood() {
+      // cupboards, sideboards, counters
+      r(0, 0, 4, 3.4, '#6f4a2d')
+      for (let x = 0; x < 4; x += 0.5) {
+        r(x + 0.03, 0.1, 0.44, 0.78, '#8a5f3c')
+        r(x + 0.08, 0.16, 0.34, 0.66, '#7d5434')
+        shade(x + 0.08, 0.79, 0.34, 0.03, 0.3)
+        r(x + (x % 1 ? 0.08 : 0.38), 0.52, 0.04, 0.05, '#d9c48a')
+        r(x + 0.03, 1.0, 0.44, 0.94, '#8a5f3c')
+        r(x + 0.08, 1.06, 0.34, 0.82, x % 1 ? '#56666b' : '#7d5434')
+        shade(x + 0.08, 1.85, 0.34, 0.03, 0.3)
+      }
+      r(0, 0.9, 4, 0.06, '#a4774e')
+      r(0, 0, 4, 0.08, '#4a3120')
+    },
+    wSofa() {
+      r(0, 0, 4, 3.4, '#5f6f7c')
+      for (let x = -0.1; x < 4; x += 0.75) {
+        r(x + 0.02, 0.1, 0.71, 0.2, '#6d7f8d')
+        r(x + 0.02, 0.32, 0.71, 0.3, '#7b8e9c')
+        shade(x + 0.02, 0.1, 0.71, 0.05, 0.25)
+        shade(x + 0.02, 0.32, 0.71, 0.05, 0.25)
+        shade(x + 0.02, 0.57, 0.71, 0.05, -0.12)
+      }
+      r(0, 0, 4, 0.07, '#33302c')
+    },
+  })
   // ---- sign boards. Shops whose names are known get them spelled out by signs.js; these are the words one reads in
   // every street, painted on boards of 4 x 1.13 m: three to a layer, from the bottom up
   const BOARD = 3.4 / 3
@@ -1038,17 +1198,20 @@ function paintFronts(size = FRONT.size) {
     byte = (v) => Math.round((v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055) * 255),
     half = size / 2,
     colour = new Uint8Array(size * size * 4 * LAYERS),
-    marks = new Uint8Array(half * half * 2 * LAYERS)
+    marks = new Uint8Array(half * half * 4 * LAYERS), // glass, light at night, hole, and which room lies behind it
+    rooms = Object.keys(ROOMS)
   for (const [name, k] of Object.entries(LAYER)) {
     s = 7919 * (k + 3)
-    for (const ctx of [g, m]) {
+    for (const ctx of [g, m, o]) {
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.fillStyle = '#000'
       ctx.fillRect(0, 0, size, size)
     }
     T_[name]()
     const a = g.getImageData(0, 0, size, size).data,
-      b = m.getImageData(0, 0, size, size).data
+      b = m.getImageData(0, 0, size, size).data,
+      behind = rooms.indexOf(name) + 1,
+      e = behind && o.getImageData(0, 0, size, size).data
     // the first row of a texture is its lowest
     for (let y = 0; y < size; y++)
       for (let x = 0, p = (size - 1 - y) * size * 4, q = (k * size + y) * size * 4; x < size; x++, p += 4, q += 4) {
@@ -1058,9 +1221,11 @@ function paintFronts(size = FRONT.size) {
           for (let i = 0; i < 3; i++) colour[q + i] = own === 1 ? a[p + i] : byte(linear[a[p + i]] * own)
         }
         colour[q + 3] = linear[a[p + 1]] * paint * 0.8
-        const h = (k * half + (y >> 1)) * half * 2 + (x >> 1) * 2
+        const h = (k * half + (y >> 1)) * half * 4 + (x >> 1) * 4
         marks[h] += b[p + 1] / 4
         marks[h + 1] += b[p + 2] / 4
+        if (behind) marks[h + 2] += e[p] / 4
+        marks[h + 3] = behind
       }
   }
   return { colour, marks, size, half }
@@ -1135,6 +1300,29 @@ const SHOP = {
 const PAINTS = ['#ece8de', '#d9d6cd', '#e8d9a8', '#b9cfb4', '#b4cbd8', '#dcb7a2', '#cfc3ac', '#e6e0d2']
 // ---- the sky and the street as glass and car paint mirror them (set by the drive mode's sky)
 const skyTint = { top: { value: new T.Color(0x4b8fdc) }, haze: { value: new T.Color(0xe6e1d3) }, ground: { value: new T.Color(0x4a4a48) }, sun: { value: new T.Vector3(0, 1, 0) }, day: { value: 1 } }
+// the rooms as a table the graphics card can read, ten dots for each: the opening; how deep, back, sides, lamp; floor;
+// ceiling; and twice three for the things in it. A plain colour is a number below nought
+const ROOM_DOTS = 10
+function roomTable() {
+  const names = Object.keys(ROOMS),
+    data = new Float32Array((names.length + 1) * ROOM_DOTS * 4),
+    skin = (q) => (q[0] === '#' ? -1 - parseInt(q.slice(1), 16) : LAYER[q])
+  names.forEach((name, i) => {
+    const { at, deep, back, side, lamp, floor, top, things = [] } = ROOMS[name],
+      put = (k, ...v) => data.set(v, ((i + 1) * ROOM_DOTS + k) * 4)
+    put(0, ...at)
+    put(1, deep, skin(back), skin(side), lamp)
+    put(2, skin(floor))
+    put(3, skin(top))
+    things.forEach(([x0, x1, y0, y1, z0, z1, cover, kind = 0], k) => {
+      put(4 + k * 2, x0, x1, y0, y1)
+      put(5 + k * 2, z0, z1, skin(cover), kind === 'legs' ? -1 : kind)
+    })
+  })
+  const t = new T.DataTexture(data, ROOM_DOTS, names.length + 1, T.RGBAFormat, T.FloatType)
+  t.needsUpdate = true
+  return t
+}
 let fronts = null
 function frontTextures() {
   if (fronts) return fronts
@@ -1152,7 +1340,7 @@ function frontTextures() {
       t.needsUpdate = true
       return t
     }
-  return (fronts = { colour: make(colour, size, T.RGBAFormat, T.SRGBColorSpace), marks: make(marks, half, T.RGFormat, T.NoColorSpace) })
+  return (fronts = { colour: make(colour, size, T.RGBAFormat, T.SRGBColorSpace), marks: make(marks, half, T.RGBAFormat, T.NoColorSpace), rooms: roomTable() })
 }
 // the material of walls, roofs and all that hangs on them. Where a dot lies on its wall comes with it: how many bays
 // along (vAt.x) and how many storeys up (vAt.y); and what the wall wears: vFront = the range at street level, the
@@ -1182,13 +1370,85 @@ const WEATHER = `
           if (px < 0.003) c += (speck(p * 290.0) - 0.5) * 0.13 * (1.0 - smoothstep(0.001, 0.003, px));
           return c;
         }`
+// What one sees through a hole in a front: the walls, the floor or the ceiling of the room behind it, or one of the three
+// things that stand in it, whichever the line from the eye through that spot meets first. p: the spot, in the metres of a bay;
+// d: the way the line runs on, in the same metres for every unit of the town; from: how many units the eye is away; gx, gy: how
+// far the spot moves on the front from one dot of the picture to the next (from which follows how much of a wall one dot sees).
+// The fourth number is how light the room is by itself
+const INSIDE = `
+        uniform highp sampler2D uRooms;
+        const vec2 BAY = vec2(${FRONT.bay.toFixed(1)}, ${FRONT.storey.toFixed(1)});
+        vec3 skin(float s, vec2 at, vec2 gx, vec2 gy, vec3 paint) {
+          if (s < 0.0) {
+            float v = -s - 1.0;
+            vec3 c = vec3(floor(v / 65536.0), floor(mod(v, 65536.0) / 256.0), mod(v, 256.0)) / 255.0;
+            return c * c;
+          }
+          vec4 f = textureGrad(uFronts, vec3(at / BAY, s), gx / BAY, gy / BAY);
+          return f.rgb + paint * f.a * 1.5;
+        }
+        vec4 inside(int room, vec3 p, vec3 d, float from, vec2 gx, vec2 gy, vec3 paint) {
+          vec4 box = texelFetch(uRooms, ivec2(0, room), 0), way = texelFetch(uRooms, ivec2(1, room), 0);
+          d = mix(d, vec3(1e-3), vec3(lessThan(abs(d), vec3(1e-3))));
+          p.xy = clamp(p.xy, box.xz + 0.001, box.yw - 0.001);
+          vec3 ends = (vec3(d.x < 0.0 ? box.x : box.y, d.y < 0.0 ? box.z : box.w, way.x) - p) / d;
+          float t = min(ends.x, min(ends.y, ends.z)), s = way.y, shade = 1.0;
+          vec3 q = p + d * t;
+          vec2 at = q.xy, side = vec2(-d.z, -d.y) / d.x;
+          int face = 0;
+          if (t < ends.z) {
+            if (t == ends.x) {
+              face = 1;
+              at = vec2(q.z + 0.6, q.y);
+              s = way.z;
+              shade = 0.82;
+            } else {
+              s = texelFetch(uRooms, ivec2(d.y < 0.0 ? 2 : 3, room), 0).x;
+              shade = d.y < 0.0 ? 1.0 : 0.62;
+            }
+          }
+          for (int i = 4; i < ${ROOM_DOTS}; i += 2) {
+            vec4 a = texelFetch(uRooms, ivec2(i, room), 0);
+            if (a.y <= a.x) break;
+            vec4 b = texelFetch(uRooms, ivec2(i + 1, room), 0);
+            vec3 u = (vec3(a.x, a.z, b.x) - p) / d, v = (vec3(a.y, a.w, b.y) - p) / d, near = min(u, v), far = max(u, v);
+            float first = max(near.x, max(near.y, near.z));
+            if (first <= 0.0 || first >= t || first >= min(far.x, min(far.y, far.z))) continue;
+            vec3 h = p + d * first;
+            bool front = first == near.z, flank = first == near.x;
+            // (a table is a top on four posts; a row of stools has gaps)
+            if (b.w < 0.0 && (front || flank) && h.y < a.w - 0.09 && (front ? min(h.x - a.x, a.y - h.x) : min(h.z - b.x, b.y - h.z)) > 0.08) continue;
+            if (b.w > 0.0 && fract((h.x - a.x) / (a.y - a.x) * (b.w - 0.3)) > 0.7) continue;
+            t = first;
+            q = h;
+            s = b.z;
+            face = flank ? 1 : 0;
+            at = front ? h.xy : flank ? h.zy : vec2(h.x, a.w - 0.03);
+            shade = front ? 0.92 : flank ? 0.7 : 1.12;
+            // (darker towards the floor)
+            shade *= mix(0.7, 1.0, smoothstep(0.0, 0.5, h.y));
+          }
+          float grow = 1.0 + t / from;
+          if (face == 1) {
+            gx = vec2(gx.x * side.x, gx.y + gx.x * side.y);
+            gy = vec2(gy.x * side.x, gy.y + gy.x * side.y);
+          }
+          vec3 c = skin(s, at, gx * grow, gy * grow, paint);
+          // a tube on the ceiling
+          if (d.y > 0.0 && t == ends.y && way.w > 0.2 && abs(q.x - 0.5 * (box.x + box.y)) < 0.75 && abs(q.z - 0.45 * way.x) < 0.07) c = vec3(1.6);
+          // daylight falls in from the street, and in every corner it is a little darker
+          float corner = min(min(q.x - box.x, box.y - q.x), min(q.y - box.z, way.x - q.z));
+          shade *= mix(0.74, 1.0, smoothstep(0.0, 0.45, corner + step(0.001, abs(t - ends.y)) * 0.1));
+          return vec4(c * shade * (mix(0.2, 0.86, exp(-0.42 * q.z)) + way.w * 0.34), way.w);
+        }`
 function wallMaterial(o = {}) {
   const mat = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: T.DoubleSide, ...o })
   mat.onBeforeCompile = (sh) => {
-    const { colour, marks } = frontTextures()
+    const { colour, marks, rooms } = frontTextures()
     Object.assign(sh.uniforms, {
       uFronts: { value: colour },
       uMarks: { value: marks },
+      uRooms: { value: rooms },
       uRange: { value: RANGES.map((k) => new T.Vector2(...RANGE[k])) },
       uPaints: { value: PAINTS.map((c) => new T.Color(c)) },
       uDusk: windowGlow,
@@ -1209,13 +1469,14 @@ function wallMaterial(o = {}) {
         uniform float uDusk;
         varying vec2 vAt;
         varying vec4 vFront;
-        varying vec3 vSpot;${WEATHER}${CHEER}`,
+        varying vec3 vSpot;${WEATHER}${CHEER}${INSIDE}`,
       )
       .replace(
         '#include <color_fragment>',
         `vec3 paint = vColor.rgb, shines = vec3(0.0);
-        float glassy = 0.0;
         int kind = int(vFront.x + 0.5);
+        // (within a building it is as light as its last number says: the garages)
+        float glassy = 0.0, inner = kind >= ${HUNG} && vFront.w > 1.5 ? vFront.w / 255.0 : 1.0;
         if (kind == ${PLAIN}) {
           // a roof: rows of tiles or sheet metal on a slope, weathered concrete on a flat one
           float row = vSpot.y * 190.0, rows = 1.0 - smoothstep(0.25, 0.6, fwidth(row));
@@ -1226,10 +1487,11 @@ function wallMaterial(o = {}) {
             vec2 joint = abs(fract(vAt + 0.5) - 0.5), w = fwidth(vAt), dark = (1.0 - smoothstep(vec2(0.003), 0.003 + w * 1.2, joint)) * clamp(0.007 / w, 0.0, 1.0);
             paint *= weathered(vSpot.xz, px) * (1.0 - 0.34 * max(dark.x, dark.y));
           }
-          diffuseColor.rgb = isOrthographic ? cheer(paint, 1.3) : paint;
+          diffuseColor.rgb = (isOrthographic ? cheer(paint, 1.3) : paint) * inner;
         } else {
           vec2 at = vAt, gx = dFdx(vAt), gy = dFdy(vAt);
-          float wide = max(abs(gx.x) + abs(gy.x), abs(gx.y) + abs(gy.y)), layer = vFront.y, lit = 1.0, dim = 1.0;
+          vec3 vx = dFdx(-vViewPosition), vy = dFdy(-vViewPosition);
+          float wide = max(abs(gx.x) + abs(gy.x), abs(gx.y) + abs(gy.y)), layer = vFront.y, lit = 1.0, dim = inner;
           if (kind != ${HUNG}) {
             // (where a bay is no bigger than a dot, one front stands for the whole wall)
             bool far = wide > 0.45;
@@ -1266,17 +1528,40 @@ function wallMaterial(o = {}) {
             dim = 1.0 - 0.16 * (1.0 - smoothstep(0.0, 0.16, vAt.y));
             if (!far) dim *= up < 0.035 ? 1.12 : up < 0.075 ? 0.72 : 1.0;
           }
-          vec4 f = textureGrad(uFronts, vec3(at, layer), gx, gy);
-          // (far off by day the glass cannot be told apart any more: one look-up less)
-          vec2 mark = uDusk > 0.0 || wide < 0.3 ? textureGrad(uMarks, vec3(at, layer), gx, gy).rg : vec2(0.0);
+          vec4 f = textureGrad(uFronts, vec3(at, layer), gx, gy), mark = textureGrad(uMarks, vec3(at, layer), gx, gy);
           diffuseColor.rgb = (f.rgb + paint * f.a * 1.5) * dim;
-          if (isOrthographic) diffuseColor.rgb = cheer(diffuseColor.rgb, 1.2);
-          glassy = mark.r * (1.0 - smoothstep(0.18, 0.3, wide));
           // windows with a lamp behind them, shops open to the street, lighted signs
           shines = uDusk * lit * mark.g * mix(f.rgb * 1.7, vec3(1.0, 0.7, 0.36) * 0.85, mark.r);
+          if (mark.b > 0.004) {
+            // through a hole into the room behind it. (Far off, where a bay is only a dozen dots wide: the colour of its back
+            // wall, as light as it is in there)
+            int room = int(mark.a * 255.0 + 0.5);
+            float near = 1.0 - smoothstep(0.07, 0.1, wide);
+            vec4 seen = vec4(0.0);
+            if (near < 1.0) {
+              vec4 way = texelFetch(uRooms, ivec2(1, room), 0);
+              seen = vec4(skin(way.y, BAY * 0.5, vec2(BAY.x, 0.0), vec2(0.0, BAY.y), paint) * (0.2 + 0.66 * exp(-0.3 * way.x) + way.w * 0.34), way.w);
+            }
+            if (near > 0.0) {
+              // the wall's own directions as the camera has them: up, out of the wall, to the right; and how many of its metres go into
+              // a unit of the town
+              vec3 up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, out_ = normalize(cross(vx, vy)), right = normalize(cross(up, out_)),
+                eye = isOrthographic ? vec3(0.0, 0.0, -1.0) : normalize(-vViewPosition);
+              vec2 metres = BAY * vec2(length(vec2(gx.x, gy.x)) / max(length(vec2(dot(vx, right), dot(vy, right))), 1e-9), length(vec2(gx.y, gy.y)) / max(length(vec2(dot(vx, up), dot(vy, up))), 1e-9));
+              vec4 deep = inside(room, vec3(fract(at) * BAY, 0.0), vec3(dot(eye, right) * metres.x, dot(eye, up) * metres.y, -dot(eye, out_) * sqrt(metres.x * metres.y)), isOrthographic ? 1e6 : length(vViewPosition), gx * BAY, gy * BAY, paint);
+              seen = mix(seen, deep, near);
+            }
+            diffuseColor.rgb += seen.rgb * mark.b * dim;
+            shines += seen.rgb * mark.b * uDusk * lit * (0.25 + seen.a);
+          }
+          // (at dusk there is a lamp on in every other garage)
+          if (inner < 1.0) shines = diffuseColor.rgb * uDusk * step(110.0, vFront.z) * 0.6;
+          if (isOrthographic) diffuseColor.rgb = cheer(diffuseColor.rgb, 1.2);
+          glassy = mark.r * (1.0 - smoothstep(0.18, 0.3, wide));
         }`,
       )
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += shines;')
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nif (inner < 1.0) reflectedLight.directDiffuse *= 0.12;')
       .replace(
         '#include <opaque_fragment>',
         `if (glassy > 0.02) {

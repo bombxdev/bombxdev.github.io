@@ -313,14 +313,6 @@ function packCity() {
   const root = (v) => Math.round(Math.sqrt(clamp(v, 0, 1)) * 255)
   const packed = [floor] // what it stands in for
 
-  // buildings: the same corners, a list of their own
-  const src = scene.children.find((m) => m.geometry?.attributes.wt),
-    hIdx = new Uint32Array(src.geometry.index.count),
-    hAt = byCell(src.geometry.index.array, src.geometry.attributes.position.array, hIdx, 0)
-  packed.push(src)
-  const houses = stretches(geometry(src.geometry.attributes, hIdx), material({ side: T.DoubleSide }, 'houses', src.material.onBeforeCompile, false), 0)
-  houses.castShadow = true
-
   // the carpet: every flat layer, the top one first, each in cell order
   const flats = scene.children.filter((m) => m.isMesh && m.userData.flat !== undefined).sort((a, b) => b.userData.flat - a.userData.flat)
   const cv = flats.reduce((n, m) => n + m.geometry.attributes.position.count, 0),
@@ -594,6 +586,28 @@ function packCity() {
     railing = (fenceSpot = stretches(geometry({ ...attributes(railPos, both(rail.col, signs.col)), position: new T.BufferAttribute(railPos, 3).setUsage(T.DynamicDrawUsage) }, railIdx), material({}, 'rail'), 0))
   railing.castShadow = true
 
+  // buildings: the same corners, a list of their own. The walls with an open garage in them (garages.js) come last: up close
+  // they are drawn anew, with what sticks out of the fronts, and from afar the gate is shut
+  const src = scene.children.find((m) => m.geometry?.attributes.wt),
+    all_ = src.geometry.index.array,
+    hPos = src.geometry.attributes.position.array,
+    opened = garages.open(src.geometry),
+    gates = new Uint32Array(opened.length * 6),
+    rest = new Uint32Array(all_.length - gates.length),
+    hIdx = new Uint32Array(all_.length)
+  opened.forEach((t, i) => {
+    const t0 = i ? opened[i - 1] + 6 : 0
+    gates.set(all_.subarray(t, t + 6), i * 6)
+    rest.set(all_.subarray(t0, t), t0 - i * 6)
+  })
+  rest.set(all_.subarray(opened.length ? opened.at(-1) + 6 : 0), (opened.length ? opened.at(-1) + 6 : 0) - gates.length)
+  const hAt = byCell(rest, hPos, hIdx, 0),
+    gateAt = byCell(gates, hPos, hIdx, rest.length)
+  yards.start(src.geometry, garages.all())
+  packed.push(src)
+  const houses = stretches(geometry(src.geometry.attributes, hIdx), material({ side: T.DoubleSide }, 'houses', src.material.onBeforeCompile, false), 0)
+  houses.castShadow = true
+
   // what sticks out of the fronts (in the walls' own material), and the wires
   const partIdx = new Uint32Array(hung.f),
     own = (a, n, norm) => new T.BufferAttribute(a, n, norm).onUpload(free),
@@ -647,6 +661,7 @@ function packCity() {
           // (nothing smaller than a metre, and what sticks out of the fronts only close by)
           push(details.cast, iAt[c * CLASSES], iAt[c * CLASSES + 2])
           if (box[o] < sx + 3.2 && box[o + 1] > sx - 3.2 && box[o + 4] < sz + 3.2 && box[o + 5] > sz - 3.2) push(parts.cast, partAt[c], partAt[c + 1])
+          else push(houses.cast, gateAt[c], gateAt[c + 1])
           push(ground.cast, rise[c], rise[c + 1])
           push(channel.cast, digAt[c], digAt[c + 1])
           push(railing.cast, railAt[c], railAt[c + 1])
@@ -678,6 +693,7 @@ function packCity() {
     cells.sort((p, q) => dist[p] - dist[q])
     for (const c of cells) {
       push(houses.view, hAt[c], hAt[c + 1])
+      if (dist[c] >= 7 * fine) push(houses.view, gateAt[c], gateAt[c + 1])
       push(details.view, iAt[c * CLASSES], iAt[c * CLASSES + (dist[c] < 8 * fine ? 3 : dist[c] < 15 * fine ? 2 : 1)])
       push(channel.view, digAt[c], digAt[c + 1])
       if (dist[c] < 9 * fine) push(railing.view, railAt[c], railAt[c + 1])
@@ -686,6 +702,7 @@ function packCity() {
       if (dist[c] < 10 * fine) push(lines.view, lineAt[c], lineAt[c + 1])
     }
     crowns.look(cam, fine)
+    yards.look(cam, fine)
     ridge.visible = ridge.view.n > 0
     parts.visible = parts.view.n > 0
     lines.visible = lines.view.n > 0

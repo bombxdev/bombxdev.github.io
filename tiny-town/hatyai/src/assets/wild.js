@@ -759,10 +759,12 @@ function paddleOn(f, dt, bother) {
       d.again = time + 3
       d.h += 1.6 * dt
     }
-    d.wet -= dt * (0.2 + d.v * 60)
+    // (the arrow of ripples that a duck draws; rings round it when it only sits there)
+    if (d.v > 0.006 && Math.abs(d.x - focus[0]) + Math.abs(d.z - focus[1]) < 1.8) wake(d, d.x, d.z, d.h, d.v, dt, DUCK)
+    d.wet -= dt * 0.3
     if (d.wet < 0) {
       d.wet = 1
-      ring(d.x, d.z, 0.007, 1.2, 0.26)
+      if (d.v < 0.006) ring(d.x, d.z, 0.007, 1.2, 0.26)
     }
     const i = setDown(wild.ducks, d.x, LEVEL - 0.0004 + 0.0004 * sin(time * 2.1 + d.k * 40), d.z, d.h + 0.05 * sin(time * 3 + d.k * 90), d.k)
     if (i >= 0) wild.ducks.setColorAt(i, DUCKS[d.tint])
@@ -832,10 +834,7 @@ function monitorLives(l, dt, bother, mesh) {
   l.beat += dt * (l.v * 190 + (l.state === 'bask' ? 0.6 : 2))
   l.wet -= dt * (l.v * 40)
   const swims = -shoreAt(l.x, l.z) > 0.068
-  if (swims && l.wet < 0) {
-    l.wet = 0.55
-    ring(l.x - cos(l.h) * 0.012, l.z + sin(l.h) * 0.012, 0.01, 1.4, 0.32)
-  }
+  if (swims) wake(l, l.x, l.z, l.h, l.v, dt, LIZARD)
   if (!mesh) return
   // drawn: along the slope on land, only its back and head above the water
   const e = 0.011,

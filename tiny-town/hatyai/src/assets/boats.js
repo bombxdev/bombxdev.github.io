@@ -72,31 +72,6 @@ function afloat(b, x, z, h, v, dt) {
   u.o.position.set(x, y + (drive ? 0.0011 * sin(time * 1.9 + w) + 0.0006 * sin(time * 3.1 + w * 3) : 0), z)
   u.o.rotation.set(0.02 * sin(time * 1.3 + w) + b.bank + heel, h, 0.007 * sin(time * 1.6 + w * 2) + b.rise, 'YXZ')
 }
-// the bow wave, off to both sides, and the churned-up water behind the propeller. far: how far you are from it
-function wake(b, x, z, h, v, dt) {
-  const speed = Math.abs(v),
-    k = b.unit.kind
-  if (speed < 0.008) return
-  b.wk = (b.wk || 0) + speed * dt
-  if (b.wk < (k.paddle ? 0.022 : 0.03)) return
-  b.wk = 0
-  const c = cos(h),
-    s = sin(h),
-    go = Math.sign(v)
-  for (const e of [-1, 1]) {
-    // (the wave runs off across, and a little along)
-    const nx = s * e * 0.93 + c * go * 0.36,
-      nz = c * e * 0.93 - s * go * 0.36,
-      u = k.long * 0.45 * go,
-      w = k.wide * 0.9 * e
-    crest(x + c * u + s * w, z - s * u + c * w, nx, nz, 0.022 + speed * 0.16, 0.007 + speed * 0.022, 0.012 + speed * 0.3, 1.1 + speed * 4.5, min(0.62, 0.2 + speed * 1.9))
-  }
-  if (k.paddle) return
-  const u = -(k.long + 0.092) * go
-  if (speed > 0.03) foam(x + c * u, z - s * u, 0.012 + speed * 0.09, 0.9 + speed * 5, min(0.8, 0.3 + speed * 2.4))
-  // (what the propeller throws up)
-  if (speed > 0.15) for (let i = 0; i < 3; i++) drop(x + c * u, LEVEL + 0.002, z - s * u, -c * 0.05 + either(0.03), 0.05 + Math.random() * speed * 0.32, s * 0.05 + either(0.03), 0.0024 + Math.random() * 0.004)
-}
 // ---- two hulls, or a hull and somebody in the water ----
 const RIBS = [-0.84, -0.42, 0, 0.42, 0.84]
 // where they touch: { nx, nz: away from b, deep, at: how far along a that is }, or null

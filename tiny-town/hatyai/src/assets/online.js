@@ -92,7 +92,7 @@ const party = (() => {
         switch (j.name) {
           case 'air':
             how = HOW.air
-            ;[a, b] = [j.f, j.run]
+            ;[a, b, c, e] = [j.f, j.run, j.on || 0, j.fall || 0]
             break
           case 'swim':
             how = HOW.swim
@@ -240,8 +240,9 @@ const party = (() => {
     N.how = a.how
     N.flags = a.flags
     const gap = b ? b.t - a.t : 0,
-      far = b && b.how !== HOW.away ? hypot(b.x - a.x, b.z - a.z) : 9
-    if (!b || a.t > T_ || far > max(0.35, gap * 0.0028)) {
+      far = b && b.how !== HOW.away ? hypot(b.x - a.x, b.z - a.z) : 9,
+      walks = a.how < HOW.ride && b?.how < HOW.ride
+    if (!b || a.t > T_ || far > (walks ? max(0.06, gap * 0.0012) : max(0.35, gap * 0.0028))) {
       // nothing newer yet (or a leap to another place): on for a moment the way it went
       const on = b || a.t > T_ ? 0 : (min(T_ - a.t, 280) / 1000) * (a.how === HOW.lying ? 0 : 1),
         v = a.how >= HOW.ride ? a.v : a.v * MAN
@@ -267,6 +268,8 @@ const party = (() => {
     const round = a.how === HOW.swim ? 'b' : a.how === HOW.ladder ? 'a' : ''
     for (const k of ['a', 'b', 'c', 'e']) N[k] = same ? (k === round && Math.abs(b[k] - a[k]) > 0.5 ? mix(a[k], b[k] + Math.sign(a[k] - b[k]), f) : mix(a[k], b[k], f)) : a[k]
     if (a.how === HOW.blow && !(same && a.a === b.a && a.c === b.c)) (N.a = a.a), (N.b = a.b + (T_ - a.t) / 1000), (N.c = a.c)
+    // (nor does the next jump come out of the end of the last one)
+    if (a.how === HOW.air && same) (N.b = a.b), b.a < a.a - 0.3 && (N.a = a.a)
     return N
   }
 
@@ -338,7 +341,7 @@ const party = (() => {
       z += p.off.z
       h += p.off.h
       if (hypot(p.off.x, p.off.z) < 0.0008) p.off = null
-    }
+    } else if (hypot(x - o.position.x, z - o.position.z) > 0.05) acts.anew(u) // (somewhere else at once: no step leads there)
     o.position.set(x, y, z)
     o.rotation.set(N.roll, h, N.tilt, 'YXZ')
     a.v = max(0, N.v)
@@ -350,9 +353,9 @@ const party = (() => {
         else a.job = { name: 'rise', t: 0.6, roll: 0, pace: 2.15, quick: 9 }
         return
       case HOW.air:
-        return void (a.job = { name: 'air', f: N.a, run: N.b, quick: 16 })
+        return void (a.job = { name: 'air', f: N.a, run: N.b, on: N.c, fall: N.e, quick: N.a < 0 ? 26 : 15 })
       case HOW.swim:
-        if (Math.random() < dt * 2.6 && y > LEVEL - 0.05) ring(x, z, 0.02 + Math.random() * 0.008, 1.5, 0.3)
+        if (y > LEVEL - 0.05) N.v > 0.01 ? wake(p, x, z, h, N.v, dt, SWIMMER) : Math.random() < dt * 1.6 && ring(x, z, 0.02 + Math.random() * 0.008, 1.5, 0.26)
         return void (a.job = { name: 'swim', lie: N.a, at: ((N.b % 1) + 1) % 1, fast: N.c, quick: 8 })
       case HOW.ladder:
         return void (a.job = { name: 'clip', clip: 'ladder', at: ((N.a % 1) + 1) % 1, quick: 12 })
@@ -436,6 +439,7 @@ const party = (() => {
     p.horn = horn
     b.r = clamp(atan2(sin(N.h - b.h), cos(N.h - b.h)) / max(dt, 0.008), -6, 6)
     Object.assign(b, { x: N.x, z: N.z, h: N.h, g: N.y, vx: N.vx, vz: N.vz })
+    if (k.boat && Math.abs(N.x - focus[0]) < 6 && Math.abs(N.z - focus[1]) < 6) wake(b, N.x, N.z, N.h, N.vx * cos(N.h) - N.vz * sin(N.h), dt)
   }
   function standing(p, dt) {
     const { left } = p
@@ -566,7 +570,7 @@ const party = (() => {
     for (const p of pals.values()) {
       const { N, body: b } = p
       if (b && p.ride?.visible && !p.ride.kind.boat && Math.abs(b.x - focus[0]) < 4.5 && Math.abs(b.z - focus[1]) < 4.5) out.push({ x: b.x, z: b.z, y: b.g, vx: b.vx, vz: b.vz, h: b.h, long: b.long, wide: b.wide, car: true, id: b })
-      if (p.seen && N.how < HOW.away && !(N.flags & FLAG.stands) && N.y > -0.02 && Math.abs(N.x - focus[0]) < 4.5 && Math.abs(N.z - focus[1]) < 4.5) out.push({ x: N.x, z: N.z, y: N.y, vx: N.vx, vz: N.vz, h: N.h, long: 0.012, wide: 0.012, car: false, id: p })
+      if (p.seen && N.how < HOW.away && !(N.flags & FLAG.stands) && (N.y > -0.02 || dipAt(N.x, N.z)) && Math.abs(N.x - focus[0]) < 4.5 && Math.abs(N.z - focus[1]) < 4.5) out.push({ x: N.x, z: N.z, y: N.y, vx: N.vx, vz: N.vz, h: N.h, long: 0.012, wide: 0.012, car: false, id: p })
     }
   }
   // who of them stands where a fist or a foot reaches, and a blow that has landed: their own page says what it does to them

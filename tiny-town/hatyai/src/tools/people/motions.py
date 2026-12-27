@@ -159,10 +159,12 @@ def tidy(c, k, run=False, still=0.45):
                 j = 0
                 while d[(i + j) % n] or (d[(i + j + 1) % n] and j < n): j += 1
                 if j > best[0]: best = (j, i)
+        # (or it is known when it is down)
+        if 'given' in c: a, l = c['given'][q]; i = int(np.ceil(a * n / 100 - 1e-6)); best = (int(np.floor((a + l) * n / 100)) - i + 1, i % n)
         m = np.zeros(n, bool); m[[(best[1] + j) % n for j in range(best[0])]] = True; dn[q] = (best[1], best[0], m)
     share = {q: dn[q][1] / n for q in SIDES}; h = np.stack([S[q][:, :, 1].min(1) for q in SIDES], 1); down = np.stack([dn[q][2] for q in SIDES], 1)
     # the hips so that the feet that are down are on the ground
-    any_ = down.any(1); y = np.where(down, h, np.inf).min(1); i = np.flatnonzero(any_); base = np.interp(np.arange(n), i, y[i], period=n); root[:, 1] -= gf(base, 0.7, mode='wrap') if not run else np.median(y[i])
+    any_ = down.any(1); y = np.where(down, h, np.inf).min(1); i = np.flatnonzero(any_); base = np.interp(np.arange(n), i, y[i], period=n); root[:, 1] -= 0 if 'given' in c else gf(base, 0.7, mode='wrap') if not run else np.median(y[i])
     P = positions(k, G, root); out = {b: x.copy() for b, x in G.items()}; slide = {}
     for q in SIDES:
         s = np.stack(soles(k, G, P, q), 1); y = s[:, :, 1].min(1); a, l, m = dn[q]; order = [(a + j) % n for j in range(l)]; swing = [(a + l + j) % n for j in range(n - l)]; up = np.zeros(n); fx = np.zeros(n)

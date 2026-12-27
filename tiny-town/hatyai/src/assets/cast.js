@@ -226,7 +226,8 @@ const cast = (() => {
       l.tuck = !scarf && d(15) < 0.7
       if (d(16) < (long ? 0.6 : 0.45)) (l.on |= worn('foot', 'sandal')), (l.shoes = of(SLIPPERS, d(9)))
       else l.on |= worn('shoes')
-      if (long) l.on |= worn('shin')
+      // (under a long one a pair of trousers of the same cloth: a wide step shows no bare leg)
+      if (long) l.on |= worn('lower')
     } else if (d(13) < (sex ? 0.14 : 0.3)) {
       l.on |= worn('upper', 'shin')
       if (d(16) < 0.78) (l.on |= worn('foot', 'sandal')), (l.shoes = of(SLIPPERS, d(9)))

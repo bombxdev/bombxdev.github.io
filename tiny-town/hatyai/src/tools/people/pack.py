@@ -63,7 +63,7 @@ for name, c in C.items():
     f = np.concatenate([np.round(c.root * 8000), np.round(q[..., :3].reshape(c.n, -1) * 32767)], 1); assert np.abs(f).max() < 32768; frames.append(f.astype(np.int16))
     e = dict(at=at, n=c.n, fps=round(float(c.fps), 3), grip=round(float(c.grip[0]), 2)); at += c.n
     if c.loop: e['loop'] = 1
-    for k in ('dist', 'T', 'hit'):
+    for k in ('dist', 'T', 'hit', 'off', 'on'):
         if hasattr(c, k): e[k] = round(float(getattr(c, k)), 4)
     if hasattr(c, 'down'): e['down'] = [round(float(x), 3) for q2 in 'LR' for x in c.down[q2]]
     if hasattr(c, 'reach'): e['reach'] = np.round(c.reach, 3).tolist(); e['limb'] = c.limb

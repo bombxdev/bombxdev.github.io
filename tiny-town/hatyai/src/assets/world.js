@@ -18,12 +18,14 @@ for (const list of [footprints, posts])
         cellsB.get(key).push(fp)
       }
   }
-function buildingAt(x, z) {
+// (rolls: without the steps and platforms that a vehicle drives up on: wheels.js)
+function buildingAt(x, z, rolls = false) {
   const list = cellsB.get(cellKey(Math.floor(x / GRID), Math.floor(z / GRID)))
   if (!list) return
   for (const fp of list) {
     if (x < fp.x0 || x > fp.x1 || z < fp.z0 || z > fp.z1) continue
     const { pts } = fp
+    if (rolls && pts.climb) continue
     let inside = false
     for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
       const [xi, zi] = pts[i], [xj, zj] = pts[j]
@@ -84,7 +86,7 @@ function solid(x, z, canals = true, y = 0, up = false, houses = true) {
   } else if (up) return true
   const dip = houses && dipWall(x, z, y)
   if (dip) return dip !== 1
-  return (houses && !!buildingAt(x, z)) || (canals && (canals === 1 ? shallow(x, z) : wet(x, z)))
+  return (houses && !!buildingAt(x, z, houses === 2)) || (canals && (canals === 1 ? shallow(x, z) : wet(x, z)))
 }
 // what the way from a free point (ox, oz) to a blocked one (px, pz) has run into: the direction it pushes back
 function wallAt(ox, oz, px, pz, y = 0, up = false) {
@@ -98,7 +100,7 @@ function wallAt(ox, oz, px, pz, y = 0, up = false) {
   }
   const deck = deckAt(up ? ox : px, up ? oz : pz),
     dip = dipWall(px, pz, y),
-    house = !up && buildingAt(px, pz)
+    house = !up && buildingAt(px, pz, true)
   if (dip && dip !== 1) push(dip[0], dip[1])
   else if (outside(px, pz)) push(Math.abs(px) > W / 2 - 0.1 ? -px : 0, Math.abs(pz) > D / 2 - 0.1 ? -pz : 0)
   else if (up || (deck && deck.up < CLEAR && y <= deck.y - STEP_UP)) {
