@@ -316,9 +316,8 @@ const yards = (() => {
         let q = null
         if (K.r) {
           // (soft: vehicles do not stop at it, they break it)
-          q = solids.round(x, z, K.r * size * MAN * 0.95, y, y + K.high * size * MAN)
-          q.soft = true
-        } else q = solids.box(x + sin(h) * 0.2 * MAN * size, z + cos(h) * 0.2 * MAN * size, h, 0.4 * MAN * size, 0.15 * MAN * size, y, y + 0.55 * MAN * size)
+          q = solids.round(x, z, K.r * size * MAN * 0.95, y, y + K.high * size * MAN, { soft: true, yard: true })
+        } else q = solids.box(x + sin(h) * 0.2 * MAN * size, z + cos(h) * 0.2 * MAN * size, h, 0.4 * MAN * size, 0.15 * MAN * size, y, y + 0.55 * MAN * size, { yard: true })
         list[kind].push(x, y, z, h, size * MAN, tint.r, tint.g, tint.b, solid_.push(q) - 1)
       }
     for (let i = from[c]; i < from[c + 1]; i++) {
@@ -421,7 +420,34 @@ const yards = (() => {
     }
     list.solid = solid_
     cells.set(c, list)
+    for (const q of ascents.list) clear_(q, list)
     return list
+  }
+  // a ladder or stairs go up there (ascent.js): what hangs or stands in the way of whoever climbs them goes, whether the way
+  // up was found first or the pot
+  function clear_({ x, z, nx, nz, kind, y, top }, cell) {
+    const [from_, to, out] = kind === 'stairs' ? [-0.1, 0.08, 0.085] : [-0.026, 0.026, 0.07]
+    for (const name of names) {
+      const a = cell[name]
+      for (let i = 0; i < a.length; i += SIZE) {
+        const dx = a[i] - x,
+          dz = a[i + 2] - z
+        if (!a[i + 4] || Math.abs(dx) > 0.2 || Math.abs(dz) > 0.2 || a[i + 1] > top + 0.05 || a[i + 1] < y - 0.03) continue
+        const u = dx * nz - dz * nx,
+          w = dx * nx + dz * nz,
+          r = (KINDS[name].r || 0.42) * a[i + 4]
+        if (u > from_ - r && u < to + r && w > -0.02 && w < out + r) gone(cell, a, i)
+      }
+    }
+  }
+  const giveWay = (q) => {
+    for (const cell of cells.values()) clear_(q, cell)
+  }
+  function gone(cell, a, i) {
+    a[i + 4] = 0
+    const w = cell.solid[a[i + 8]]
+    w.lo = w.hi = Infinity
+    last.anew = true
   }
 
   // ---- drawing them
@@ -550,10 +576,7 @@ const yards = (() => {
             const r = K.r * a[q + 4] * 0.8
             if (Math.abs(dx * c - dz * s) > long + r || Math.abs(dx * s + dz * c) > wide + r) continue
             burst(kind, a, q, b)
-            a[q + 4] = 0
-            const w = cell.solid[a[q + 8]]
-            w.lo = w.hi = Infinity
-            last.anew = true
+            gone(cell, a, q)
             hard = max(hard, min(1, v * (kind === 'jar' ? 1.6 : 1)))
           }
         }
@@ -576,5 +599,5 @@ const yards = (() => {
       fling(14, kind === 'paper' ? 0xd63a8a : 0x4c8436, -0.0018, 1, 1.8, 0.22)
     }
   }
-  return { start, look, crush, KINDS, cells: () => cells, furnish }
+  return { start, look, crush, giveWay, KINDS, cells: () => cells, furnish }
 })()

@@ -88,14 +88,16 @@ const solids = (() => {
   // an upright box: its middle, the way its length runs (as frame() has it), half its length and depth, from lo to hi.
   // fall: how much lower its top lies on the +w side (an awning). holy: nobody climbs onto it. rail: too thin to stand on
   // soft: leaves and twigs, a vehicle goes right through
-  function box(x, z, a, hu, hw, lo, hi, { fall = 0, holy = false, steel = false, soft = false } = {}) {
+  // yard: a pot or an air conditioner, which gives way to a ladder that is put up there (ascent.js): `bare` leaves them out
+  let bare = false
+  function box(x, z, a, hu, hw, lo, hi, { fall = 0, holy = false, steel = false, soft = false, yard = false } = {}) {
     const c = cos(a),
       s = sin(a),
       ex = Math.abs(c) * hu + Math.abs(s) * hw,
       ez = Math.abs(s) * hu + Math.abs(c) * hw
-    return enter({ k: BOX, x, z, c, s, hu, hw, lo, hi, fall, holy, steel, soft }, x - ex, x + ex, z - ez, z + ez)
+    return enter({ k: BOX, x, z, c, s, hu, hw, lo, hi, fall, holy, steel, soft, yard }, x - ex, x + ex, z - ez, z + ez)
   }
-  const round = (x, z, r, lo, hi, holy = false) => enter({ k: ROUND, x, z, r, lo, hi, holy }, x - r, x + r, z - r, z + r)
+  const round = (x, z, r, lo, hi, { holy = false, soft = false, yard = false } = {}) => enter({ k: ROUND, x, z, r, lo, hi, holy, soft, yard }, x - r, x + r, z - r, z + r)
   // a triangle as something to stand on (seen from above, y = p x + q z + d) and to bump into
   function triangle(ax, ay, az, bx, by, bz, cx, cy, cz, holy = false) {
     const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz),
@@ -279,7 +281,7 @@ const solids = (() => {
   function ceiling(x, z, from) {
     let best = Infinity
     for (const q of at(x, z)) {
-      if (q.hi < from || q.lo >= best) continue
+      if (q.hi < from || q.lo >= best || (bare && q.yard)) continue
       if (q.k === TRI) {
         const y = over(q, x, z)
         if (y !== null && y > from && y < best) best = y
@@ -424,7 +426,7 @@ const solids = (() => {
   function stuck(x, z, lo, hi, r) {
     hit.deep = 1e-6
     hit.by = null
-    for (const q of at(x, z)) meet(q, x, z, lo, hi, r)
+    for (const q of at(x, z)) if (!bare || !q.yard) meet(q, x, z, lo, hi, r)
     homes(x, z, (fp) => meetHome(fp, x, z, lo, hi, r))
     return !!hit.by
   }
@@ -492,6 +494,12 @@ const solids = (() => {
     },
     ahead,
     box, round, thing, floor, ceiling, stuck, fit, hides, any, tread, bars, out, hit, at, insideOf, isHoly,
+    without(ask) {
+      bare = true
+      const answer = ask()
+      bare = false
+      return answer
+    },
     get count() {
       return count
     },

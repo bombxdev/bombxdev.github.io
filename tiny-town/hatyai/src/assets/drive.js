@@ -2198,6 +2198,12 @@ scene.add(headLamp, headLamp.target)
         ou = b.long + r - Math.abs(u),
         ow = b.wide + r - Math.abs(w)
       if (ou <= 0 || ow <= 0) return
+      // (its corners are round: whoever walks against one slips past it, and so does a lorry that comes along the kerb)
+      const bend = b.flank || b.rails ? 0 : min(0.016, b.wide * 0.6),
+        cu = Math.abs(u) - b.long + bend,
+        cw = Math.abs(w) - b.wide + bend,
+        far = bend && cu > 0 && cw > 0 ? hypot(cu, cw) : 0
+      if (far >= bend + r) return
       const above = feet - b.g
       if (p.air > 0 || above > 0.02) {
         // your feet are above it, or as good as (a motorcycle you can only jump over)
@@ -2206,10 +2212,13 @@ scene.add(headLamp, headLamp.target)
         if (k.thin ? above + knees > (rider ? 0.06 : min(top, 0.034)) : top <= above + STEP_ON) return
       }
       const bySide = b.flank || ow < (p.auto ? max(ou, 0.009) : ou),
-        nx = bySide ? s * Math.sign(w) : c * Math.sign(u),
-        nz = bySide ? c * Math.sign(w) : -s * Math.sign(u),
+        // (which way is out, seen from it)
+        outU = Math.sign(u) * (far ? cu / far : bySide ? 0 : 1),
+        outW = Math.sign(w) * (far ? cw / far : bySide ? 1 : 0),
+        nx = outU * c + outW * s,
+        nz = outW * c - outU * s,
         // (not in one leap when you come down beside it)
-        out = min(bySide ? ow : ou, (0.3 + hypot(vx, vz) * 2.5) * dt),
+        out = min(far ? bend + r - far : bySide ? ow : ou, (0.3 + hypot(vx, vz) * 2.5) * dt),
         hard = vx * nx + vz * nz
       p.touch = b
       go(p.x + nx * out, p.z + nz * out)
