@@ -451,7 +451,8 @@ body {
   user-select: none;
   -webkit-touch-callout: none;
 }
-#search input {
+/* (Safari lets nobody write where nothing can be selected) */
+input {
   -webkit-user-select: text;
   user-select: text;
 }

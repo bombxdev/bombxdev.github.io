@@ -23,8 +23,17 @@ function lookOf({ s = 0, c = 5, z = 0 }) {
 }
 // ---- your own card: a name, and how you look. It stays in this browser
 const NAMES = ['ไก่ทอด', 'โรตี', 'ชาชัก', 'ติ่มซำ', 'สะตอ', 'ข้าวยำ', 'ลูกหยี', 'ซาลาเปา', 'บักกุ๊ดเต๋', 'เต้าคั่ว', 'ไข่ครอบ', 'ปลากระบอก'],
-  // (one line of it, no longer than there is room for over a head, and nothing in it that turns the writing round)
-  nameFrom = (s) => [...String(s ?? '').replace(/[\p{C}\u2028\u2029]+/gu, '').replace(/\s+/g, ' ').trim()].slice(0, 16).join('').trim(),
+  // (one line of it, no longer than there is room for over a head, and nothing in it that turns the writing round. What
+  // stands above or below a letter takes no room, but not more than three of them)
+  nameFrom = (s) => {
+    let n = 0,
+      out = ''
+    for (const [, c, marks] of String(s ?? '').slice(0, 200).replace(/[\p{C}\u2028\u2029]+/gu, '').replace(/\s+/g, ' ').trim().matchAll(/(\P{M})(\p{M}*)/gu)) {
+      if (++n > 16) break
+      out += c + [...marks].slice(0, 3).join('')
+    }
+    return out.trim()
+  },
   num = (v, a, b, or) => (Number.isFinite(v) ? clamp(Math.floor(v), a, b) : or),
   cardFrom = (o) => ({ n: nameFrom(o?.n) || 'ผู้เล่น', s: o?.s ? 1 : 0, c: num(o?.c, 0, TINTS.length - 1, 5), z: num(o?.z, 0, 9999, 0) })
 const myCard = (() => {

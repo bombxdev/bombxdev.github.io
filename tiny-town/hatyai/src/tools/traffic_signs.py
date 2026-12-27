@@ -32,10 +32,127 @@ def proj(lon, lat):
     return ((lon - ORIGIN[0]) * 111.320 * math.cos(math.radians(ORIGIN[1])) * UNITS_PER_KM, (ORIGIN[1] - lat) * 110.574 * UNITS_PER_KM)
 
 
+class Streets:
+    """The raw streets of the map with the turns it forbids: may whoever comes to a junction turn left or right there after
+    all, over a slip road or from the next lane? Most of those restrictions tell route planners which of the short pieces
+    inside a big junction belong together; nobody has put up a sign for them. All in metres, headings as in the page."""
+    NO = ('footway', 'path', 'steps', 'cycleway', 'pedestrian', 'track', 'construction', 'proposed')
+
+    def __init__(self, signs, roads):
+        self.out, self.into, self.name = collections.defaultdict(list), collections.defaultdict(list), {}
+        for e in roads:
+            t = e.get('tags', {})
+            if t.get('highway', 'path') in self.NO or 'geometry' not in e:
+                continue
+            self.name[e['id']] = t.get('name', '')
+            line, one = [self.spot(p) for p in e['geometry']], 'yes' if t.get('junction') == 'roundabout' else t.get('oneway')
+            for a, b in zip(line, line[1:]):
+                for p, q, go in ((a, b, one != '-1'), (b, a, one not in ('yes', 'true', '1'))):
+                    if go:
+                        self.out[p].append((q, e['id'], math.dist(p, q)))
+                        self.into[q].append((p, e['id'], math.dist(p, q)))
+        self.shut, self.spots = collections.defaultdict(set), []
+        for e in signs:
+            w = self.words(e)
+            if w and w[0].startswith('no_') and w[0] != 'no_u_turn':
+                self.shut[w[1], w[2]].add(w[3])
+                self.spots.append(w[2])
+
+    @staticmethod
+    def spot(p):
+        return tuple(round(v / M, 1) for v in proj(p['lon'], p['lat']))
+
+    def words(self, e):
+        """a restriction: what, the way it is about, where, the way one may not take"""
+        role = {m['role']: m for m in e.get('members', []) if m['type'] == 'way' or m['role'] == 'via'}
+        if 'restriction' not in e.get('tags', {}) or not {'from', 'via', 'to'} <= set(role) or role['via']['type'] != 'node':
+            return None
+        return e['tags']['restriction'], role['from']['ref'], self.spot(role['via']), role['to']['ref']
+
+    @staticmethod
+    def by(a, b, c):
+        """how far left (+) one turns at b, from a on to c"""
+        return turn(math.atan2(a[1] - b[1], b[0] - a[0]), math.atan2(b[1] - c[1], c[0] - b[0]))
+
+    def come(self, via, way):
+        """a place on the way there, 130 m before it: (place, way), the last bit of it, how far that is"""
+        a = next((q for q in self.into[via] if q[1] == way), None)
+        if not a:
+            return None
+        path, d = [via, a[0]], a[2]
+        while d < 130:
+            on = [(abs(self.by(p, path[-1], path[-2])) + (0 if self.name[w] == self.name[way] else 0.45), p, w, l) for p, w, l in self.into[path[-1]] if p not in path]
+            if not on or min(on)[0] > 1.65:
+                break
+            _, p, way, l = min(on)
+            path.append(p)
+            d += l
+        return (path[-1], way), path[1], d
+
+    def leaves(self, via, way):
+        """the sides a junction can be left on, for whoever comes along that way: 'left', 'right', 'ahead', 'back'"""
+        import heapq
+        start = self.come(via, way)
+        if not start:
+            return None
+        (p, w), last, far = start
+        sides, heap, seen = set(), [(0, p, w, last, False)], set()
+        heap[0] = (0, p, w, (0, 0), False)
+        while heap:
+            d, p, w, was, been = heapq.heappop(heap)
+            if (p, w, was, been) in seen:
+                continue
+            seen.add((p, w, was, been))
+            for q, v, l in self.out[p]:
+                if q == was or v in self.shut[w, p] or d + l > far + 425 or d and abs(self.by(was, p, q)) > 2.6:
+                    continue
+                here = been or near(via, p, q) < 40
+                if math.dist(via, q) > 95 and here:
+                    # (where it comes out of a ring of 95 m round the junction, within a sensible way)
+                    t = next(k / 20 for k in range(21) if math.dist(via, [p[i] + (q[i] - p[i]) * k / 20 for i in (0, 1)]) > 95 or k == 20)
+                    o = [p[i] + (q[i] - p[i]) * t for i in (0, 1)]
+                    by, on = self.by(last, via, o), self.by(last, via, [via[i] + q[i] - p[i] for i in (0, 1)])
+                    if d + l * t < far + 225 and abs(turn(by, on)) < 1.3:
+                        sides.add('ahead' if abs(by) < 0.7 else 'back' if abs(by) > 2.44 else 'left' if by > 0 else 'right')
+                else:
+                    heapq.heappush(heap, (d + l, q, v, p, here))
+        return sides
+
+    def true(self, e):
+        """does it deserve a sign?"""
+        w = self.words(e)
+        if not w:
+            return e['tags']['restriction'] == 'no_u_turn'
+        what, way, via, _ = w
+        # (a junction with eight of them and more is drawn lane by lane)
+        if sum(math.dist(via, q) < 130 for q in self.spots) >= 8:
+            return False
+        if what == 'no_u_turn':
+            return True
+        sides = self.leaves(via, way)
+        return sides is not None and {'no_left_turn': 'left', 'no_right_turn': 'right', 'no_straight_on': 'ahead'}.get(what, '') not in sides
+
+
+def near(v, a, b):
+    """how near the line from a to b comes to v"""
+    dx, dz = b[0] - a[0], b[1] - a[1]
+    t = max(0, min(1, ((v[0] - a[0]) * dx + (v[1] - a[1]) * dz) / ((dx * dx + dz * dz) or 1)))
+    return math.dist(v, (a[0] + dx * t, a[1] + dz * t))
+
+
+def beyond(ways, via):
+    """a point on the way a restriction forbids, some metres behind the junction"""
+    line = ways.get('to', [])
+    if len(line) > 1 and math.dist(line[-1], via) < math.dist(line[0], via):
+        line = line[::-1]
+    return next((p for p in line if math.dist(p, via) > 0.12), None)
+
+
 def extract(signs, roads):
     """what of the raw map data is needed, in board units"""
-    out = {'stop': [], 'crossing': [], 'hump': [], 'round': [], 'turn': [], 'speed': [], 'height': [], 'link': [], 'ref': []}
+    out = {'stop': [], 'crossing': [], 'hump': [], 'round': [], 'turn': [], 'shut': [], 'speed': [], 'height': [], 'link': [], 'ref': []}
     at = lambda p: [round(v, 2) for v in proj(p['lon'], p['lat'])]
+    streets = Streets(signs, roads)
     for e in signs:
         t = e.get('tags', {})
         if e['type'] == 'node':
@@ -54,7 +171,13 @@ def extract(signs, roads):
             via = line[-1]
             # a point on the way there, some metres before it
             far = next((p for p in reversed(line) if math.dist(p, via) > 0.12), line[0])
-            out['turn'].append([t['restriction'], far, via])
+            by = turn(math.atan2(far[1] - via[1], via[0] - far[0]), math.atan2(via[1] - to[1], to[0] - via[0])) if (to := beyond(ways, via)) else 0
+            # (a turn back into the other carriageway is no turn to the right)
+            if streets.true(e) and (t['restriction'] == 'no_u_turn' or abs(by) < 2.4):
+                out['turn'].append([t['restriction'], far, via])
+            # an opening nobody may turn into from there
+            if t['restriction'] in ('no_right_turn', 'no_u_turn'):
+                out['shut'].append([far, via])
     for e in roads:
         t = e.get('tags', {})
         if 'highway' not in t or 'geometry' not in e:
@@ -364,8 +487,13 @@ class Signs:
                         old[5].append(kind)
                 else:
                     r, q, way = self.behind(r, q, way)
-                    if not self.there(r, q, way, 0.8, kind):
-                        self.put(kind, r, q, way, 'm' if kind == 'nouturn' and r.way == 2 else 'l', why='map')
+                    # (neither to the right nor back: two plates on one post)
+                    pair = {'nouturn': 'noright', 'noright': 'nouturn'}.get(kind)
+                    mate = next((s for s, _ in self.list if s[0] == pair and s[1] == r.i and s[3] == way and abs(s[2] - q) < 0.5 and not s[5]), None)
+                    if mate:
+                        mate[5] = [kind]
+                    elif not self.there(r, q, way, 0.8, kind):
+                        self.put(kind, r, q, way, 'm' if kind in ('nouturn', 'noright') and r.way == 2 else 'l', why='map')
                 break
 
     # ---- how fast, how high
@@ -477,6 +605,11 @@ class Signs:
                 self.put('lights' if r.cls == 'major' else 'lightsdiamond', r, q, way, 'm' if r.way == 2 and dice(z, r.i) < 0.4 else 'l')
 
     # ---- places to turn round on the divided roads
+    def closed(self, a):
+        """does the map forbid to turn into the opening there, coming along that road?"""
+        x, z, h = a.r.at(a.n)
+        return any(math.dist((x, z), via) < 0.3 and math.cos(math.atan2(far[1] - via[1], via[0] - far[0]) - h) > 0.5 for far, via in self.data['shut'])
+
     def turnings(self):
         for u in self.net.roads:
             ks = self.net.knots_of[u.i]
@@ -488,7 +621,7 @@ class Signs:
                     if p.r is q.r or math.cos(p.h - q.h) > -0.8 or p.r.name != q.r.name or self.lit(ks[0][1].x, ks[0][1].z, 1.5):
                         continue
                     for a, leaves in ((p, True), (q, not u.way)):
-                        if leaves and not self.there(a.r, a.n, 1, 1.2, 'uturn', 'nouturn'):
+                        if leaves and not self.closed(a) and not self.there(a.r, a.n, 1, 1.2, 'uturn', 'nouturn'):
                             self.put('uturn', a.r, a.n + 0.24, 1, 'm', why='map')
 
     # ---- what lies ahead: a railway, a bump, a school, a steep hill, a sharp bend

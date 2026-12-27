@@ -467,7 +467,9 @@ function makeStart() {
   less.onclick = () => startMap.zoom(1 / 1.9)
   for (const b of startEl.querySelectorAll('[data-ride]')) b.onclick = () => pickRide(b.dataset.ride)
   // (beside the sheet: never mind)
-  startEl.onpointerdown = (e) => e.target === startEl && closeStart()
+  startEl.onpointerdown = (e) => {
+    if (e.target === startEl) closeStart()
+  }
   addEventListener('resize', () => {
     if (!startSeat) return
     startMap.want()
