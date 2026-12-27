@@ -240,8 +240,9 @@ const party = (() => {
     N.how = a.how
     N.flags = a.flags
     const gap = b ? b.t - a.t : 0,
-      far = b && b.how !== HOW.away ? hypot(b.x - a.x, b.z - a.z) : 9
-    if (!b || a.t > T_ || far > max(0.35, gap * 0.0028)) {
+      far = b && b.how !== HOW.away ? hypot(b.x - a.x, b.z - a.z) : 9,
+      walks = a.how < HOW.ride && b?.how < HOW.ride
+    if (!b || a.t > T_ || far > (walks ? max(0.06, gap * 0.0012) : max(0.35, gap * 0.0028))) {
       // nothing newer yet (or a leap to another place): on for a moment the way it went
       const on = b || a.t > T_ ? 0 : (min(T_ - a.t, 280) / 1000) * (a.how === HOW.lying ? 0 : 1),
         v = a.how >= HOW.ride ? a.v : a.v * MAN
@@ -340,7 +341,7 @@ const party = (() => {
       z += p.off.z
       h += p.off.h
       if (hypot(p.off.x, p.off.z) < 0.0008) p.off = null
-    }
+    } else if (hypot(x - o.position.x, z - o.position.z) > 0.05) acts.anew(u) // (somewhere else at once: no step leads there)
     o.position.set(x, y, z)
     o.rotation.set(N.roll, h, N.tilt, 'YXZ')
     a.v = max(0, N.v)
@@ -569,7 +570,7 @@ const party = (() => {
     for (const p of pals.values()) {
       const { N, body: b } = p
       if (b && p.ride?.visible && !p.ride.kind.boat && Math.abs(b.x - focus[0]) < 4.5 && Math.abs(b.z - focus[1]) < 4.5) out.push({ x: b.x, z: b.z, y: b.g, vx: b.vx, vz: b.vz, h: b.h, long: b.long, wide: b.wide, car: true, id: b })
-      if (p.seen && N.how < HOW.away && !(N.flags & FLAG.stands) && N.y > -0.02 && Math.abs(N.x - focus[0]) < 4.5 && Math.abs(N.z - focus[1]) < 4.5) out.push({ x: N.x, z: N.z, y: N.y, vx: N.vx, vz: N.vz, h: N.h, long: 0.012, wide: 0.012, car: false, id: p })
+      if (p.seen && N.how < HOW.away && !(N.flags & FLAG.stands) && (N.y > -0.02 || dipAt(N.x, N.z)) && Math.abs(N.x - focus[0]) < 4.5 && Math.abs(N.z - focus[1]) < 4.5) out.push({ x: N.x, z: N.z, y: N.y, vx: N.vx, vz: N.vz, h: N.h, long: 0.012, wide: 0.012, car: false, id: p })
     }
   }
   // who of them stands where a fist or a foot reaches, and a blow that has landed: their own page says what it does to them
