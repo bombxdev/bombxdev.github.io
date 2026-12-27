@@ -142,6 +142,8 @@ const garages = (() => {
       if (!level || !wayOut(X, Z, w.nx, w.nz, y, found.fit === 'bike' ? 0.016 : 0.036)) continue
       w.holes.push({ m, half, y, lid, die, own, ...found })
     }
+    // (from one end of the wall to the other, whichever way its bays are counted)
+    w.holes.sort((c, d) => c.m - d.m)
     return w.holes.length ? w : null
   }
   // the outline of the house goes round its garages
@@ -191,8 +193,7 @@ const garages = (() => {
           [X, Z] = spot(u, 0)
         return hung.put(X, y, Z, mix(ua, ub, u / l), mix(s0, s1, t), wear, above, own, floors, mix(col[p * 3], col[q * 3], t), mix(col[p * 3 + 1], col[q * 3 + 1], t), mix(col[p * 3 + 2], col[q * 3 + 2], t))
       },
-      sides = [...holes].sort((c, d) => c.m - d.m),
-      cuts = [0, ...sides.flatMap(({ m, half }) => [m - half, m + half]), l],
+      cuts = [0, ...holes.flatMap(({ m, half }) => [m - half, m + half]), l],
       grid = cuts.map((u) => [base, lid, top].map((y) => wall(u, y)))
     for (let i = 0; i + 1 < cuts.length; i++)
       for (const j of i % 2 ? [1] : [0, 1]) hung.quad(grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1])
@@ -233,6 +234,28 @@ const garages = (() => {
       solids.box(X, Z, atan2(w.nx, w.nz), (b - a) / 2 + 0.002, deep / 2, lid, top, {})
     }
   }
+  // the room at a point: { w: its wall, h: the hole in it }; before: or so far in front of its door
+  const rooms = new Map()
+  function enter() {
+    for (const w of list)
+      for (const h of w.holes) {
+        const q = { w, h },
+          keys = new Set()
+        for (const u of [h.a, h.m, h.b]) for (const d of [-0.06, h.deep]) keys.add(cellKey(Math.floor(w.x + w.ux * u - w.nx * d), Math.floor(w.z + w.uz * u - w.nz * d)))
+        for (const key of keys) rooms.has(key) ? rooms.get(key).push(q) : rooms.set(key, [q])
+      }
+  }
+  function room(x, z, before = 0) {
+    const some = rooms.get(cellKey(Math.floor(x), Math.floor(z)))
+    if (some)
+      for (const q of some) {
+        const { w, h } = q,
+          u = (x - w.x) * w.ux + (z - w.z) * w.uz,
+          d = -(x - w.x) * w.nx - (z - w.z) * w.nz
+        if (d < h.deep && (d > THICK ? u > h.a && u < h.b : d > -before && Math.abs(u - h.m) < h.half)) return q
+      }
+    return null
+  }
   // Opens them, once the rest of the town stands (pack.js). geo: all the houses. Returns where in its index the walls begin
   // that are left out from now on. (After the graphics card has forgotten everything it only draws them again)
   function open(geo) {
@@ -258,9 +281,10 @@ const garages = (() => {
         notch(w)
         fill(w)
       }
+      enter()
     }
     for (const w of list) draw(at, w)
     return list.map((w) => w.t)
   }
-  return { open, places, all: () => list }
+  return { open, places, room, all: () => list }
 })()

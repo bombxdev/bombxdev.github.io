@@ -75,6 +75,11 @@ const ROOMS = (() => {
     // the open upper floors: a wall with a door and a window one step back
     balcony: { at: [0.12, 3.88, 0.12, 2.87], deep: 1.5, back: 'wDoor', side: 'wPlain', lamp: 0, floor: '#a59d8f', top: '#c9c3b6' },
     arches: { at: [0.2, 3.8, 0.1, 3.0], deep: 1.5, back: 'wDoor', side: 'wPlain', lamp: 0, floor: '#a59d8f', top: '#c9c3b6' },
+    // (the washing hangs in the cage before the window)
+    cage2: {
+      at: [0.45, 3.55, 0.8, 2.65], deep: 0.95, back: 'wDoor', side: 'wPlain', lamp: 0, floor: '#8f8a80', top: '#a8a398',
+      things: [[0.75, 1.15, 1.45, 2.4, 0.4, 0.45, '#b55b4a'], [1.35, 1.65, 1.3, 2.4, 0.4, 0.45, '#d9d2c0'], [2.3, 2.75, 1.5, 2.4, 0.4, 0.45, '#6f8fae']],
+    },
     hUp2: { at: [0.3, 3.7, 0.1, 2.6], deep: 1.4, back: 'wDoor', side: 'wPlain', lamp: 0, floor: '#b0987c', top: '#cfc9bb' },
     hotel: { at: [0.25, 3.75, 0.2, 2.85], deep: 1.4, back: 'wDoor', side: 'wPlain', lamp: 0, floor: '#a59d8f', top: '#d2cec2' },
     corridor: { at: [0.2, 4, 0.1, 2.85], deep: 2.2, back: 'wClass', side: 'wPlain', lamp: 0, floor: '#a59d8f', top: '#c9c3b6' },
@@ -487,8 +492,7 @@ function paintFronts(size = FRONT.size) {
     cage2() {
       wall(0.97)
       slab(0)
-      r(0.45, 0.8, 3.1, 1.85, '#3a3732')
-      for (let i = 0; i < 6; i++) r(0.6 + rnd() * 2.6, 1.2 + rnd() * 0.5, 0.25, 0.6, any(['#d9d2c0', '#b55b4a', '#6f8fae', '#e6dcc8', '#7d9a6e']))
+      hole(0.45, 0.8, 3.1, 1.85)
       cage(0.4, 0.75, 3.2, 1.95, '#6e7476', 0.12)
       r(0.35, 2.68, 3.3, 0.1, '#8a4f3a')
       drips(0.4, 0.75, 3.2, 10, 0.24)

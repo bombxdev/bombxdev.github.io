@@ -1446,7 +1446,8 @@ scene.add(headLamp, headLamp.target)
         // rolling backwards, because someone pushed you: the brakes hold that way too
         if (vF < 0) a += BRAKE
         c.braking = vF < 0
-      } else a -= (spec.thin ? 0.06 : 0.16) * max(0, 1 + vF / (spec.thin ? 0.05 : REV_MAX))
+        // (a motorcycle you push with your feet, at a walk even where there is no asphalt)
+      } else a -= (spec.thin ? 0.085 : 0.16) * max(0, 1 + vF / (spec.thin ? 0.05 : REV_MAX))
     }
     if (spec.name === 'bike') {
       // (what the engine does against you when the front wheel is up)
@@ -2191,8 +2192,9 @@ scene.add(headLamp, headLamp.target)
         dz = p.z - b.z,
         u = dx * c - dz * s,
         w = dx * s + dz * c,
-        // (to the door of a car you squeeze through between it and the one that has stopped beside it)
-        r = p.auto ? 0.004 : FOOT,
+        // (to the door of a car you squeeze through between it and the one that has stopped beside it; and past one that
+        // stands in its garage)
+        r = p.auto ? 0.004 : b.home ? 0.0068 : FOOT,
         ou = b.long + r - Math.abs(u),
         ow = b.wide + r - Math.abs(w)
       if (ou <= 0 || ow <= 0) return
@@ -4378,10 +4380,14 @@ scene.add(headLamp, headLamp.target)
     return d.over < 0.001 ? 0 : d.over
   }
   // the camera on foot. SPARE: so much room it needs to either side, or the edge of the picture looks through the wall
+  let bay = null // the garage you are in, or have just left while the camera is still in there
   const SPARE = 0.0045,
     walled = (x, y, z) => {
       const b = buildingAt(x, z)
-      return !!(b && !b.post && y < b.top + 0.01) || solids.hides(x, y, z)
+      if ((b && !b.post && y < b.top + 0.01) || solids.hides(x, y, z)) return true
+      // (nor does it go into a garage without you)
+      const inside = garages.room(x, z)
+      return !!inside && inside !== bay
     }
   // it looks past you on the right (rx, rz), and not so far to the right with a wall there. (Twice the room it needs: then
   // it slides along the wall as you look round, instead of coming close all at once)
@@ -4705,7 +4711,10 @@ scene.add(headLamp, headLamp.target)
       acts.follow1(c.x, px, 24, frameDt)
       acts.follow1(c.z, pz, 24, frameDt)
     } else d.trail = null
-    const [ex, ez] = foot ? [d.trail.x[0], d.trail.z[0]] : [px, pz]
+    const [ex, ez] = foot ? [d.trail.x[0], d.trail.z[0]] : [px, pz],
+      home = garages.room(ex, ez, foot ? 0 : 0.05)
+    if (home) bay = home
+    else if (bay && garages.room(chase.position.x, chase.position.z, 0.01) !== bay) bay = null
     let back0 = foot ? [0.078, 0.104, 0.16][camMode] : b0 * (0.45 + 0.55 * size) * (1 + speed * 0.12),
       up0 = foot ? [0.02, 0.028, 0.05][camMode] : u0 + (spec.high - 1.47) * LEN * 0.8 + (spec.boat ? 0.036 : 0),
       side = foot ? shoulder(d, ex, py + 0.043, ez, -dz, dx, frameDt) : 0,
@@ -4777,7 +4786,8 @@ scene.add(headLamp, headLamp.target)
       // (a bridge of the railway)
       if (rail?.over && pivotY < rail.y - TRACK.thick) roof = min(roof, ((rail.y - TRACK.thick - 0.009 - pivotY) / r) * dist)
       // (and the roof of a petrol station)
-      const lid = foot || high ? null : lidOver(qx, qz)
+      const lid = foot || high ? null : lidOver(qx, qz),
+        room = foot ? null : garages.room(qx, qz)
       if (lid && lid.y > pivotY + 0.02) roof = min(roof, ((lid.y - 0.014 - pivotY) / r) * dist)
       if (tread !== null) tread = treadAt(qx, qz)
       // (the awning of a shop over you or behind you: the camera stays below it, or looks in under its edge, at your chest.
@@ -4790,6 +4800,7 @@ scene.add(headLamp, headLamp.target)
       if (
         close ||
         (b && !b.post && qy < b.top + 0.01) ||
+        (room && room !== bay) ||
         (over && over.up > STEP_UP && over.up <= CLEAR && qy < over.y) ||
         // (the bank of the railway, or the wall of an underpass)
         (tread === null && ((rail && !rail.over && qy < rail.top + 0.006) || (sunk > 0.012 && qy < 0.034 && !dipAt(qx, qz))))
@@ -4800,6 +4811,25 @@ scene.add(headLamp, headLamp.target)
         else reach = max(foot ? 0.035 : 0.05, reach)
         break
       }
+    }
+    // between a garage and the street: through the door and under the lintel, or not at all
+    let most = Infinity
+    if (bay) {
+      const { w, h } = bay,
+        safe = (v) => (Math.abs(v) > 1e-3 ? v : 1e-3),
+        out = safe(-(dx * w.nx + dz * w.nz) * flat),
+        along = safe(-(dx * w.ux + dz * w.uz) * flat),
+        deep = -(pivotX - w.x) * w.nx - (pivotZ - w.z) * w.nz,
+        u = (pivotX - w.x) * w.ux + (pivotZ - w.z) * w.uz,
+        r = deep / out
+      // (its own walls: the side one, the one at the back)
+      if (deep > 0) most = max(0.015, min(((along > 0 ? h.b - 0.005 : h.a + 0.005) - u) / along, out < 0 ? (deep - h.deep + 0.005) / out : Infinity))
+      if (r > 0 && r < min(reach, most)) {
+        most = Infinity
+        if (Math.abs(u + along * r - h.m) > h.half - 0.004) reach = max(0.02, r - 0.005)
+        else if (r > 0.01) roof = min(roof, ((h.lid - 0.0055 - pivotY) / r) * dist)
+      }
+      reach = min(reach, most)
     }
     // (a wall a little further round will be in the way as soon as you look there: the camera begins to come closer before
     // that, so that it need not jump)
@@ -4817,7 +4847,7 @@ scene.add(headLamp, headLamp.target)
           break
         }
       }
-    d.reach = d.reach == null ? reach : d.reach + (reach - d.reach) * ease(reach < d.reach ? 22 : 2.5)
+    d.reach = d.reach == null ? reach : min(most, d.reach + (reach - d.reach) * ease(reach < d.reach ? 22 : 2.5))
     // (never in a wall, not even for a moment)
     if (tread !== null && d.reach > reach && tight(d.reach)) d.reach = reach
     const cx = pivotX - dx * flat * d.reach,
@@ -4832,6 +4862,8 @@ scene.add(headLamp, headLamp.target)
     const under = tread !== null && openWater(cx, cz) <= 0.012 ? treadAt(cx, cz) : high ? (deckUnder(cx, cz, who.g ?? who.y)?.y ?? landAt(cx, cz)) : diving ? BED - 0.002 : openWater(cx, cz, pivotY < -0.015 ? -1 : 0) > 0.012 ? LEVEL - 0.007 : landAt(cx, cz),
       cy = min(max(pivotY + min(sin(pitch) * d.reach + lift, roof < Infinity ? (roof * d.reach) / dist : roof), under + 0.012), diving ? LEVEL - 0.006 : 99)
     d.camY = d.camY == null ? cy : d.camY + (cy - d.camY) * ease(cy < d.camY && roof < Infinity ? 20 + 45 * speed : foot ? 18 : 12)
+    const shed = garages.room(cx, cz, 0.04)
+    if (shed && garages.room(cx, cz, 0.004)) d.camY = min(d.camY, shed.h.lid - 0.0045)
     // (right under a bridge of the railway: never up into it)
     const above = railwayAt(cx, cz, 0.012),
       belly = above?.over && pivotY < above.y - TRACK.thick ? above.y - TRACK.thick : Infinity
@@ -4859,6 +4891,8 @@ scene.add(headLamp, headLamp.target)
       // (the wall of an underpass between the two)
       if (below !== dipAt(u, w) > 0) clear = min(clear, max(0.004, (d.camY - 0.026) * 0.78))
     }
+    // (the ceiling of a garage right above it, or the lintel of its door)
+    if (shed) clear = min(clear, 0.004)
     if (below) clear = min(clear, max(0.0012, Math.abs(d.camY - 0.0005) * 0.75))
     if (d.camY < 0.004 && !below) clear = min(clear, max(0.004, -shoreAt(cx, cz) * 0.8))
     clear = min(clear, max(0.004, (belly - d.camY) * 1.4))

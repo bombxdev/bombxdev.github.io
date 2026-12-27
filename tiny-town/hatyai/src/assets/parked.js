@@ -3,7 +3,7 @@
 // vehicles follows you about and fills the places nearest to you. Each is a body with a mass like any other (bodies.js):
 // drive into a row and it falls over, one onto the next; with F you ride one away. Those in the garages of the houses
 // (garages.js) are of the same kind
-const PARK = { bikes: 170, cars: 32, cell: 2, reach: 6 }
+const PARK = { bikes: 170, cars: 36, cell: 2, reach: 6 }
 const parkPlaces = new Map() // cell -> [{ x, z, y, h, car, hue, home: in a garage, fits: 'sedan': too short for a pickup }]
 const CAR_AREA = [-0.085, -0.045, 0, 0.045, 0.085].flatMap((a) => [-0.034, 0, 0.034].map((b) => [a, b])) // where a car stands
 let parkMade = false
@@ -120,8 +120,10 @@ function park(dt) {
   if (!parkMade) findParking()
   // one or two more a frame until the pool is complete
   for (let i = 0; i < 6 && parked.length < PARK.bikes + PARK.cars; i++) {
-    const car = parked.filter((p) => p.car).length < PARK.cars && parked.length % 9 === 4,
-      unit = car ? (parked.length % 2 ? sedans : pickups).add(0xffffff) : bikes.add(0xffffff, 0x2b3a55)
+    // (two thirds of the cars are saloons: hardly any garage is long enough for a pickup)
+    const cars = parked.filter((p) => p.car),
+      car = cars.length < PARK.cars && (parked.length % 9 === 4 || parked.length - cars.length >= PARK.bikes),
+      unit = car ? (cars.filter((p) => p.unit.kind === pickups).length * 3 > cars.length ? sedans : pickups).add(0xffffff) : bikes.add(0xffffff, 0x2b3a55)
     if (!unit) break
     unit.visible = false
     unit.still = true
@@ -156,10 +158,9 @@ function refill() {
   for (const q of placesAround(parkPlaces, PARK.reach)) list[q.car ? 1 : 0].push(q)
   list.forEach((want, car) => {
     const pool = parked.filter((p) => !!p.car === !!car)
-    if (want.length > pool.length) {
-      want.sort((p, q) => p.cost - q.cost)
-      want.length = pool.length
-    }
+    // (the nearest first)
+    want.sort((p, q) => p.cost - q.cost)
+    if (want.length > pool.length) want.length = pool.length
     const keep = new Set(want)
     for (const p of pool) {
       if (!p.at) continue
@@ -170,7 +171,7 @@ function refill() {
     for (const q of keep) {
       if (q.by) continue
       // (a sedan or a pickup: always the same at the same place, if there is one left)
-      const kind = car && (q.fits === 'sedan' || (q.hue * 57) % 1 < 0.6) ? sedans : pickups
+      const kind = car && (q.fits === 'sedan' || (q.hue * 57) % 1 < 0.5) ? sedans : pickups
       let i = car ? idle.findLastIndex((p) => p.unit.kind === kind) : idle.length - 1
       if (i < 0 && q.fits !== 'sedan') i = idle.length - 1
       if (i < 0) {
@@ -201,6 +202,7 @@ function stand(p, q) {
   p.hit = false
   q.by = p
   p.b = bodyOf(unit, q.x, q.z, q.h, q.y)
+  p.b.home = q.home
 }
 function clearAway(p) {
   if (p.b) loose.delete(p.b)
