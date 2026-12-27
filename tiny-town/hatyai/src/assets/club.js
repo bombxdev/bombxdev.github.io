@@ -67,7 +67,7 @@ const club = (() => {
     sheet = make(`<div id="club" role="dialog" aria-modal="true" aria-label="เล่นออนไลน์" data-step="home"><div class="sheet">
       <header><h2></h2><small></small><button class="shut" aria-label="ปิด">✕</button></header>
       <div class="body">
-        <section class="you"><label class="name"><span>ชื่อที่เพื่อนเห็น</span><input maxlength="24" autocomplete="off" spellcheck="false" enterkeyhint="done"></label>
+        <section class="you"><label class="name"><span>ชื่อที่เพื่อนเห็น · พิมพ์ชื่อเองได้</span><input maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="พิมพ์ชื่อของคุณ"></label>
           <div class="pick sex" role="radiogroup" aria-label="ตัวละคร"><button role="radio" data-s="0">ผู้ชาย</button><button role="radio" data-s="1">ผู้หญิง</button></div>
           <div class="tints" role="radiogroup" aria-label="สีเสื้อ">${TINTS.map((c, i) => `<button role="radio" data-c="${i}" aria-label="สีเสื้อ ${i + 1}" style="--c:${tint(i)}"></button>`).join('')}</div></section>
         <section class="home">
@@ -90,7 +90,21 @@ const club = (() => {
     document.body.append(sheet)
     const name = part('.name input'),
       code = part('.come input')
-    name.oninput = () => (myCard.n = nameFrom(name.value) || myCard.n)
+    // (one press, and what is written takes the place of the name that was there. Letting go of the button sets the caret:
+    // so once more then, but never later, when the first letters may be there already)
+    let whole = false
+    name.onfocus = () => {
+      whole = true
+      name.select()
+    }
+    name.onclick = () => {
+      if (whole) name.select()
+      whole = false
+    }
+    name.oninput = () => {
+      whole = false
+      myCard.n = nameFrom(name.value) || myCard.n
+    }
     name.onchange = () => {
       name.value = myCard.n
       changed()
@@ -128,7 +142,10 @@ const club = (() => {
       for (const b of part('.new ' + q).children) b.onclick = () => ((wish[k] = k === 'hide' ? +b.dataset.hide : b.dataset[k]), shows())
     part('.open input').onchange = (e) => (wish.open = e.target.checked)
     part('.start').onclick = () => (sheet.dataset.step === 'home' ? shut() : room ? settle() : found())
-    sheet.onpointerdown = (e) => e.target === sheet && shut()
+    // (nothing may be given back here: "false" from an on… refuses the press, and then no field could be written in)
+    sheet.onpointerdown = (e) => {
+      if (e.target === sheet) shut()
+    }
   }
   // Esc shuts it, Tab stays in it, and no key gets through to the map or the car
   addEventListener(
@@ -138,7 +155,11 @@ const club = (() => {
       e.stopImmediatePropagation()
       if (e.code === 'Escape') shut()
       // (a guest has only to write their name)
-      else if (e.key === 'Enter' && sheet.classList.contains('due') && e.target === part('.name input')) e.preventDefault(), e.target.blur(), part('.come button').click()
+      else if (e.key === 'Enter' && e.target === part('.name input')) {
+        e.preventDefault()
+        e.target.blur()
+        if (sheet.classList.contains('due')) part('.come button').click()
+      }
       else if (e.code === 'Tab') {
         const all = [...sheet.querySelectorAll('button, input')].filter((b) => b.offsetParent && !b.disabled),
           i = all.indexOf(document.activeElement)

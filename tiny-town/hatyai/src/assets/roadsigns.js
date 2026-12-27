@@ -415,24 +415,47 @@ function sheetOf(key, draw) {
   sheets.set(key, q)
   return q
 }
-// big: on the main streets. bare: without a post of its own
-function smallSign(kind, more, big, bare = false) {
-  return sheetOf([kind, JSON.stringify(more ?? 0), big, bare].join(), (g) => {
+// big: on the main streets. bare: without a post of its own. low: how high above the ground they begin
+function smallSign(kind, more, big, bare = false, low = LOW) {
+  return sheetOf([kind, JSON.stringify(more ?? 0), big, bare, low].join(), (g) => {
     const s = big ? 1.14 : 0.95,
       stack = stackOf(kind, more).map(([face, m]) => {
         const f = typeof face === 'string' ? PLATES[face] : face
         return { f, m, h: f.own ? f.h : (f.high || 1) * s, w: f.own ? f.w : (f.wide || 1) * s }
       }),
-      high = LOW + stack.reduce((n, q) => n + q.h + 0.06, -0.06)
+      high = low + stack.reduce((n, q) => n + q.h + 0.06, -0.06)
     let top = high
     for (const { f, m, h } of stack) {
       f.draw(g, 0, top - h / 2, s, m)
       top -= h + 0.06
     }
     if (!bare) g.post(0, -0.065, 0.05, 0, high - stack[0].h * 0.25)
-    return { half: max(...stack.map((q) => q.w)) / 2, low: LOW, high }
+    return { half: max(...stack.map((q) => q.w)) / 2, low, high }
   })
 }
+// the small island such a post stands on where a divided road has no median but a yellow line: a low kerb with its ends
+// cut, black and white
+const smallIsland = () =>
+  sheetOf('island', (g) => {
+    const HIGH = 0.17,
+      [a, b, e] = [0.21, 1.25, 0.12],
+      rim = [[a, -b + e], [a, -b * 0.36], [a, b * 0.36], [a, b - e], [a - e, b], [e - a, b], [-a, b - e], [-a, b * 0.36], [-a, -b * 0.36], [-a, -b + e], [e - a, -b], [a - e, -b]],
+      put = (list, color) => {
+        const v = g.pos.length / 3,
+          c = new T.Color(color)
+        for (const p of list) {
+          g.pos.push(...p)
+          g.col.push(Math.sqrt(c.r) * 255, Math.sqrt(c.g) * 255, Math.sqrt(c.b) * 255, 255)
+        }
+        for (let i = 2; i < list.length; i++) g.far.push(v, v + i - 1, v + i)
+      }
+    rim.forEach(([x, z], i) => {
+      const [u, w] = rim[(i + 1) % rim.length]
+      put([[x, -0.1, z], [u, -0.1, w], [u, HIGH, w], [x, HIGH, z]].reverse(), i % 2 ? 0x1c1d1e : 0xe9e7df)
+    })
+    put(rim.map(([x, z]) => [x, HIGH, z]).reverse(), 0xb3aea2)
+    return { half: a, low: 0, high: HIGH }
+  })
 // how: on two posts beside the road, 'over' the lane on the arm of a mast (side: where the road is, 1 right, -1 left of it),
 // or high up on one post in the 'middle' of a median
 function guideSign(kind, rows, how, side) {
@@ -462,6 +485,9 @@ function putUpSigns() {
     FIXED = { stop: 1, yield: 1, noentry: 1, keepleft: 1, uturn: 1, crossing: 1, onewayleft: 1, onewayright: 1, noleft: 1, noright: 1, noahead: 1, onlyleft: 1, round: 1 },
     // (what one may not do at the next junction can be said a little earlier, too)
     AHEAD = { uturn: 1, nouturn: 1, noleft: 1, noright: 1, noahead: 1, onlyleft: 1, round: 1 },
+    // one turns back to the right here: what is about that stands in the middle of a divided road, on the median or, where
+    // there is only a line, on a small island of its own. (At the left kerb it would be about something else)
+    MIDDLE = { uturn: 1, nouturn: 1, noright: 1, keepleft: 1 },
     others = (x, z, make) => {
       for (let i = Math.floor(x - 0.4); i <= Math.floor(x + 0.4); i++) for (let j = Math.floor(z - 0.4); j <= Math.floor(z + 0.4); j++) if (cells.get(cellKey(i, j))?.some(make)) return true
       return false
@@ -475,9 +501,9 @@ function putUpSigns() {
       return f > -0.004 && f < far && Math.abs(dx * sin(h) + dz * cos(h)) < half
     },
     // may a post stand here, and is there room for its plates (from u0 to u1 beside it)? veil: how far before it there must
-    // not be a lamp post either
-    room = (x, z, h, u0, u1, wide, veil = 0) => {
-      if (tarEdge(x, z) < 0.0055 || buildingAt(x, z) || deckAt(x, z) || wet(x, z) || near(x, z, tracks, 0.03) || railwayAt(x, z, 0.02) || stakeNear(x, z, wide ? 0.008 : 0.014) || bySign(x, z, 0.012) || atPrices(x, z)) return false
+    // not be a lamp post either. tar: on the line between the two carriageways
+    room = (x, z, h, u0, u1, wide, veil = 0, tar = false) => {
+      if ((!tar && tarEdge(x, z) < 0.0055) || buildingAt(x, z) || deckAt(x, z) || wet(x, z) || near(x, z, tracks, 0.03) || railwayAt(x, z, 0.02) || stakeNear(x, z, wide ? 0.008 : 0.014) || bySign(x, z, 0.012) || atPrices(x, z)) return false
       const [ex, ez] = [sin(h), cos(h)],
         half = (u1 - u0) / 2,
         n = wide ? 4 : 1
@@ -485,6 +511,17 @@ function putUpSigns() {
       for (let f = 0.03; f < veil; f += 0.03) if (stakeNear(x - cos(h) * f + ex * f * 0.12, z + sin(h) * f + ez * f * 0.12, half * 0.8)) return false
       // (nor another sign, nor may it stand before that one. The names of the streets can be read from both sides)
       return !others(x, z, (q) => hypot(x - q.x, z - q.z) < (q.t ? 0.055 : 0.09) || before(q, x, z, h, 0.36, half + (q.t?.half ?? 0.055)) || (q.t && before({ x, z }, q.x, q.z, q.h, 0.36, half + q.t.half)))
+    },
+    // is any other road than a carriageway of a divided one as near as that? (the openings of the median)
+    opening = (x, z, far) => {
+      for (const p of gridOf(streets).get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || []) {
+        if (town.roadOneway?.[p.ri] === 2) continue
+        const dx = x - p.x,
+          dz = z - p.z,
+          u = clamp(dx * p.c - dz * p.s, 0, p.l)
+        if (hypot(dx - p.c * u, dz + p.s * u) - roadW(p.ri)[1] / 2 < far) return true
+      }
+      return false
     },
     // can the driver see it from where he comes?
     seen = (x, z, road, m, way, lane) => {
@@ -543,11 +580,17 @@ function putUpSigns() {
         h = a + (way > 0 ? 0 : PI),
         at = (o) => [cx + sin(h) * o, cz + cos(h) * o] // o to the right of the middle
       let o = s === 'l' ? -(asphalt / 2 + gap) : asphalt / 2 + gap,
-        t = small
+        t = small,
+        narrow = false
       if (s === 'm') {
         const free = twin ? twin(m) - asphalt : 0
-        if (!twin || twin(m) > 1.2 || free < 0.02) return false
+        if (!twin || twin(m) > 1.2) return false
         o = twin(m) / 2
+        if ((narrow = free < 0.02)) {
+          // (above the roofs of the trucks that pass on both sides)
+          if (!MIDDLE[kind] || gapAt(ri, m) < 0.03 || opening(...at(o), 0.05)) return false
+          t = smallSign(kind, more, big, false, 3.05)
+        }
         if (guide) t = guideSign(kind, more, free > size.w * SM + 0.02 ? 'two' : 'middle', 1)
       } else if (guide) {
         // on two posts if there is room beside the road, or else on a mast over the lane
@@ -566,11 +609,17 @@ function putUpSigns() {
         }
         t = guideSign(kind, more, 'over', -e)
       }
-      const [x, z] = at(o)
-      if (guide ? !room(x, z, h, 0, 0, false) : !room(x, z, h, -t.half, t.half, false, veil)) return false
+      let [x, z] = at(o)
+      if (guide ? !room(x, z, h, 0, 0, false) : !room(x, z, h, -t.half, t.half, false, veil, narrow)) return false
       if (!FIXED[kind] && inYard(x, z)) return false // (not in the way into a petrol station)
       if (s === 'm' ? hypot(x - cx, z - cz) > 0.7 : !seen(x, z, road, m, way, lane)) return false
       const y = floorAt(x, z)
+      if (narrow) {
+        // (back to back with the one for those who come the other way, if that stands there already)
+        const isle = posted.find((q) => q.isle && hypot(q.x - x, q.z - z) < 0.1)
+        if (isle) [x, z] = [isle.x - cos(h) * 0.009, isle.z + sin(h) * 0.009]
+        else posted.push({ x, y, z, h, t: smallIsland(), isle: true, stake: null, from: 0, down: null })
+      }
       return put(x, y, z, h, t, [{ x, z, r: guide ? 0.0066 : 0.0026, y, h: t.high }])
     }
     const steps = FIXED[kind] ? [0, 0.04, 0.08, 0.13, 0.19, 0.26, 0.35, ...(AHEAD[kind] ? [0.45, 0.56, 0.68, 0.8] : [])] : guide ? [0, 0.1, -0.1, 0.2, -0.2, 0.32, -0.3, 0.45, 0.6, 0.8] : [0, 0.07, -0.07, 0.15, -0.15, 0.25, -0.25, 0.4, -0.4, 0.6, -0.6, 0.85],
@@ -579,7 +628,7 @@ function putUpSigns() {
     let done = false
     // (the median if it is meant for that; and the other kerb of a one-way street if this one is full. First where nothing
     // at all hides it, then where a lamp post does for a moment)
-    const sides = side === 'm' ? ['m', 'l'] : town.roadOneway?.[ri] === 1 || kind === 'noentry' ? ['l', 'r'] : ['l']
+    const sides = side === 'm' ? ['m', kind in MIDDLE ? 'r' : 'l', ...(kind === 'noright' ? ['l'] : [])] : town.roadOneway?.[ri] === 1 || kind === 'noentry' ? ['l', 'r'] : ['l']
     for (const veil of [0.34, 0.1]) {
       for (const s of sides) {
         for (const d of steps) if ((done = tryAt(n - way * d, s, veil))) break
