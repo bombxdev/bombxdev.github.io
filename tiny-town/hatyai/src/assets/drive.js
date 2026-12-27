@@ -836,7 +836,7 @@ scene.add(headLamp, headLamp.target)
       }
     g.fillStyle = dusk ? '#334043' : '#6d7f6a'
     g.beginPath()
-    for (const { pts } of fps) {
+    for (const { pts: now, plan: pts = now } of fps) {
       g.moveTo(pts[0][0], pts[0][1])
       for (let n = 1; n < pts.length; n++) g.lineTo(pts[n][0], pts[n][1])
       g.closePath()
@@ -3712,6 +3712,17 @@ scene.add(headLamp, headLamp.target)
     if (now - swing.t < 0.25) return
     Object.assign(swing, { t: now, size: min(1, size), x, z })
   }
+  // pots and jars before the houses do not stop a vehicle, they go to pieces under it (yards.js)
+  function smash(b) {
+    const hard = b.unit.visible && !b.sea && !b.unit.kind.boat ? yards.crush(b) : 0
+    if (!hard) return
+    const near = clamp(1.6 - hypot(b.x - focus[0], b.z - focus[1]), 0, 1)
+    puff('highpass', 2400, near * min(0.16, 0.05 + hard * 0.2), 0.11)
+    puff('bandpass', 520, near * min(0.4, 0.12 + hard * 0.5), 0.14)
+    b.vx *= 1 - min(0.08, 0.04 / b.unit.kind.heavy)
+    b.vz *= 1 - min(0.08, 0.04 / b.unit.kind.heavy)
+    if (b === drive.body && drive.mode === 'car') jolt(hard * 0.25, b.vx, b.vz)
+  }
   function impact(v, x, z) {
     if (v < 0.03) return
     jolt(v * 1.6, x, z)
@@ -4468,6 +4479,8 @@ scene.add(headLamp, headLamp.target)
       n++
     }
     if (n === 40) d.acc = 0
+    smash(d.body)
+    for (const q of loose) smash(q)
     // in the water: out of it when you press F, or when it goes under
     const sea = d.mode === 'car' && d.body.sea
     if (sea && sea.in !== null) {
@@ -4491,6 +4504,7 @@ scene.add(headLamp, headLamp.target)
     for (const b of party.bodies)
       if (hypot(b.vx, b.vz) > 0.04 && Math.abs(b.x - focus[0]) < 1.6 && Math.abs(b.z - focus[1]) < 1.6) {
         clashes(b)
+        smash(b)
         if (people.length && !b.unit.kind.boat) dodge(b), hitPeople(b)
       }
     const t = c.prev ? clamp(d.acc / STEP, 0, 1) : 1

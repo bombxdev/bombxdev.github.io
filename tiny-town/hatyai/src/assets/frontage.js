@@ -16,19 +16,25 @@ const hung = {
   },
   // a corner: where it is, and which spot of which layer it shows
   dot(x, y, z, s, t, layer, c) {
+    return this.put(x, y, z, clamp(s, 0, 1), t, HUNG, layer, 0, 1, c.r * 255, c.g * 255, c.b * 255)
+  },
+  // the same as the walls themselves have it (`raise` in facade.js): bays along and storeys up, the ranges at street level and
+  // above (or HUNG or PLAIN and a layer), the building's own number, and how many floors it has (or how light it is there)
+  put(x, y, z, u, s, wear, layer, own, floors, r, g, b) {
     const v = this.v++
     if ((v + 1) * 2 > this.wl.length) for (const key of ['pos', 'col', 'wl', 'wt']) this.more(key)
     this.pos[v * 3] = x
     this.pos[v * 3 + 1] = y
     this.pos[v * 3 + 2] = z
-    this.col[v * 3] = c.r * 255
-    this.col[v * 3 + 1] = c.g * 255
-    this.col[v * 3 + 2] = c.b * 255
-    this.wl[v * 2] = clamp(s, 0, 1) * 256
-    this.wl[v * 2 + 1] = (1 + t) * 256
-    this.wt[v * 4] = HUNG
+    this.col[v * 3] = r
+    this.col[v * 3 + 1] = g
+    this.col[v * 3 + 2] = b
+    this.wl[v * 2] = u * 256
+    this.wl[v * 2 + 1] = max(0, 1 + s) * 256
+    this.wt[v * 4] = wear
     this.wt[v * 4 + 1] = layer
-    this.wt[v * 4 + 3] = 1
+    this.wt[v * 4 + 2] = own
+    this.wt[v * 4 + 3] = floors
     return v
   },
   // four corners in a ring
@@ -97,8 +103,13 @@ const BOARD_FRONT = { gold: 'gold', seven: 'seven', bank: 'bank', mini: 'mart', 
 // those that are two bays wide, and what is in the second; no awnings hang before them
 const BESIDE = { seven: 'seven', mini: 'mart', bank: 'glass', store: 'glass', hotel: null }
 
+// the bays that carry the name of a known shop, by the square in which their middle lies
+const boardsAt = new Map(),
+  hasBoard = (x, z) => (boardsAt.get(cellKey(Math.floor(x), Math.floor(z))) || []).some((p) => hypot(p[0] - x, p[2] - z) < 0.01)
+
 dressing.push(() => {
   hung.start()
+  boardsAt.clear()
   for (const key of Object.keys(wires)) wires[key] = []
   // a wall in its own measures: s bays along (as they are counted on the wall), y storeys up, o units out of it
   const at = (f, s, y, o) => {
@@ -163,7 +174,13 @@ dressing.push(() => {
   })
   const taken = new Set(), // bays that carry a real name
     neat = new Set(),
-    bayKey = (f, k) => f.i * 1024 + k
+    bayKey = (f, k) => f.i * 1024 + k,
+    take = (f, k) => {
+      taken.add(bayKey(f, k))
+      const p = at(f, k + 0.5, 0, 0)
+      for (const i of new Set([Math.floor(p[0] - 0.01), Math.floor(p[0] + 0.01)]))
+        for (const j of new Set([Math.floor(p[2] - 0.01), Math.floor(p[2] + 0.01)])) boardsAt.set(cellKey(i, j), [...(boardsAt.get(cellKey(i, j)) || []), p])
+    }
   // (y0 to y1: is there something of a name sign on the wall between these floors? out: or of a traffic sign, up to so far
   // before it)
   const covered = (f, a, b, y0, y1, out = 0) => {
@@ -212,7 +229,7 @@ dressing.push(() => {
     }
     const { f, k } = best
     let [a, b] = bayOf(f, k)
-    taken.add(bayKey(f, k))
+    take(f, k)
     const low = f.floors < 1.5,
       foot = low ? 0.7 : 0.86
     // the shop itself, open for business (a hotel and a big store have their own glass front)
@@ -226,7 +243,7 @@ dressing.push(() => {
       for (const q of [k + 1, k - 1]) {
         const next = bayOf(f, q)
         if (!next || taken.has(bayKey(f, q))) continue
-        taken.add(bayKey(f, q))
+        take(f, q)
         open(next, q, BESIDE[kind])
         a = min(a, next[0])
         b = max(b, next[1])
@@ -290,7 +307,7 @@ dressing.push(() => {
         awning(f, a, b, foot - 0.015, 0.055, 0.04, 0.02, LAYER.tin, [a - k, b - k, 0.02, 0.98], STEEL, ends)
       }
       if (kind) continue
-      // the floors above, on the streets only: balconies and air conditioners
+      // the floors above, on the streets only: balconies (the air conditioners: yards.js)
       for (let s = 1; s < floors; s++) {
         const pick = dice(dice(0, own, SHOP.alike) < 0.6 ? 0 : pair, own, SHOP.window),
           spoilt = !f.old && dice(k, own, 16 + s) < 0.17,
@@ -305,9 +322,6 @@ dressing.push(() => {
             const m = mix(a + 0.02, b - 0.02, i / 6)
             hung.quad(...[[m - 0.005, 0.03], [m + 0.005, 0.03], [m + 0.005, 0.29], [m - 0.005, 0.29]].map(([u, y]) => corner(f, u, s + y, 0.02, 0.4, 0.1, LAYER.canopy, RAIL)))
           }
-        } else if (dice(k, own, 50 + s) < 0.2) {
-          const m = k + 0.12 + 0.6 * dice(k, own, 55 + s)
-          if (m > a && m + 0.2 < b) slab(f, m, m + 0.2, s + 0.03, s + 0.19, 0.0085, LAYER.coolerBox, [0.01, 0.99, 0.01, 0.99], WHITE)
         }
       }
       // an upright sign across the pavement, to be read from both ends of the street

@@ -234,7 +234,7 @@ function makeStartMap(el) {
       for (const c of seen) {
         if (!c.built) {
           c.built = new Path2D()
-          for (const f of c.houses) fill(c.built, f.pts)
+          for (const f of c.houses) fill(c.built, f.plan || f.pts)
         }
         g.fill(c.built)
       }

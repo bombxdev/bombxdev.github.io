@@ -300,7 +300,7 @@ const ascents = (() => {
     if (!squares) {
       squares = new Map()
       for (const fp of outlines) {
-        if (fp.post || fp.pts.tiles || solids.isHoly(fp) || fp.top < 0.1) continue
+        if (fp.post || fp.pts.tiles || fp.plan || solids.isHoly(fp) || fp.top < 0.1) continue
         const key = cellKey(Math.floor((fp.x0 + fp.x1) / 2 / SQUARE), Math.floor((fp.z0 + fp.z1) / 2 / SQUARE))
         if (!squares.has(key)) squares.set(key, [])
         squares.get(key).push(fp)
