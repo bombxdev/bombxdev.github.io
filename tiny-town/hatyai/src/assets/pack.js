@@ -102,6 +102,7 @@ const dressing = []
   }
   crowd = {
     count: 0,
+    close: [], // the vehicles on their way that are next to you
     // every list drawn once with nothing in it, so that the card has it ready before the first of its kind turns up
     warm() {
       for (const k of kinds)
@@ -117,6 +118,7 @@ const dressing = []
       m.visible = true
       for (const m of pack.still.children) m.visible = true
       contact.warm()
+      smoke.warm()
       for (const l of figures.lists.flat()) {
         if (l.m.visible) continue
         l.words.fill(0, 0, 20)
@@ -132,7 +134,7 @@ const dressing = []
         for (const { m } of k.shown) on ? scene.add(m) : scene.remove(m)
       }
       const { m } = riders.paddles.p
-      on ? scene.add(m, contact.mesh) : scene.remove(m, contact.mesh)
+      on ? scene.add(m, contact.mesh, contact.beams, contact.glints) : scene.remove(m, contact.mesh, contact.beams, contact.glints)
       if (on) cast.prepare()
       for (const { m } of figures.lists.flat()) on ? scene.add(m) : scene.remove(m)
     },
@@ -149,7 +151,7 @@ const dressing = []
         blink = time % 0.7 < 0.38,
         back = hypot(x - cx, z - cz), // from the camera to you
         mine = drive.body.unit
-      crowd.count = 0
+      crowd.count = crowd.close.length = 0
       cast.begin(time, lens.high)
       riders.begin(time, lens.high)
       contact.begin()
@@ -197,7 +199,12 @@ const dressing = []
           u.crewed = (k.thin || k.boat) && riders.show(u, away)
           put(p_, u, blink)
           if (p_ === prime) first.push(u)
+          if (away < 2.6 && k.car && !u.still && !u.dead && u !== mine) crowd.close.push(u)
           if (away < 9) contact.under(u, away, u === mine ? max(0, drive.body.y - drive.body.g) : 0)
+          if (dusk && !u.still && !u.dead && !k.boat && along > -1 && (u !== mine || u.driver || u.rider)) {
+            if (u !== mine) contact.beam(u, away)
+            contact.glint(u, dx, dz, away)
+          }
         }
         if (fine) fine.seen = fine.n
         for (const u of first) if (fine.n < fine.most) put(fine, u, blink)

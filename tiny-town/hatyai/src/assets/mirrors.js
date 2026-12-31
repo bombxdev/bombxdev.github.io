@@ -53,6 +53,7 @@ const mirrors = (() => {
   let lamps_ = [] // the lights of the scene: they have to be the same ones, or every program would be looked up anew
   const m = {
     busy: false,
+    stale: false, // (all six are to be taken again)
     size(n, pace = 1) {
       every = pace
       if (n === size && target) return
@@ -76,10 +77,11 @@ const mirrors = (() => {
     // the next one, or all of them. Called when the picture itself is done
     next(all) {
       if (!target) m.start()
-      if (!all && at.w && count++ % every) return
+      if (!all && !m.stale && at.w && count++ % every) return
       lamps_ = scene.children.filter((l) => l.isLight)
-      if (all || !at.w) for (let i = 0; i < 6; i++) side(i)
+      if (all || !at.w || m.stale) for (let i = 0; i < 6; i++) side(i)
       else side((turn = (turn + 1) % 6))
+      m.stale = false
     },
     anew() {
       at.w = 0

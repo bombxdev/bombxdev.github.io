@@ -153,7 +153,8 @@ const windowGlow = { value: 0 }
 // street-lamp heads, drawn as soft glows at dusk
 const lampGlows = []
 // the posts of the lamps: on one side of a street they are the concrete poles of the power line (frontage.js)
-const lampSpots = []
+const lampSpots = [],
+  lampHeads = [] // where the light itself hangs: [x, y, z, the ground under it, number of its road]
 // poles and trunks, for whoever runs into them: { x, z, r: how thick, y: the height of the foot } (see world.js)
 const stakes = []
 const batches = new Map(),
@@ -2668,6 +2669,7 @@ for (const [ri, road] of roads.entries())
         const [px, pz] = road.at(m, side > 0 ? deck.right(m) + 0.004 : -deck.left(m) - 0.004),
           y = roadY(px, pz) + deck.up(m) + 0.15 * LV
         lampGlows.push(px, y + 1.42 * LS, pz)
+        lampHeads.push([px - sin(a) * side * 0.37 * LS, y + 1.44 * LS, pz - cos(a) * side * 0.37 * LS, y, ri])
         lampPost(frame(px, pz, a, y, LS), side)
         continue
       }
@@ -2688,6 +2690,7 @@ for (const [ri, road] of roads.entries())
       if (REAL && (built(x, z, 0.0) || bySign(x, z, 0.004) || inYard(x, z))) continue
       lots.push([x, z, 0.2 * LS])
       lampGlows.push(x, hillAt(x, z) + 1.42 * LS, z)
+      lampHeads.push([x - sin(a) * side * 0.37 * LS, hillAt(x, z) + 1.44 * LS, z - cos(a) * side * 0.37 * LS, hillAt(x, z), ri])
       const pole = REAL && side < 0
       lampSpots.push({ x, z, y: hillAt(x, z), a, ri, side, m, pole })
       lampPost(frame(x, z, a, hillAt(x, z), LS), side, pole)

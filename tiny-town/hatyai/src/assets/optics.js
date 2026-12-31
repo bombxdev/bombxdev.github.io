@@ -9,6 +9,8 @@
 // the layers of the texture that holds what things are made of (stuff.js)
 const STUFF = { asphalt: 0, concrete: 1, earth: 2, grass: 3, bark: 4, metal: 5, cracks: 6, leaves: 7 }
 const SUN_WAY = new T.Vector3(-36, 47, 28).normalize()
+// (at the head of a small shader of its own, whose colours are meant as one sees them)
+const PLAINLY = '#ifdef STREET\nuniform float uPlain;\n#define PLAIN\n#endif\n'
 const optic = {
   // where the sun stands, its light, the light of the open sky, and what sunny ground throws back
   uSunWay: { value: new T.Vector3(0, 1, 0) },
@@ -46,6 +48,11 @@ const optic = {
   uField: { value: null },
   uFieldAt: { value: new T.Vector3(0, 0, 0.05) },
   uWallInk: { value: new T.Vector3() }, // (what a sunny wall throws back)
+  // in the evening: how bright a street lamp is (nought by day), and the head lamps of your own vehicle: where they are, half
+  // the way between the two (w; below nought: they are off), and which way they shine
+  uLampInk: { value: 0 },
+  uBeam: { value: new T.Vector4(0, 0, 0, -1) },
+  uBeamWay: { value: new T.Vector3(1, 0, 0) },
   uSunU: { value: new T.Vector3() },
   uSunV: { value: new T.Vector3() },
   // what has a colour of its own and no light on it (lines, marks): so bright
@@ -111,7 +118,9 @@ const FILM = 4 // the brightest the film can hold
   forStreet('lights_pars_begin', `
   #define LIT
   uniform bool receiveShadow;
-  uniform vec3 uSunInk, uSkyInk, uGroundInk, uWallInk, uFieldAt;
+  uniform vec3 uSunInk, uSkyInk, uGroundInk, uWallInk, uFieldAt, uBeamWay;
+  uniform vec4 uBeam;
+  uniform float uLampInk;
   uniform highp sampler3D uField;
   // what a material may say of itself before the light falls on it: how smooth it is (0 like chalk, 1 like glass), how much
   // it mirrors when you look at it squarely (stone, paint and water 0.04, metal far more), how open it lies to the sky (a
@@ -150,11 +159,22 @@ const FILM = 4 // the brightest the film can hold
   }
   // what lies around a place (bounce.js): open sky, sunny ground, sunny walls. Read a few metres in front of the surface;
   // far from you nothing is known of it, and all is as if half open
-  vec3 around(vec3 P, vec3 N) {
+  vec4 around(vec3 P, vec3 N) {
     vec3 q = P + N * vec3(0.1, 0.03, 0.1);
     vec2 a = (q.xz - uFieldAt.xy) * uFieldAt.z, e = abs(a - 0.5);
     float edge = clamp((0.5 - max(e.x, e.y)) * 16.0, 0.0, 1.0);
-    return mix(vec3(0.75, 0.6, 0.1), texture(uField, vec3(a, (log2(max(q.y - 0.02, 0.0) * 10.0 + 1.0) + 0.5) * 0.25)).rgb, edge);
+    return mix(uLampInk > 0.0 ? vec4(0.75, 0.07, 0.055, 0.04) : vec4(0.75, 0.6, 0.1, 0.0), texture(uField, vec3(a, (log2(max(q.y - 0.02, 0.0) * 10.0 + 1.0) + 0.5) * 0.25)), edge);
+  }
+  // the light of your own head lamps: wide and low, brightest just below the line they are aimed at, hardly any above it
+  vec3 beam(vec3 P, vec3 N) {
+    vec3 L = P - uBeam.xyz;
+    float ahead = dot(L, uBeamWay);
+    if (ahead < 0.001) return vec3(0.0);
+    vec3 side = normalize(vec3(-uBeamWay.z, 0.0, uBeamWay.x)), off = L - uBeamWay * ahead;
+    float x = max(abs(dot(off, side)) - uBeam.w, 0.0) / ahead, y = off.y / ahead, d = dot(L, L);
+    float low = 1.0 - smoothstep(-0.022, 0.012, y), down = y / 0.075, e = exp(-x * x * 5.0) * mix(0.05, 1.0 / (1.0 + down * down), low);
+    float face = max(-dot(N, L) / sqrt(d), 0.0);
+    return vec3(1.0, 0.95, 0.84) * min(e * (0.3 * sqrt(face) + 0.7 * face) * 0.55 / (d + 0.02), 1.5);
   }
   // how much of the sun reaches a place: R from the eye to it, N its normal
   float sunlit(vec3 R, vec3 N) {
@@ -186,12 +206,21 @@ const FILM = 4 // the brightest the film can hold
     vec3 P = cameraPosition - vViewPosition * turn, N = normalize(normal * turn + bump), V = geometryViewDir * turn;
     // the sun
     float facing = dot(N, uSunWay), sunny = 1.0;
-    if (receiveShadow && (facing > 0.0 || thin > 0.0)) sunny = sunlit(P - cameraPosition, facing > 0.0 ? N : -N);
+    if (uSunInk.x <= 0.0) facing = 0.0;
+    else if (receiveShadow && (facing > 0.0 || thin > 0.0)) sunny = sunlit(P - cameraPosition, facing > 0.0 ? N : -N);
     sunny *= veil;
     reflectedLight.directDiffuse += material.diffuseColor * uSunInk * sunny * (max(facing, 0.0) + thin * max(-facing, 0.0));
     // the open sky, the ground (sunny or not) and the sunny walls across the street
     float up = 0.5 + 0.5 * N.y;
-    vec3 near = around(P, N);
+    vec4 near = around(P, N);
+    if (uLampInk > 0.0) {
+      vec3 lamps = near.yzw * uLampInk * (0.62 + 0.38 * N.y);
+      if (uBeam.w >= 0.0) lamps += beam(P, N);
+      // (and where the sun went down the sky still glows)
+      float west = 0.5 + 0.5 * dot(N, uGlowWay);
+      reflectedLight.indirectDiffuse += material.diffuseColor * cave * (lamps + uWallInk * near.x * west * west);
+      near.yz = vec2(0.5, 0.0);
+    }
     reflectedLight.indirectDiffuse += material.diffuseColor * cave * (uSkyInk * near.x * up + (uGroundInk * near.y + uSkyInk * near.x * 0.2) * (1.0 - up) + uWallInk * near.z * (0.55 - 0.45 * dot(N, vec3(uSunWay.x, 0.0, uSunWay.z)) * 1.45));
     // what gleams: the more, the flatter you look along it
     float edge = 1.0 - max(dot(N, V), 0.0), rough = max(1.0 - gloss, 0.04), rim = edge * edge;
@@ -220,15 +249,16 @@ function weather(evening, far, sunWay) {
   const v = (name, x, y, z) => optic[name].value.set(x, y, z)
   optic.uSunWay.value.copy(sunWay)
   if (evening) {
-    v('uSunInk', 0.2, 0.12, 0.085)
-    v('uSkyInk', 0.13, 0.155, 0.27)
-    v('uGroundInk', 0.05, 0.045, 0.05)
-    v('uSkyTop', 0.012, 0.02, 0.06)
-    v('uSkyEdge', 0.17, 0.135, 0.2)
+    // (the sun is gone: no more shadows, but the sky glows where it went down)
+    v('uSunInk', 0, 0, 0)
+    v('uSkyInk', 0.075, 0.092, 0.165)
+    v('uGroundInk', 0.03, 0.028, 0.034)
+    v('uSkyTop', 0.009, 0.016, 0.05)
+    v('uSkyEdge', 0.12, 0.1, 0.16)
     v('uSunGlow', 0.72, 0.27, 0.1)
     optic.uGlowWay.value.set(sunWay.x, 0.02, sunWay.z).normalize()
-    v('uFloorInk', 0.03, 0.03, 0.036)
-    v('uWallInk', 0, 0, 0)
+    v('uFloorInk', 0.026, 0.026, 0.032)
+    v('uWallInk', 0.15, 0.075, 0.045)
   } else {
     v('uSunInk', 2.45, 2.27, 1.98)
     v('uSkyInk', 0.56, 0.66, 0.84)
@@ -241,6 +271,7 @@ function weather(evening, far, sunWay) {
     v('uWallInk', 0.95, 0.84, 0.68)
   }
   optic.uPlain.value = evening ? 0.8 : 1.5
+  optic.uLampInk.value = evening ? 1.35 : 0
   optic.uAir.value.set(evening ? 0.02 : 0.011, far * 0.5, far * 0.96, 0)
 }
 // ---- the camera: film, exposure, glow and the finished picture ----

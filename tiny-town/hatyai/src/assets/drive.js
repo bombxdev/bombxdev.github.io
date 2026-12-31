@@ -4016,8 +4016,7 @@ scene.add(skyDome)
     sun.shadow.map = null
     shades.anew()
     skyDome.visible = true
-    glowMat.sizeAttenuation = true
-    glowMat.needsUpdate = true
+    glows.visible = false
     pack.use(true)
     crowd.use(true)
     trains?.set(s.x, s.z)
@@ -4037,6 +4036,7 @@ scene.add(skyDome)
     ascents.start()
     roofs.start()
     stuff.start()
+    smoke.start()
     mirrors.start()
     lens.ready()
     window.driveStep(1 / 60)
@@ -4075,6 +4075,7 @@ scene.add(skyDome)
     treasures.clear()
     leftAt = [x, z]
     drift(99)
+    smoke.rest()
     if (look.locked) document.exitPointerLock()
     skyDome.visible = false
     scene.fog = null
@@ -4082,8 +4083,8 @@ scene.add(skyDome)
     shades.rest()
     mirrors.rest()
     pacer.stop()
-    glowMat.sizeAttenuation = false
-    glowMat.needsUpdate = true
+    glows.visible = dusk
+    flares.visible = false
     renderer.setPixelRatio(min(2, devicePixelRatio))
     pack.use(false)
     crowd.use(false)
@@ -4379,6 +4380,10 @@ scene.add(skyDome)
     if (d.dusk !== dusk) {
       d.dusk = dusk
       atmosphere()
+      // (other light, other lamps: the light field and the mirrors at once, the exposure too)
+      shades.anew()
+      mirrors.stale = true
+      lens.anew = true
     }
     d.frame++
     d.horn = (keys.has('horn') || taps.has('horn')) && d.mode === 'car'
@@ -4539,8 +4544,17 @@ scene.add(skyDome)
     const back = c.vx * fx + c.vz * fz < -0.01 && keys.has('down') && !foot
     unit.back = back
     unit.brake = !foot && (c.braking || (keys.has('down') && !back))
-    if (dusk) {
-      // (LAMP)
+    const { uBeam, uBeamWay } = optic
+    uBeam.value.w = -1
+    if (dusk && !foot && !spec.boat && unit.visible && !unit.dead) {
+      // (your head lamps light whatever is in front of you: where they are, and a little downwards)
+      unit.o.updateMatrix()
+      const e = unit.o.matrix.elements,
+        s = 1 / hypot(e[0], e[1], e[2]),
+        l = spec.long * 0.97 * s,
+        y = (spec.thin ? 0.95 : 0.72) * LEN * s
+      uBeam.value.set(e[12] + e[0] * l + e[4] * y, e[13] + e[1] * l + e[5] * y, e[14] + e[2] * l + e[6] * y, spec.thin ? 0 : spec.wide * 0.66)
+      uBeamWay.value.set(e[0] * s, e[1] * s - 0.022, e[2] * s).normalize()
     }
     // skid marks under the rear wheels while they slide
     if (c.slip > 0.07 && !foot) {
@@ -4634,6 +4648,32 @@ scene.add(skyDome)
     smoulder(unit, frameDt)
     for (const b of loose) smoulder(b.unit, frameDt)
     drift(frameDt)
+    // exhausts, burnt rubber, dust
+    smoke.burn(frameDt, px, pz, crowd.close)
+    if (!foot && unit.visible && !unit.dead) {
+      const going = hypot(c.vx, c.vz),
+        wheels = spec.thin ? [0] : [-0.82, 0.82],
+        behind = (s, w) => [x - fx * half * s + sin(h) * spec.wide * w, z - fz * half * s + cos(h) * spec.wide * w]
+      smoke.pipe(unit, frameDt, 0.5 + 1.8 * min(1, c.load || 0))
+      if (!spec.boat && !d.act) {
+        if ((d.soilAt = (d.soilAt || 0) - frameDt) < 0) {
+          d.soilAt = 0.12
+          d.soil = !c.sus && !onRoad(x, z) && !deckUnder(x, z, c.g) && !dipAt(x, z) && !openWater(x, z)
+        }
+        const burnt = clamp((c.slip - 0.13) * 4.5, 0, 1),
+          dusty = d.soil ? clamp((going - 0.05) * 2.6, 0, 1) : 0
+        for (const w of wheels) {
+          if (dusty && Math.random() < frameDt * (8 + 26 * dusty)) {
+            const [qx, qz] = behind(1, w)
+            smoke.puff(qx, c.y + 0.004, qz, c.vx * 0.3 + either(0.02), 0.012 + Math.random() * 0.02, c.vz * 0.3 + either(0.02), 0.007 + 0.006 * dusty, 0xa88d66, 1.1 + Math.random() * 1.1, 0.12 + 0.24 * dusty, { grow: 5.5, rise: 0.012, floor: c.y })
+          } else if (burnt && !dusty && Math.random() < frameDt * 30 * (0.4 + burnt)) {
+            const [qx, qz] = behind(1, w)
+            smoke.puff(qx, c.y + 0.003, qz, c.vx * 0.2 + either(0.012), 0.008 + Math.random() * 0.012, c.vz * 0.2 + either(0.012), 0.006, 0xd4d6da, 0.9 + Math.random() * 0.9, 0.1 + 0.3 * burnt, { grow: 6.5, rise: 0.022, floor: c.y })
+          }
+        }
+      }
+    }
+    smoke.step(frameDt, chase.position)
     stir(frameDt)
     layWakes()
     focus[0] = px
@@ -4889,8 +4929,10 @@ scene.add(skyDome)
     shades.follow(px, foot ? d.walker.y : c.y, pz, dx, dz, foot, chase.position)
     mirrors.stand(px, (foot ? d.walker.y : c.y) + 0.036, pz)
     pack.look(chase, pacer.level > 3 ? 0.7 : 1)
-    // lamp glows sized in metres now that the view is in perspective
-    glowMat.size = 0.2 * lens.scale
+    // the glow of the lamps, sized in metres
+    glows.visible = false
+    flares.visible = dusk
+    flares.material.size = 0.1 * lens.scale
     // the map below follows you (for the labels and for when you leave)
     view.x = px
     view.z = pz

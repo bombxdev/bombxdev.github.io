@@ -1623,6 +1623,16 @@ function wallMaterial(o = {}) {
           diffuseColor.rgb = (f.rgb + paint * f.a * 1.5) * dim;
           // windows with a lamp behind them, shops open to the street, lighted signs
           shines = uDusk * lit * mark.g * mix(f.rgb * 1.7, vec3(1.0, 0.7, 0.36) * 0.85, mark.r);
+          #ifdef STREET
+          if (uDusk > 0.0 && kind != ${HUNG} && mark.r > 0.02) {
+            // from close by no two of them are alike: bulbs, tubes, somewhere a television; curtains; lighter towards the ceiling
+            int b = int(floor(vAt.x)), k = int(max(vAt.y, 0.0)), o = int(vFront.z + 0.5);
+            float which = dice(b, o, 44 + k), drawn = dice(b, o, 61 + k), y = fract(at.y);
+            vec3 hue = which < 0.5 ? vec3(1.0, 0.72, 0.4) : which < 0.9 ? vec3(0.86, 0.95, 0.9) : vec3(0.42, 0.55, 0.95) * 0.6;
+            float fold = drawn > 0.45 ? 0.72 + 0.2 * sin(at.x * 110.0 + 4.0 * sin(at.x * 19.0 + drawn * 40.0)) : mix(0.45, 1.25, smoothstep(0.42, 0.78, y + 0.05 * sin(at.x * 25.0 + drawn * 60.0)));
+            shines = mix(shines, uDusk * lit * mark.g * hue * mix(0.7, fold, 1.0 - smoothstep(0.1, 0.4, wide)) * (0.32 + 0.5 * dice(b, o, 80 + k)), mark.r);
+          }
+          #endif
           if (mark.b > 0.004) {
             // through a hole into the room behind it. (Far off, where a bay is only a dozen dots wide: the colour of its back
             // wall, as light as it is in there)

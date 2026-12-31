@@ -549,7 +549,7 @@ const moteMat = new T.ShaderMaterial({
       gl_Position = projectionMatrix * p;
       gl_PointSize = max(vChip * 1.5, abs(aSize) * uHigh * projectionMatrix[1][1] / max(0.02, -p.z));
     }`,
-  fragmentShader: `uniform vec3 uFog; varying vec4 vInk; varying float vChip, vFog;
+  fragmentShader: `${PLAINLY}uniform vec3 uFog; varying vec4 vInk; varying float vChip, vFog;
     void main() {
       float r = length(gl_PointCoord - 0.5) * 2.0, a = vChip > 0.5 ? 1.0 : smoothstep(1.0, 0.1, r);
       if (a * vInk.a < 0.01) discard;
@@ -564,6 +564,8 @@ scene.add(cloud)
 const moteInk = new T.Color()
 // fall: how fast it drops (0: it hangs in the air and spreads), life in seconds
 function mote(x, y, z, vx, vy, vz, size, color, life, fall, alpha = 1) {
+  // (smoke and dust: smoke.js)
+  if (!fall && size > 0.004) return smoke.puff(x, y, z, vx, vy, vz, size * 0.6, color, life, alpha, { grow: 3.4, rise: vy * 0.8, floor: y - 0.03 })
   if (motes.length >= MOTES) motes.shift()
   moteInk.set(color)
   motes.push({ x, y, z, vx, vy, vz, size, r: moteInk.r, g: moteInk.g, b: moteInk.b, life, age: 0, fall, alpha, floor: y - 0.018 })

@@ -100,11 +100,17 @@ function drawMarket(m, map) {
         f(u - 0.038 + k * 0.0255, top + 0.0055, STALL + 0.035, 0.017, 0.011, 0.017, 0xa8562f, tube)
         f(u - 0.038 + k * 0.0255, top + 0.0116, STALL + 0.035, 0.0185, 0.0016, 0.0185, 0x7a3a20, tube)
       }
+    // (what is cooked there steams, what lies on the charcoal smokes)
+    if (!map && !m.cooks && (kind === 4 || kind === 1)) {
+      const [px, pz] = m.at(u + 0.02 * (dice(i, 5) - 0.5), STALL + 0.035)
+      fumes.push({ x: px, y: top + 0.014, z: pz, a, what: kind === 4 ? 'steam' : 'grill' })
+    }
     // the card with the prices
     f(u + 0.036, 0.051, STALL + 0.057, 0.03, 0.013, 0.0012, 0xfdfdf8, box)
     f(u + 0.036, 0.053, STALL + 0.0577, 0.022, 0.0024, 0.0008, 0xc0341d, box)
     if (!map) f(u, 0.071, STALL + 0.01, 0.0052, 0.0062, 0.0052, 'lamp')
   }
+  if (!map) m.cooks = true
   // lanterns on a line along the edge of the bank
   const poles = Math.round((half * 2) / 0.34),
     HIGH = 0.108

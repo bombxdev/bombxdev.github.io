@@ -251,6 +251,14 @@ function standing(g, gilt, shade, bright, dark) {
   g.limb([[-0.34, 15.66, 1.12, 0.03], [0, 15.6, 1.22, 0.08], [0.34, 15.66, 1.12, 0.03]], dark, 5)
 }
 // a golden urn with an onion top, as on the corners of the terrace
+// what smokes in the town (smoke.js): where, and what it is: joss sticks, a pot, a grill
+const fumes = []
+// a place of a landmark (its own metres, before it is turned and scaled) in the town
+const inTown = ([x, z, a, y, k], u, v, w) => [x + (Math.cos(a) * u + Math.sin(a) * w) * k, y + v * k, z + (Math.cos(a) * w - Math.sin(a) * u) * k]
+function joss(place, u, v, w) {
+  const [x, y, z] = inTown(place, u, v, w)
+  fumes.push({ x, y, z, a: place[2], what: 'incense' })
+}
 function urn(g, x, y, z, k, color, band) {
   g.turned([[0, 0.95], [0.3, 1], [0.55, 0.6], [0.9, 0.62], [1.1, 0.95], [1.3, 0.8]].map(([h, r]) => [y + h * k, r * k, r * k, x, z]), band, 14)
   g.turned([[1.3, 0.85], [1.9, 1.35], [2.5, 1.5], [3.1, 1.32], [3.7, 0.85], [4.2, 0.45], [4.7, 0.22], [5.9, 0.03]].map(([h, r]) => [y + h * k, r * k, r * k, x, z]), color, 14)
@@ -308,6 +316,7 @@ function buddha(b, place, deep) {
   }
   for (let i = 0; i < 7; i++) g.box(0, 3.35 + i * 0.27, 11.3 - i * 0.42, 3.4, 0.3, 0.5, i % 2 ? 0x9a9b9c : granite)
   for (let i = 0; i < 6; i++) g.box(0, 5 + i * 0.27, 6.6 - i * 0.36, 2.8, 0.3, 0.45, i % 2 ? 0x9a9b9c : granite)
+  joss(place, 0, 1.75, 20.1)
   g.box(0, 0.5, 18.9, 2.6, 1, 0.9, 0xb3201c)
   g.box(0, 1.05, 18.9, 2.8, 0.12, 1.05, 0xe0a62f)
   // the inscription, the lotus and the statue
@@ -521,6 +530,7 @@ function chuechang(b, place) {
   g.limb([[-1.8, 5.6, gz - 1.4, 0.2], [-0.9, 6.1, gz - 1.4, 0.24], [0, 5.7, gz - 1.4, 0.2], [0.9, 6.1, gz - 1.4, 0.24], [1.8, 5.6, gz - 1.4, 0.2]], 0xd9882c, 6)
   b(0, 0, 0, 1, 1, 1, 0xffffff, g.done())
   staged.push({ kind: 'chuechang', place, wide: W, deep: D, front: f1, up, gate: gz })
+  joss(place, 0, 1.55, f1 + (gz - f1) * 0.42)
 }
 
 // ---- สถานีรถไฟหาดใหญ่, from the end of ถนนธรรมนูญวิถี: three white pointed gables over orange and blue ----

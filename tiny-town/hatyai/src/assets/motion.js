@@ -1081,8 +1081,36 @@ glowGeo.setAttribute('position', new T.Float32BufferAttribute(lampGlows, 3))
 const glowMat = new T.PointsMaterial({ map: glowTex, size: 8, sizeAttenuation: false, transparent: true, depthWrite: false, blending: T.AdditiveBlending })
 const glows = new T.Points(glowGeo, glowMat)
 glows.visible = false
-glows.frustumCulled = false
-scene.add(glows)
+// and for whoever drives below them: round the light itself, small and bright in the middle, fainter the further off it is
+const flares = (() => {
+  const c = document.createElement('canvas')
+  c.width = c.height = 64
+  const g = c.getContext('2d'),
+    r = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+  for (let i = 0; i <= 16; i++) {
+    const t = i / 16,
+      v = 0.9 * Math.exp(-t * t * 60) + 0.26 * (1 - t) ** 3
+    r.addColorStop(t, `rgba(255,255,255,${v.toFixed(4)})`)
+  }
+  g.fillStyle = r
+  g.fillRect(0, 0, 64, 64)
+  const geo = new T.BufferGeometry(),
+    tint = new T.Color()
+  geo.setAttribute('position', new T.Float32BufferAttribute(lampHeads.flatMap(([x, y, z]) => [x, y - 0.002, z]), 3))
+  geo.setAttribute('color', new T.Float32BufferAttribute(lampHeads.flatMap(([, , , , ri]) => tint.set(dice(ri, 5, 1) < 0.62 ? 0xffeed2 : 0xffc06a).toArray()), 3))
+  const mat = new T.PointsMaterial({ map: new T.CanvasTexture(c), size: 0.1, vertexColors: true, transparent: true, depthWrite: false, fog: false, blending: T.AdditiveBlending })
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFar;').replace('#include <project_vertex>', '#include <project_vertex>\nvFar = length(mvPosition.xyz);')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFar;').replace('#include <opaque_fragment>', 'diffuseColor.a *= exp(-0.16 * vFar) * smoothstep(0.02, 0.2, vFar);\n#include <opaque_fragment>')
+  }
+  mat.customProgramCacheKey = () => 'flares'
+  const p = new T.Points(geo, mat)
+  p.visible = false
+  p.renderOrder = 47
+  return p
+})()
+glows.frustumCulled = flares.frustumCulled = false
+scene.add(glows, flares)
 // cable car cabins
 for (const c of cables) {
   const cabins = [0, 1, 2].map(() =>

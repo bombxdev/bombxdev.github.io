@@ -34,6 +34,7 @@ const shades = (() => {
     depth.compareFunction = T.LessEqualCompare
     depth.minFilter = depth.magFilter = T.LinearFilter
     s.shadow.map = map
+    s.drawn = false
     s.x = 1e9
   }
   // lay a map round a place
@@ -107,13 +108,16 @@ const shades = (() => {
   }
   // called by the renderer in place of its own shadows: draw(sun, things) draws all things that throw one
   p.draw = (render) => {
-    const { color } = renderer.state.buffers
+    // (in the evening there is no sun, and nothing reads the first two)
+    const night = dusk && near.drawn && mid.drawn,
+      { color } = renderer.state.buffers
     color.setMask(false)
     color.setLocked(true)
     p.pass = 0
-    render([near], scene)
+    if (!night) render([near], scene)
     p.pass = 1
-    render([mid], scene)
+    if (!night) render([mid], scene)
+    near.drawn = mid.drawn = true
     p.pass = 2
     const [front, back] = wide
     if (!fresh && hypot(front.x - want[0], front.z - want[1]) > 10) p.anew() // (somewhere else all of a sudden)
@@ -167,7 +171,10 @@ const shades = (() => {
     for (const s of all) s.shadow.map?.dispose()
     bounce.rest()
   }
-  renderer.domElement.addEventListener('webglcontextrestored', p.anew)
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    near.drawn = mid.drawn = false
+    p.anew()
+  })
   optic.uSunU.value.copy(U)
   optic.uSunV.value.copy(V)
   return p

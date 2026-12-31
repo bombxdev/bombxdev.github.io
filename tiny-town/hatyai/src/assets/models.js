@@ -1250,7 +1250,7 @@ const MADE_OF = `
             sheen = 0.05;
             diffuseColor.rgb = vec3(0.004);
             if (vCab.z > 0.0) {
-              vec3 seat = vCab / 0.24, way = normalize(vAt - vEye), lo = vec3(seat.x - 1.8, seat.y - 0.35, -seat.z), hi = vec3(seat.x + 0.95, seat.y + 0.46, seat.z);
+              vec3 seat = vCab / 0.24, way = normalize(vAt - vEye), lo = vec3(min(seat.x - 1.8, at.x - 0.5), seat.y - 0.35, -seat.z), hi = vec3(seat.x + 0.95, seat.y + 0.46, seat.z);
               way = mix(way, sign(way) * 1e-4, step(abs(way), vec3(1e-4)));
               vec3 ends = max((lo - at) / way, (hi - at) / way);
               float t = min(ends.x, min(ends.y, ends.z));
@@ -1298,7 +1298,7 @@ const MADE_OF = `
           } else if (made == ${MATTER.lamp}) {
             // a clear cover, behind it a bright bowl with ribs
             dust = 0.0;
-            diffuseColor.rgb *= 0.45 + 0.55 * smoothstep(0.1, 0.6, abs(fract(at.z * 16.0 + at.y * 3.0) - 0.5) * 2.0);
+            diffuseColor.rgb *= 0.74 + 0.26 * smoothstep(0.1, 0.7, abs(fract(at.z * 16.0 + at.y * 3.0) - 0.5) * 2.0);
             gloss = 0.99;
             sheen = 0.1;
           } else if (made == ${MATTER.tail}) {
