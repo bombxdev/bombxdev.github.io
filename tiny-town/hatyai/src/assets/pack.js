@@ -6,33 +6,101 @@
 // of hundreds, with nothing to copy or upload while you drive.
 // Every pixel of road is painted once: the layers go from the top one (asphalt) down, each marks its pixels in
 // the stencil, and what lies below (kerb, water bank, grass) skips the marked ones.
-const PACK = 4
+const PACK = 4,
+  SQUARES = 16
 let pack = null
 // what only the driver sees (street signs, wires, shop boards ...): functions that put it together with frame(), called
 // once before the town is packed
 const dressing = []
+// The town is packed once more when the browser has taken the graphics memory back. What the dressing had put up by then goes
+// first: its poles, the signs on them, and the room those kept free
+let dressed = []
+function takeDown() {
+  if (!dressed.length) return
+  const gone = new Set(dressed)
+  let n = 0
+  for (const q of stakes) if (!gone.has(q)) stakes[n++] = q
+  stakes.length = n
+  cellsS.clear()
+  staked = 0
+  for (const [key, list] of signAreas) signAreas.set(key, list.filter((q) => !q.put))
+  posted.length = signPoles.length = 0
+  tipping.clear()
+}
 // ---- and everything that moves ----
 // Close to you every car and person is its detailed model, further off the plain one; and only what is in view is
 // written down. One draw call per kind and distance, for as many of them as there are
 {
-  const CLOSE = 2.7
+  const CLOSE = 2.7,
+    PRIME = 10, // so many of a kind have their best model, and so near they have to be
+    NEXT = 1.05,
+    FAR_OFF = 3.4 // from here on a car is a dozen dots wide, and a few boxes will do
   let built = false
+  // One list of a kind, for one of its models. near, far: the shapes that throw its shadow, on the sharp map where you are
+  // and on that of the street (shades.js): they may have far fewer corners. null: none does
+  function row(k, geo, most, near, far) {
+    const p = pool(geo, most, true),
+      { iA, iB } = p.m.geometry.attributes,
+      form = (shape) => {
+        if (!shape) return null
+        if (shape === geo) return p.m.geometry
+        const g = new T.BufferGeometry()
+        g.setIndex(shape.index)
+        for (const key of ['position', 'normal', 'aCol', 'aHub']) g.setAttribute(key, shape.attributes[key])
+        g.setAttribute('iA', iA)
+        g.setAttribute('iB', iB)
+        g.boundingSphere = new T.Sphere()
+        return g
+      }
+    Object.assign(p, { own: p.m.geometry, forms: [form(near), form(far)], close: 0 })
+    p.m.receiveShadow = true
+    k.shown.push(p)
+    return p
+  }
   function build() {
     built = true
     for (const k of kinds) {
       k.shown = []
       // (people are drawn by cast.js)
       if (k.legs) continue
-      if (k.near && k.close) k.shown.push((k.fine = pool(k.near(), k.close, true)))
-      if (k.away) k.shown.push((k.rough = pool(k.plain, k.away, true)))
-      for (const p of k.shown) p.m.receiveShadow = true
+      // (cars and what is like them have three models, see coach.js, and the one of the map; the others two)
+      const own = MAKERS[k.name]
+      if (own) {
+        const [best, good, fair] = [0, 1, 2].map(own)
+        k.prime = row(k, best, PRIME, good, fair)
+        k.fine = row(k, good, k.close, good, fair)
+        k.rough = row(k, fair, k.away, null, fair)
+        // (these throw none: what is dark under them is enough, contact.js)
+        if (fair !== k.plain) k.speck = row(k, k.plain, k.away, null, null)
+      } else {
+        if (k.near && k.close) {
+          const good = k.near()
+          k.fine = row(k, good, k.close, good, good)
+        }
+        if (k.away) k.rough = row(k, k.plain, k.away, null, k.plain)
+      }
     }
     riders.build()
+    CASTS.push((pass) => {
+      for (const k of kinds)
+        for (const p of k.shown) {
+          const form = pass < 0 ? p.own : p.forms[pass]
+          p.m.count = pass ? p.n : p.close
+          p.m.castShadow = !!form && p.m.count > 0
+          if (form) p.m.geometry = form
+        }
+    })
   }
-  const put = (p, u, blink) => {
-    const o = p.n++ * JOINED,
-      { at } = p,
-      k = u.kind,
+  // (by: its shadow falls into the sharp map: these stand first in the list)
+  const put = (p, u, blink, by) => {
+    const { at } = p
+    let o = p.n++ * JOINED
+    if (by) {
+      const q = p.close++ * JOINED
+      if (q < o) at.copyWithin(o, q, q + JOINED)
+      o = q
+    }
+    const k = u.kind,
       A = o + 16,
       B = o + 20
     at.set(u.o.matrix.elements, o)
@@ -53,7 +121,7 @@ const dressing = []
       at[A] = u.roll
       at[A + 1] = u.steer
       const turn = blink ? u.signal : 0
-      at[B] = k.boat ? (u.crewed ? u.wear & ~ABOARD.people : u.wear) : (dusk ? LAMP.dusk : 0) | (u.brake ? LAMP.brake : 0) | (turn < 0 || turn === 2 ? LAMP.left : 0) | (turn > 0 ? LAMP.right : 0) | (u.back ? LAMP.back : 0) | (u.dead ? LAMP.dead : 0)
+      at[B] = k.boat ? (u.crewed ? u.wear & ~ABOARD.people : u.wear) : (dusk ? LAMP.dusk : 0) | (u.brake ? LAMP.brake : 0) | (turn < 0 || turn === 2 ? LAMP.left : 0) | (turn > 0 ? LAMP.right : 0) | (u.back ? LAMP.back : 0) | (u.dead ? LAMP.dead : 0) | (u.still || (drive.walker && u === drive.body.unit) ? LAMP.nobody : 0)
       // (crewed: whoever is aboard has been drawn already, as people, see riders.js)
       at[B + 3] = u.crewed ? (k === salengs ? -1 : -2) : k.thin ? (u.rider ? u.foot : -1) : k.boat ? (u.rider ? 0 : -2) : -u.door
     }
@@ -78,13 +146,15 @@ const dressing = []
   }
   crowd = {
     count: 0,
+    close: [], // the vehicles on their way that are next to you
     // every list drawn once with nothing in it, so that the card has it ready before the first of its kind turns up
     warm() {
       for (const k of kinds)
-        for (const { m, at } of k.shown) {
-          if (m.visible && m.count) continue
-          at.fill(0, 0, JOINED)
-          m.count = 1
+        for (const p of k.shown) {
+          const { m, at } = p
+          if (!p.n) at.fill(0, 0, JOINED)
+          m.count = p.n = max(1, p.n)
+          p.close = max(1, p.close)
           m.visible = true
         }
       const { m, at } = riders.paddles.p
@@ -92,10 +162,12 @@ const dressing = []
       m.count = 1
       m.visible = true
       for (const m of pack.still.children) m.visible = true
+      contact.warm()
+      smoke.warm()
       for (const l of figures.lists.flat()) {
-        if (l.m.visible) continue
-        l.words.fill(0, 0, 20)
-        l.g.instanceCount = 1
+        if (!l.n) l.words.fill(0, 0, 20)
+        l.g.instanceCount = l.n = max(1, l.n)
+        l.close = max(1, l.close)
         l.m.visible = true
       }
     },
@@ -107,7 +179,7 @@ const dressing = []
         for (const { m } of k.shown) on ? scene.add(m) : scene.remove(m)
       }
       const { m } = riders.paddles.p
-      on ? scene.add(m) : scene.remove(m)
+      on ? scene.add(m, contact.mesh, contact.beams, contact.glints) : scene.remove(m, contact.mesh, contact.beams, contact.glints)
       if (on) cast.prepare()
       for (const { m } of figures.lists.flat()) on ? scene.add(m) : scene.remove(m)
     },
@@ -124,20 +196,22 @@ const dressing = []
         blink = time % 0.7 < 0.38,
         back = hypot(x - cx, z - cz), // from the camera to you
         mine = drive.body.unit
-      crowd.count = 0
-      cast.begin(time, renderer.domElement.height)
-      riders.begin(time, renderer.domElement.height)
+      crowd.count = crowd.close.length = 0
+      cast.begin(time, lens.high)
+      riders.begin(time, lens.high)
+      contact.begin()
       for (const k of kinds) {
         const reach = min(r, k.reach || r),
-          { fine, rough } = k,
+          { prime, fine, rough, speck } = k,
+          far_ = FAR_OFF * pacer.fine,
           room = max(0.4, k.long + 0.15) // (a coach is long)
-        for (const p of k.shown) p.n = 0
+        for (const p of k.shown) p.n = p.close = 0
         for (const u of around(k, x, z, reach)) {
           const o = u.o,
             p = o.position
           if (!u.visible || Math.abs(p.x - x) > reach || Math.abs(p.z - z) > reach) continue
           // (the parked ones are many: the detailed model only for those a few steps away)
-          const close = u.still ? 1.5 : CLOSE,
+          const close = (u.still ? 1.5 : CLOSE) * pacer.fine,
             by = Math.abs(p.x - x) < close && Math.abs(p.z - z) < close,
             dx = p.x - cx,
             dz = p.z - cz,
@@ -156,19 +230,29 @@ const dressing = []
             if (along < 0.0085 && hypot(dx, dz, p.y + 0.047 - e[13]) < 0.0085) continue
             if (u.knock && !brawl.fell(u)) knockPose(u)
             crowd.count++
-            cast.show(u, hypot(dx, dz, p.y - e[13]))
+            const away = hypot(dx, dz, p.y - e[13])
+            cast.show(u, away)
+            if (away < 2.4 && !u.act) contact.foot(p.x, p.y, p.z, away)
             continue
           }
-          const p_ = by && fine && fine.n < fine.most ? fine : rough
+          const away = hypot(dx, dz, p.y - e[13]),
+            p_ = prime && away < NEXT * pacer.fine && prime.n < PRIME ? prime : by && fine && fine.n < fine.most ? fine : speck && away > far_ ? speck : rough
           if (!p_ || p_.n >= p_.most) continue
           if (u.knock) knockPose(u)
           if (!u.still) o.updateMatrix()
           crowd.count++
-          u.crewed = (k.thin || k.boat) && riders.show(u, hypot(dx, dz, p.y - e[13]))
-          put(p_, u, blink)
+          u.crewed = (k.thin || k.boat) && riders.show(u, away)
+          put(p_, u, blink, away < 2 && shades.by(p.x, p.z, k.long + 0.1))
+          if (away < 2.6 && k.car && !u.still && !u.dead && u !== mine) crowd.close.push(u)
+          if (away < 9) contact.under(u, away, u === mine ? max(0, drive.body.y - drive.body.g) : 0)
+          if (dusk && !u.still && !u.dead && !k.boat && along > -1 && (u !== mine || u.driver || u.rider)) {
+            if (u !== mine) contact.beam(u, away)
+            contact.glint(u, dx, dz, away)
+          }
         }
         for (const p of k.shown) {
-          const n = (p.m.count = p.n)
+          const n = p.n
+          p.m.count = n
           p.m.visible = n > 0
           if (!n) continue
           upload(p.data, n * JOINED)
@@ -179,6 +263,7 @@ const dressing = []
         p.m.visible = n > 0
         if (n) upload(p.data, n * JOINED)
       }
+      contact.end()
       acts.send(time)
       figures.end()
     },
@@ -201,30 +286,52 @@ function packCity() {
     if (z < box[o + 4]) box[o + 4] = z
     if (z > box[o + 5]) box[o + 5] = z
   }
-  // copy the triangles `idx` (corners in `pos`) into `out` from `at` on, in cell order; returns where each cell starts
-  function byCell(idx, pos, out, at, shift = 0) {
+  // Each cell in 4 x 4 squares of one unit, for what is close by: of a cell that is half behind the camera only the squares
+  // in view are drawn, and only those whose shadows fall into the picture throw any. What they hold, as above
+  const part = new Float32Array(N * SQUARES * 6)
+  for (let i = 0; i < part.length; i++) part[i] = i % 2 ? -Infinity : Infinity
+  const squareAt = (c, x, z) =>
+      c * SQUARES + clamp(Math.floor(((z + D / 2) / PACK - Math.floor(c / COLS)) * 4), 0, 3) * 4 + clamp(Math.floor(((x + W / 2) / PACK - (c % COLS)) * 4), 0, 3),
+    swell = (q, x, y, z) => {
+      const o = q * 6
+      if (x < part[o]) part[o] = x
+      if (x > part[o + 1]) part[o + 1] = x
+      if (y < part[o + 2]) part[o + 2] = y
+      if (y > part[o + 3]) part[o + 3] = y
+      if (z < part[o + 4]) part[o + 4] = z
+      if (z > part[o + 5]) part[o + 5] = z
+    }
+  // copy the triangles `idx` (corners in `pos`) into `out` from `at` on, in cell order; returns where each cell starts.
+  // squares: within a cell in the order of its squares, and .squares is where each of them starts
+  function byCell(idx, pos, out, at, shift = 0, squares = false) {
     const n = idx.length / 3,
-      cell = new Uint16Array(n),
-      start = new Uint32Array(N + 1)
+      many = squares ? N * SQUARES : N,
+      home = new Uint16Array(n),
+      from = new Uint32Array(many + 1)
     for (let t = 0; t < n; t++) {
       const a = idx[t * 3] * 3,
-        c = (cell[t] = cellAt(pos[a], pos[a + 2]))
-      start[c + 1] += 3
+        c = cellAt(pos[a], pos[a + 2]),
+        q = (home[t] = squares ? squareAt(c, pos[a], pos[a + 2]) : c)
+      from[q + 1] += 3
       for (let k = 0; k < 3; k++) {
         const v = idx[t * 3 + k] * 3
         grow(c, pos[v], pos[v + 1], pos[v + 2])
+        if (squares) swell(q, pos[v], pos[v + 1], pos[v + 2])
       }
     }
-    for (let c = 0; c < N; c++) start[c + 1] += start[c]
-    const next = start.slice()
+    for (let c = 0; c < many; c++) from[c + 1] += from[c]
+    const next = from.slice()
     for (let t = 0; t < n; t++) {
-      const o = at + next[cell[t]]
-      next[cell[t]] += 3
+      const o = at + next[home[t]]
+      next[home[t]] += 3
       out[o] = idx[t * 3] + shift
       out[o + 1] = idx[t * 3 + 1] + shift
       out[o + 2] = idx[t * 3 + 2] + shift
     }
-    for (let c = 0; c <= N; c++) start[c] += at
+    for (let c = 0; c <= many; c++) from[c] += at
+    if (!squares) return from
+    const start = Uint32Array.from({ length: N + 1 }, (_, c) => from[c * SQUARES])
+    start.squares = from
     return start
   }
   const gl = renderer.getContext(),
@@ -234,12 +341,12 @@ function packCity() {
       this.array = null
     }
   // a mesh drawn as a list of index stretches: three.js draws the first one and sets everything up, the others
-  // follow in one call. `view` is what the camera sees, `cast` what throws shadows
+  // follow in one call. `view` is what the camera sees, `cast` what throws shadows into each of the three maps (shades.js)
   function stretches(geo, mat, order) {
     const mesh = new T.Mesh(geo, mat),
       list = () => ({ n: 0, from: new Int32Array(4096), count: new Int32Array(4096) })
     mesh.view = list()
-    mesh.cast = list()
+    mesh.cast = [list(), list(), list()]
     const first = (r) => geo.setDrawRange(r.n ? r.from[0] / 4 : 0, r.n ? r.count[0] : 0)
     const rest = (r) => {
       if (r.n < 2) return
@@ -248,8 +355,8 @@ function packCity() {
     }
     mesh.onBeforeRender = () => first(mesh.view)
     mesh.onAfterRender = () => rest(mesh.view)
-    mesh.onBeforeShadow = () => first(mesh.cast)
-    mesh.onAfterShadow = () => rest(mesh.cast)
+    mesh.onBeforeShadow = () => first(mesh.cast[shades.pass])
+    mesh.onAfterShadow = () => rest(mesh.cast[shades.pass])
     mesh.frustumCulled = false
     mesh.renderOrder = order
     mesh.receiveShadow = true
@@ -299,12 +406,27 @@ function packCity() {
         sh.uniforms.uMurky = murky
         sh.uniforms.uDusk = windowGlow
         sh.uniforms.uGrain = { value: grain }
-        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDtl;').replace('#include <project_vertex>', '#include <project_vertex>\nvDtl = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+        sh.uniforms.uGreens = greenInk
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform sampler2D uGreens;\nvarying vec3 vDtl, vCrown;')
+          .replace('#include <project_vertex>', `#include <project_vertex>
+            vDtl = (modelMatrix * vec4(transformed, 1.0)).xyz;
+            vCrown = vec3(0.0);
+            // (leaves, and what is round: the number of their colour, and which way the outside of the crown looks)
+            if (color.a > 0.983 && color.a < 0.998 && abs(color.a - 0.9882) > 0.002) {
+              vColor.rgb = texelFetch(uGreens, ivec2(int(color.b * 255.0 + 0.5), 0), 0).rgb;
+              vColor.rgb *= vColor.rgb;
+              vCrown = vec3(color.r * 2.0 - 1.0, 0.0, color.g * 2.0 - 1.0);
+              vCrown.y = 1.0 - abs(vCrown.x) - abs(vCrown.z);
+              if (vCrown.y < 0.0) vCrown.xz = (1.0 - abs(vCrown.zx)) * vec2(vCrown.x < 0.0 ? -1.0 : 1.0, vCrown.z < 0.0 ? -1.0 : 1.0);
+              vCrown = normalize(vCrown);
+            }`)
         sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', `#include <common>\nuniform float uDusk;\nuniform sampler2D uGrain;\nvarying vec3 vDtl;${SUNK}${DRY}`)
-          .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (vDtl.y < LEVEL_) normal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, sunk(dry(vDtl))));'.replace('LEVEL_', LEVEL.toFixed(4)))
-          .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, ${MURK}, sunk(dry(vDtl)));\nif (vColor.a > 0.994 && vColor.a < 0.998) ${foliage('diffuseColor.rgb', 'vDtl', 'normalize(cross(dFdx(vDtl), dFdy(vDtl)))')}`)
-          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n// (a sign with a lamp in it shines in its own colours)\ntotalEmissiveRadiance += vColor.a > 0.002 && vColor.a < 0.006 ? diffuseColor.rgb * uDusk * 0.85 : uDusk * (1.0 - vColor.a) * vec3(1.0, 0.58, 0.16);')
+          .replace('#include <common>', `#include <common>\nuniform float uDusk;\nuniform sampler2D uGrain;\nvarying vec3 vDtl, vCrown;${SUNK}${DRY}`)
+          .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (vDtl.y < LEVEL_) normal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, drowned));'.replace('LEVEL_', LEVEL.toFixed(4)))
+          .replace('#include <color_fragment>', `#include <color_fragment>\n${GROWN}\nfloat drowned = sunk(dry(vDtl));\ndiffuseColor.rgb = mix(diffuseColor.rgb, ${MURK}, drowned);\nbump *= 1.0 - drowned;${WET('vDtl', 'drowned')}`)
+          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif ((crowny || vColor.a < 0.986) && dot(vCrown, vCrown) > 0.0) normal = normalize((viewMatrix * vec4(vCrown, 0.0)).xyz);')
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n// (a sign with a lamp in it shines in its own colours)\ntotalEmissiveRadiance += vColor.a > 0.002 && vColor.a < 0.006 ? diffuseColor.rgb * uDusk * 0.85 : uDusk * (vColor.a < 0.98 ? 1.0 - vColor.a : 0.0) * vec3(1.0, 0.58, 0.16);')
       }
     }
     m.customProgramCacheKey = () => 'pack-' + key
@@ -449,7 +571,10 @@ function packCity() {
   packed.push(...boxes, ...scene.children.filter((m) => m.userData.mapOnly))
   faceCells.clear()
   solids.clear()
+  takeDown()
+  const bare = stakes.length
   for (const make of dressing) make()
+  dressed = stakes.slice(bare)
   for (const [key, list] of batches) {
     const own = key === glass || key === lamp,
       at = new Float32Array(list.length * 16),
@@ -465,15 +590,25 @@ function packCity() {
     // (a copy: the map keeps its own bright greens)
     if (geometry.userData.leafy) sources[i] = { geometry, material, count, instanceMatrix, instanceColor: { array: mellow(instanceColor.array.slice()) } }
   })
-  const crowns = leafage(sources.filter((m) => m.geometry === leaf))
-  still.add(crowns.mesh)
-  const shapes = new Map()
+  const of = (geo) => sources.filter((m) => m.geometry === geo),
+    greens = greenery({ crowns: of(leaf), hedges: of(hedge), trunks: of(trunk), flowers: of(blooms) })
+  still.add(...greens.meshes)
+  const shapes = new Map(),
+    // how long, high and wide it is
+    extent = (v) =>
+      [0, 1, 2].map((k) => {
+        let lo = Infinity,
+          hi = -Infinity
+        for (let i = k; i < v.length; i += 3) (lo = min(lo, v[i])), (hi = max(hi, v[i]))
+        return hi - lo
+      })
   // the corners of a shape without the duplicates that carry texture and normals
   function corners(geo) {
     if (shapes.has(geo)) return shapes.get(geo)
     if (geo.userData.ready) {
       const { position, color } = geo.attributes,
         s = { v: position.array, i: geo.index.array, c: color.array }
+      s.size = extent(s.v)
       shapes.set(geo, s)
       return s
     }
@@ -496,15 +631,47 @@ function packCity() {
     }
     const tris = []
     for (let i = 0; i < list.length; i += 3) if (list[i] !== list[i + 1] && list[i + 1] !== list[i + 2] && list[i] !== list[i + 2]) tris.push(list[i], list[i + 1], list[i + 2])
-    const s = { v: Float32Array.from(v), i: (v.length > 196605 ? Uint32Array : Uint16Array).from(tris), c: own && Float32Array.from(c) }
+    const s = { v: Float32Array.from(v), i: (v.length > 196605 ? Uint32Array : Uint16Array).from(tris), c: own && Float32Array.from(c), size: extent(v) }
     shapes.set(geo, s)
     return s
   }
-  const small = new T.CylinderGeometry(0.5, 0.5, 1, 10)
-  const CLASSES = 3,
+  const small = new T.CylinderGeometry(0.5, 0.5, 1, 10),
+    // what is round for the driver: trunks, wider at their foot; masts, legs and rails of steel or bamboo; fruit
+    bole = new T.CylinderGeometry(0.5, 0.5, 1, 5, 3, true),
+    mast = new T.CylinderGeometry(0.5, 0.5, 1, 6, 1),
+    orb = new T.IcosahedronGeometry(0.5, 1),
+    // (the poles of the power line are of concrete, and square)
+    square = new T.Color(0xb4b0a6),
+    // the greens of what has leaves: the packed city keeps their number, and which way the outside of the crown looks
+    greensOf = new Map(),
+    green = new Uint8Array(256 * 4).fill(255)
+  {
+    const p = bole.attributes.position
+    for (let i = 0; i < p.count; i++) {
+      const r = [0.86, 0.66, 0.6, 0.3][Math.round((p.getY(i) + 0.5) * 3)]
+      p.setXYZ(i, p.getX(i) * r, [-0.5, -0.38, 0.2, 0.5][Math.round((p.getY(i) + 0.5) * 3)], p.getZ(i) * r)
+    }
+    // (nobody sees a mast from below)
+    mast.setIndex([...mast.index.array].slice(0, -18))
+  }
+  // which shape stands for it. w, h, d: how wide, high and deep it is
+  function shapeFor(m, i, w, h, d) {
+    const g = m.geometry,
+      wide = max(w, d)
+    if (g === trunk) return bole
+    if (g === disc && wide < 0.12) return h > wide * 4 && wide < 0.0095 ? mast : small
+    if (g === leaf && max(wide, h) < 0.045) return orb
+    if (g !== cube || wide > 0.0095 || h < wide * 4 || min(w, d) < wide * 0.8 || m.material === lamp || m.material === glass) return g
+    const c = m.instanceColor.array
+    return Math.abs(c[i * 3] - square.r) + Math.abs(c[i * 3 + 2] - square.b) < 0.002 ? g : mast
+  }
+  // big and solid; big; smaller; the smallest
+  const CLASSES = 4,
     things = []
-  const vAt = new Uint32Array(N * CLASSES + 1),
-    iAt = new Uint32Array(N * CLASSES + 1)
+  // (in each cell: first all big things, square by square, then the smaller ones ...)
+  const BINS = N * CLASSES * SQUARES,
+    vAt = new Uint32Array(BINS + 1),
+    iAt = new Uint32Array(BINS + 1)
   for (const m of sources) {
     const a = m.instanceMatrix.array
     for (let i = 0; i < m.count; i++) {
@@ -512,22 +679,25 @@ function packCity() {
         size = [hypot(a[o], a[o + 1], a[o + 2]), hypot(a[o + 4], a[o + 5], a[o + 6]), hypot(a[o + 8], a[o + 9], a[o + 10])],
         half = (Math.abs(a[o + 1]) + Math.abs(a[o + 5]) + Math.abs(a[o + 9])) / 2
       if (m.isInstancedMesh && a[o + 13] + half < -0.02) continue // the underside of the board
-      const shape = corners(m.geometry === disc && max(size[0], size[2]) < 0.12 ? small : m.geometry),
+      const shape = corners(shapeFor(m, i, ...size)),
         [s0, s1] = size.sort((p, q) => q - p),
         seen = Math.sqrt(s0 * s1),
-        k = cellAt(a[o + 12], a[o + 14]) * CLASSES + (seen > 0.05 ? 0 : seen > 0.02 ? 1 : 2)
+        [bx, by, bz] = shape.size,
+        solid_ = !m.geometry.userData.leafy && min(Math.abs(a[o]) * bx + Math.abs(a[o + 4]) * by + Math.abs(a[o + 8]) * bz, Math.abs(a[o + 2]) * bx + Math.abs(a[o + 6]) * by + Math.abs(a[o + 10]) * bz) > 0.07 && Math.abs(a[o + 1]) * bx + Math.abs(a[o + 5]) * by + Math.abs(a[o + 9]) * bz > 0.05,
+        c = cellAt(a[o + 12], a[o + 14]),
+        k = (c * CLASSES + (solid_ ? 0 : seen > 0.05 ? 1 : seen > 0.02 ? 2 : 3)) * SQUARES + squareAt(c, a[o + 12], a[o + 14]) - c * SQUARES
       vAt[k + 1] += shape.v.length / 3
       iAt[k + 1] += shape.i.length
       things.push([m, i, k, shape])
     }
   }
-  for (let k = 0; k < N * CLASSES; k++) {
+  for (let k = 0; k < BINS; k++) {
     vAt[k + 1] += vAt[k]
     iAt[k + 1] += iAt[k]
   }
-  const dPos = new Float32Array(vAt[N * CLASSES] * 3),
-    dCol = new Uint8Array(vAt[N * CLASSES] * 4),
-    dIdx = new Uint32Array(iAt[N * CLASSES]),
+  const dPos = new Float32Array(vAt[BINS] * 3),
+    dCol = new Uint8Array(vAt[BINS] * 4),
+    dIdx = new Uint32Array(iAt[BINS]),
     vNext = vAt.slice(),
     iNext = iAt.slice(),
     glow = new Map([[lamp, 0], [glass, 110]])
@@ -535,18 +705,34 @@ function packCity() {
     const a = m.instanceMatrix.array,
       c = m.instanceColor.array,
       o = i * 16,
-      cell = Math.floor(k / CLASSES),
+      cell = Math.floor(k / (CLASSES * SQUARES)),
+      square = cell * SQUARES + (k % SQUARES),
       v = vNext[k],
       n = shape.v.length / 3,
       tint = m.material.color,
       r = root(c[i * 3] * tint.r),
       g = root(c[i * 3 + 1] * tint.g),
       b = root(c[i * 3 + 2] * tint.b),
-      e = glow.get(m.material) ?? (m.geometry.userData.lit ? 1 : m.geometry.userData.leafy && c[i * 3 + 1] > c[i * 3] * 1.1 ? 254 : 255)
+      e = glow.get(m.material) ?? (m.geometry.userData.lit ? 1 : shape === shapes.get(mast) || shape === shapes.get(orb) ? 251 : m.geometry.userData.leafy && c[i * 3 + 1] > c[i * 3] * 1.1 ? (m.geometry === hedge ? 253 : 254) : m.geometry === trunk ? 252 : 255),
+      leafy = e === 254 || e === 253 || e === 251,
+      // (the leaves of leaves.js lie over the crowns: what is under them is a little smaller than the whole)
+      core = e === 254 ? 0.88 : 1,
+      // (1 over the square of how long, high and wide it is)
+      [i0, i1, i2] = [0, 4, 8].map((q) => 1 / (a[o + q] ** 2 + a[o + q + 1] ** 2 + a[o + q + 2] ** 2))
+    let shade = 0
+    if (leafy) {
+      const key = (r << 16) | (g << 8) | b
+      shade = greensOf.get(key)
+      if (shade === undefined) {
+        // (more than the list holds: the last one stands for all others)
+        greensOf.set(key, (shade = min(255, greensOf.size)))
+        green.set([r, g, b], shade * 4)
+      }
+    }
     for (let q = 0; q < n; q++) {
-      const x = shape.v[q * 3],
-        y = shape.v[q * 3 + 1],
-        z = shape.v[q * 3 + 2],
+      const x = shape.v[q * 3] * core,
+        y = shape.v[q * 3 + 1] * core,
+        z = shape.v[q * 3 + 2] * core,
         X = a[o] * x + a[o + 4] * y + a[o + 8] * z + a[o + 12],
         Y = a[o + 1] * x + a[o + 5] * y + a[o + 9] * z + a[o + 13],
         Z = a[o + 2] * x + a[o + 6] * y + a[o + 10] * z + a[o + 14],
@@ -558,7 +744,21 @@ function packCity() {
       dCol[w * 4 + 1] = shape.c ? root(shape.c[q * 3 + 1]) : g
       dCol[w * 4 + 2] = shape.c ? root(shape.c[q * 3 + 2]) : b
       dCol[w * 4 + 3] = e
+      if (leafy) {
+        // (which way it looks there, folded into two numbers)
+        let nx = a[o] * x * i0 + a[o + 4] * y * i1 + a[o + 8] * z * i2,
+          ny = a[o + 1] * x * i0 + a[o + 5] * y * i1 + a[o + 9] * z * i2,
+          nz = a[o + 2] * x * i0 + a[o + 6] * y * i1 + a[o + 10] * z * i2
+        const l = Math.abs(nx) + Math.abs(ny) + Math.abs(nz) || 1
+        nx /= l
+        nz /= l
+        if (ny < 0) [nx, nz] = [(1 - Math.abs(nz)) * (nx < 0 ? -1 : 1), (1 - Math.abs(nx)) * (nz < 0 ? -1 : 1)]
+        dCol[w * 4] = Math.round((nx * 0.5 + 0.5) * 255)
+        dCol[w * 4 + 1] = Math.round((nz * 0.5 + 0.5) * 255)
+        dCol[w * 4 + 2] = shade
+      }
       grow(cell, X, Y, Z)
+      swell(square, X, Y, Z)
     }
     solids.thing(m.geometry, a, o, shape)
     vNext[k] += n
@@ -566,6 +766,8 @@ function packCity() {
     for (let q = 0; q < shape.i.length; q++) dIdx[at + q] = v + shape.i[q]
     iNext[k] += shape.i.length
   }
+  greenInk.value = new T.DataTexture(green, 256, 1)
+  greenInk.value.needsUpdate = true
   const details = stretches(geometry(attributes(dPos, dCol), dIdx), material({}, 'details'), 0)
   details.castShadow = true
 
@@ -601,7 +803,7 @@ function packCity() {
     rest.set(all_.subarray(t0, t), t0 - i * 6)
   })
   rest.set(all_.subarray(opened.length ? opened.at(-1) + 6 : 0), (opened.length ? opened.at(-1) + 6 : 0) - gates.length)
-  const hAt = byCell(rest, hPos, hIdx, 0),
+  const hAt = byCell(rest, hPos, hIdx, 0, 0, true),
     gateAt = byCell(gates, hPos, hIdx, rest.length)
   yards.start(src.geometry, garages.all())
   packed.push(src)
@@ -611,7 +813,7 @@ function packCity() {
   // what sticks out of the fronts (in the walls' own material), and the wires
   const partIdx = new Uint32Array(hung.f),
     own = (a, n, norm) => new T.BufferAttribute(a, n, norm).onUpload(free),
-    partAt = byCell(hung.idx.subarray(0, hung.f), hung.pos, partIdx, 0),
+    partAt = byCell(hung.idx.subarray(0, hung.f), hung.pos, partIdx, 0, 0, true),
     parts = stretches(
       geometry({ position: own(hung.pos.slice(0, hung.v * 3), 3), color: own(hung.col.slice(0, hung.v * 3), 3, true), wl: own(hung.wl.slice(0, hung.v * 2), 2), wt: own(hung.wt.slice(0, hung.v * 4), 4) }, partIdx),
       houses.material,
@@ -636,16 +838,31 @@ function packCity() {
     m4 = new T.Matrix4(),
     cells = [],
     dist = new Float32Array(N)
-  function look(cam, sx, sz, reach, fine = 1) {
+  const every = [houses, carpet, lower, hole, ridge, ground, details, parts, lines, channel, murk, surface, railing],
+    outside = (a, o) => {
+      for (const { normal: n, constant } of pyramid.planes)
+        if ((n.x > 0 ? a[o + 1] : a[o]) * n.x + (n.y > 0 ? a[o + 3] : a[o + 2]) * n.y + (n.z > 0 ? a[o + 5] : a[o + 4]) * n.z + constant < 0) return true
+      return false
+    },
+    // the things of one square of a cell: big ones, smaller ones, the smallest
+    small_ = (list, c, q, classes) => {
+      for (let k = 0; k < classes; k++) {
+        const b = (c * CLASSES + k) * SQUARES + q
+        push(list, iAt[b], iAt[b + 1])
+      }
+    },
+    big_ = (list, c, classes) => push(list, iAt[c * CLASSES * SQUARES], iAt[(c * CLASSES + classes) * SQUARES])
+  function look(cam, fine = 1) {
     m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
     pyramid.setFromProjectionMatrix(m4)
     const { x, z } = cam.position,
       far = cam.far,
+      [near, mid] = shades.maps,
       cl = (v, n) => clamp(Math.floor(v / PACK), 0, n - 1)
     cells.length = 0
-    for (const m of [houses, carpet, lower, hole, ridge, ground, details, parts, lines, channel, murk, surface, railing]) m.view.n = m.cast.n = 0
+    for (const m of every) m.view.n = m.cast[0].n = m.cast[1].n = 0
     waterClock.value = time
-    lines.material.uniforms.uDot.value = 1 / renderer.domElement.height
+    lines.material.uniforms.uDot.value = 1 / lens.high
     // things reach over the edge of their cell: look one cell further than the distance itself
     for (let j = cl(z - far + D / 2 - PACK, ROWS); j <= cl(z + far + D / 2 + PACK, ROWS); j++)
       for (let i = cl(x - far + W / 2 - PACK, COLS); i <= cl(x + far + W / 2 + PACK, COLS); i++) {
@@ -655,24 +872,32 @@ function packCity() {
           dz = max(box[o + 4] - z, 0, z - box[o + 5]),
           d = hypot(dx, dz)
         if (d > far) continue
-        // the sun's shadow box: what stands in it or towards the sun from it
-        if (box[o] < sx + reach && box[o + 1] > sx - reach && box[o + 4] < sz + reach && box[o + 5] > sz - reach) {
-          push(houses.cast, hAt[c], hAt[c + 1])
-          // (nothing smaller than a metre, and what sticks out of the fronts only close by)
-          push(details.cast, iAt[c * CLASSES], iAt[c * CLASSES + 2])
-          if (box[o] < sx + 3.2 && box[o + 1] > sx - 3.2 && box[o + 4] < sz + 3.2 && box[o + 5] > sz - 3.2) push(parts.cast, partAt[c], partAt[c + 1])
-          else push(houses.cast, gateAt[c], gateAt[c + 1])
-          push(ground.cast, rise[c], rise[c + 1])
-          push(channel.cast, digAt[c], digAt[c + 1])
-          push(railing.cast, railAt[c], railAt[c + 1])
-        }
-        let inside = true
-        for (const { normal: n, constant } of pyramid.planes)
-          if ((n.x > 0 ? box[o + 1] : box[o]) * n.x + (n.y > 0 ? box[o + 3] : box[o + 2]) * n.y + (n.z > 0 ? box[o + 5] : box[o + 4]) * n.z + constant < 0) {
-            inside = false
-            break
+        // the shadows: square by square, whatever stands between the sun and one of the two maps near you
+        if (d < 12 && shades.holds(mid, box, o)) {
+          const by = shades.holds(near, box, o)
+          for (let q = 0; q < SQUARES; q++) {
+            const s = c * SQUARES + q
+            if (part[s * 6] > part[s * 6 + 1] || !shades.holds(mid, part, s * 6)) continue
+            const close = by && shades.holds(near, part, s * 6),
+              H = hAt.squares,
+              P = partAt.squares
+            push(houses.cast[1], H[s], H[s + 1])
+            push(parts.cast[1], P[s], P[s + 1])
+            // (nothing smaller than a metre, but where the map is sharp)
+            small_(details.cast[1], c, q, 3)
+            if (!close) continue
+            push(houses.cast[0], H[s], H[s + 1])
+            push(parts.cast[0], P[s], P[s + 1])
+            small_(details.cast[0], c, q, 4)
           }
-        if (!inside) continue
+          for (let k = by ? 0 : 1; k < 2; k++) {
+            if (d > 7) push(houses.cast[k], gateAt[c], gateAt[c + 1])
+            push(ground.cast[k], rise[c], rise[c + 1])
+            push(channel.cast[k], digAt[c], digAt[c + 1])
+            push(railing.cast[k], railAt[c], railAt[c + 1])
+          }
+        }
+        if (outside(box, o)) continue
         dist[c] = d
         cells.push(c)
       }
@@ -692,16 +917,28 @@ function packCity() {
     for (const c of cells) push(ground.view, rise[c], rise[c + 1])
     cells.sort((p, q) => dist[p] - dist[q])
     for (const c of cells) {
-      push(houses.view, hAt[c], hAt[c + 1])
+      if (dist[c] < PACK) {
+        // where the camera stands and next to it: only the squares in view, and the smallest things only near by
+        for (let q = 0; q < SQUARES; q++) {
+          const s = c * SQUARES + q,
+            o = s * 6
+          if (part[o] > part[o + 1] || outside(part, o)) continue
+          push(houses.view, hAt.squares[s], hAt.squares[s + 1])
+          push(parts.view, partAt.squares[s], partAt.squares[s + 1])
+          small_(details.view, c, q, hypot(max(part[o] - x, 0, x - part[o + 1]), max(part[o + 4] - z, 0, z - part[o + 5])) < 6 * fine ? 4 : 3)
+        }
+      } else {
+        push(houses.view, hAt[c], hAt[c + 1])
+        big_(details.view, c, dist[c] < 8 * fine ? 4 : dist[c] < 15 * fine ? 3 : 2)
+        if (dist[c] < 7 * fine) push(parts.view, partAt[c], partAt[c + 1])
+      }
       if (dist[c] >= 7 * fine) push(houses.view, gateAt[c], gateAt[c + 1])
-      push(details.view, iAt[c * CLASSES], iAt[c * CLASSES + (dist[c] < 8 * fine ? 3 : dist[c] < 15 * fine ? 2 : 1)])
       push(channel.view, digAt[c], digAt[c + 1])
       if (dist[c] < 9 * fine) push(railing.view, railAt[c], railAt[c + 1])
       if (dist[c] < 4 * fine) push(railing.view, wordAt[c], wordAt[c + 1])
-      if (dist[c] < 7 * fine) push(parts.view, partAt[c], partAt[c + 1])
       if (dist[c] < 10 * fine) push(lines.view, lineAt[c], lineAt[c + 1])
     }
-    crowns.look(cam, fine)
+    greens.look(cam, fine)
     yards.look(cam, fine)
     ridge.visible = ridge.view.n > 0
     parts.visible = parts.view.n > 0
@@ -712,6 +949,81 @@ function packCity() {
   pack = {
     still,
     look,
+    // what the little camera of mirrors.js sees of the town: houses, streets, what is big
+    mirrored(cam) {
+      m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
+      pyramid.setFromProjectionMatrix(m4)
+      const { x, z } = cam.position,
+        far = cam.far,
+        cl = (v, n) => clamp(Math.floor(v / PACK), 0, n - 1),
+        all = [houses, parts, details, carpet, lower, ridge, ground]
+      for (const m of all) m.view.n = 0
+      cells.length = 0
+      for (let j = cl(z - far + D / 2, ROWS); j <= cl(z + far + D / 2, ROWS); j++)
+        for (let i = cl(x - far + W / 2, COLS); i <= cl(x + far + W / 2, COLS); i++) {
+          const c = j * COLS + i,
+            o = c * 6
+          if (outside(box, o)) continue
+          const d = hypot(max(box[o] - x, 0, x - box[o + 1]), max(box[o + 4] - z, 0, z - box[o + 5]))
+          cells.push(c)
+          push(houses.view, hAt[c], hAt[c + 1])
+          push(houses.view, gateAt[c], gateAt[c + 1])
+          big_(details.view, c, d < 3 ? 2 : 1)
+          if (d < 2) push(parts.view, partAt[c], partAt[c + 1])
+          push(ridge.view, rise[c], rise[c + 1])
+        }
+      layers.forEach((at, i) => {
+        for (const c of cells) push(i < over ? carpet.view : lower.view, at[c], at[c + 1])
+      })
+      for (const c of cells) push(ground.view, up.length + c * 6, up.length + c * 6 + 6)
+      for (const c of cells) push(ground.view, rise[c], rise[c + 1])
+      return all.filter((m) => m.view.n)
+    },
+    // and what the water mirrors: houses, trees, the walls of the canal, railings; boats, and whoever sits in them
+    above(cam) {
+      m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
+      pyramid.setFromProjectionMatrix(m4)
+      const { x, z } = cam.position,
+        far = cam.far,
+        cl = (v, n) => clamp(Math.floor(v / PACK), 0, n - 1),
+        all = [houses, parts, details, channel, railing]
+      for (const m of all) m.view.n = 0
+      for (let j = cl(z - far + D / 2, ROWS); j <= cl(z + far + D / 2, ROWS); j++)
+        for (let i = cl(x - far + W / 2, COLS); i <= cl(x + far + W / 2, COLS); i++) {
+          const c = j * COLS + i,
+            o = c * 6
+          if (outside(box, o)) continue
+          const d = hypot(max(box[o] - x, 0, x - box[o + 1]), max(box[o + 4] - z, 0, z - box[o + 5]))
+          push(houses.view, hAt[c], hAt[c + 1])
+          push(houses.view, gateAt[c], gateAt[c + 1])
+          big_(details.view, c, d < 1 ? 3 : 2)
+          if (d < 1.5) push(parts.view, partAt[c], partAt[c + 1])
+          push(channel.view, digAt[c], digAt[c + 1])
+          if (d < 3) push(railing.view, railAt[c], railAt[c + 1])
+        }
+      const list = all.filter((m) => m.view.n)
+      for (const k of kinds) if (k.boat) for (const p of k.shown) if (p.m.visible) list.push(p.m)
+      for (const { m } of figures.lists.flat()) if (m.visible) list.push(m)
+      if (riders.paddles.p.m.visible) list.push(riders.paddles.p.m)
+      if (flares.visible) list.push(flares)
+      return list
+    },
+    // the wide map of the shadows: which cells of the town throw one into it, and some of them to be drawn next (solid:
+    // only houses and what is as massive)
+    under(map) {
+      const list = []
+      for (let c = 0; c < N; c++) if (box[c * 6] <= box[c * 6 + 1] && shades.holds(map, box, c * 6)) list.push(c)
+      return list
+    },
+    shadow(list, from, to, solid) {
+      for (const m of every) m.cast[2].n = 0
+      for (const c of list.slice(from, to)) {
+        push(houses.cast[2], hAt[c], hAt[c + 1])
+        push(houses.cast[2], gateAt[c], gateAt[c + 1])
+        big_(details.cast[2], c, solid ? 1 : 2)
+        if (!solid) push(ground.cast[2], rise[c], rise[c + 1])
+      }
+    },
     // the meshes it stands in for leave the scene, so that nothing walks through them every frame either
     use(on) {
       for (const m of packed) on ? scene.remove(m) : scene.add(m)

@@ -42,6 +42,7 @@ function ripples() {
   t.magFilter = T.LinearFilter
   t.minFilter = T.LinearMipmapLinearFilter
   t.generateMipmaps = true
+  t.anisotropy = 4
   t.needsUpdate = true
   return t
 }
@@ -533,7 +534,7 @@ function channelLook(sh) {
           c *= 1.0 - 0.45 * (1.0 - smoothstep(${LEVEL.toFixed(4)} - 0.001, ${LEVEL.toFixed(4)} + 0.006, vDtl.y));
         }
         drowned = sunk(vDtl.y);
-        diffuseColor.rgb = mix(c, ${MURK}, drowned);
+        diffuseColor.rgb = mix(c, ${MURK}, drowned);${WET('vDtl', 'drowned')}
       }`,
     )
     .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, drowned));')
@@ -559,7 +560,7 @@ function murkMaterial(o) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.06, 0.03), smoothstep(0.62, 0.72, bits.b) * 0.7);
           float net = 1.0 - abs(texture2D(uGrain, vDtl.xz * 3.1 + vec2(0.021, 0.013) * uTime).r + texture2D(uGrain, vDtl.xz * 2.3 - vec2(0.012, 0.024) * uTime).g - 1.0);
           diffuseColor.rgb += vec3(0.3, 0.34, 0.2) * pow(net, 14.0) * 0.55;
-        }`)
+        }${WET('vDtl', '1.0')}`)
       // (seen from under a bridge, or from a boat, the sheet is lit the same)
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);\nvec3 nonPerturbedNormal = normal;')
   }
@@ -598,14 +599,46 @@ function openMap() {
   t.needsUpdate = true
   return t
 }
+// In the drive the water mirrors what stands around it (mirrors.js takes a picture of that from under it), and there are
+// finer ripples on it. breeze: which way it leans at P (look: from the eye to it, over the distance far); what is smaller
+// than a dot of the picture only blurs the mirror (lost). pond: what is mirrored at P in the direction d, some t away; as a
+// ripple leans to you and away in turn, the mirror is drawn out in height rather than in width
+const POND = `
+  uniform sampler2D uPond;
+  uniform mat4 uPondM;
+  uniform float uPondOn, uLampInk;
+  uniform vec3 uSunInk, uSkyInk;
+  vec2 breeze(vec2 P, vec3 look, float far, vec4 a, vec4 b, vec4 w, out float lost) {
+    float long_ = far * length(uRayX) / max(-look.y, 0.02);
+    vec3 gone = smoothstep(vec3(0.0015, 0.006, 0.02), vec3(0.02, 0.07, 0.2), vec3(long_));
+    vec4 f = texture2D(uRipple, P * 13.7 + vec2(-0.05, 0.11) * uTime) * 2.0 - 1.0, g = texture2D(uRipple, P.yx * 9.1 + vec2(0.06, 0.05) * uTime) * 2.0 - 1.0;
+    // (a breath of wind ruffles it here, and leaves it smooth there)
+    float calm = 0.45 + 0.9 * smoothstep(0.3, 0.7, texture2D(uGrain, P * 0.31 + vec2(0.004, 0.009) * uTime).g);
+    lost = length(gone * vec3(0.026, 0.02, 0.016)) * calm * 2.0;
+    return ((f.xy + g.zw) * 0.05 * (1.0 - gone.x) + b.zw * 0.052 * (1.0 - gone.y) + a.xy * 0.04 * (1.0 - gone.z)) * calm + w.xy * 0.016;
+  }
+  vec4 pond(vec3 P, vec3 d, float t, float lost, vec3 sky) {
+    vec3 up = vec3(0.0, lost + 0.004, 0.0), sum = vec3(0.0);
+    float full = 0.0;
+    for (int i = 0; i < 4; i++) {
+      vec4 q = uPondM * vec4(P + (d + up * (float(i) * 0.8 - 1.2)) * t, 1.0);
+      vec4 s = texture2D(uPond, clamp(q.xy / q.w * 0.5 + 0.5, 0.002, 0.998));
+      vec3 seen = s.rgb / max(s.a, 0.004);
+      sum += seen * seen * ${FILM.toFixed(1)} * s.a;
+      full += s.a;
+    }
+    return vec4(sum * 0.25 + sky * (1.0 - full * 0.25), full * 0.25);
+  }`
 function surfaceOfWater(o) {
   // (in one go: drawn once for each side, pack.js would only show its first stretch from below)
   const m = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true, ...o })
+  m.userData.lit = true // (its light is worked out below)
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uGrain: { value: grain }, uRipple: { value: ripples() }, uTime: waterClock, uTop: skyTint.top, uHaze: skyTint.haze, uSunAt: skyTint.sun, uDay: skyTint.day, uOpen: { value: openMap() } })
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDtl;').replace('#include <project_vertex>', '#include <project_vertex>\nvDtl = (modelMatrix * vec4(transformed, 1.0)).xyz;')
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vDtl;\nuniform sampler2D uGrain, uRipple, uOpen;\nuniform float uTime, uDay;\nuniform vec3 uTop, uHaze, uSunAt;')
+      .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\n#ifdef STREET${POND}\n#endif`)
       .replace(
         '#include <opaque_fragment>',
         `if (cameraPosition.y < vDtl.y) {
@@ -624,9 +657,13 @@ function surfaceOfWater(o) {
           vec4 a = texture2D(uRipple, P * 1.9 + vec2(0.006, 0.019) * uTime) * 2.0 - 1.0, b = texture2D(uRipple, P * 4.3 + vec2(-0.021, 0.034) * uTime) * 2.0 - 1.0,
             w = texture2D(uRipple, P * 0.47 + vec2(0.002, 0.006) * uTime) * 2.0 - 1.0;
           vec2 slope = a.xy * 0.075 + b.zw * 0.05 + w.xy * 0.045;
+          #ifdef STREET
+            float lost;
+            slope = breeze(P, look, far, a, b, w, lost);
+          #endif
           vec3 N = normalize(vec3(slope.x, 1.0, slope.y)), R = reflect(look, N);
           R.y = abs(R.y);
-          float face = clamp(dot(-look, N), 0.0, 1.0), F = 0.03 + 0.92 * pow(1.0 - face, 4.0);
+          float face = clamp(dot(-look, N), 0.0, 1.0), F = 0.03 + 0.92 * pow(1.0 - face, 4.0), sunny = 1.0;
           // what is mirrored: the sky, and in front of it what stands on the shore that lies ahead, houses or trees and reeds
           const vec2 board = vec2(${W.toFixed(1)}, ${D.toFixed(1)});
           vec2 way = look.xz + N.xz * 0.12;
@@ -643,12 +680,32 @@ function surfaceOfWater(o) {
           vec3 town = mix(vec3(0.1, 0.13, 0.05), mix(vec3(0.27, 0.2, 0.15), vec3(0.5, 0.46, 0.38), fine.r), house) * (0.3 + 0.7 * dot(uTop, vec3(0.6))) * mix(0.35, 1.0, uDay);
           // in the evening the lamps in the windows
           town += (1.0 - uDay) * house * smoothstep(0.5, 0.72, fine.b) * (1.0 - smoothstep(high * 0.5, high * 0.9, R.y)) * vec3(0.95, 0.62, 0.3);
+          #ifdef STREET
+            // close by, the banks themselves (mirrors.js); each ripple shows a place a little beside its own
+            mirror = skyTone(normalize(vec3(R.x, max(R.y, 0.0), R.z)));
+            vec3 banks = mix(mirror, town * (uLampInk > 0.0 ? 0.5 : 1.6), (1.0 - smoothstep(high - soft, high + soft, R.y)) * 0.8);
+            if (uPondOn > 0.0) {
+              vec4 s = pond(vDtl, normalize(vec3(R.x, max(R.y, 0.02), R.z)), over + 0.3, lost, mirror);
+              banks = mix(banks, s.rgb, uPondOn);
+              // (the sun does not glitter where a house is mirrored)
+              sunny = 1.0 - s.a * uPondOn;
+            }
+            mirror = banks;
+          #else
           mirror = mix(mirror, town, (1.0 - smoothstep(high - soft, high + soft, R.y)) * 0.8);
-          float glint = uDay * pow(max(dot(R, uSunAt), 0.0), 260.0) * 2.2;
+          #endif
+          float glint = uDay * pow(max(dot(R, uSunAt), 0.0), 260.0) * 2.2 * sunny;
+          #ifdef STREET
+            float broad = 0.0012 + lost * lost * 0.5;
+            glint = uDay * sunny * 1.7 * sqrt(0.0038 / broad) * exp((dot(R, uSunAt) - 1.0) / broad);
+          #endif
           // scum and drifting dust in long streaks
           float streak = smoothstep(0.56, 0.8, texture2D(uGrain, vec2(P.x * 1.7, P.y * 0.5 + uTime * 0.0042)).b) * 0.1 * (1.0 - smoothstep(2.0, 8.0, far));
           float alpha = clamp(F + glint + streak, 0.0, 1.0);
           outgoingLight = (mirror * F + vec3(1.0, 0.93, 0.78) * glint + vec3(0.2, 0.2, 0.13) * streak * mix(0.25, 1.0, uDay)) / max(alpha, 0.001);
+          #ifdef STREET
+          outgoingLight += (vec3(2.4, 2.1, 1.6) * glint + vec3(0.25, 0.25, 0.16) * streak * uDay) / max(alpha, 0.001);
+          #endif
           diffuseColor.a = alpha;
         }
         #include <opaque_fragment>`,

@@ -52,6 +52,8 @@ if (renderer.capabilities.isWebGL2) {
     const { shadowMap } = renderer,
       { render } = shadowMap
     shadowMap.render = function (...a) {
+      // (the drive has shadows of its own, shades.js)
+      if (street) return mirrors.busy ? undefined : shades.draw((sheets, things) => render.call(this, sheets, things, a[2]))
       drawing = true
       render.apply(this, a)
       drawing = false
@@ -83,6 +85,7 @@ function random() {
 const pick = (list) => list[Math.floor(random() * list.length)]
 const cube = new T.BoxGeometry(),
   leaf = new T.DodecahedronGeometry(0.5),
+  trunk = new T.BoxGeometry(), // (of a tree: rounder for the driver, see pack.js)
   cone = new T.ConeGeometry(0.5, 1, 8),
   disc = new T.CylinderGeometry(0.5, 0.5, 1, 24)
 const standard = new T.MeshLambertMaterial({ flatShading: true })
@@ -150,7 +153,8 @@ const windowGlow = { value: 0 }
 // street-lamp heads, drawn as soft glows at dusk
 const lampGlows = []
 // the posts of the lamps: on one side of a street they are the concrete poles of the power line (frontage.js)
-const lampSpots = []
+const lampSpots = [],
+  lampHeads = [] // where the light itself hangs: [x, y, z, the ground under it, number of its road]
 // poles and trunks, for whoever runs into them: { x, z, r: how thick, y: the height of the foot } (see world.js)
 const stakes = []
 const batches = new Map(),
@@ -2665,6 +2669,7 @@ for (const [ri, road] of roads.entries())
         const [px, pz] = road.at(m, side > 0 ? deck.right(m) + 0.004 : -deck.left(m) - 0.004),
           y = roadY(px, pz) + deck.up(m) + 0.15 * LV
         lampGlows.push(px, y + 1.42 * LS, pz)
+        lampHeads.push([px - sin(a) * side * 0.37 * LS, y + 1.44 * LS, pz - cos(a) * side * 0.37 * LS, y, ri])
         lampPost(frame(px, pz, a, y, LS), side)
         continue
       }
@@ -2685,6 +2690,7 @@ for (const [ri, road] of roads.entries())
       if (REAL && (built(x, z, 0.0) || bySign(x, z, 0.004) || inYard(x, z))) continue
       lots.push([x, z, 0.2 * LS])
       lampGlows.push(x, hillAt(x, z) + 1.42 * LS, z)
+      lampHeads.push([x - sin(a) * side * 0.37 * LS, hillAt(x, z) + 1.44 * LS, z - cos(a) * side * 0.37 * LS, hillAt(x, z), ri])
       const pole = REAL && side < 0
       lampSpots.push({ x, z, y: hillAt(x, z), a, ri, side, m, pole })
       lampPost(frame(x, z, a, hillAt(x, z), LS), side, pole)
@@ -2748,7 +2754,7 @@ for (let i = 0; i < W * D * (REAL ? 3 : 1.13) && trees < (REAL ? 22000 : S < 1 ?
     h = r * (1.5 + random() * 0.89)
   lots.push([x, z, r * 0.76])
   if (REAL) stakes.push({ x, z, r: 0.075 * TS, y: hillAt(x, z), h: h * 0.9 })
-  b(0, h * 0.48, 0, (REAL ? 0.15 : 0.22) * TS, h, (REAL ? 0.15 : 0.22) * TS, REAL ? 0x7f6047 : wood)
+  b(0, h * 0.48, 0, (REAL ? 0.15 : 0.22) * TS, h, (REAL ? 0.15 : 0.22) * TS, REAL ? 0x7f6047 : wood, trunk)
   b(
     0,
     h,

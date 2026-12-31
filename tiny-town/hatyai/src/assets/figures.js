@@ -206,13 +206,53 @@ const figures = (() => {
         } else c = vTint * dye.rgb * 2.0;
         diffuseColor.rgb = c;
         float drowned = sunk(vHigh);
-        diffuseColor.rgb = mix(diffuseColor.rgb, ${MURK}, drowned);`)
+        diffuseColor.rgb = mix(diffuseColor.rgb, ${MURK}, drowned);${WET('(cameraPosition - vViewPosition * mat3(viewMatrix))', 'drowned')}
+        #ifdef LIT
+          // cloth is dull, shoes, belts and helmets shine a little; skin is moist, and light gets under it
+          bool cloth_ = vMode > 0.5 && vMode < 1.5 || covered, skin_ = !cloth_ && (vMode < 0.5 || vMode > 2.5);
+          gloss = (cloth_ ? mix(0.03, 0.55, vShine) : skin_ ? 0.42 : 0.3) * (1.0 - drowned);
+          sheen = cloth_ ? 0.02 : 0.03;
+          if (skin_) {
+            thin = 0.03;
+            flush_ = vec3(0.85, 0.3, 0.16);
+            // (pores, for whoever stands that near)
+            vec2 pore = vUv2 * 900.0;
+            float near_ = clamp(1.3 - fwidth(pore.x) * 1.4, 0.0, 1.0);
+            if (near_ > 0.0) bump = (vec3(grit(pore), grit(pore + 31.7), grit(pore + 71.3)) - 0.5) * 0.16 * near_;
+          }
+        #endif`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-        if (drowned > 0.0) normal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, drowned));`)
+        if (drowned > 0.0) normal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, drowned));
+        #ifdef LIT
+        {
+          // Creases in shirts and trousers: folds that run round the body and aslant, each pulling at the next (metres as on
+          // the figure; seen from ten metres away there are none)
+          bool arm = vArm.x > 0.0 && vArm.y > -0.085;
+          vec2 q = arm ? vec2(atan(vAt.x - 0.012, vArm.y) * 0.06, vArm.x) : vec2(atan(vAt.z, vAt.x + 0.02) * 0.14, vAt.y);
+          float fine = clamp(1.5 - fwidth(q.y) * 75.0, 0.0, 1.0) * (cloth_ && vShine < 0.3 && drowned < 0.3 ? 1.0 : 0.0),
+            pull = grit(q * 7.0 + 3.0), h = grit(vec2(q.x * 9.0 + pull * 2.2, q.y * 21.0 + pull * 3.4 + q.x * 6.0)) * 0.7 + grit(vec2(q.x * 23.0 - pull * 3.0, q.y * 44.0 + pull * 2.0)) * 0.3;
+          vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
+          float det = dot(sx, r1), hx = dFdx(h), hy = dFdy(h);
+          if (fine > 0.0) {
+            // (not over the seams of its map)
+            fine *= 1.0 - smoothstep(0.25, 0.5, abs(hx) + abs(hy));
+            normal = normalize(abs(det) * normal - sign(det) * (hx * r1 + hy * r2) * 0.00042 * fine);
+            diffuseColor.rgb *= 1.0 + (h - 0.5) * 0.3 * fine;
+          }
+        }
+        #endif`)
       .replace('#include <aomap_fragment>', `
         reflectedLight.indirectDiffuse *= vAo;
         reflectedLight.directDiffuse *= 0.45 + 0.55 * vAo;`)
       .replace('#include <opaque_fragment>', `
+        #ifdef STREET
+          // the nap of the cloth catches the light at its edge
+          if (cloth_) {
+            float nap = 1.0 - max(dot(normalize(vViewPosition), normal), 0.0);
+            outgoingLight += diffuseColor.rgb * (uSkyInk * 0.9 + uSunInk * 0.05) * nap * nap * nap * 0.55 * vAo;
+          }
+          gleam *= vAo * vAo;
+        #endif
         if (vShine > 0.01 && drowned < 0.5) {
           vec3 eye = normalize(vViewPosition), up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, sunny = (viewMatrix * vec4(uSunAt, 0.0)).xyz;
           float edge = 1.0 - max(dot(eye, normal), 0.0);
@@ -228,12 +268,15 @@ const figures = (() => {
             float s = dot(along, normalize(sunny + eye)), t = dot(along, normalize(up + eye * 0.6));
             float lit = max(dot(normal, sunny), 0.0);
             outgoingLight += (vTint * 0.6 + 0.05) * vAo * (uDay * lit * pow(max(0.0, 1.0 - s * s), 40.0) * 0.55 + pow(max(0.0, 1.0 - t * t), 14.0) * 0.16) * (0.35 + 1.3 * strand);
-          } else {
+          }
+          #ifndef STREET
+          else {
             vec3 ray = reflect(-eye, normal);
             vec3 env = mix(uFloorTint, mix(uHaze, uTop, sqrt(clamp(dot(ray, up) * 1.3, 0.0, 1.0))), smoothstep(-0.12, 0.08, dot(ray, up)));
             outgoingLight = mix(outgoingLight, env, vShine * (0.03 + 0.3 * edge * edge * edge * edge) * vAo);
             outgoingLight += uDay * vShine * vAo * pow(max(dot(ray, sunny), 0.0), 18.0) * 0.12;
           }
+          #endif
         }
         #include <opaque_fragment>`)
   }
@@ -274,14 +317,38 @@ const figures = (() => {
       g.boundingSphere = new T.Sphere()
       const m = new T.Mesh(g, material)
       m.customDepthMaterial = shadow
-      m.castShadow = level < 3
+      m.castShadow = false
       m.receiveShadow = true
       m.frustumCulled = false
       m.matrixAutoUpdate = false
       m.userData.moves = true
       m.visible = false
-      ;(lists[level] ||= [])[sex] = { m, g, most, n: 0, words, reals: new Float32Array(words.buffer), data, triangles: count / 3 }
+      ;(lists[level] ||= [])[sex] = { m, g, most, n: 0, close: 0, words, reals: new Float32Array(words.buffer), data, triangles: count / 3 }
     })
+  })
+  // What throws their shadows (shades.js): on the sharp map where you are nobody needs the finest shape, and only those
+  // near it do throw one there; on the map of the street everybody is shaped like those who are some way off
+  lists.forEach((both, level) =>
+    both.forEach((l, sex) => {
+      const like = (k) => {
+        const g = new T.InstancedBufferGeometry()
+        g.setIndex(lists[k][sex].g.index)
+        for (const key in l.g.attributes) g.setAttribute(key, l.g.attributes[key])
+        g.boundingSphere = new T.Sphere()
+        return g
+      }
+      l.forms = [level < 2 ? like(1) : null, level < 3 ? like(2) : null]
+    }),
+  )
+  CASTS.push((pass) => {
+    for (const both of lists)
+      for (const l of both) {
+        const form = pass < 0 ? null : l.forms[pass],
+          n = pass ? l.n : l.close
+        l.m.castShadow = !!form && n > 0
+        l.m.geometry = form || l.g
+        if (form) form.instanceCount = n
+      }
   })
 
   // ---- who looks how
@@ -300,11 +367,17 @@ const figures = (() => {
   }
 
   // one person, this frame: where (x, y, z), how large a metre is, how turned (a quaternion), two lines and what lies between
-  function draw(level, sex, x, y, z, size, q, a, b, f, look) {
-    const l = lists[level][sex]
-    if (l.n >= l.most) return false
-    const o = l.n++ * WORDS,
+  // (by: near enough to throw a shadow into the sharp map: these stand first in their list)
+  function draw(level, sex, x, y, z, size, q, a, b, f, look, by) {
+    const l = lists[level][sex],
       r = l.reals
+    if (l.n >= l.most) return false
+    let o = l.n++ * WORDS
+    if (by) {
+      const p = l.close++ * WORDS
+      if (p < o) l.words.copyWithin(o, p, p + WORDS)
+      o = p
+    }
     r[o] = x
     r[o + 1] = y
     r[o + 2] = z
@@ -321,7 +394,7 @@ const figures = (() => {
     return true
   }
   const begin = () => {
-    for (const level of lists) for (const l of level) l.n = 0
+    for (const level of lists) for (const l of level) l.n = l.close = 0
   }
   function end() {
     for (const level of lists)

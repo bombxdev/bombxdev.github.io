@@ -164,7 +164,19 @@ function paintFronts(size = FRONT.size) {
   // ---- the parts fronts are made of
   const wall = (v = 1) => {
     r(0, 0, 4, 3.4, grey(v), PAINT)
-    for (let i = 0; i < 26; i++) round(rnd() * 4, rnd() * 3.4, 0.2 + rnd() * 0.7, 0.1 + rnd() * 0.5, `rgba(0,0,0,${0.012 + rnd() * 0.02})`, null)
+    // (faint clouds, soft at the rim)
+    for (let i = 0; i < 26; i++) {
+      const [x, y, rx, ry, a] = [rnd() * 4, rnd() * 3.4, 0.2 + rnd() * 0.7, 0.1 + rnd() * 0.5, 0.012 + rnd() * 0.02]
+      g.save()
+      g.translate(x * X, size - y * Y)
+      g.scale(rx * X * 1.5, ry * Y * 1.5)
+      const f = g.createRadialGradient(0, 0, 0, 0, 0, 1)
+      f.addColorStop(0, `rgba(0,0,0,${a * 1.5})`)
+      f.addColorStop(1, 'rgba(0,0,0,0)')
+      g.fillStyle = f
+      g.fillRect(-1, -1, 2, 2)
+      g.restore()
+    }
   }
   const drip = (x, y, h, w = 0.05, a = 0.16) => fade(x, y - h, w, h, a)
   const drips = (x, y, w, n, a = 0.13) => {
@@ -1455,6 +1467,7 @@ function wallMaterial(o = {}) {
       uTop: skyTint.top,
       uHaze: skyTint.haze,
       uFloorTint: skyTint.ground,
+      uGrain: { value: grain },
     })
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 wl;\nattribute vec4 wt;\nvarying vec2 vAt;\nvarying vec4 vFront;\nvarying vec3 vSpot;')
@@ -1467,6 +1480,7 @@ function wallMaterial(o = {}) {
         uniform vec2 uRange[${RANGES.length}];
         uniform vec3 uPaints[${PAINTS.length}], uTop, uHaze, uFloorTint;
         uniform float uDusk;
+        uniform sampler2D uGrain;
         varying vec2 vAt;
         varying vec4 vFront;
         varying vec3 vSpot;${WEATHER}${CHEER}${INSIDE}`,
@@ -1477,6 +1491,29 @@ function wallMaterial(o = {}) {
         int kind = int(vFront.x + 0.5);
         // (within a building it is as light as its last number says: the garages)
         float glassy = 0.0, inner = kind >= ${HUNG} && vFront.w > 1.5 ? vFront.w / 255.0 : 1.0;
+        #ifdef STREET
+        // the wall's own directions as the camera has them: up, out of the wall, to the right for whoever stands before it
+        vec3 vx = dFdx(-vViewPosition), vy = dFdy(-vViewPosition), wallUp = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, wallOut = normalize(cross(vx, vy)), wallRight = normalize(cross(wallUp, wallOut));
+        vec4 cloudy = texture2D(uGrain, vSpot.xz * 0.61 + vSpot.y * 0.37), plaster = vec4(0.5);
+        if (kind == ${PLAIN}) {
+          if (vFront.y > 0.5) {
+            // tiles: each row lies over the next one, and not all of them are as old
+            float row = vSpot.y * 190.0, rows = 1.0 - smoothstep(0.25, 0.6, fwidth(row)), at_ = fract(row);
+            vec2 id = vec2(floor(row), floor(dot(vSpot.xz, normalize(wallRight * mat3(viewMatrix)).xz) * 110.0));
+            paint *= (1.0 - 0.45 * smoothstep(0.72, 1.0, at_) * rows) * (0.86 + 0.28 * cloudy.g) * (0.9 + 0.2 * mix(0.5, dice(int(id.x), int(id.y), 5), rows));
+            bump = vec3(0.0, 0.3 * (at_ - 0.5) * rows, 0.0);
+            gloss = 0.22;
+          } else {
+            // concrete, cast in fields of four metres, with the marks of old puddles
+            vec4 s = flatStuff(vSpot.xz, ${STUFF.concrete}.0, 25.0, 0.5);
+            vec2 joint = abs(fract(vAt + 0.5) - 0.5), w = fwidth(vAt), dark = (1.0 - smoothstep(vec2(0.003), 0.003 + w * 1.2, joint)) * clamp(0.007 / w, 0.0, 1.0);
+            paint *= s.z * (0.8 + 0.3 * cloudy.r) * (1.0 - 0.28 * smoothstep(0.5, 0.75, cloudy.b * 0.6 + cloudy.a * 0.4)) * (1.0 - 0.4 * max(dark.x, dark.y));
+            bump.xz = s.xy * 0.4;
+          }
+          diffuseColor.rgb = paint * inner;
+        } else {
+          vec2 at = vAt, gx = dFdx(vAt), gy = dFdy(vAt);
+        #else
         if (kind == ${PLAIN}) {
           // a roof: rows of tiles or sheet metal on a slope, weathered concrete on a flat one
           float row = vSpot.y * 190.0, rows = 1.0 - smoothstep(0.25, 0.6, fwidth(row));
@@ -1491,6 +1528,7 @@ function wallMaterial(o = {}) {
         } else {
           vec2 at = vAt, gx = dFdx(vAt), gy = dFdy(vAt);
           vec3 vx = dFdx(-vViewPosition), vy = dFdy(-vViewPosition);
+        #endif
           float wide = max(abs(gx.x) + abs(gy.x), abs(gx.y) + abs(gy.y)), layer = vFront.y, lit = 1.0, dim = inner;
           if (kind != ${HUNG}) {
             // (where a bay is no bigger than a dot, one front stands for the whole wall)
@@ -1528,10 +1566,74 @@ function wallMaterial(o = {}) {
             dim = 1.0 - 0.16 * (1.0 - smoothstep(0.0, 0.16, vAt.y));
             if (!far) dim *= up < 0.035 ? 1.12 : up < 0.075 ? 0.72 : 1.0;
           }
+          #ifdef STREET
+          {
+            // (from close by the edge between two dots of the drawing is crisp, and not a soft blend as wide as a dot)
+            vec2 t = at * ${FRONT.size}.0, b = floor(t - 0.5) + 0.5, w = clamp((abs(gx) + abs(gy)) * ${FRONT.size}.0, 0.02, 1.0);
+            at = (b + clamp((t - b - 0.5) / w + 0.5, 0.0, 1.0)) / ${FRONT.size}.0;
+          }
+          vec4 f = textureGrad(uFronts, vec3(at, layer), gx, gy);
+          const vec2 PER = vec2(${(1 / (FRONT.bay * 0.024)).toFixed(2)}, ${(1 / (FRONT.storey * 0.024)).toFixed(2)});
+          const float RECESS = 0.0034;
+          bool sunk_ = kind != ${HUNG} && wide < 0.12 && f.a < 0.2;
+          if (sunk_) {
+            // Whatever is not wall, windows, doors, shutters, lies a hand's breadth deeper: from the side one sees past the edge
+            // of the opening, or what thickness the wall has; and the sun does not reach into its corner
+            vec3 look = normalize(-vViewPosition), sun = (viewMatrix * vec4(uSunWay, 0.0)).xyz;
+            float into = max(-dot(look, wallOut), 0.12), so = dot(sun, wallOut);
+            vec2 slip = clamp(vec2(dot(look, wallRight), dot(look, wallUp)) / into, -4.0, 4.0) * RECESS * PER;
+            vec4 g = textureGrad(uFronts, vec3(at + slip, layer), gx, gy);
+            if (g.a < 0.2) {
+              at += slip;
+              f = g;
+            } else {
+              f = vec4(0.0, 0.0, 0.0, 0.52);
+              bump = (abs(slip.x) * PER.y > abs(slip.y) * PER.x ? -sign(slip.x) * wallRight : -sign(slip.y) * wallUp) * mat3(viewMatrix) * 1.6;
+              cave = 0.75;
+            }
+            if (so > 0.04) veil = 1.0 - smoothstep(0.1, 0.3, textureGrad(uFronts, vec3(at + vec2(dot(sun, wallRight), dot(sun, wallUp)) / so * RECESS * PER, layer), gx, gy).a);
+          }
+          vec4 mark = textureGrad(uMarks, vec3(at, layer), gx, gy);
+          if (kind != ${HUNG}) {
+            // plaster with pores, washed out and streaked by the rain, the older the worse; here and there a net of cracks
+            float years = dice(3, int(vFront.z + 0.5), 91), up = vFront.w - vAt.y;
+            vec2 uv = vAt * vec2(${(FRONT.bay / 2.4).toFixed(4)}, ${(FRONT.storey / 2.4).toFixed(4)}) + vFront.z * 0.37;
+            plaster = texture(uStuff, vec3(uv, ${STUFF.concrete}.0));
+            float streak = texture2D(uGrain, vec2(vSpot.x + vSpot.z, vSpot.y * 0.09) * 2.7).g, torn = 0.5 * smoothstep(0.55, 1.0, years) * smoothstep(0.5, 0.64, cloudy.a);
+            vec4 net = vec4(0.5);
+            if (torn > 0.004) net = textureGrad(uStuff, vec3(uv * 0.31, ${STUFF.cracks}.0), gx * vec2(${((FRONT.bay / 2.4) * 0.31).toFixed(4)}, ${((FRONT.storey / 2.4) * 0.31).toFixed(4)}), gy * vec2(${((FRONT.bay / 2.4) * 0.31).toFixed(4)}, ${((FRONT.storey / 2.4) * 0.31).toFixed(4)}));
+            float grime = smoothstep(0.42, 0.75, streak) * (0.16 + 0.5 * exp(-up * 1.7)) * (0.25 + years) + 0.22 * years * (1.0 - smoothstep(0.0, 0.35 + 0.3 * cloudy.b, vAt.y));
+            paint = mix(paint, vec3(dot(paint, vec3(0.3333))), 0.3 * grime) * (0.94 + 0.12 * cloudy.r) * (1.0 - 0.75 * grime) * (0.72 + 0.56 * plaster.z) * mix(1.0, min(net.z * 2.0, 1.0), torn);
+            vec2 tilt = (plaster.xy * 2.0 - 1.0) * 0.4 + (net.xy * 2.0 - 1.0) * torn * 0.8;
+            bump += (wallRight * tilt.x + wallUp * tilt.y) * mat3(viewMatrix) * step(0.2, f.a) * (1.0 - smoothstep(0.02, 0.1, wide));
+          }
+          // glass: no colour of its own to speak of, but it mirrors; no two panes hang quite alike
+          float pane = mark.r * step(f.a, 0.2);
+          f.rgb *= 1.0 - 0.6 * pane;
+          gloss = mix(gloss, 0.985, pane);
+          sheen = mix(sheen, 0.05, pane);
+          if (pane > 0.5) {
+            vec2 id = floor(at * vec2(4.0, 2.0));
+            bump += (wallRight * (dice(int(id.x), int(id.y), 11) - 0.5) + wallUp * (dice(int(id.x), int(id.y), 12) - 0.5)) * mat3(viewMatrix) * 0.05;
+          }
+          // (into a room the sun hardly falls)
+          veil *= 1.0 - 0.8 * step(0.02, mark.b);
+          #else
           vec4 f = textureGrad(uFronts, vec3(at, layer), gx, gy), mark = textureGrad(uMarks, vec3(at, layer), gx, gy);
+          #endif
           diffuseColor.rgb = (f.rgb + paint * f.a * 1.5) * dim;
           // windows with a lamp behind them, shops open to the street, lighted signs
           shines = uDusk * lit * mark.g * mix(f.rgb * 1.7, vec3(1.0, 0.7, 0.36) * 0.85, mark.r);
+          #ifdef STREET
+          if (uDusk > 0.0 && kind != ${HUNG} && mark.r > 0.02) {
+            // from close by no two of them are alike: bulbs, tubes, somewhere a television; curtains; lighter towards the ceiling
+            int b = int(floor(vAt.x)), k = int(max(vAt.y, 0.0)), o = int(vFront.z + 0.5);
+            float which = dice(b, o, 44 + k), drawn = dice(b, o, 61 + k), y = fract(at.y);
+            vec3 hue = which < 0.5 ? vec3(1.0, 0.72, 0.4) : which < 0.9 ? vec3(0.86, 0.95, 0.9) : vec3(0.42, 0.55, 0.95) * 0.6;
+            float fold = drawn > 0.45 ? 0.72 + 0.2 * sin(at.x * 110.0 + 4.0 * sin(at.x * 19.0 + drawn * 40.0)) : mix(0.45, 1.25, smoothstep(0.42, 0.78, y + 0.05 * sin(at.x * 25.0 + drawn * 60.0)));
+            shines = mix(shines, uDusk * lit * mark.g * hue * mix(0.7, fold, 1.0 - smoothstep(0.1, 0.4, wide)) * (0.32 + 0.5 * dice(b, o, 80 + k)), mark.r);
+          }
+          #endif
           if (mark.b > 0.004) {
             // through a hole into the room behind it. (Far off, where a bay is only a dozen dots wide: the colour of its back
             // wall, as light as it is in there)
@@ -1553,11 +1655,17 @@ function wallMaterial(o = {}) {
             }
             diffuseColor.rgb += seen.rgb * mark.b * dim;
             shines += seen.rgb * mark.b * uDusk * lit * (0.25 + seen.a);
+            #ifdef STREET
+            // (and by day the lamps in there are on as well)
+            shines += seen.rgb * mark.b * seen.a * lit * 0.3 * (1.0 - uDusk);
+            #endif
           }
           // (at dusk there is a lamp on in every other garage)
           if (inner < 1.0) shines = diffuseColor.rgb * uDusk * step(110.0, vFront.z) * 0.6;
           if (isOrthographic) diffuseColor.rgb = cheer(diffuseColor.rgb, 1.2);
+          #ifndef STREET
           glassy = mark.r * (1.0 - smoothstep(0.18, 0.3, wide));
+          #endif
         }`,
       )
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += shines;')

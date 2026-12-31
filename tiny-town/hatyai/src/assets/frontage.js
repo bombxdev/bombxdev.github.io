@@ -398,7 +398,7 @@ function overBridge(p, q) {
 // a line keeps at least half a dot's width and fades instead of getting thinner, so that it neither breaks up nor
 // flickers as you drive under it. Right before the camera it is left out: nothing may hang in front of the road
 function wireMaterial() {
-  const m = new T.MeshBasicMaterial({ color: 0x17191b, transparent: true, depthWrite: false, side: T.DoubleSide })
+  const m = new T.MeshBasicMaterial({ color: 0x17191b, transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true })
   m.uniforms = { uDot: { value: 0.002 } }
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, m.uniforms)

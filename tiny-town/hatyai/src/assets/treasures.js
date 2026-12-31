@@ -219,7 +219,7 @@ const treasures = (() => {
             vSide = foot.y;
             gl_Position = projectionMatrix * viewMatrix * w;
           }`,
-        fragmentShader: `uniform float uTime, uR, uHigh, uBad, uNight;
+        fragmentShader: `${PLAINLY}uniform float uTime, uR, uHigh, uBad, uNight;
           varying vec3 vAt;
           varying float vTurn, vUp, vSide;
           float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }

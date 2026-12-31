@@ -421,7 +421,8 @@ const riders = (() => {
       if (c.turn) turned.multiply(about)
       posture_(c, u)
       let level = first
-      while (level < 4 && !figures.draw(level, sex, spot_.x, spot_.y, spot_.z, MAN * SIZE[sex], turned, line[0], line[1], line[2], who.look)) level++
+      const by = away < 2 && shades.by(spot_.x, spot_.z, 0.09)
+      while (level < 4 && !figures.draw(level, sex, spot_.x, spot_.y, spot_.z, MAN * SIZE[sex], turned, line[0], line[1], line[2], who.look, by)) level++
       if (level > 3) return false
     }
     if (k.paddle && !u.vendor && (u.rider || mine)) paddle(u)
