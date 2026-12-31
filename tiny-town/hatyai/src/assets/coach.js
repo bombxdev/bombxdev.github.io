@@ -56,7 +56,7 @@ const MAKERS = (() => {
       const a = (max(u, 0) * PI) / 2,
         e = 2 / (d > 0 ? front : rear).n,
         w = flank(x0[d], v)[2],
-        x = (k) => x0[d] + d * ((d > 0 ? nose : -tail) - end[d](k) - Math.abs(x0[d])) * cos(a) ** e
+        x = (k) => x0[d] + d * ((d > 0 ? nose - x0[1] : x0[-1] - tail) - end[d](k)) * cos(a) ** e
       return [x(v), mix(sill(x(0)), belt(x(1)), v), w * sin(a) ** e]
     }
     // one face of the right side and its mirror image on the left

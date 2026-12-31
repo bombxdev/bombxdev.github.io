@@ -416,7 +416,7 @@ function greenery({ crowns, hedges, trunks, flowers }) {
   const green = (c, i) => c[i + 1] >= c[i] * 1.1,
     tops = register(crowns, (a, o, c, i) => green(c, i) && hypot(a[o + 4], a[o + 5], a[o + 6]) > 0.05),
     // (a low bush counts as a hedge)
-    rows_ = register([...hedges, ...crowns], (a, o, c, i) => green(c, i) && hypot(a[o + 4], a[o + 5], a[o + 6]) <= 0.05 && hypot(a[o], a[o + 1], a[o + 2]) > 0.03),
+    rows_ = register([...hedges, ...crowns], (a, o, c, i) => green(c, i) && hypot(a[o + 4], a[o + 5], a[o + 6]) <= 0.05 && hypot(a[o], a[o + 1], a[o + 2]) > 0.045),
     buds = register(flowers, () => true),
     stems = register(trunks, () => true),
     P = new T.Matrix4(),

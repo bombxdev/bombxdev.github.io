@@ -58,6 +58,8 @@ const shades = (() => {
   const p = {
     pass: 0, // which of them is being drawn: 0 near, 1 the street around, 2 the wide one
     maps: [near, mid],
+    // could what stands at (x, z) throw one into the sharp map? (more: how far it reaches itself)
+    by: (x, z, more) => hypot(x - near.x, z - near.z) < near.half * 1.5 + more,
     // could a thing with these ends (x0, x1, y0, y1, z0, z1 from `o` on) throw a shadow into the map?
     holds(s, a, o) {
       const u0 = (U.x > 0 ? a[o] : a[o + 1]) * U.x + (U.z > 0 ? a[o + 4] : a[o + 5]) * U.z,
@@ -113,10 +115,14 @@ const shades = (() => {
       { color } = renderer.state.buffers
     color.setMask(false)
     color.setLocked(true)
-    p.pass = 0
-    if (!night) render([near], scene)
-    p.pass = 1
-    if (!night) render([mid], scene)
+    if (!night) {
+      for (const [i, s] of [near, mid].entries()) {
+        p.pass = i
+        for (const dress of CASTS) dress(i)
+        render([s], scene)
+      }
+      for (const dress of CASTS) dress(-1)
+    }
     near.drawn = mid.drawn = true
     p.pass = 2
     const [front, back] = wide

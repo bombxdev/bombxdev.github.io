@@ -413,7 +413,19 @@ function buildUnderpasses(firm) {
     if (rows[0].y > 0.01) cap(rows[0], false)
     if (rows.at(-1).y > 0.01) cap(rows.at(-1), true)
   }
-  for (const part of [ways, rest]) {
+  // (in squares of the town, so that only those in view are drawn)
+  const squares = [ways, rest].flatMap((all) => {
+    const by = new Map(),
+      size = { pos: 3, col: 3, rd: 4, look: 2 }
+    for (let i = 0, n = all.pos.length / 9; i < n; i++) {
+      const key = cellKey(Math.floor(all.pos[i * 9] / 20), Math.floor(all.pos[i * 9 + 2] / 20))
+      if (!by.has(key)) by.set(key, Object.fromEntries(Object.keys(all).map((k) => [k, []])))
+      const part = by.get(key)
+      for (const k in all) for (let j = i * 3 * size[k]; j < (i + 1) * 3 * size[k]; j++) part[k].push(all[k][j])
+    }
+    return [...by.values()]
+  })
+  for (const part of squares) {
     const geo = new T.BufferGeometry()
     geo.setAttribute('position', new T.Float32BufferAttribute(part.pos, 3))
     geo.setAttribute('color', new T.Float32BufferAttribute(part.col, 3))
@@ -422,7 +434,7 @@ function buildUnderpasses(firm) {
     geo.computeVertexNormals()
     // (the ways throw no shadow, like the decks of the bridges: seen from high above they would only stripe themselves)
     const mesh = new T.Mesh(geo, part.rd ? surfaceMaterial({ flatShading: true }) : bankMaterial())
-    mesh.castShadow = part === rest
+    mesh.castShadow = !part.rd
     mesh.receiveShadow = true
     scene.add(mesh)
   }

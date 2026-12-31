@@ -9,23 +9,35 @@ const greenInk = { value: null }, // the greens there are
   bool crowny = vColor.a > 0.99 && vColor.a < 0.998;
   #ifdef STREET
   {
-    bool woody = vColor.a > 0.986 && vColor.a < 0.99;
+    bool woody = vColor.a > 0.986 && vColor.a < 0.99, round_ = vColor.a > 0.983 && vColor.a < 0.986;
     vec3 flat_ = cross(dFdx(vViewPosition), dFdy(vViewPosition)) * mat3(viewMatrix), side = abs(flat_);
     vec2 fq = side.y > max(side.x, side.z) ? vDtl.xz : side.x > side.z ? vDtl.zy : vDtl.xy;
-    vec4 g0 = texture(uStuff, vec3(fq * 25.0, woody ? ${STUFF.bark}.0 : ${STUFF.leaves}.0)), g1 = texture(uStuff, vec3(ASKEW * fq * 6.0, ${STUFF.leaves}.0));
+    vec4 g0 = texture(uStuff, vec3(fq * 25.0, woody ? ${STUFF.bark}.0 : crowny ? ${STUFF.leaves}.0 : ${STUFF.concrete}.0)), g1 = texture(uStuff, vec3(ASKEW * fq * 6.0, crowny ? ${STUFF.leaves}.0 : ${STUFF.concrete}.0));
+    vec2 tilt = g0.xy - 0.5;
     if (crowny) {
       float off = length(vViewPosition), hedge_ = step(vColor.a, 0.9945);
       diffuseColor.rgb *= (0.35 + 1.25 * g0.z) * (0.45 + 1.05 * g1.z);
-      cave = mix(0.4, 1.0, mix(smoothstep(6.0, 10.0, off), smoothstep(1.8, 3.0, off), hedge_)) * (0.72 + 0.28 * vCrown.y);
+      cave = mix(0.4, mix(0.8, 1.0, hedge_), mix(smoothstep(6.0, 10.0, off), smoothstep(1.8, 3.0, off), hedge_)) * (0.72 + 0.28 * vCrown.y);
       veil = mix(0.45, 1.0, mix(smoothstep(6.0, 10.0, off), smoothstep(1.8, 3.0, off), hedge_));
-      vec2 tilt = (g0.xy - 0.5) * 0.9 + (g1.xy - 0.5) * 1.1;
-      bump = side.y > max(side.x, side.z) ? vec3(tilt.x, 0.0, tilt.y) : side.x > side.z ? vec3(0.0, tilt.y, tilt.x) : vec3(tilt.x, tilt.y, 0.0);
+      tilt = tilt * 0.9 + (g1.xy - 0.5) * 1.1;
       thin = 0.3;
       gloss = 0.3;
     } else if (woody) {
       diffuseColor.rgb = mix(vec3(0.21, 0.165, 0.12), diffuseColor.rgb, 0.35) * (0.35 + 1.3 * g0.z);
       cave = 0.45 + 0.55 * g0.w;
+      tilt *= 0.0;
+    } else if (round_) {
+      // (fruit, masts and legs of steel or bamboo)
+      diffuseColor.rgb *= 0.87 + 0.25 * g0.z;
+      gloss = 0.5;
+      tilt *= 0.0;
+    } else {
+      // painted walls, concrete, boards: not quite even, and a little rough from close by
+      diffuseColor.rgb *= 0.72 + 0.34 * g0.z + 0.2 * g1.z;
+      cave = 0.86 + 0.14 * g0.w;
+      tilt *= 0.55;
     }
+    bump = side.y > max(side.x, side.z) ? vec3(tilt.x, 0.0, tilt.y) : side.x > side.z ? vec3(0.0, tilt.y, tilt.x) : vec3(tilt.x, tilt.y, 0.0);
   }
   #endif`
 // the bright toy greens of the map, closer to real leaves (colours in linear light)
@@ -57,6 +69,7 @@ dressing.push(() => {
     GREEN = [0x4d7d37, 0x5a8a3b, 0x466f35],
     FLOWER = [0xd9568a, 0xe0733a, 0xe8d8e2, 0xd8453f]
   let plants = 0
+  palms.length = 0 // (the town may be packed once more, see drive.js)
   roads.forEach((road, ri) => {
     const apart = between[ri],
       deck = deckOf.get(ri),

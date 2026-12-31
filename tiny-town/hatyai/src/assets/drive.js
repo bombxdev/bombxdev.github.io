@@ -84,9 +84,9 @@ scene.add(skyDome)
   skidGeo.setIndex(skidIdx)
   const skids = new T.Mesh(
     skidGeo,
-    new T.MeshBasicMaterial({ color: 0x15130f, transparent: true, opacity: 0.38, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }),
+    new T.MeshBasicMaterial({ color: 0x15130f, transparent: true, opacity: 0.38, depthWrite: false, side: T.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2 }),
   )
-  skids.frustumCulled = false
+  skids.frustumCulled = skids.visible = false
   skids.renderOrder = 40
   scene.add(skids)
   let skidAt = 0
@@ -101,6 +101,7 @@ scene.add(skyDome)
     const o = skidAt * 12
     skidPos.set([prev[0] - sx, prev[1], prev[2] - sz, prev[0] + sx, prev[1], prev[2] + sz, x - sx, y, z - sz, x + sx, y, z + sz], o)
     skidAt = (skidAt + 1) % SKIDS
+    skids.visible = true
     skidGeo.attributes.position.addUpdateRange(o, 12)
     skidGeo.attributes.position.needsUpdate = true
   }
@@ -4083,6 +4084,7 @@ scene.add(skyDome)
     sun.castShadow = true
     shades.rest()
     mirrors.rest()
+    lens.rest()
     pacer.stop()
     glows.visible = dusk
     flares.visible = false

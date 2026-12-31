@@ -314,8 +314,14 @@ const yards = (() => {
         m.castShadow = m.receiveShadow = true
         m.userData.moves = true
         scene.add(m)
-        return { mesh: m, kind, most, more, less, end }
+        geo.computeBoundingSphere()
+        return { mesh: m, kind, most, more, less, end, small: geo.boundingSphere.radius < 0.032 }
       })
+    })
+    // (a flower pot throws no shadow that could be made out on the map of the street, and the simple shapes stand too far off
+    // for the sharp one: shades.js)
+    CASTS.push((pass) => {
+      for (const { mesh, more, small } of meshes) mesh.castShadow = pass < 0 || (pass ? !small : more < 1.6)
     })
   }
 

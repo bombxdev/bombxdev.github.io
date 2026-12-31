@@ -159,10 +159,10 @@ const smoke = (() => {
   mesh.renderOrder = 60
   scene.add(mesh)
   // o: how much it grows in its life (times its size), how fast it rises by itself, the ground below it
-  function puff(x, y, z, vx, vy, vz, size, color, life, alpha, { grow = 3, rise = 0, floor = y - 9, near = 0 } = {}) {
+  function puff(x, y, z, vx, vy, vz, size, color, life, alpha, { grow = 3, rise = 0, floor = y - 9, top = 1e9, near = 0 } = {}) {
     if (list.length >= m.most) list.splice(Math.floor(Math.random() * list.length), 1)
     ink.set(color)
-    list.push({ x, y, z, vx, vy, vz, size, r: ink.r, g: ink.g, b: ink.b, life, age: 0, alpha, grow, rise, floor, turn: Math.random() * 6.28, spin: toss(0.7), tile: Math.floor(Math.random() * 4), far: 0, near })
+    list.push({ x, y, z, vx, vy, vz, size, r: ink.r, g: ink.g, b: ink.b, life, age: 0, alpha, grow, rise, floor, top, turn: Math.random() * 6.28, spin: toss(0.7), tile: Math.floor(Math.random() * 4), far: 0, near })
   }
   // ---- what smokes in the town ----
   // Exhausts: for every kind of vehicle where the pipe ends (as shares of its half length and width), how often, how thick,
@@ -196,9 +196,10 @@ const smoke = (() => {
   }
   // what never moves: joss sticks, pots, charcoal (see fumes in landmarks.js)
   const BURNS = {
-    incense: [7, (f) => puff(f.x + toss(0.004), f.y, f.z + toss(0.004), toss(0.002), 0.02, toss(0.002), 0.0022, 0xb9c0cc, 3.2 + Math.random(), 0.17, { grow: 6, rise: 0.036 })],
-    steam: [6, (f) => puff(f.x + toss(0.006), f.y, f.z + toss(0.003), toss(0.004), 0.03, toss(0.004), 0.0035, 0xf4f6f7, 1.1 + Math.random() * 0.5, 0.2, { grow: 4, rise: 0.045 })],
-    grill: [8, (f) => puff(f.x + toss(0.006), f.y, f.z + toss(0.003), toss(0.004), 0.03, toss(0.004), 0.0045, 0xd3d3d0, 2.2 + Math.random(), 0.2, { grow: 7, rise: 0.05 })],
+    incense: [9, (f) => puff(f.x + toss(0.004), f.y, f.z + toss(0.004), toss(0.002), 0.02, toss(0.002), 0.0026, 0xc4c9d2, 3.4 + Math.random(), 0.27, { grow: 6, rise: 0.036 })],
+    // (under the roof of a stall it spreads, and comes out at the front)
+    steam: [10, (f) => puff(f.x + toss(0.008), f.y, f.z + toss(0.004), toss(0.004) + 0.012 * sin(f.a), 0.03, toss(0.004) + 0.012 * cos(f.a), 0.0038, 0xfafbfc, 1.3 + Math.random() * 0.7, 0.55, { grow: 3.2, rise: 0.03, top: f.y + 0.029 })],
+    grill: [11, (f) => puff(f.x + toss(0.008), f.y, f.z + toss(0.004), toss(0.004) + 0.02 * sin(f.a), 0.03, toss(0.004) + 0.02 * cos(f.a), 0.0044, 0xd6d6d2, 2 + Math.random(), 0.42, { grow: 5, rise: 0.035, top: f.y + 0.03 })],
   }
   const m = {
     mesh,
@@ -231,7 +232,7 @@ const smoke = (() => {
         p.vz = p.vz * slow + 0.0045 * (1 - slow)
         p.vy = p.vy * slow + p.rise * (1 - slow)
         p.x += (p.vx + 0.004 * sin(p.age * 2.6 + p.turn * 5)) * dt
-        p.y += p.vy * dt
+        p.y = min(p.y + p.vy * dt, p.top)
         p.z += (p.vz + 0.004 * cos(p.age * 2.2 + p.turn * 7)) * dt
         p.far = (p.x - eye.x) ** 2 + (p.y - eye.y) ** 2 + (p.z - eye.z) ** 2
         list[n++] = p

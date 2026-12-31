@@ -8,7 +8,7 @@ const PART = { body: 0, wheel: 1, front: 2, tailL: 3, tailR: 4, head: 5, back: 6
 // what a person wears, as bits (the parts hair .. cap above): the graphics card leaves the others out
 const WEAR = { hair: 1, scarf: 2, bag: 4, skirt: 8, cap: 16 }
 // what a face is made of (for whoever stands next to it: the light falls differently on paint, glass and rubber)
-const MATTER = { dull: 0, paint: 1, glass: 2, chrome: 3, rubber: 4, lamp: 5, tail: 6, black: 7, skin: 8, cloth: 9, plate: 10, alloy: 11 }
+const MATTER = { dull: 0, paint: 1, glass: 2, chrome: 3, rubber: 4, lamp: 5, tail: 6, black: 7, skin: 8, cloth: 9, plate: 10, alloy: 11, wood: 12 }
 const DARK = 0x1b1c20,
   TYRE = 0x17181a,
   CHROME = 0xb9bec4,
@@ -517,10 +517,13 @@ function planking(s, rows, floor, wood, inner, rim) {
       q = (f - k) / (g - k)
     return { x, p: [[k, 0], [k, b], [mix(k, g, 0.52), mix(b, w, 0.62)], [g, w], [g + 0.012, w - t], [f, max(0, mix(b, w, min(1, q * 1.15)) - t)], [f, 0]] }
   })
-  s.loft(at, (i, j) => [[wood], [wood], [0xffffff, PAINT], [rim], [inner], [inner]][j], [false, false])
   // (the board across the stern)
   const { x, p } = at[0]
-  s.face([1, 2, 3].map((j) => [x, p[j][0], -p[j][1]]).concat([3, 2, 1].map((j) => [x, p[j][0], p[j][1]])), wood)
+  s.of(MATTER.wood, () =>
+    s
+      .loft(at, (i, j) => [[wood], [wood], [0xffffff, PAINT], [rim], [inner], [inner]][j], [false, false])
+      .face([1, 2, 3].map((j) => [x, p[j][0], -p[j][1]]).concat([3, 2, 1].map((j) => [x, p[j][0], p[j][1]])), wood),
+  )
 }
 // somebody who sits on a bench at (x, y, z) and looks ahead (d: 1) or back (-1). hands: where the left and the right one
 // are; sole: how far below the bench the feet stand
@@ -565,8 +568,10 @@ function longtail(s) {
     ], 0.29, wood, inner, rim),
   )
   // benches, the deck at the stern, the ribbons at the bow that bring luck
-  for (const [x, w] of [[1.35, 1.0], [0.45, 1.12], [-0.45, 1.16]]) s.box(x, 0.43, 0, 0.26, 0.05, w, 0xb98a58)
-  s.box(-2.75, 0.46, 0, 1.2, 0.05, 0.78, 0xa87848)
+  s.of(MATTER.wood, () => {
+    for (const [x, w] of [[1.35, 1.0], [0.45, 1.12], [-0.45, 1.16]]) s.box(x, 0.43, 0, 0.26, 0.05, w, 0xb98a58)
+    s.box(-2.75, 0.46, 0, 1.2, 0.05, 0.78, 0xa87848)
+  })
   ;[0xd83a3a, 0xf4d03a, 0x3a8f4a].forEach((c, i) => {
     s.bar([3.3 - i * 0.03, 0.72 + i * 0.09, 0], [3.42 - i * 0.03, 1.08 + i * 0.04, 0], 0.1 - i * 0.008, 0.07, c, 0, 8, false)
     s.box(3.48 - i * 0.05, 0.62 + i * 0.05, 0.05 - i * 0.05, 0.03, 0.42, 0.07, c, 0, [1, 0.7, 0.06])
@@ -606,7 +611,7 @@ function longtail(s) {
   s.as(PART.bag, [0, 0, 0], () => {
     s.box(1.72, 0.44, -0.08, 0.4, 0.3, 0.42, 0xb8864e).box(1.0, 0.44, 0.24, 0.36, 0.3, 0.34, 0x3f8f5f).box(-0.02, 0.4, 0, 0.54, 0.22, 0.66, 0xc09a62)
     s.ball(0.0, 0.56, -0.14, 0.25, 0.11, 0.18, 0xe4ddc8, 0, 8, 5).ball(0.02, 0.56, 0.17, 0.23, 0.11, 0.16, 0xd9d0b6, 0, 8, 5)
-    for (let i = 0; i < 9; i++) s.ball(1.58 + (i % 3) * 0.14, 0.62, -0.21 + Math.floor(i / 3) * 0.13, 0.072, 0.072, 0.072, [0xe85324, 0xffae15, 0x8aa83a][i % 3], 0, 6, 4)
+    for (let i = 0; i < 9; i++) s.ball(1.58 + (i % 3) * 0.14, 0.62, -0.21 + Math.floor(i / 3) * 0.13, 0.072, 0.07, 0.072, [0xd8481c, 0xf09a12, 0x7f9c34][i % 3], 0, 10, 6)
   })
   return s
 }
@@ -619,7 +624,7 @@ function sampan(s) {
       [1.6, 0.1, 0.42, 0.2, 0.31], [2.05, 0.27, 0.52, 0.08, 0.15], [2.25, 0.42, 0.58, 0.02, 0.04],
     ], 0.18, 0x6d4a30, 0x8f6540, 0xb99a6a),
   )
-  s.box(-1.62, 0.37, 0, 0.72, 0.04, 0.56, 0x9a7048).box(1.55, 0.36, 0, 0.6, 0.04, 0.5, 0x9a7048).box(0.1, 0.26, 0, 0.18, 0.04, 0.68, 0x9a7048)
+  s.of(MATTER.wood, () => s.box(-1.62, 0.37, 0, 0.72, 0.04, 0.56, 0x9a7048).box(1.55, 0.36, 0, 0.6, 0.04, 0.5, 0x9a7048).box(0.1, 0.26, 0, 0.18, 0.04, 0.68, 0x9a7048))
   // a second paddle lies in it; this one goes to and fro with the hands on it
   s.bar([-1.02, 0.31, -0.17], [0.42, 0.3, -0.2], 0.016, 0.016, 0xc79a62, 0, 5).box(0.62, 0.305, -0.2, 0.44, 0.022, 0.16, 0xb5854d, 0, [1, 0.7, 0])
   s.as(PART.wheel, PADDLER, () => {
@@ -647,8 +652,8 @@ function sampan(s) {
     for (let i = 0; i < 7; i++) {
       const a = (i / 6) * 2 * PI,
         r = i < 6 ? 0.14 : 0
-      s.ball(0.72 + r * cos(a), i < 6 ? 0.44 : 0.52, r * sin(a), 0.082, 0.075, 0.082, [0xe85324, 0xffae15, 0xabc747][i % 3], 0, 6, 4)
-      s.ball(-0.35 + r * cos(a), i < 6 ? 0.44 : 0.52, r * sin(a), 0.075, 0.07, 0.075, [0x5f9a3a, 0x7b3f8c, 0x8ab84a][i % 3], 0, 6, 4)
+      s.ball(0.72 + r * cos(a), i < 6 ? 0.44 : 0.52, r * sin(a), 0.082, 0.078, 0.082, [0xd8481c, 0xf09a12, 0x93ad3a][i % 3], 0, 10, 6)
+      s.ball(-0.35 + r * cos(a), i < 6 ? 0.44 : 0.52, r * sin(a), 0.075, 0.072, 0.075, [0x55862f, 0x5a2b50, 0x7ba23e][i % 3], 0, 10, 6)
     }
     s.box(0.14, 0.4, 0, 0.28, 0.24, 0.36, 0x8b9197)
   })
@@ -1238,6 +1243,10 @@ const MADE_OF = `
           // little light comes in from below, and the road's dust sticks to what is low
           cave = 0.35 + 0.65 * smoothstep(0.05, 0.6, at.y);
           float dust = 0.35 * (1.0 - smoothstep(0.2, 0.62, at.y));
+          // (which way this face looks, and on what plank of a boat it lies)
+          vec3 faces = abs(cross(dFdx(vAt), dFdy(vAt)));
+          vec2 board = vec2(at.x, (faces.y > max(faces.x, faces.z) ? at.z : at.y) / 0.15);
+          vec4 close = texture(uStuff, made == ${MATTER.wood} ? vec3(board.y * 0.12 + floor(board.y) * 0.37, board.x * 0.35 + floor(board.y) * 0.61, ${STUFF.bark}.0) : vec3((vAt.xy + vAt.z * vec2(0.7, 0.3)) * 5.0, ${STUFF.concrete}.0));
           gloss = 0.24;
           if (made == ${MATTER.paint}) {
             gloss = 0.985;
@@ -1314,10 +1323,18 @@ const MADE_OF = `
             gloss = 0.4;
             cave = 0.75;
             dust *= 0.6;
+          } else if (made == ${MATTER.wood}) {
+            // planks with the grain along them, dark joints between, damp and green where the water licks
+            float wide = fwidth(at.y) + fwidth(at.z), joint = min(fract(board.y), 1.0 - fract(board.y)) * 0.15, damp = 1.0 - smoothstep(0.001, 0.0055, vHigh - ${LEVEL.toFixed(4)});
+            dust = 0.0;
+            diffuseColor.rgb *= (0.5 + 1.0 * close.z) * (0.88 + 0.24 * fract(floor(board.y) * 0.618)) * mix(1.0, smoothstep(0.0, 0.012 + wide, joint), 0.55 * (1.0 - smoothstep(0.03, 0.08, wide)));
+            diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.46, 0.34), damp);
+            gloss = mix(0.38, 0.86, damp);
+            cave = 0.8;
           }
           gloss = mix(gloss, 0.2, max(bare, dust * 0.8));
           sheen *= 1.0 - 0.7 * bare;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.27, 0.225, 0.165), dust * (0.55 + 0.45 * fract(sin(dot(floor(vAt * 60.0), vec3(12.99, 78.23, 37.72))) * 4375.85)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.27, 0.225, 0.165), dust * clamp(0.75 + (close.z - 0.52) * 2.4, 0.3, 1.0));
         }
         #endif`
 function movingMaterial(o = {}) {
@@ -1349,7 +1366,7 @@ function movingMaterial(o = {}) {
         // what is under water is lost in it (water.js)
         float drowned = sunk(vHigh);
         ${MADE_OF}
-        diffuseColor.rgb = mix(diffuseColor.rgb, ${MURK}, drowned);`)
+        diffuseColor.rgb = mix(diffuseColor.rgb, ${MURK}, drowned);${WET('(cameraPosition - vViewPosition * mat3(viewMatrix))', 'drowned')}`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         // bent metal shows its creases
         if (vHurt > 0.02) {

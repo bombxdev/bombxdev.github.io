@@ -64,6 +64,9 @@ const optic = {
 }
 // true while the driver's picture is drawn, and while its programs are made
 let street = false
+// Whoever has simpler shapes for the shadows than for the picture puts them on in here (shades.js): called with 0 before the
+// sharp map is drawn, with 1 before that of the street, and with -1 when they are done
+const CASTS = []
 const FILM = 4 // the brightest the film can hold
 {
   // (three.js calls this for each program of a material, just before the material's own changes to it)
@@ -97,15 +100,18 @@ const FILM = 4 // the brightest the film can hold
   // stands in them is taken to be three units off: so a window across the street mirrors its own side of it
   uniform samplerCube uMirror;
   uniform vec4 uMirrorAt;
-  vec3 mirrorAt(vec3 P, vec3 d, float dull) {
+  vec4 mirrorWay(vec3 P, vec3 d) {
     vec3 c = P - uMirrorAt.xyz;
     float b = dot(c, d), q = dot(c, c) - 9.0;
     vec3 w = q < 0.0 ? normalize(c + d * (sqrt(b * b - q) - b)) : d;
-    float fine = length(max(abs(dFdx(w)), abs(dFdy(w)))) * float(textureSize(uMirror, 0).x) * 0.5;
-    vec4 m = textureLod(uMirror, w, max(log2(max(fine, 0.01)), 9.0 * sqrt(max(dull - 0.03, 0.0)) * (1.0 - 0.3 * dull)));
+    return vec4(w, length(max(abs(dFdx(w)), abs(dFdy(w)))) * float(textureSize(uMirror, 0).x) * 0.5);
+  }
+  vec3 mirrorSeen(vec4 way, vec3 d, float dull) {
+    vec4 m = textureLod(uMirror, way.xyz, max(log2(max(way.w, 0.01)), 9.0 * sqrt(max(dull - 0.03, 0.0)) * (1.0 - 0.3 * dull)));
     vec3 seen = m.rgb / max(m.a, 0.004);
     return mix(mirrorTone(d, dull), seen * seen * ${FILM.toFixed(1)}, m.a * uMirrorAt.w);
   }
+  vec3 mirrorAt(vec3 P, vec3 d, float dull) { return mirrorSeen(mirrorWay(P, d), d, dull); }
   #ifdef USE_FOG
     varying float vFogDepth;
     // Close by the air is clear. Far off it takes on the colour of the sky behind, and before the town ends it hides it
@@ -136,6 +142,8 @@ const FILM = 4 // the brightest the film can hold
   vec3 bump = vec3(0.0);
   // (what lies under water is reached by the sun as is the surface over it: so far off is that)
   vec3 aside = vec3(0.0);
+  // (skin: light goes in and comes out again a little further on, past the edge of the shade, and of this colour)
+  vec3 flush_ = vec3(0.0);
   const mat2 ASKEW = mat2(0.8, -0.6, 0.6, 0.8);
   // flat ground of stuff number k, f tiles to a unit (a multiple of 25), laid twice, the second time larger and askew, so
   // that no pattern shows: which way it tilts, how light it is (1: as the thing itself), and how high
@@ -217,6 +225,10 @@ const FILM = 4 // the brightest the film can hold
     else if (receiveShadow && (facing > 0.0 || thin > 0.0)) sunny = sunlit(P - cameraPosition + aside, facing > 0.0 ? N : -N);
     sunny *= veil;
     reflectedLight.directDiffuse += material.diffuseColor * uSunInk * sunny * (max(facing, 0.0) + thin * max(-facing, 0.0));
+    if (flush_.x > 0.0) {
+      float soft = max((facing + 0.42) / 1.42, 0.0);
+      reflectedLight.directDiffuse += material.diffuseColor * flush_ * uSunInk * sunny * max(soft * soft - max(facing, 0.0), 0.0);
+    }
     // the open sky, the ground (sunny or not) and the sunny walls across the street
     float up = 0.5 + 0.5 * N.y;
     vec4 near = around(P, N);
@@ -233,7 +245,10 @@ const FILM = 4 // the brightest the film can hold
     float edge = 1.0 - max(dot(N, V), 0.0), rough = max(1.0 - gloss, 0.04), rim = edge * edge;
     rim *= rim * edge;
     float F = sheen + (max(gloss, sheen) - sheen) * rim;
-    gleam = mirrorAt(P, reflect(-V, N), rough) * F * cave * mix(0.25 + 0.75 * near.x, 1.0, gloss * gloss * 0.7);
+    // (on what is as dull as plaster nothing is to be made out: sky above, ground below)
+    vec3 back = reflect(-V, N);
+    vec4 way = mirrorWay(P, back);
+    gleam = (gloss > 0.18 ? mirrorSeen(way, back, rough) : mix(uFloorInk, uSkyEdge, smoothstep(-0.3, 0.3, back.y))) * F * cave * mix(0.25 + 0.75 * near.x, 1.0, gloss * gloss * 0.7);
     if (facing > 0.0) {
       vec3 H = normalize(V + uSunWay);
       float a = rough * rough, nh = max(dot(N, H), 0.0), lh = max(dot(uSunWay, H), 0.1), q = nh * nh * (a * a - 1.0) + 1.0;
@@ -520,6 +535,10 @@ const lens = (() => {
       all.clear()
       all.add(new T.Mesh(plate, print))
       renderer.compile(all, eye)
+    },
+    // the drive is over: the card gets its memory back (the next picture takes it again)
+    rest() {
+      for (const t of [l.film, ...down, ...up]) t?.dispose()
     },
   })
   return l

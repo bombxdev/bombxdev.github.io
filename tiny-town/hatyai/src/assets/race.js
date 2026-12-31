@@ -265,7 +265,7 @@ function makeProps() {
       side: T.DoubleSide,
       uniforms: { uInk: { value: new T.Color(0xffc21a) }, uAlpha: { value: 0.5 } },
       vertexShader: 'varying float vUp; void main() { vUp = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform vec3 uInk; uniform float uAlpha; varying float vUp;
+      fragmentShader: `${PLAINLY}uniform vec3 uInk; uniform float uAlpha; varying float vUp;
         void main() {
           gl_FragColor = vec4(uInk, uAlpha * pow(1.0 - vUp, 1.6));
           #include <colorspace_fragment>
