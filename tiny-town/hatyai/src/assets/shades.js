@@ -24,7 +24,7 @@ const shades = (() => {
     wide = [0, 1].map(() => sheet(10.5, T.UnsignedShortType)),
     all = [near, mid, ...wide]
   function size(s, n) {
-    if (s.n === n) return
+    if (s.n === n) return false
     s.shadow.map?.dispose()
     s.n = n
     s.shadow.mapSize.set(n, n)
@@ -36,6 +36,7 @@ const shades = (() => {
     s.shadow.map = map
     s.drawn = false
     s.x = 1e9
+    return true
   }
   // lay a map round a place
   function place(s, x, y, z) {
@@ -78,9 +79,8 @@ const shades = (() => {
       n = level > 4 ? 1024 : small || level > 2 ? 1536 : 2048
     size(near, n)
     size(mid, n)
-    for (const s of wide) size(s, small || level > 4 ? 1024 : 2048)
-    bounce.size(small || level > 4 ? 128 : 256)
-    p.anew()
+    const wider = wide.map((s) => size(s, small || level > 4 ? 1024 : 2048))
+    if (bounce.size(small || level > 4 ? 128 : 256) || wider.includes(true)) p.anew()
     optic.uShadeSoft.value = level < 4 ? 1 : 0
   }
   // you are at (x, y, z) and look towards (dx, dz): where the maps lie in this picture

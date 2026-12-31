@@ -17,6 +17,16 @@ const LEVEL = -0.06,
   SUNK = `
   uniform float uMurky;
   float sunk(float y) { return 1.0 - exp(-uMurky * max(0.0, ${LEVEL.toFixed(4)} - y)); }`,
+  // (for the drive, once `drowned` is known: the sun falls on the water, a little of it goes in, and shadows lie on it. at:
+  // the place, how: how much of it is under water)
+  WET = (at, how) => `
+        #ifdef LIT
+        if (uMurky > 30.0) {
+          vec3 below = ${at} - cameraPosition;
+          aside = (clamp((${(LEVEL - 0.006).toFixed(4)} - cameraPosition.y) / min(below.y, -0.0001), 0.0, 1.0) - 1.0) * below * ${how};
+          veil = mix(veil, 0.6, ${how});
+        }
+        #endif`,
   // the height of a place, as sunk() takes it: a street that goes down under the railway lies as low as a canal, and is dry
   DRY = `
   float dry(vec3 p) {${(town.underpasses || [])

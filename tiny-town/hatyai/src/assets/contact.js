@@ -164,11 +164,11 @@ const contact = (() => {
         s = 1 / hypot(e[0], e[1], e[2]),
         to = -((dx * e[0] + dz * e[2]) * s) / (hypot(dx, dz) || 1),
         ahead = to > 0,
-        how = (Math.abs(to) - 0.1) * (1 - clamp((away - 12) / 6, 0, 1)) * (ahead ? 1 : u.brake ? 0.8 : 0.34)
+        how = clamp((Math.abs(to) - 0.3) * 1.6, 0, 1) * (1 - clamp((away - 12) / 6, 0, 1)) * (ahead ? 1 : u.brake ? 0.8 : 0.34)
       if (how <= 0.01) return
-      const l = (ahead ? 0.99 : -0.99) * k.long * s,
+      const l = (ahead ? 0.96 : -0.96) * k.long * s,
         y = (ahead ? front : back) * LEN * s,
-        w = k.thin ? 0 : k.wide * (ahead ? 0.72 : 0.8) * s
+        w = k.thin ? 0 : k.wide * 0.72 * s
       for (const side of w ? [-w, w] : [0]) {
         if (shining >= GLINTS) return
         const o = shining++ * 8

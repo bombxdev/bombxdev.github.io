@@ -26,6 +26,10 @@ const optic = {
   // the houses, trees and streets as a mirror sees them (mirrors.js): where they were taken; w: one as soon as there are any
   uMirror: { value: null },
   uMirrorAt: { value: new T.Vector4() },
+  // what the water before you mirrors: a picture of the banks, how to find a place on it, and how much of it there is (0: none)
+  uPond: { value: null },
+  uPondM: { value: new T.Matrix4() },
+  uPondOn: { value: 0 },
   // the way through a dot of the film, one unit deep: the corner of the picture, and one dot to the right and up
   uRay: { value: new T.Vector3() },
   uRayX: { value: new T.Vector3() },
@@ -130,6 +134,8 @@ const FILM = 4 // the brightest the film can hold
   // and which way its little unevennesses tilt it (in the directions of the town). They come from the close-ups of stuff.js
   uniform highp sampler2DArray uStuff;
   vec3 bump = vec3(0.0);
+  // (what lies under water is reached by the sun as is the surface over it: so far off is that)
+  vec3 aside = vec3(0.0);
   const mat2 ASKEW = mat2(0.8, -0.6, 0.6, 0.8);
   // flat ground of stuff number k, f tiles to a unit (a multiple of 25), laid twice, the second time larger and askew, so
   // that no pattern shows: which way it tilts, how light it is (1: as the thing itself), and how high
@@ -174,7 +180,8 @@ const FILM = 4 // the brightest the film can hold
     float x = max(abs(dot(off, side)) - uBeam.w, 0.0) / ahead, y = off.y / ahead, d = dot(L, L);
     float low = 1.0 - smoothstep(-0.022, 0.012, y), down = y / 0.075, e = exp(-x * x * 5.0) * mix(0.05, 1.0 / (1.0 + down * down), low);
     float face = max(-dot(N, L) / sqrt(d), 0.0);
-    return vec3(1.0, 0.95, 0.84) * min(e * (0.3 * sqrt(face) + 0.7 * face) * 0.55 / (d + 0.02), 1.5);
+    // (the street lies almost along the light, and still throws it back: its stones stand up)
+    return vec3(1.0, 0.95, 0.84) * min(e * (0.85 * sqrt(face) + 0.15 * face) * 0.85 / (d + 0.03), 1.5);
   }
   // how much of the sun reaches a place: R from the eye to it, N its normal
   float sunlit(vec3 R, vec3 N) {
@@ -207,7 +214,7 @@ const FILM = 4 // the brightest the film can hold
     // the sun
     float facing = dot(N, uSunWay), sunny = 1.0;
     if (uSunInk.x <= 0.0) facing = 0.0;
-    else if (receiveShadow && (facing > 0.0 || thin > 0.0)) sunny = sunlit(P - cameraPosition, facing > 0.0 ? N : -N);
+    else if (receiveShadow && (facing > 0.0 || thin > 0.0)) sunny = sunlit(P - cameraPosition + aside, facing > 0.0 ? N : -N);
     sunny *= veil;
     reflectedLight.directDiffuse += material.diffuseColor * uSunInk * sunny * (max(facing, 0.0) + thin * max(-facing, 0.0));
     // the open sky, the ground (sunny or not) and the sunny walls across the street

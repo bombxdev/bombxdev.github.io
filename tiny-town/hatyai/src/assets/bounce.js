@@ -196,7 +196,7 @@ const bounce = (() => {
     lamps.setDrawRange(0, lit * 6)
   }
   function size(m) {
-    if (n === m) return
+    if (n === m) return false
     for (const t of pair) t.dispose()
     n = m
     pair = [0, 1].map(() => {
@@ -207,6 +207,7 @@ const bounce = (() => {
       t.scissorTest = true
       return { t, x: 0, z: 0 }
     })
+    return true
   }
   return {
     size,

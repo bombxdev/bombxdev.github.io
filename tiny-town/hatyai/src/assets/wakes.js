@@ -43,6 +43,10 @@ const wakeMesh = (() => {
         gl_Position = projectionMatrix * p;
       }`,
     fragmentShader: `uniform sampler2D uGrain, uRipple; uniform vec3 uTop, uHaze, uSunAt, uFog; uniform float uDay, uTime;
+      #include <fog_pars_fragment>
+      #ifdef STREET
+        ${POND}
+      #endif
       varying vec4 vWay, vHull; varying vec2 vBack; varying vec3 vP; varying float vFog;
       float mirrors(vec3 look, vec3 N) { return 0.03 + 0.92 * pow(1.0 - clamp(dot(-look, N), 0.0, 1.0), 4.0); }
       // how a wave leans along its way: gently almost everywhere, steeply on both sides of its narrow crest
@@ -92,6 +96,13 @@ const wakeMesh = (() => {
         a *= 1.0 - vFog;
         if (a < 0.006) discard;
         vec3 white = mix(uTop * 0.5 + 0.1, vec3(0.84, 0.88, 0.87), uDay);
+        #ifdef STREET
+          // (what is mirrored there: the sky, or the house that stands before it)
+          sky = skyTone(normalize(vec3(R.x, max(R.y, 0.0), R.z)));
+          if (uPondOn > 0.0) sky = mix(sky, pond(vP, normalize(vec3(R.x, max(R.y, 0.02), R.z)), 0.5, 0.02, sky).rgb, uPondOn);
+          deep = ${MURK} * (uSkyInk * 0.7 + uSunInk * 0.2);
+          white = vec3(0.74, 0.78, 0.76) * (uSkyInk * 0.8 + uSunInk * 0.45);
+        #endif
         gl_FragColor = vec4(mix((sky * bright + deep * dark + white * churn + vec3(1.0, 0.93, 0.78) * glint * 0.3) / max(bright + dark + churn, 0.001), uFog, vFog), min(a, 0.86));
         #include <colorspace_fragment>
       }`,

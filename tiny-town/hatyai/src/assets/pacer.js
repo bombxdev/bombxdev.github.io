@@ -19,7 +19,7 @@ const pacer = (() => {
     // the browser draws with the processor: far too slow for this, whatever the settings here
     soft = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(card),
     STEP = 0.86, // each level has 0.86 x the width and height of the one before: a quarter fewer pixels
-    KEY = 'tinyTownPerf'
+    KEY = 'tinyTownPerf21'
   const p = {
     card,
     soft,
@@ -30,6 +30,7 @@ const pacer = (() => {
     bad: new Set(),
     script: 0, // how long our own code took for the last frames (ms)
     gpu: null, // and the graphics card, where the browser tells
+    fine: 1, // how far the better models reach
     late: 0, // share of late frames lately
     fps: 60,
   }
@@ -47,20 +48,38 @@ const pacer = (() => {
     skipFirst = 0,
     query = null,
     queries = []
-  // what each level looks like: fewer and fewer pixels (down to about 850 x 470), from the third on hard shadows, then
-  // a shorter view and a coarser shadow map
+  // what each level looks like: fewer and fewer pixels (down to about 850 x 470), smaller maps for the shadows and the
+  // mirrors, fewer of the best models, at last hard shadows and a shorter view. And two levels better than the first, for
+  // cards that have time left: as many dots as the screen itself has, or more (then each dot of it is the mean of several).
+  // The film (optics.js) is made that large; the canvas keeps to the dots of the screen as long as it can, and what the film
+  // lacks is put in between (scale: the film, out: the canvas, both in dots to a CSS pixel)
   const LOWEST = 7,
+    HIGHEST = -2,
+    phone = matchMedia('(pointer: coarse)').matches,
     area = () => innerWidth * innerHeight,
     best = () => min(1.5, devicePixelRatio, Math.sqrt(4.2e6 / area())),
-    look = (level) => ({
-      scale: max(min(best(), Math.sqrt(4e5 / area())), best() * STEP ** level),
-      far: level > 5 ? 16 : level > 3 ? 21 : 26,
-    }),
+    finest = () => max(best(), min(2, devicePixelRatio * 1.36, Math.sqrt(6.5e6 / area()))),
+    look = (level) => {
+      const scale = max(min(best(), Math.sqrt(4e5 / area())), min(finest(), best() * STEP ** level))
+      return {
+        scale,
+        out: min(2, devicePixelRatio, scale * 1.5, Math.sqrt(7e6 / area())),
+        far: level > 5 ? 16 : level > 3 ? 21 : 26,
+        plain: level > 4 ? 2 : level > 2 ? 1 : 0,
+      }
+    },
     same = (a, b) => Object.keys(a).every((k) => Math.abs(a[k] - b[k]) < 1e-3)
+  let due = false
   p.apply = () => {
-    const { scale, far } = look(p.level)
-    renderer.setPixelRatio(p.pinned ?? scale)
-    shades.quality(p.level)
+    due = false
+    const { scale, far, plain, out } = look(p.level)
+    renderer.setPixelRatio(p.pinned ?? out)
+    lens.scale = p.pinned ? 1 : scale / out
+    shades.quality(max(0, p.level))
+    mirrors.size(phone || plain ? 128 : 256, plain + 1)
+    mirrors.fine = plain > 1 ? 0 : phone || plain ? 0.36 : 0.5
+    smoke.most = plain > 1 ? 90 : plain ? 180 : 340
+    p.fine = (phone ? 0.8 : 1) * (plain > 1 ? 0.55 : plain ? 0.75 : 1)
     if (chase.far !== far) {
       chase.far = far
       if (drive) atmosphere()
@@ -72,15 +91,18 @@ const pacer = (() => {
   // to another level (on a small window some levels look the same: those are skipped). False: there is none
   function go(level) {
     const way = Math.sign(level - p.level)
-    level = clamp(level, 0, LOWEST)
-    while (level > 0 && level < LOWEST && same(look(level), look(p.level))) level += way
+    level = clamp(level, HIGHEST, LOWEST)
+    while (level > HIGHEST && level < LOWEST && same(look(level), look(p.level))) level += way
     if (same(look(level), look(p.level))) return false
     p.level = level
     keep()
     return true
   }
   function keep() {
-    p.apply()
+    due = true // (a canvas of another size is empty: so only just before the next picture)
+    skipFirst = 4
+    recent = []
+    calm = 0
     try {
       localStorage.setItem(KEY, JSON.stringify({ card, size: [innerWidth, innerHeight, devicePixelRatio], level: p.level, every: p.every }))
     } catch {}
@@ -95,7 +117,7 @@ const pacer = (() => {
       last = JSON.parse(localStorage.getItem(KEY))
     } catch {}
     if (last?.card === card && String(last.size) === String([innerWidth, innerHeight, devicePixelRatio])) {
-      p.level = clamp(last.level | 0, 0, LOWEST)
+      p.level = clamp(last.level | 0, HIGHEST, LOWEST)
       p.every = clamp(last.every | 0, 1, 8)
     } else while (look(p.level).scale ** 2 * area() > 2.2e6 && p.level < 2) p.level++
     p.apply()
@@ -110,6 +132,22 @@ const pacer = (() => {
   p.stop = () => {
     probe = null
     chase.far = 26
+  }
+  // How long the card takes for one picture here, drawn and waited for before the first is shown. If that is too long, it
+  // begins with a lighter one right away, and not after a jerky start
+  p.weigh = () => {
+    if (soft || p.pinned != null || gl.isContextLost()) return
+    const dot = new Uint8Array(4)
+    let ms = 1e9
+    for (let i = 0; i < 3; i++) {
+      const t0 = performance.now()
+      lens.shoot()
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot)
+      ms = min(ms, performance.now() - t0)
+    }
+    p.weighed = ms
+    const over = Math.log(ms / 14) / 0.3
+    if (over > 0 && go(p.level + clamp(Math.ceil(over), 1, 5))) p.apply()
   }
   // called on every beat; true: draw nothing on this one. The first dozen beats are only counted, which tells the
   // screen's own rate before our drawing can disturb it
@@ -136,6 +174,7 @@ const pacer = (() => {
     } else quick.pop()
     if (p.every > 1 && ms - drawn < p.beat * (p.every - 0.5)) return true
     drawn = ms
+    if (due) p.apply()
     return false
   }
   // the time a frame is drawn for: the browser's own time stamps wobble a little (some browsers round them to a whole
@@ -195,7 +234,9 @@ const pacer = (() => {
       }
     }
     // long smooth: one step better, if that one has not failed before (and the card says it has time to spare)
-    if (calm > 420 && p.level > 0 && !p.bad.has(p.level - 1) && (p.gpu == null || p.gpu * 1.36 < beat * 0.8)) go(p.level - 1)
+    // (finer than the first level only if the card says so, and sooner where it is hardly doing anything)
+    const room = p.gpu == null ? 0 : beat / (p.gpu * 1.36)
+    if (calm > (room > 2.2 ? 150 : 420) && !p.bad.has(p.level - 1) && (p.level > 0 ? p.gpu == null || room > 1.25 : p.level > HIGHEST && room > 1.6)) go(p.level - 1)
     // and long smooth with fewer pictures: try the full number again, once
     else if (calm > 900 && p.every > 1 && retry && (p.gpu == null || p.gpu < p.beat * (p.every - 1) * 0.7)) {
       retry = false

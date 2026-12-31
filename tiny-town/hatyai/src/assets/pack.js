@@ -166,7 +166,7 @@ const dressing = []
             p = o.position
           if (!u.visible || Math.abs(p.x - x) > reach || Math.abs(p.z - z) > reach) continue
           // (the parked ones are many: the detailed model only for those a few steps away)
-          const close = u.still ? 1.5 : CLOSE,
+          const close = (u.still ? 1.5 : CLOSE) * pacer.fine,
             by = Math.abs(p.x - x) < close && Math.abs(p.z - z) < close,
             dx = p.x - cx,
             dz = p.z - cz,
@@ -191,7 +191,7 @@ const dressing = []
             continue
           }
           const away = hypot(dx, dz, p.y - e[13]),
-            p_ = prime && away < NEXT && prime.n < PRIME ? prime : by && fine && fine.n < fine.most ? fine : rough
+            p_ = prime && away < NEXT * pacer.fine && prime.n < PRIME ? prime : by && fine && fine.n < fine.most ? fine : rough
           if (!p_ || p_.n >= p_.most) continue
           if (u.knock) knockPose(u)
           if (!u.still) o.updateMatrix()
@@ -906,6 +906,35 @@ function packCity() {
       for (const c of cells) push(ground.view, up.length + c * 6, up.length + c * 6 + 6)
       for (const c of cells) push(ground.view, rise[c], rise[c + 1])
       return all.filter((m) => m.view.n)
+    },
+    // and what the water mirrors: houses, trees, the walls of the canal, railings; boats, and whoever sits in them
+    above(cam) {
+      m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
+      pyramid.setFromProjectionMatrix(m4)
+      const { x, z } = cam.position,
+        far = cam.far,
+        cl = (v, n) => clamp(Math.floor(v / PACK), 0, n - 1),
+        all = [houses, parts, details, channel, railing]
+      for (const m of all) m.view.n = 0
+      for (let j = cl(z - far + D / 2, ROWS); j <= cl(z + far + D / 2, ROWS); j++)
+        for (let i = cl(x - far + W / 2, COLS); i <= cl(x + far + W / 2, COLS); i++) {
+          const c = j * COLS + i,
+            o = c * 6
+          if (outside(box, o)) continue
+          const d = hypot(max(box[o] - x, 0, x - box[o + 1]), max(box[o + 4] - z, 0, z - box[o + 5]))
+          push(houses.view, hAt[c], hAt[c + 1])
+          push(houses.view, gateAt[c], gateAt[c + 1])
+          big_(details.view, c, d < 1 ? 3 : 2)
+          if (d < 1.5) push(parts.view, partAt[c], partAt[c + 1])
+          push(channel.view, digAt[c], digAt[c + 1])
+          if (d < 3) push(railing.view, railAt[c], railAt[c + 1])
+        }
+      const list = all.filter((m) => m.view.n)
+      for (const k of kinds) if (k.boat) for (const p of k.shown) if (p.m.visible) list.push(p.m)
+      for (const { m } of figures.lists.flat()) if (m.visible) list.push(m)
+      if (riders.paddles.p.m.visible) list.push(riders.paddles.p.m)
+      if (flares.visible) list.push(flares)
+      return list
     },
     // the wide map of the shadows: which cells of the town throw one into it, and some of them to be drawn next (solid:
     // only houses and what is as massive)

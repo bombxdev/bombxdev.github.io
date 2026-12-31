@@ -769,7 +769,7 @@ scene.add(skyDome)
     perfEl.textContent = [
       `${Math.round(pacer.fps)} ภาพ/วินาที (จอ ${hz} Hz${pacer.every > 1 ? ` วาดทุก ${pacer.every} จังหวะ` : ''}) · ภาพที่มาช้า ${(pacer.late * 100).toFixed(1)}%`,
       `คำนวณ ${pacer.script.toFixed(1)} ms${pacer.gpu == null ? '' : ` · การ์ดจอ ${pacer.gpu.toFixed(1)} ms`} · มีเวลา ${(pacer.beat * pacer.every).toFixed(1)} ms ต่อภาพ`,
-      `ความละเอียด ${size.x}×${size.y} (ลดลง ${pacer.level} ขั้น)`,
+      `ความละเอียด ${lens.film.width}×${lens.film.height} บนจอ ${size.x}×${size.y} (${pacer.level < 0 ? `ละเอียดขึ้น ${-pacer.level}` : `ลดลง ${pacer.level}`} ขั้น)`,
       pacer.card || 'ไม่ทราบชื่อการ์ดจอ',
     ].join('\n')
   }
@@ -4046,6 +4046,7 @@ scene.add(skyDome)
     for (const m of wildThings.children) m.visible = true
     lens.anew = true
     lens.shoot()
+    pacer.weigh()
     if (party.room) treasures.clear()
     club.drawList()
     if (pacer.soft) setTimeout(() => drive && tip('เบราว์เซอร์นี้ไม่ได้ใช้การ์ดจอ ภาพจึงช้า: เปิด “ใช้การเร่งกราฟิก” ในการตั้งค่าเบราว์เซอร์ แล้วเปิดใหม่', 12000), 1200)

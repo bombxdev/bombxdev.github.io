@@ -30,7 +30,7 @@ const patchMesh = (() => {
         vAt = position.xz; vShape = aShape; vInk = aInk; vFog = smoothstep(uNear, uFar, -p.z);
         gl_Position = projectionMatrix * p;
       }`,
-    fragmentShader: `uniform sampler2D uGrain; uniform vec3 uTop, uFog; uniform float uDay;
+    fragmentShader: `${PLAINLY}uniform sampler2D uGrain; uniform vec3 uTop, uFog; uniform float uDay;
       varying vec2 vAt; varying vec4 vShape; varying vec2 vInk; varying float vFog;
       void main() {
         float r = length(vAt), a = 0.0, pale = 1.0;
