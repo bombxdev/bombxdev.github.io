@@ -1061,9 +1061,7 @@ function paintFronts(size = FRONT.size) {
       r(0, 0, 4, 0.07, '#33302c')
     },
   })
-  // ---- sign boards. Shops whose names are known get them spelled out by signs.js; these are the words one reads in
-  // every street, painted on boards of 4 x 1.13 m: three to a layer, from the bottom up
-  const BOARD = 3.4 / 3
+  // ---- the hoardings on blind walls
   const words = (text, x, y, w, h, color, weight = 700) => {
     // text of a given height (its middle at y) that is squeezed if it would run out of its width
     g.save()
@@ -1077,99 +1075,7 @@ function paintFronts(size = FRONT.size) {
     g.fillText(text, 0, 0)
     g.restore()
   }
-  const board = (k, back, ink, text, sub, o = {}) => {
-    const y = k * BOARD
-    r(0, y, 4, BOARD, back, '#00a')
-    if (o.edge) for (const q of [[0, y, 4, 0.07], [0, y + BOARD - 0.07, 4, 0.07], [0, y, 0.07, BOARD], [3.93, y, 0.07, BOARD]]) r(...q, o.edge, '#00a')
-    if (o.foot) r(0, y, 4, 0.36, o.foot, '#00a')
-    let x = 2,
-      w = 3.6
-    if (o.badge) {
-      round(0.55, y + BOARD / 2, 0.38, 0.38, o.badge, '#00a')
-      round(0.55, y + BOARD / 2, 0.24, 0.24, back, '#00a')
-      x = 2.45
-      w = 2.8
-    }
-    words(text, x, y + (sub ? 0.68 : 0.55), w, sub ? 0.6 : 0.72, ink)
-    if (sub) words(sub, x, y + (o.foot ? 0.16 : 0.2), w, o.foot ? 0.2 : 0.25, o.small || ink, 600)
-  }
-  // Chinese characters by their strokes (few computers here have a font for them): big, gold, trade, tea, shop
-  const HAN = {
-    大: [[0.08, 0.62, 0.92, 0.62], [0.5, 0.95, 0.48, 0.55, 0.1, 0.06], [0.5, 0.6, 0.92, 0.06]],
-    金: [[0.5, 0.97, 0.05, 0.6], [0.5, 0.97, 0.95, 0.6], [0.3, 0.6, 0.7, 0.6], [0.18, 0.4, 0.82, 0.4], [0.5, 0.6, 0.5, 0.07], [0.27, 0.3, 0.33, 0.17], [0.73, 0.3, 0.67, 0.17], [0.07, 0.06, 0.93, 0.06]],
-    行: [[0.36, 0.95, 0.1, 0.72], [0.38, 0.68, 0.06, 0.4], [0.25, 0.52, 0.25, 0.04], [0.5, 0.84, 0.92, 0.84], [0.44, 0.56, 0.97, 0.56], [0.76, 0.56, 0.76, 0.06, 0.62, 0.12]],
-    茶: [[0.08, 0.86, 0.92, 0.86], [0.33, 0.97, 0.33, 0.76], [0.67, 0.97, 0.67, 0.76], [0.5, 0.76, 0.06, 0.44], [0.5, 0.76, 0.94, 0.44], [0.24, 0.42, 0.76, 0.42], [0.5, 0.58, 0.5, 0.03], [0.45, 0.36, 0.18, 0.1], [0.55, 0.36, 0.82, 0.1]],
-    店: [[0.5, 0.99, 0.54, 0.88], [0.12, 0.84, 0.94, 0.84], [0.18, 0.84, 0.16, 0.4, 0.05, 0.04], [0.55, 0.74, 0.55, 0.42], [0.55, 0.6, 0.84, 0.6], [0.34, 0.42, 0.8, 0.42, 0.8, 0.07, 0.34, 0.07, 0.34, 0.42]],
-  }
-  const upright = (k, back, ink, edge, text) => {
-    const x = k * 0.8
-    r(x, 0, 0.8, 3.4, edge, '#00a')
-    r(x + 0.05, 0.05, 0.7, 3.3, back, '#00a')
-    const letters = [...text],
-      step = 3.2 / letters.length,
-      w = min(0.58, step * 0.8)
-    letters.forEach((c, i) => {
-      const y = 3.3 - (i + 0.5) * step
-      if (!HAN[c]) return words(c, x + 0.4, y, 0.6, min(0.72, step * 0.95), ink, 800)
-      for (const s of HAN[c]) for (let q = 0; q + 3 < s.length; q += 2) line(x + 0.4 + (s[q] - 0.5) * w, y + (s[q + 1] - 0.5) * w, x + 0.4 + (s[q + 2] - 0.5) * w, y + (s[q + 3] - 0.5) * w, w * 0.11, ink, '#00a')
-    })
-  }
-  // cloth and plastic awnings, three to a layer; the lowest quarter of each is the hem that hangs down in front
-  const awning = (k, a, b, n = 10) => {
-    const y = k * BOARD
-    for (let i = 0; i < n; i++) r((i * 4) / n, y, 4 / n + 0.01, BOARD, i % 2 ? b : a)
-    for (let i = 0; i < 7; i++) fade(rnd() * 4, y, 0.1 + rnd() * 0.5, BOARD * (0.5 + rnd() * 0.5), 0.12)
-    shade(0, y, 4, BOARD * 0.25, 0.18)
-    shade(0, y + BOARD * 0.24, 4, 0.03, 0.35)
-  }
   Object.assign(T_, {
-    sign0() {
-      board(0, '#f2c22e', '#b3201b', 'ร้านอาหาร', 'อาหารตามสั่ง · ข้าวแกง', { edge: '#b3201b' })
-      board(1, '#fbfaf5', '#14704a', 'ร้านขายยา', 'PHARMACY', { badge: '#14704a' })
-      board(2, '#b3201b', '#ffd34d', 'ห้างทอง', 'ทองรูปพรรณ', { edge: '#d8a02c' })
-    },
-    sign1() {
-      board(0, '#1d56a5', '#ffffff', 'เครื่องเขียน', 'ถ่ายเอกสาร · เข้าเล่ม', { foot: '#ffd34d', small: '#1d3f7a' })
-      board(1, '#f7f4ec', '#c8302a', 'ซ่อมรถจักรยานยนต์', 'อะไหล่ · ปะยาง', { edge: '#c8302a' })
-      board(2, '#e46a9a', '#ffffff', 'เสริมสวย', 'ตัด · ดัด · สระ · ไดร์')
-    },
-    sign2() {
-      board(0, '#14704a', '#fff3c4', 'ของฝากหาดใหญ่', 'ขนม · ผลไม้อบแห้ง', { edge: '#e9c55a' })
-      board(1, '#e8732a', '#ffffff', 'โทรศัพท์มือถือ', 'ซ่อม · อุปกรณ์')
-      board(2, '#f4f2ea', '#1f3f8f', 'คลินิกทันตกรรม', 'DENTAL CLINIC', { badge: '#2f8fc0' })
-    },
-    sign3() {
-      board(0, '#f6efe0', '#7a3b1e', 'ก๋วยเตี๋ยว', 'ข้าวมันไก่ · ข้าวหมูแดง', { edge: '#c8302a', small: '#c8302a' })
-      board(1, '#2b2e33', '#f0e6cc', 'แว่นตา · นาฬิกา', 'OPTICAL')
-      board(2, '#f2c22e', '#1f3f8f', 'วัสดุก่อสร้าง', 'สี · ประปา · ไฟฟ้า', { foot: '#1f3f8f', small: '#ffffff' })
-    },
-    sign4() {
-      board(0, '#4a3226', '#f3e3c3', 'กาแฟสด', 'COFFEE', { badge: '#c98a45' })
-      board(1, '#8fcbe0', '#143f6b', 'ซัก อบ รีด', 'LAUNDRY')
-      board(2, '#6b2f5e', '#ffe9b8', 'นวดแผนไทย', 'THAI MASSAGE', { edge: '#d8a02c' })
-    },
-    sign5() {
-      board(0, '#ffffff', '#d2222a', 'เสื้อผ้าแฟชั่น', 'ปลีก · ส่ง', { foot: '#d2222a', small: '#ffffff' })
-      board(1, '#0f6b8f', '#ffffff', 'ผ้าม่าน · ที่นอน', 'CURTAIN & BEDDING')
-      board(2, '#e9e4d0', '#2d5a2f', 'ใบชา · สมุนไพร', 'TEA & HERBS', { edge: '#2d5a2f' })
-    },
-    awning0() {
-      awning(0, '#c9502f', '#f3ead8')
-      awning(1, '#1f7a5a', '#1f7a5a')
-      awning(2, '#2f6db0', '#eef0ee')
-    },
-    awning1() {
-      awning(0, '#2a62a8', '#2a62a8')
-      awning(1, '#d9a22b', '#f0c654', 16)
-      awning(2, '#4a4038', '#c95a3c')
-    },
-    tall() {
-      upright(0, '#b3201b', '#ffd34d', '#d8a02c', '大金行')
-      upright(1, '#f3efe2', '#b3201b', '#14704a', '茶行')
-      upright(2, '#14704a', '#ffffff', '#e9e4d0', 'HOTEL')
-      upright(3, '#d8a02c', '#8e1512', '#8e1512', '金店')
-      upright(4, '#1d56a5', '#ffffff', '#e9e4d0', 'ROOMS')
-    },
     advert0() {
       const f = g.createLinearGradient(0, 0, size, size)
       f.addColorStop(0, '#2f8fd0')
@@ -1194,7 +1100,7 @@ function paintFronts(size = FRONT.size) {
       round(1.4, 2.65, 0.18, 0.18, '#ffe08a')
       words('เที่ยว', 2.9, 2.6, 1.8, 0.62, '#1f3f8f')
       words('ภาคใต้', 2.9, 1.9, 1.8, 0.62, '#1f3f8f')
-      words('รับจัดทัวร์', 2, 0.55, 3.4, 0.62, '#ffffff')
+      words('จังหวัดสงขลา', 2, 0.55, 3.4, 0.62, '#ffffff')
     },
   })
   Object.assign(T_, shopArt({ r, hole, glass, shade, fade, shape, round, line, wall, portal, slats, roller, pane, shelf, rnd, any, grey, PAINT, HOLE, PANE, GOODS }))
@@ -1533,7 +1439,7 @@ function wallMaterial(o = {}) {
             turned = gx.x * dot(vx, right_) + gy.x * dot(vy, right_) < 0.0 ? -1.0 : 1.0;
           }
         #endif
-          float wide = max(abs(gx.x) + abs(gy.x), abs(gx.y) + abs(gy.y)), layer = vFront.y, lit = 1.0, dim = inner;
+          float wide = max(abs(gx.x) + abs(gy.x), abs(gx.y) + abs(gy.y)), layer = kind == ${BOARD} ? ${LAYER.plate}.0 : vFront.y, lit = 1.0, dim = inner;
           if (!loose) {
             // (where a bay is no bigger than a dot, one front stands for the whole wall)
             bool far = wide > 0.45;
@@ -1701,7 +1607,7 @@ const shopOf = (() => {
       die = dice(n, house, 122),
       // (how much of the height there is its board takes: they are never all of a size)
       high = trade.wide || bays > 1 ? 1 : [1, 0.88, 1, 0.76][Math.floor(((die * 61) % 1) * 4)],
-      shop = { n, name, kind, trade, x, z, house, small, bays, han, front, fronts, room: roomId(trade.room), paint, die, high, a: 0, b: 0 }
+      shop = { n, name, kind, trade, x, z, house, small, bays, han, front, fronts, room: roomId(trade.room), paint, die, high, brand: BRAND_PAINT.some(([word]) => name.includes(word)), a: 0, b: 0 }
     shopList.push(shop)
     return shop
   }

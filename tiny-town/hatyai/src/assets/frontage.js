@@ -142,6 +142,9 @@ dressing.push(() => {
       }
     return false
   }
+  // is it lit in the evening? Those that are open late are, of the others every second one
+  const LATE = new Set(['seven', 'mini', 'hotel', 'bar', 'karaoke', 'drug', 'massage', 'tea', 'cafe', 'bank']),
+    glowOf = (shop) => (LATE.has(shop.kind) || shop.brand ? 0.95 : [0.15, 0.5, 0.85, 0.3][Math.floor(((shop.die * 97) % 1) * 4)])
   // the board of a shop: a box on the wall, or on the edge of the eaves
   const board = (f, { a, b, shop }) => {
     const [y0, belt] = f.board,
@@ -154,10 +157,59 @@ dressing.push(() => {
     tone.set(back)
     ink.set(letters)
     const rim = [ink.r * 255, ink.g * 255, ink.b * 255, tone.r * 255, tone.g * 255, tone.b * 255],
-      make = (s, y, q, tx, ty) => hung.put(...at(f, s, y, q), tx, ty, BOARD, ...rim)
-    const w = box_(make, a + 0.012, b - 0.012, y0, y1, o, o + deep, [a - shop.a, b - shop.a, (k + 0.03) / 3, (k + 0.97) / 3])
+      make = (s, y, q, tx, ty) => hung.put(...at(f, s, y, q), tx, ty, BOARD, ...rim),
+      // (a front that runs round a corner has its name on the longer side only)
+      named = (b - a) * 2 > shop.b - shop.a - 0.01
+    const w = box_(make, a + 0.012, b - 0.012, y0, y1, o, o + deep, named ? [a - shop.a, b - shop.a, (k + 0.03) / 3, (k + 0.97) / 3] : [0.1, 0.9, 0.03, 0.09])
     if (o) hung.quad(w[0], w[1], w[2], w[3])
-    writeBoard(f, at(f, (a + b) / 2, (y0 + y1) / 2, o + deep), ((b - a - 0.024) * f.l) / Math.abs(f.ub - f.ua), (y1 - y0) * f.storey, shop)
+    if (!named) return
+    const [x, y, z] = at(f, (a + b) / 2, (y0 + y1) / 2, o + deep + 0.0004)
+    addFace({ x, y, z, nx: f.nx, nz: f.nz, w: ((b - a - 0.03) * f.l) / Math.abs(f.ub - f.ua), h: (y1 - y0) * f.storey * 0.985, key: shop, shop, draw: drawBoard, tones: boardTones(shop), glow: glowOf(shop) })
+  }
+  // A second sign that stands out over the pavement, for those who come along the street: at one end of the front, above the
+  // awning and clear of the one next door
+  const beside = (f, { a, b, shop }, taken) => {
+    const { trade } = shop,
+      floors = f.floors,
+      [d0, d1, d2] = [(shop.die * 53) % 1, (shop.die * 29) % 1, (shop.die * 37) % 1]
+    if (f.eaves || floors < 2 || d0 > trade.side) return
+    const tall = floors > 2 && (trade.tall ? d1 < 0.85 : d1 < 0.16 + (shop.han ? 0.4 : 0)),
+      flat = !tall && d1 > 0.62,
+      wide = tall ? 0.0175 + 0.003 * d2 : flat ? 0.028 + 0.004 * d2 : 0.022 + 0.004 * d2,
+      high = tall ? min(f.storey * (floors - 1.45), 0.062 + 0.05 * d2 + (trade.tall ? 0.04 : 0)) : flat ? wide / (2 + 0.5 * d2) : wide / (0.95 + 0.3 * d2),
+      y0 = max(f.board[1] + 0.07, 1.26) + (tall ? 0.05 : 0.12 * d2),
+      y1 = y0 + high / f.storey,
+      s = (d2 < 0.5 ? [a + 0.03, b - 0.03] : [b - 0.03, a + 0.03]).find((s) => !taken.some((q) => Math.abs(q.s - s) < 0.9 && y0 < q.y1 + 0.1 && y1 > q.y0 - 0.1))
+    if (s === undefined || y1 > floors - 0.05 || covered(f, s - 0.12, s + 0.12, y0, y1, 0.036)) return
+    taken.push({ s, y0, y1 })
+    const from = 0.0034,
+      half = (0.0018 * Math.abs(f.ub - f.ua)) / f.l,
+      [back, letters] = boardTones(shop),
+      rim = [letters.r * 255, letters.g * 255, letters.b * 255, back.r * 255, back.g * 255, back.b * 255],
+      k = Math.floor(shop.die * 3),
+      // (its two large sides look along the street)
+      make = (y, q, i, tx, ty) => hung.put(...at(f, s + half * i, y, q), tx, ty, BOARD, ...rim)
+    for (const i of [-1, 1]) {
+      const t = tall ? [0.03, 0.09] : [(k + 0.03) / 3, (k + 0.97) / 3],
+        c = [make(y0, from, i, 0, t[0]), make(y0, from + wide, i, 1, t[0]), make(y1, from + wide, i, 1, t[1]), make(y1, from, i, 0, t[1])]
+      i > 0 ? hung.quad(c[3], c[2], c[1], c[0]) : hung.quad(c[0], c[1], c[2], c[3])
+      hung.quad(c[0], c[3], c[2], c[1])
+      const way = i * Math.sign(f.ub - f.ua),
+        [x, y, z] = at(f, s + half * i, (y0 + y1) / 2, from + wide / 2)
+      addFace({ x: x + f.ux * way * 0.0004, y, z: z + f.uz * way * 0.0004, nx: f.ux * way, nz: f.uz * way, w: wide * 0.985, h: high * 0.985, key: (shop.beside ||= { shop }), shop, draw: drawSide, tones: boardTones(shop), glow: glowOf(shop), turned: tall })
+    }
+    // its edges, and the two arms that hold it
+    const e = [[y0, from], [y0, from + wide], [y1, from + wide], [y1, from]].map(([y, q]) => [-1, 1].map((i) => make(y, q, i, 0.5, 0.05)))
+    e.forEach((p, i) => {
+      const n = e[(i + 1) % 4]
+      hung.quad(p[0], p[1], n[1], n[0])
+      hung.quad(p[0], n[0], n[1], p[1])
+    })
+    for (const y of [y0 + (y1 - y0) * 0.12, y1 - (y1 - y0) * 0.12]) {
+      const arm = [[-0.02, 0], [0.02, 0], [0.02, from], [-0.02, from]].map(([u, q]) => corner(f, s, y + u * 0.5, q, 0.4, 0.1, LAYER.canopy, RAIL))
+      hung.quad(...arm)
+      hung.quad(arm[3], arm[2], arm[1], arm[0])
+    }
   }
 
   const upper = RANGE.upper,
@@ -169,10 +221,12 @@ dressing.push(() => {
       hi = max(f.ua, f.ub),
       has = (pair, k) => k >= lo - 0.02 && k + 1 <= hi + 0.02 && k >> 1 === pair
     // ---- the shops of the map
+    const beside_ = []
     for (const q of f.shops) {
       const { a, b, shop } = q
       hangs++
       board(f, q)
+      beside(f, q, beside_)
       // its awning, of cloth in its own colours or of tin; none before glass from pillar to pillar, nor where a traffic sign is
       if (!shop.trade.cloth || f.eaves || covered(f, a, b, foot - 0.2, foot, 0.036)) continue
       const die = (shop.die * 7) % 1,
