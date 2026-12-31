@@ -6,6 +6,8 @@
 // sharpness. Everything in here is only there for the drive: a material gets a second program for it, in which STREET is
 // defined, and the first one is what it always was.
 // The sun of the drive stands lower than the one over the map: longer shadows, and the fronts of the houses take shape
+// the layers of the texture that holds what things are made of (stuff.js)
+const STUFF = { asphalt: 0, concrete: 1, earth: 2, grass: 3, bark: 4, metal: 5, cracks: 6, leaves: 7 }
 const SUN_WAY = new T.Vector3(-36, 47, 28).normalize()
 const optic = {
   // where the sun stands, its light, the light of the open sky, and what sunny ground throws back
@@ -35,6 +37,8 @@ const optic = {
   uShadeAt: { value: [0, 1, 2].map(() => new T.Vector3()) },
   uShadeBy: { value: [0, 1, 2].map(() => new T.Vector3(1, 1, 1)) },
   uShadeSoft: { value: 1 },
+  // what things are made of, seen from close by (stuff.js)
+  uStuff: { value: null },
   // the light that comes from all around (bounce.js): where its picture begins, and one over its size
   uField: { value: null },
   uFieldAt: { value: new T.Vector3(0, 0, 0.05) },
@@ -96,8 +100,19 @@ const FILM = 4 // the brightest the film can hold
   // what a material may say of itself before the light falls on it: how smooth it is (0 like chalk, 1 like glass), how much
   // it mirrors when you look at it squarely (stone, paint and water 0.04, metal far more), how open it lies to the sky (a
   // joint, a crack: less), and how much light comes through it from behind (leaves, cloth)
-  float gloss = 0.12, sheen = 0.03, cave = 1.0, thin = 0.0;
+  float gloss = 0.12, sheen = 0.03, cave = 1.0, thin = 0.0, veil = 1.0; // (veil: how much of the sun its own unevenness lets through)
   vec3 gleam = vec3(0.0);
+  // and which way its little unevennesses tilt it (in the directions of the town). They come from the close-ups of stuff.js
+  uniform highp sampler2DArray uStuff;
+  vec3 bump = vec3(0.0);
+  const mat2 ASKEW = mat2(0.8, -0.6, 0.6, 0.8);
+  // flat ground of stuff number k, f tiles to a unit (a multiple of 25), laid twice, the second time larger and askew, so
+  // that no pattern shows: which way it tilts, how light it is (1: as the thing itself), and how high
+  vec4 flatStuff(vec2 P, float k, float f, float mean) {
+    vec2 Q = (P - floor(cameraPosition.xz)) * f;
+    vec4 a = texture(uStuff, vec3(Q, k)), b = texture(uStuff, vec3(ASKEW * Q * 0.4, k));
+    return vec4(a.xy * 2.0 - 1.0 + (b.xy * 2.0 - 1.0) * ASKEW * 0.6, a.z / mean * mix(1.0, b.z / mean, 0.55), a.w);
+  }
   uniform highp sampler2DShadow uShadeNear, uShadeMid, uShadeWide;
   uniform vec3 uShadeAt[3], uShadeBy[3], uSunU, uSunV;
   uniform float uShadeSoft;
@@ -152,10 +167,11 @@ const FILM = 4 // the brightest the film can hold
   vec3 geometryPosition = -vViewPosition, geometryNormal = normal, geometryViewDir = normalize(vViewPosition), geometryClearcoatNormal = vec3(0.0), irradiance = vec3(0.0);
   {
     mat3 turn = mat3(viewMatrix);
-    vec3 P = cameraPosition - vViewPosition * turn, N = normal * turn, V = geometryViewDir * turn;
+    vec3 P = cameraPosition - vViewPosition * turn, N = normalize(normal * turn + bump), V = geometryViewDir * turn;
     // the sun
     float facing = dot(N, uSunWay), sunny = 1.0;
     if (receiveShadow && (facing > 0.0 || thin > 0.0)) sunny = sunlit(P - cameraPosition, facing > 0.0 ? N : -N);
+    sunny *= veil;
     reflectedLight.directDiffuse += material.diffuseColor * uSunInk * sunny * (max(facing, 0.0) + thin * max(-facing, 0.0));
     // the open sky, the ground (sunny or not) and the sunny walls across the street
     float up = 0.5 + 0.5 * N.y;

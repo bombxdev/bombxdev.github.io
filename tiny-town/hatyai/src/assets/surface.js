@@ -35,15 +35,187 @@ const COVER = `
   float upTo(float x, float period, float on) { return floor(x / period) * on + min(fract(x / period) * period, on); }
   float beat(float x, float period, float on, float w) { return clamp((upTo(x + w * 0.5, period, on) - upTo(x - w * 0.5, period, on)) / w, 0.0, 1.0); }
   float toss(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`
+// The same for whoever drives there: made of real stuff (stuff.js). Stones in the asphalt, worn smooth and dark with oil
+// where the wheels run, cracks, repairs, covers of the sewers; a kerb with a face and a top; tiles that are not all level
+const STREET_LOOK = `
+          vec2 q1 = dFdx(P), q2 = dFdy(P), across = vec2(dFdx(x) * q2.y - dFdy(x) * q1.y, dFdy(x) * q1.x - dFdx(x) * q2.x) * sign(q1.x * q2.y - q1.y * q2.x);
+          across /= max(length(across), 1e-9);
+          vec2 along = vec2(-across.y, across.x);
+          vec4 net = texture(uStuff, vec3((P - floor(cameraPosition.xz)) * 5.0, ${STUFF.cracks}.0));
+          net.xy = net.xy * 2.0 - 1.0;
+          c *= 0.93 + 0.14 * big;
+          if (kind < 4.5) {
+            bool slabs = kind < 0.5;
+            float old = smoothstep(0.4, 0.62, g1.g * 0.6 + g2.b * 0.4), wet = 0.0;
+            vec4 s = slabs ? flatStuff(P, ${STUFF.concrete}.0, 25.0, 0.5) : flatStuff(P, ${STUFF.asphalt}.0, 25.0, 0.484);
+            // repairs: a rectangle of new, darker asphalt here and there, its edge sealed with tar
+            vec2 slab = vec2(floor(n / 0.23), floor(x / max(wide, 0.05)));
+            float luck = toss(slab + 3.1), a0 = 0.03 + 0.05 * toss(slab + 7.7), b0 = 0.08 + 0.3 * toss(slab + 1.3), l0 = 0.06 + 0.07 * toss(slab + 5.9);
+            vec2 at = vec2(fract(n / 0.23) * 0.23 - a0, (fract(x / max(wide, 0.05)) - b0) * max(wide, 0.05)), size = vec2(l0, max(wide, 0.05) * 0.5);
+            float into = min(min(at.x, size.x - at.x), min(at.y, size.y - at.y)), wp = max(wx, wn);
+            float patchy = luck < 0.12 ? band(into, 0.0, 1.0, wp) : 0.0, seam = luck < 0.12 ? band(into, -0.0004, 0.0007, wp) : 0.0;
+            s.z = mix(s.z, s.z * 0.62 + 0.04, patchy);
+            // cracks where it is old
+            float torn = (slabs ? 0.75 : 0.95) * old * (1.0 - patchy);
+            s.z *= mix(1.0, min(net.z / 0.5, 1.02), torn);
+            s.xy += net.xy * torn * 1.2;
+            gloss = slabs ? 0.2 : 0.26;
+            if (!slabs) {
+              // the lanes: polished where the wheels run, dark with drops of oil between
+              float lane = side - wide * 0.5, run = exp(-pow(abs(lane) - 0.026, 2.0) / 0.00009), oil = exp(-lane * lane / 0.00007) * smoothstep(0.25, 0.7, g2.a * 0.7 + s.w * 0.6);
+              s.z *= 1.0 + 0.07 * run - 0.2 * oil;
+              s.xy *= 1.0 - 0.4 * run;
+              gloss += 0.12 * run + 0.1 * oil;
+            } else {
+              // each slab a little different from the next, tar in the joints
+              vec2 id = floor(vec2(n + 9.0, court ? x + 9.0 : x + 40.0 * 0.15) / 0.15);
+              s.z *= 0.93 + 0.14 * toss(id);
+              float joint = min(beat(n + 9.0, 0.15, 0.0009, wn) + (court ? beat(x + 9.0, 0.15, 0.0009, wx) : band(x, -0.0005, 0.0005, wx)), 1.0);
+              s.z *= 1.0 - 0.6 * joint;
+            }
+            c *= s.z;
+            c *= 1.0 - 0.55 * seam;
+            gloss += 0.2 * seam;
+            // the cover of a sewer: cast iron, with a pattern
+            vec2 pit = vec2(floor(n / 0.9), 1.0);
+            float where = (0.2 + 0.6 * toss(pit + 2.7)) * 0.9, inside = length(vec2(fract(n / 0.9) * 0.9 - where, x - wide * (toss(pit + 6.1) - 0.5)));
+            if (inside < 0.012 && !court && wide > 0.05) {
+              float lid = 1.0 - smoothstep(0.0092, 0.0092 + wp, inside), rim = band(inside, 0.0088, 0.0099, wp), knobs = beat(n, 0.0022, 0.0009, wn) * beat(x + 1.0, 0.0022, 0.0009, wx);
+              c = mix(c, vec3(0.085, 0.078, 0.07) * (0.7 + 0.6 * s.w + 0.9 * knobs), lid);
+              c *= 1.0 - 0.6 * rim;
+              gloss = mix(gloss, 0.5, lid);
+              sheen = mix(sheen, 0.2, lid);
+            }
+            // dust and sand gather along the edge
+            float dust = smoothstep(wide - 0.05, wide, side) * (0.25 + 0.5 * smoothstep(0.3, 0.8, g2.r * 0.6 + g1.a * 0.4)) * (1.0 - s.w * 0.7);
+            if (!court && gap < 50.0) c = mix(c, vec3(0.3, 0.255, 0.19), 0.5 * dust);
+            if (court) {
+              // The forecourt of a petrol station (gap: the half sizes of its roof): darker where the cars stand and drip,
+              // and bright at night, under the lamps
+              vec2 out_ = max(abs(vec2(x, n)) - vec2(floor(gap + 0.0005) * 0.001, fract(gap + 0.0005)), 0.0);
+              float far = length(out_), oil = (1.0 - smoothstep(0.0, 0.05, far)) * smoothstep(0.46, 0.7, g2.r * 0.6 + g2.a * 0.4);
+              c *= 1.0 - 0.3 * oil;
+              gloss += 0.2 * oil;
+              lamps = c * vec3(1.0, 0.97, 0.9) * uDusk * 0.62 * (1.0 - smoothstep(0.0, 0.34, far));
+            }
+            float white = 0.0, yellow = 0.0;
+            if (!slabs && kind < 3.5) {
+              float mouth = zebra ? 0.125 : 0.02, open = band(gap, mouth, 1e3, wg);
+              float edge = band(side, wide - 0.0165, wide - 0.0125, wx) * open;
+              if (kind > 2.5 && x > 0.0) yellow += edge; else white += edge;
+              float middle = band(x, -0.0021, 0.0021, wx) * open * mix(beat(n, 0.3, 0.1, wn), 1.0, step(gap, 0.4));
+              if (kind < 1.5) yellow += middle; else white += middle;
+              if (zebra) {
+                // the crossing for people, and the line where cars wait: only on the side they come from
+                white += band(gap, 0.014, 0.086, wg) * beat(x + 1.0, 0.036, 0.019, wx);
+                float ahead = -sign(dFdx(gap) * dFdx(n) + dFdy(gap) * dFdy(n));
+                float comes = kind < 1.5 ? step(x * ahead, 0.0) : step(0.0, ahead);
+                white += band(gap, 0.104, 0.114, wg) * comes * band(side, -1.0, wide - 0.012, wx);
+              }
+            } else if (kind > 3.5 && gap > 50.0) {
+              // a car park: two rows of bays back to back, then a lane, and so on (vehicles are drawn half as large again)
+              float row = fract(x / 0.58) * 0.58;
+              white = beat(n, 0.09, 0.0036, wn) * band(row, 0.004, 0.356, wx) + band(row, 0.1782, 0.1818, wx);
+            }
+            // paint lies on the stones; it is gone in the pits, and where it has worn off
+            float holds = smoothstep(0.02, 0.34, s.w + 0.5 * smoothstep(0.25, 0.6, g2.b)) * mix(1.0, min(net.z / 0.5, 1.0), old);
+            white = min(white, 1.0) * mix(0.8, holds, close);
+            yellow = min(yellow, 1.0) * mix(0.8, holds, close);
+            c = mix(mix(c, vec3(0.74, 0.74, 0.71) * (0.86 + 0.14 * s.z), white), vec3(0.72, 0.42, 0.04) * (0.86 + 0.14 * s.z), yellow);
+            gloss = mix(gloss, 0.3, max(white, yellow));
+            bump.xz = s.xy * (slabs ? 0.45 : 0.6) * (1.0 - 0.6 * patchy);
+            cave = 0.72 + 0.28 * smoothstep(0.0, 0.5, s.w);
+          } else if (kind > 5.5 && kind < 6.5) {
+            vec4 s = flatStuff(P, ${STUFF.concrete}.0, 25.0, 0.5);
+            float out_ = side - wide, stone = 1.0 - band(out_, 0.0062, 1.0, wx);
+            // tiles: a groove round each, none quite like its neighbour, a few of them sunk or broken
+            const float TILE = 0.0108;
+            vec2 t = vec2(n, side) / TILE, id = floor(t), f = fract(t);
+            float luck = toss(id), other = toss(id + 17.0);
+            float line = min(beat(n, TILE, 0.0006, wn) + beat(side, TILE, 0.0006, wx), 1.0);
+            vec3 tile = c * (0.88 + 0.24 * luck);
+            float rows = floor(out_ / TILE + 0.5);
+            // (a row of red ones along the kerb)
+            tile = mix(tile, vec3(0.34, 0.15, 0.105) * (0.8 + 0.4 * luck), 0.8 * band(out_, TILE * 1.2, TILE * 2.2, wx) * step(0.0, 1.0 - float(median)));
+            tile *= s.z * mix(1.0, min(net.z / 0.5, 1.0), step(0.8, other));
+            tile *= 1.0 - 0.62 * line;
+            c = tile;
+            bump.xz = s.xy * 0.4 + (along * (toss(id + 3.0) - 0.5) + across * sign(x) * (toss(id + 9.0) - 0.5)) * 0.07 * closer;
+            // grime along the wall and in the corners
+            c *= 0.82 + 0.18 * smoothstep(0.2, 0.62, g2.r * 0.55 + g1.b * 0.45);
+            if (stone > 0.0) {
+              // the kerb: a gutter of concrete, the face of the stone, and its top, painted red and white near a crossing
+              float stripe = beat(n, 0.06, 0.03, wn), signal = 1.0 - smoothstep(0.38, 0.4, gap), gutter = 1.0 - band(out_, -0.0052, 1.0, wx), face = band(out_, -0.0052, 0.0, wx);
+              vec3 top = mix(vec3(0.42, 0.405, 0.37), mix(vec3(0.7, 0.69, 0.66), vec3(0.5, 0.03, 0.025), stripe), signal * (0.55 + 0.45 * smoothstep(0.15, 0.45, s.w + g2.b * 0.4)));
+              if (median) top = mix(vec3(0.04), vec3(0.68, 0.67, 0.64), beat(n, 0.048, 0.024, wn));
+              vec3 low = vec3(0.3, 0.28, 0.245);
+              top = mix(top, low, gutter) * s.z * (1.0 - 0.5 * beat(n + 0.01, 0.048, 0.0006, wn));
+              // (dark where the gutter meets the stone; every few metres a grating)
+              top *= 1.0 - 0.45 * band(out_, -0.0072, -0.0042, wx);
+              float grate = band(fract(n / 0.36) * 0.36, 0.1, 0.122, wn) * band(out_, -0.0185, -0.0062, wx);
+              top = mix(top, vec3(0.03), grate * (0.35 + 0.65 * beat(n, 0.0028, 0.0016, wn)));
+              c = mix(c, top, stone);
+              bump.xz += -across * sign(x) * face * 1.7;
+              cave = mix(1.0, 0.7, face);
+              gloss = 0.16;
+            }
+          } else if (track) {
+            // the railway: broken stone, sleepers of concrete, and the foot and the polished head of the rails
+            vec4 s = flatStuff(P, ${STUFF.earth}.0, 50.0, 0.484);
+            c *= 0.4 + 0.6 * s.z * s.z;
+            bump.xz = s.xy * 1.3;
+            cave = 0.55 + 0.45 * smoothstep(0.1, 0.5, s.w);
+            float sleeper = beat(n + 9.0, 0.0216, 0.0088, wn) * band(side, -1.0, 0.037, wx), foot = band(side, 0.0146, 0.0224, wx), head = band(side, 0.0168, 0.0202, wx);
+            c = mix(c, vec3(0.37, 0.355, 0.32) * (0.75 + 0.5 * s.w), 0.85 * sleeper);
+            c = mix(c, vec3(0.13, 0.075, 0.045), 0.85 * foot);
+            c = mix(c, vec3(0.3, 0.3, 0.31), head);
+            bump.xz *= 1.0 - max(sleeper * 0.7, foot);
+            gloss = mix(gloss, 0.75, head);
+            sheen = mix(sheen, 0.5, head);
+          } else if (kind > 4.5 && kind < 5.5) {
+            // For whoever stands beside it, water is murky and lies lower than the street: the look goes on below the
+            // surface drawn here, down to the water or to the wall of the canal, whichever it meets first
+            c = vec3(0.04, 0.075, 0.048) * (0.65 + 0.7 * g2.g);
+            gloss = 0.97;
+            sheen = 0.02;
+            vec2 wave = texture2D(uGrain, P * 2.3 + uDrift).rg + texture2D(uGrain, P * 9.0 - uDrift * 3.0).ba * 0.5 - 0.75;
+            bump.xz = wave * 0.12;
+            if (wide > 0.0 && !zebra) {
+              bool stone = gap < 1.5;
+              vec3 V = vDtl - cameraPosition;
+              vec2 slide = V.xz / max(-V.y, 0.002);
+              float deep = ${DEEP}, run = dot(slide, across), s = run < 0.0 ? -1.0 : 1.0;
+              float down = (s * wide - x) / (run + s * (stone ? 0.02 : 1.6)), under = down / deep;
+              if (under < 1.0) {
+                gloss = 0.12;
+                bump = vec3(0.0);
+                float at = dot(P + slide * down, along), stain = textureLod(uGrain, vec2(at * 0.9, down * 4.0), 1.0).g;
+                c = stone
+                  ? vec3(0.4, 0.375, 0.32) * (0.72 + 0.5 * stain) * (1.0 - 0.35 * step(fract(at / 0.12), 0.03) * close) * mix(1.0, 0.3, smoothstep(0.35, 0.95, under + (stain - 0.5) * 0.5))
+                  : mix(vec3(0.15, 0.17, 0.05), vec3(0.09, 0.07, 0.035), smoothstep(0.2, 0.8, under + (stain - 0.5) * 0.7)) * (0.7 + 0.6 * stain);
+                c *= 0.85;
+              } else c *= 1.0 - 0.45 * smoothstep(1.6, 1.0, under);
+            }
+          } else {
+            // everything else that is flat, after its colour: lawn, earth or concrete
+            float green = smoothstep(0.0, 0.03, c.g - max(c.r, c.b)), brown = smoothstep(1.2, 1.5, c.r / max(c.b, 0.01)) * (1.0 - green);
+            vec4 s = green > 0.5 ? flatStuff(P, ${STUFF.grass}.0, 25.0, 0.374) : flatStuff(P, brown > 0.5 ? ${STUFF.earth}.0 : ${STUFF.concrete}.0, 25.0, 0.49);
+            c *= green > 0.5 ? 0.3 + 0.7 * s.z : s.z;
+            bump.xz = s.xy * (green > 0.5 ? 0.8 : 0.5);
+            cave = green > 0.5 ? 0.55 + 0.45 * smoothstep(0.0, 0.5, s.w) : 0.75 + 0.25 * smoothstep(0.0, 0.5, s.w);
+            thin = green * 0.3;
+          }`
+// (painted water moves a little, for the driver)
+const stirred = new T.Vector2()
 function surfaceMaterial(o = {}) {
   const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, ...o })
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uGrain: { value: grain }, uTop: skyTint.top, uHaze: skyTint.haze, uDusk: windowGlow })
+    Object.assign(sh.uniforms, { uGrain: { value: grain }, uTop: skyTint.top, uHaze: skyTint.haze, uDusk: windowGlow, uDrift: { value: stirred } })
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 rd;\nvarying vec4 vRoad;\nvarying vec3 vDtl;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvRoad = rd;\nvDtl = (modelMatrix * vec4(transformed, 1.0)).xyz;')
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec4 vRoad;\nvarying vec3 vDtl;\nuniform sampler2D uGrain;\nuniform vec3 uTop, uHaze;\nuniform float uDusk;\nfloat mirror = 0.0;\nvec3 lamps = vec3(0.0);${COVER}`)
+      .replace('#include <common>', `#include <common>\nvarying vec4 vRoad;\nvarying vec3 vDtl;\nuniform sampler2D uGrain;\nuniform vec3 uTop, uHaze;\nuniform float uDusk;\nuniform vec2 uDrift;\nfloat mirror = 0.0;\nvec3 lamps = vec3(0.0);${COVER}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -58,11 +230,16 @@ function surfaceMaterial(o = {}) {
           else if (kind > 8.5) kind = 6.0;
           vec2 P = vDtl.xz;
           float fw = fwidth(P.x) + fwidth(P.y), close = 1.0 - smoothstep(0.02, 0.07, fw), closer = 1.0 - smoothstep(0.004, 0.013, fw);
-          vec4 g1 = texture2D(uGrain, P * 0.140625), g2 = texture2D(uGrain, P * 0.7), g3 = texture2D(uGrain, P * 3.1);
-          float big = g1.r * 0.55 + g2.g * 0.45, fine = g3.b;
+          vec4 g1 = texture2D(uGrain, P * 0.140625), g2 = texture2D(uGrain, P * 0.7);
+          float big = g1.r * 0.55 + g2.g * 0.45;
           float x = vRoad.x, n = vRoad.y, gap = vRoad.z, side = abs(x);
           float wx = max(fwidth(x), 1e-5), wn = max(fwidth(n), 1e-5), wg = max(fwidth(gap), 1e-5);
           vec3 c = diffuseColor.rgb;
+          #ifdef STREET
+          ${STREET_LOOK}
+          #else
+          vec4 g3 = texture2D(uGrain, P * 3.1);
+          float fine = g3.b;
           c *= 1.0 + (big - 0.5) * close * 0.34 + (fine - 0.5) * closer * 0.3;
           if (kind < 4.5) {
             // repairs: a darker rectangle here and there
@@ -158,12 +335,14 @@ function surfaceMaterial(o = {}) {
               }
             }
           }
+          #endif
           diffuseColor.rgb = c;
         }`,
       )
       .replace(
         '#include <opaque_fragment>',
         `outgoingLight += lamps;
+        #ifndef STREET
         if (mirror > 0.5) {
           // water: the sky in small waves
           vec3 eye = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition), up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
@@ -171,6 +350,7 @@ function surfaceMaterial(o = {}) {
           float face = clamp(dot(eye, up) + wave, 0.0, 1.0), f = 0.04 + (isOrthographic ? 0.8 : 0.66) * pow(1.0 - face, 4.0);
           outgoingLight = mix(outgoingLight, mix(uHaze, uTop, 0.35 + 0.4 * face) * (isOrthographic ? vec3(1.0) : vec3(0.6, 0.83, 0.74)), f);
         }
+        #endif
         #include <opaque_fragment>`,
       )
   }
@@ -198,6 +378,25 @@ function groundMaterial(o = {}) {
           vec4 g1 = texture2D(uGrain, P * 0.140625), g2 = texture2D(uGrain, P * 0.6), g3 = texture2D(uGrain, P * 2.9);
           float big = g1.r * 0.55 + g2.g * 0.45, fine = g3.b;
           vec3 c = diffuseColor.rgb;
+          #ifdef STREET
+          // Lawn and weeds, trodden earth, old concrete: which of them wins is a matter of how high its grains stand there
+          float built = texture2D(uCity, P * uBoard + 0.5).r + (g1.b - 0.5) * 0.3 + (g2.a - 0.5) * 0.22;
+          float bare = smoothstep(0.5, 0.75, g1.a * 0.6 + g2.b * 0.4), dry = smoothstep(0.45, 0.8, g1.g * 0.6 + g2.r * 0.4);
+          vec4 soil = flatStuff(P, ${STUFF.earth}.0, 25.0, 0.484), other = built > 0.3 ? flatStuff(P, ${STUFF.concrete}.0, 25.0, 0.5) : vec4(0.0), lawn = built < 0.66 ? flatStuff(P, ${STUFF.grass}.0, 25.0, 0.374) : vec4(0.0);
+          float paved = smoothstep(0.42, 0.56, built + (soil.w - 0.35) * 0.12), stony = (1.0 - bare) * smoothstep(0.4, 0.6, built + (soil.w - 0.4) * 0.3);
+          vec3 green = mix(c, c * vec3(1.16, 1.02, 0.72), dry * 0.7) * (0.93 + 0.14 * big);
+          // (the lawn is thin in places, and there the soil shows)
+          float thinner = smoothstep(0.52, 0.72, g2.g * 0.6 + g1.b * 0.4 + (0.3 - lawn.w) * 0.25);
+          vec3 earth_ = vec3(0.35, 0.275, 0.185) * (0.9 + 0.2 * big) * soil.z;
+          vec3 grassy = mix(green * (0.25 + 0.75 * lawn.z), earth_ * 0.8, thinner * 0.8);
+          vec3 hard = mix(earth_, vec3(0.4, 0.375, 0.33) * (0.9 + 0.2 * big) * other.z, stony);
+          c = mix(grassy, hard, paved);
+          vec2 slope = mix(mix(lawn.xy * 0.8, soil.xy * 0.7, thinner), mix(soil.xy * 0.7, other.xy * 0.45, stony), paved);
+          bump.xz = slope;
+          thin = 0.3 * (1.0 - paved) * (1.0 - thinner);
+          cave = mix(0.55 + 0.45 * smoothstep(0.0, 0.5, mix(lawn.w, soil.w, thinner)), 0.75 + 0.25 * smoothstep(0.0, 0.5, mix(soil.w, other.w, stony)), paved);
+          diffuseColor.rgb = c;
+          #else
           // grass: drier here, greener there
           c = mix(c, c * vec3(1.16, 1.02, 0.72), smoothstep(0.45, 0.8, g1.g * 0.6 + g2.r * 0.4) * 0.7);
           c *= 1.0 + (big - 0.5) * close * 0.4 + (fine - 0.5) * closer * 0.45;
@@ -205,6 +404,7 @@ function groundMaterial(o = {}) {
           vec3 paved = mix(vec3(0.43, 0.405, 0.355), vec3(0.42, 0.34, 0.235), smoothstep(0.5, 0.75, g1.a * 0.6 + g2.b * 0.4));
           paved *= 1.0 + (big - 0.5) * 0.3 * close + (fine - 0.5) * 0.4 * closer;
           diffuseColor.rgb = mix(c, paved, smoothstep(0.42, 0.56, town));
+          #endif
         }`,
       )
   }

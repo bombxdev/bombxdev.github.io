@@ -4036,6 +4036,7 @@ scene.add(skyDome)
     if (party.room) treasures.warm()
     ascents.start()
     roofs.start()
+    stuff.start()
     lens.ready()
     window.driveStep(1 / 60)
     flushFleets()
@@ -4192,6 +4193,7 @@ scene.add(skyDome)
     if (drive) {
       packCity()
       pack.use(true)
+      stuff.start()
       lettering.start()
     }
   })
@@ -4880,6 +4882,7 @@ scene.add(skyDome)
     skyDome.position.copy(chase.position)
     skyDome.material.uniforms.uTime.value = time
     wind.value = time
+    stirred.set(time * 0.011, time * 0.007)
     // the shadows follow you
     shades.follow(px, foot ? d.walker.y : c.y, pz, dx, dz, foot, chase.position)
     pack.look(chase, pacer.level > 3 ? 0.7 : 1)
