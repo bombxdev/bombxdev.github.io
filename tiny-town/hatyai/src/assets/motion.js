@@ -1798,7 +1798,7 @@ function present() {
   const k = tilt ? clamp((1.25 - view.elevation) / 0.55, 0, 1) * clamp((view.zoom - 1.5) / 3, 0.35, 1) : 0
   if (drive) {
     pacer.begin()
-    renderer.render(scene, chase)
+    lens.shoot()
     return pacer.end()
   }
   if (k < 0.05) return renderer.render(scene, camera)

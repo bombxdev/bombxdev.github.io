@@ -54,22 +54,13 @@ const pacer = (() => {
     best = () => min(1.5, devicePixelRatio, Math.sqrt(4.2e6 / area())),
     look = (level) => ({
       scale: max(min(best(), Math.sqrt(4e5 / area())), best() * STEP ** level),
-      soft: level < 3 ? 1 : 0,
       far: level > 5 ? 16 : level > 3 ? 21 : 26,
-      map: level > 4 ? 1024 : 2048,
     }),
     same = (a, b) => Object.keys(a).every((k) => Math.abs(a[k] - b[k]) < 1e-3)
   p.apply = () => {
-    const { scale, soft, far, map } = look(p.level),
-      { shadow } = sun
+    const { scale, far } = look(p.level)
     renderer.setPixelRatio(p.pinned ?? scale)
-    shadow.radius = soft
-    if (shadow.mapSize.x !== map) {
-      shadow.map?.dispose()
-      shadow.map = null
-      shadow.mapSize.set(map, map)
-    }
-    shadow.normalBias = 3 / map
+    shades.quality(p.level)
     if (chase.far !== far) {
       chase.far = far
       if (drive) atmosphere()
@@ -119,7 +110,6 @@ const pacer = (() => {
   p.stop = () => {
     probe = null
     chase.far = 26
-    sun.shadow.radius = 1
   }
   // called on every beat; true: draw nothing on this one. The first dozen beats are only counted, which tells the
   // screen's own rate before our drawing can disturb it

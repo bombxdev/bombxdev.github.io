@@ -52,6 +52,8 @@ if (renderer.capabilities.isWebGL2) {
     const { shadowMap } = renderer,
       { render } = shadowMap
     shadowMap.render = function (...a) {
+      // (the drive has shadows of its own, shades.js)
+      if (street) return shades.draw((sheets, things) => render.call(this, sheets, things, a[2]))
       drawing = true
       render.apply(this, a)
       drawing = false

@@ -5,8 +5,8 @@
 // or drag; wheel or V for the distance, C looks back. R repairs the car (on foot: brings it to you).
 // On a motorcycle three honks in a row are a challenge to a race (race.js).
 // 1 unit = MPU metres (about 42 m): speeds are in units per second, 1 u/s = 150 km/h
-// sky while driving: a gradient dome with drifting clouds, a sun by day and a glow and stars at dusk. It is drawn
-// last, at the far end of the depth range, so only the part you really see is painted
+// the sky while driving: clear air (optics.js), clouds that drift, the sun by day and stars at dusk. It is drawn last, at
+// the far end of the depth range, so only the part you really see is painted
 const skyDome = new T.Mesh(
   new T.SphereGeometry(20, 32, 16),
   new T.ShaderMaterial({
@@ -17,49 +17,47 @@ const skyDome = new T.Mesh(
     stencilWrite: true,
     stencilRef: 1,
     stencilFunc: T.NotEqualStencilFunc,
-    uniforms: {
-      uGrain: { value: grain },
-      uTop: { value: new T.Color() },
-      uHorizon: { value: new T.Color() },
-      uGlow: { value: new T.Color() },
-      uSun: { value: sun.position.clone().normalize() },
-      uDisc: { value: 1 },
-      uNight: { value: 0 },
-      uTime: { value: 0 },
-      // (under water: nothing but the water)
-      uDeep: { value: new T.Vector4(0, 0, 0, 0) },
-    },
+    uniforms: { uGrain: { value: grain }, uNight: { value: 0 }, uTime: { value: 0 } },
     vertexShader: `varying vec3 vDir;
       void main() { vDir = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; }`,
-    fragmentShader: `uniform sampler2D uGrain; uniform vec3 uTop, uHorizon, uGlow, uSun; uniform float uDisc, uNight, uTime; uniform vec4 uDeep;
+    fragmentShader: `#include <fog_pars_fragment>
+      uniform sampler2D uGrain; uniform float uNight, uTime;
       varying vec3 vDir;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float fbm(vec2 p) {
+      // heaps of cloud: round tops at every size
+      float heap(vec2 p) {
+        const mat2 turn = mat2(1.62, 1.18, -1.18, 1.62);
         p /= 64.0;
-        return 0.5 * texture2D(uGrain, p).r + 0.25 * texture2D(uGrain, p * 2.03 + 0.27).g
-          + 0.125 * texture2D(uGrain, p * 4.12 + 0.31).b + 0.0935 * texture2D(uGrain, p * 8.37 + 0.53).a;
+        float sum = 0.0, part = 0.5;
+        for (int i = 0; i < 5; i++) {
+          vec4 g = texture2D(uGrain, p);
+          float n = i < 2 ? g.r : i < 4 ? g.g : g.b;
+          sum += part * (i == 0 ? n : 1.0 - abs(2.0 * n - 1.0));
+          p = turn * p + 0.31;
+          part *= 0.52;
+        }
+        return sum;
       }
       void main() {
-        vec3 d = normalize(vDir);
-        float h = clamp(d.y, 0.0, 1.0);
-        vec3 col = mix(uHorizon, uTop, pow(h, 0.5));
-        float sd = max(dot(d, uSun), 0.0);
-        vec2 hz = normalize(d.xz + 1e-5), sz = normalize(uSun.xz + 1e-5);
-        float az = max(dot(hz, sz), 0.0);
-        col += uGlow * pow(az, 3.0) * pow(1.0 - h, 6.0) * uNight * 0.9;
-        col += uGlow * (pow(sd, 900.0) * 3.0 + pow(sd, 18.0) * 0.22) * uDisc;
+        vec3 d = normalize(vDir), col = skyTone(d);
+        float s = max(dot(d, uSunWay), 0.0);
+        col += vec3(40.0, 36.0, 30.0) * smoothstep(0.99985, 0.99996, s) * (1.0 - uNight);
         if (d.y > 0.0) {
-          vec2 uv = d.xz / (d.y + 0.12) * 1.6 + vec2(uTime * 0.012, uTime * 0.004);
-          float c = smoothstep(0.52, 0.82, fbm(uv)) * smoothstep(0.0, 0.18, d.y);
-          vec3 cc = mix(vec3(1.0, 0.99, 0.97), uHorizon, 0.3);
-          cc = mix(cc, uHorizon * 0.6 + uGlow * 0.3 * az * az, uNight);
-          col = mix(col, cc, c * 0.9);
+          vec2 p = d.xz / (d.y + 0.14) * 1.1 + vec2(uTime * 0.011, uTime * 0.004);
+          float n = heap(p), cover = smoothstep(0.545, 0.7, n) * smoothstep(0.015, 0.14, d.y);
+          if (cover > 0.0) {
+            // brighter on the side of the sun, grey-blue underneath, and with a silver edge in front of it
+            float light = clamp(0.62 + (n - heap(p + uSunWay.xz * 0.16)) * 3.2 - (n - 0.6) * 0.9, 0.0, 1.0);
+            vec3 day = mix(vec3(0.72, 0.8, 0.92), vec3(1.75, 1.68, 1.56), light) + uSunGlow * pow(s, 6.0) * (1.0 - cover);
+            vec3 night = mix(uSkyTop * 1.6 + 0.02, uSkyEdge * 0.7 + uSunGlow * 0.8 * pow(max(dot(d, uGlowWay), 0.0), 2.0), light);
+            col = mix(col, mix(day, night, uNight), cover * 0.94);
+          }
           if (uNight > 0.0) {
             float star = step(0.9985, hash(floor(d.xz / (d.y + 0.3) * 160.0)));
-            col += vec3(star) * uNight * (1.0 - c) * smoothstep(0.1, 0.4, d.y) * 0.8;
+            col += vec3(star) * uNight * (1.0 - cover) * smoothstep(0.1, 0.4, d.y) * 0.5;
           }
         }
-        if (uDeep.w > 0.5) col = uDeep.rgb;
+        if (uAir.w > 0.0) col = uDeepInk; // (under water)
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -69,10 +67,6 @@ skyDome.renderOrder = 5
 skyDome.frustumCulled = false
 skyDome.visible = false
 scene.add(skyDome)
-// headlights: one spot light, only there at dusk (every light in the scene costs time in every pixel)
-const headLamp = new T.SpotLight(0xfff0d0, 0, 3.2, 0.5, 0.55, 1)
-headLamp.visible = false
-scene.add(headLamp, headLamp.target)
 {
   const keys = new Set(),
     taps = new Set() // pressed since the last step, even if they are already up again
@@ -3926,7 +3920,6 @@ scene.add(headLamp, headLamp.target)
     }
     return first
   }
-  const saved = {}
   // the vehicles you can start with: one of each kind is yours alone
   const OWN = {
       sedan: () => sedans.add(0xc4201a),
@@ -3969,12 +3962,6 @@ scene.add(headLamp, headLamp.target)
         audio?.ctx.resume()
       },
     })
-  }
-  function shadowSize(n) {
-    if (sun.shadow.mapSize.x === n) return
-    sun.shadow.map?.dispose()
-    sun.shadow.map = null
-    sun.shadow.mapSize.set(n, n)
   }
   function enter(place = null, ride = 'sedan') {
     if (tour) setTour(false)
@@ -4023,24 +4010,11 @@ scene.add(headLamp, headLamp.target)
     look.at = performance.now()
     swing.t = -9
     crashes = 0
-    // tight, sharp shadows that follow you
-    const sd = sun.position.clone().normalize(),
-      right = new T.Vector3(0, 1, 0).cross(sd).normalize()
-    Object.assign(saved, {
-      sun: sun.position.clone(),
-      target: sun.target.position.clone(),
-      cam: { ...sun.shadow.camera },
-      bias: sun.shadow.bias,
-      normalBias: sun.shadow.normalBias,
-      sd,
-      right,
-      upL: sd.clone().cross(right),
-    })
-    if (!sun.target.parent) scene.add(sun.target)
-    // the shadow box is small now, so a quarter of the texels still gives sharper shadows than the map view
-    shadowSize(2048)
-    sun.shadow.bias = -0.0004
-    sun.shadow.normalBias = 0.0015
+    // the drive has shadows of its own (shades.js): the map's big one is given back meanwhile
+    sun.castShadow = false
+    sun.shadow.map?.dispose()
+    sun.shadow.map = null
+    shades.anew()
     skyDome.visible = true
     glowMat.sizeAttenuation = true
     glowMat.needsUpdate = true
@@ -4062,13 +4036,14 @@ scene.add(headLamp, headLamp.target)
     if (party.room) treasures.warm()
     ascents.start()
     roofs.start()
-    renderer.compile(scene, chase)
+    lens.ready()
     window.driveStep(1 / 60)
     flushFleets()
     crowd.warm()
     cloud.visible = patchMesh.visible = wakeMesh.visible = true // (smoke, rings on the water and the wake of a boat: the same)
     for (const m of wildThings.children) m.visible = true
-    renderer.render(scene, chase)
+    lens.anew = true
+    lens.shoot()
     if (party.room) treasures.clear()
     club.drawList()
     if (pacer.soft) setTimeout(() => drive && tip('เบราว์เซอร์นี้ไม่ได้ใช้การ์ดจอ ภาพจึงช้า: เปิด “ใช้การเร่งกราฟิก” ในการตั้งค่าเบราว์เซอร์ แล้วเปิดใหม่', 12000), 1200)
@@ -4099,17 +4074,10 @@ scene.add(headLamp, headLamp.target)
     leftAt = [x, z]
     drift(99)
     if (look.locked) document.exitPointerLock()
-    headLamp.visible = false
     skyDome.visible = false
     scene.fog = null
-    sun.position.copy(saved.sun)
-    sun.target.position.copy(saved.target)
-    sun.target.updateMatrixWorld()
-    Object.assign(sun.shadow.camera, { left: saved.cam.left, right: saved.cam.right, top: saved.cam.top, bottom: saved.cam.bottom, near: saved.cam.near, far: saved.cam.far })
-    sun.shadow.camera.updateProjectionMatrix()
-    sun.shadow.bias = saved.bias
-    sun.shadow.normalBias = saved.normalBias
-    shadowSize(4096)
+    sun.castShadow = true
+    shades.rest()
     pacer.stop()
     glowMat.sizeAttenuation = false
     glowMat.needsUpdate = true
@@ -4173,7 +4141,7 @@ scene.add(headLamp, headLamp.target)
       if (!treasures.made) {
         party.warm()
         treasures.warm()
-        renderer.compile(scene, chase)
+        lens.ready()
         treasures.clear()
       }
       dressUp()
@@ -4253,51 +4221,37 @@ scene.add(headLamp, headLamp.target)
     if (on === deepNow) return
     // (no name signs down there)
     $('#labels').style.visibility = on ? 'hidden' : ''
-    const { uDeep } = skyDome.material.uniforms
+    const { uAir, uDeepInk } = optic
     murky.value = on ? 6 : 62
     // (from below the surface hides the undersides of the streets as well)
     if (pack) pack.meshes.surface.material.stencilFunc = on ? T.AlwaysStencilFunc : T.NotEqualStencilFunc
-    uDeep.value.w = 0
     if (!on) atmosphere()
     else {
       haze.color.set(dusk ? 0x0f1c17 : 0x3c5a41)
       haze.near = 0
       haze.far = 0.5
-      uDeep.value.set(haze.color.r, haze.color.g, haze.color.b, 1)
+      uDeepInk.value.set(haze.color.r, haze.color.g, haze.color.b)
+      uAir.value.w = 6
     }
     deepNow = on
     if (dull) dull.frequency.setTargetAtTime(on ? 420 : 20000, dull.context.currentTime, 0.05)
   }
   atmosphere = () => {
     const u = skyDome.material.uniforms,
-      k = chase.far / 26
-    if (dusk) {
-      u.uTop.value.set(0x0b1230)
-      u.uHorizon.value.set(0x3b3554)
-      u.uGlow.value.set(0xff7a3d)
-      u.uDisc.value = 0
-      u.uNight.value = 1
-      haze.color.set(0x3b3554)
-      haze.near = 3.5 * k
-      haze.far = 22 * k
-    } else {
-      u.uTop.value.set(0x4b8fdc)
-      u.uHorizon.value.set(0xe6e1d3)
-      u.uGlow.value.set(0xfff1d2)
-      u.uDisc.value = 1
-      u.uNight.value = 0
-      haze.color.set(0xe6e1d3)
-      haze.near = 6 * k
-      haze.far = 25 * k
-    }
-    skyTint.top.value.copy(u.uTop.value)
-    skyTint.haze.value.copy(u.uHorizon.value)
-    skyTint.ground.value.set(dusk ? 0x15151c : 0x4a4a48)
-    skyTint.sun.value.copy(u.uSun.value)
+      tone = (c, v) => c.value.setRGB(v.x, v.y, v.z, T.LinearSRGBColorSpace)
+    weather(dusk, chase.far, SUN_WAY)
+    lens.look(dusk)
+    u.uNight.value = dusk ? 1 : 0
+    tone(skyTint.top, optic.uSkyTop.value)
+    tone(skyTint.haze, optic.uSkyEdge.value)
+    tone(skyTint.ground, optic.uFloorInk.value)
+    skyTint.sun.value.copy(SUN_WAY)
     skyTint.day.value = dusk ? 0 : 1
+    tone({ value: haze.color }, optic.uSkyEdge.value)
+    haze.near = chase.far * 0.3
+    haze.far = chase.far * 0.96
     scene.fog = haze
     deepNow = null
-    headLamp.visible = dusk
     $('#drivesky').textContent = dusk ? '☀️' : '🌙'
   }
 
@@ -4582,10 +4536,7 @@ scene.add(headLamp, headLamp.target)
     unit.back = back
     unit.brake = !foot && (c.braking || (keys.has('down') && !back))
     if (dusk) {
-      headLamp.intensity = foot ? 0.8 : 1.6
-      headLamp.position.set(x + fx * spec.long, c.y + 0.03, z + fz * spec.long)
-      headLamp.target.position.set(x + fx * 1.4, c.y - 0.05, z + fz * 1.4)
-      headLamp.target.updateMatrixWorld()
+      // (LAMP)
     }
     // skid marks under the rear wheels while they slide
     if (c.slip > 0.07 && !foot) {
@@ -4929,29 +4880,11 @@ scene.add(headLamp, headLamp.target)
     skyDome.position.copy(chase.position)
     skyDome.material.uniforms.uTime.value = time
     wind.value = time
-    // the sun and its shadow follow you: a small box, so shadows close by are sharp (snapped to the
-    // shadow map's texels so they do not shimmer as you move)
-    const SB = 4.5,
-      { sd, right, upL } = saved,
-      texel = (2 * SB) / sun.shadow.mapSize.x
-    v3.set(px + dx * 2, 0, pz + dz * 2)
-    const sx = v3.x,
-      sz = v3.z,
-      ru = Math.round(v3.dot(right) / texel) * texel,
-      rv = Math.round(v3.dot(upL) / texel) * texel,
-      rw = v3.dot(sd)
-    v3.copy(right).multiplyScalar(ru).addScaledVector(upL, rv).addScaledVector(sd, rw)
-    sun.target.position.copy(v3)
-    sun.position.copy(v3).addScaledVector(sd, 30)
-    sun.target.updateMatrixWorld()
-    const sc = sun.shadow.camera
-    if (sc.right !== SB) {
-      Object.assign(sc, { left: -SB, right: SB, top: SB, bottom: -SB, near: 1, far: 60 })
-      sc.updateProjectionMatrix()
-    }
-    pack.look(chase, sx, sz, SB + 2.5, pacer.level > 3 ? 0.7 : 1)
+    // the shadows follow you
+    shades.follow(px, foot ? d.walker.y : c.y, pz, dx, dz, foot, chase.position)
+    pack.look(chase, pacer.level > 3 ? 0.7 : 1)
     // lamp glows sized in metres now that the view is in perspective
-    glowMat.size = 0.2
+    glowMat.size = 0.2 * lens.scale
     // the map below follows you (for the labels and for when you leave)
     view.x = px
     view.z = pz

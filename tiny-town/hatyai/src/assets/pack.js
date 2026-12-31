@@ -6,7 +6,8 @@
 // of hundreds, with nothing to copy or upload while you drive.
 // Every pixel of road is painted once: the layers go from the top one (asphalt) down, each marks its pixels in
 // the stencil, and what lies below (kerb, water bank, grass) skips the marked ones.
-const PACK = 4
+const PACK = 4,
+  SQUARES = 16
 let pack = null
 // what only the driver sees (street signs, wires, shop boards ...): functions that put it together with frame(), called
 // once before the town is packed
@@ -24,7 +25,13 @@ const dressing = []
       // (people are drawn by cast.js)
       if (k.legs) continue
       if (k.near && k.close) k.shown.push((k.fine = pool(k.near(), k.close, true)))
-      if (k.away) k.shown.push((k.rough = pool(k.plain, k.away, true)))
+      if (k.away) {
+        k.shown.push((k.rough = pool(k.plain, k.away, true)))
+        // (none of these stands so near that its shadow falls on the sharpest map)
+        const { m } = k.rough
+        m.onBeforeShadow = () => m.geometry.setDrawRange(0, shades.pass ? Infinity : 0)
+        m.onAfterShadow = () => m.geometry.setDrawRange(0, Infinity)
+      }
       for (const p of k.shown) p.m.receiveShadow = true
     }
     riders.build()
@@ -125,8 +132,8 @@ const dressing = []
         back = hypot(x - cx, z - cz), // from the camera to you
         mine = drive.body.unit
       crowd.count = 0
-      cast.begin(time, renderer.domElement.height)
-      riders.begin(time, renderer.domElement.height)
+      cast.begin(time, lens.high)
+      riders.begin(time, lens.high)
       for (const k of kinds) {
         const reach = min(r, k.reach || r),
           { fine, rough } = k,
@@ -201,30 +208,52 @@ function packCity() {
     if (z < box[o + 4]) box[o + 4] = z
     if (z > box[o + 5]) box[o + 5] = z
   }
-  // copy the triangles `idx` (corners in `pos`) into `out` from `at` on, in cell order; returns where each cell starts
-  function byCell(idx, pos, out, at, shift = 0) {
+  // Each cell in 4 x 4 squares of one unit, for what is close by: of a cell that is half behind the camera only the squares
+  // in view are drawn, and only those whose shadows fall into the picture throw any. What they hold, as above
+  const part = new Float32Array(N * SQUARES * 6)
+  for (let i = 0; i < part.length; i++) part[i] = i % 2 ? -Infinity : Infinity
+  const squareAt = (c, x, z) =>
+      c * SQUARES + clamp(Math.floor(((z + D / 2) / PACK - Math.floor(c / COLS)) * 4), 0, 3) * 4 + clamp(Math.floor(((x + W / 2) / PACK - (c % COLS)) * 4), 0, 3),
+    swell = (q, x, y, z) => {
+      const o = q * 6
+      if (x < part[o]) part[o] = x
+      if (x > part[o + 1]) part[o + 1] = x
+      if (y < part[o + 2]) part[o + 2] = y
+      if (y > part[o + 3]) part[o + 3] = y
+      if (z < part[o + 4]) part[o + 4] = z
+      if (z > part[o + 5]) part[o + 5] = z
+    }
+  // copy the triangles `idx` (corners in `pos`) into `out` from `at` on, in cell order; returns where each cell starts.
+  // squares: within a cell in the order of its squares, and .squares is where each of them starts
+  function byCell(idx, pos, out, at, shift = 0, squares = false) {
     const n = idx.length / 3,
-      cell = new Uint16Array(n),
-      start = new Uint32Array(N + 1)
+      many = squares ? N * SQUARES : N,
+      home = new Uint16Array(n),
+      from = new Uint32Array(many + 1)
     for (let t = 0; t < n; t++) {
       const a = idx[t * 3] * 3,
-        c = (cell[t] = cellAt(pos[a], pos[a + 2]))
-      start[c + 1] += 3
+        c = cellAt(pos[a], pos[a + 2]),
+        q = (home[t] = squares ? squareAt(c, pos[a], pos[a + 2]) : c)
+      from[q + 1] += 3
       for (let k = 0; k < 3; k++) {
         const v = idx[t * 3 + k] * 3
         grow(c, pos[v], pos[v + 1], pos[v + 2])
+        if (squares) swell(q, pos[v], pos[v + 1], pos[v + 2])
       }
     }
-    for (let c = 0; c < N; c++) start[c + 1] += start[c]
-    const next = start.slice()
+    for (let c = 0; c < many; c++) from[c + 1] += from[c]
+    const next = from.slice()
     for (let t = 0; t < n; t++) {
-      const o = at + next[cell[t]]
-      next[cell[t]] += 3
+      const o = at + next[home[t]]
+      next[home[t]] += 3
       out[o] = idx[t * 3] + shift
       out[o + 1] = idx[t * 3 + 1] + shift
       out[o + 2] = idx[t * 3 + 2] + shift
     }
-    for (let c = 0; c <= N; c++) start[c] += at
+    for (let c = 0; c <= many; c++) from[c] += at
+    if (!squares) return from
+    const start = Uint32Array.from({ length: N + 1 }, (_, c) => from[c * SQUARES])
+    start.squares = from
     return start
   }
   const gl = renderer.getContext(),
@@ -234,12 +263,12 @@ function packCity() {
       this.array = null
     }
   // a mesh drawn as a list of index stretches: three.js draws the first one and sets everything up, the others
-  // follow in one call. `view` is what the camera sees, `cast` what throws shadows
+  // follow in one call. `view` is what the camera sees, `cast` what throws shadows into each of the three maps (shades.js)
   function stretches(geo, mat, order) {
     const mesh = new T.Mesh(geo, mat),
       list = () => ({ n: 0, from: new Int32Array(4096), count: new Int32Array(4096) })
     mesh.view = list()
-    mesh.cast = list()
+    mesh.cast = [list(), list(), list()]
     const first = (r) => geo.setDrawRange(r.n ? r.from[0] / 4 : 0, r.n ? r.count[0] : 0)
     const rest = (r) => {
       if (r.n < 2) return
@@ -248,8 +277,8 @@ function packCity() {
     }
     mesh.onBeforeRender = () => first(mesh.view)
     mesh.onAfterRender = () => rest(mesh.view)
-    mesh.onBeforeShadow = () => first(mesh.cast)
-    mesh.onAfterShadow = () => rest(mesh.cast)
+    mesh.onBeforeShadow = () => first(mesh.cast[shades.pass])
+    mesh.onAfterShadow = () => rest(mesh.cast[shades.pass])
     mesh.frustumCulled = false
     mesh.renderOrder = order
     mesh.receiveShadow = true
@@ -467,13 +496,22 @@ function packCity() {
   })
   const crowns = leafage(sources.filter((m) => m.geometry === leaf))
   still.add(crowns.mesh)
-  const shapes = new Map()
+  const shapes = new Map(),
+    // how long, high and wide it is
+    extent = (v) =>
+      [0, 1, 2].map((k) => {
+        let lo = Infinity,
+          hi = -Infinity
+        for (let i = k; i < v.length; i += 3) (lo = min(lo, v[i])), (hi = max(hi, v[i]))
+        return hi - lo
+      })
   // the corners of a shape without the duplicates that carry texture and normals
   function corners(geo) {
     if (shapes.has(geo)) return shapes.get(geo)
     if (geo.userData.ready) {
       const { position, color } = geo.attributes,
         s = { v: position.array, i: geo.index.array, c: color.array }
+      s.size = extent(s.v)
       shapes.set(geo, s)
       return s
     }
@@ -496,15 +534,18 @@ function packCity() {
     }
     const tris = []
     for (let i = 0; i < list.length; i += 3) if (list[i] !== list[i + 1] && list[i + 1] !== list[i + 2] && list[i] !== list[i + 2]) tris.push(list[i], list[i + 1], list[i + 2])
-    const s = { v: Float32Array.from(v), i: (v.length > 196605 ? Uint32Array : Uint16Array).from(tris), c: own && Float32Array.from(c) }
+    const s = { v: Float32Array.from(v), i: (v.length > 196605 ? Uint32Array : Uint16Array).from(tris), c: own && Float32Array.from(c), size: extent(v) }
     shapes.set(geo, s)
     return s
   }
   const small = new T.CylinderGeometry(0.5, 0.5, 1, 10)
-  const CLASSES = 3,
+  // big and solid; big; smaller; the smallest
+  const CLASSES = 4,
     things = []
-  const vAt = new Uint32Array(N * CLASSES + 1),
-    iAt = new Uint32Array(N * CLASSES + 1)
+  // (in each cell: first all big things, square by square, then the smaller ones ...)
+  const BINS = N * CLASSES * SQUARES,
+    vAt = new Uint32Array(BINS + 1),
+    iAt = new Uint32Array(BINS + 1)
   for (const m of sources) {
     const a = m.instanceMatrix.array
     for (let i = 0; i < m.count; i++) {
@@ -515,19 +556,22 @@ function packCity() {
       const shape = corners(m.geometry === disc && max(size[0], size[2]) < 0.12 ? small : m.geometry),
         [s0, s1] = size.sort((p, q) => q - p),
         seen = Math.sqrt(s0 * s1),
-        k = cellAt(a[o + 12], a[o + 14]) * CLASSES + (seen > 0.05 ? 0 : seen > 0.02 ? 1 : 2)
+        [bx, by, bz] = shape.size,
+        solid_ = !m.geometry.userData.leafy && min(Math.abs(a[o]) * bx + Math.abs(a[o + 4]) * by + Math.abs(a[o + 8]) * bz, Math.abs(a[o + 2]) * bx + Math.abs(a[o + 6]) * by + Math.abs(a[o + 10]) * bz) > 0.07 && Math.abs(a[o + 1]) * bx + Math.abs(a[o + 5]) * by + Math.abs(a[o + 9]) * bz > 0.05,
+        c = cellAt(a[o + 12], a[o + 14]),
+        k = (c * CLASSES + (solid_ ? 0 : seen > 0.05 ? 1 : seen > 0.02 ? 2 : 3)) * SQUARES + squareAt(c, a[o + 12], a[o + 14]) - c * SQUARES
       vAt[k + 1] += shape.v.length / 3
       iAt[k + 1] += shape.i.length
       things.push([m, i, k, shape])
     }
   }
-  for (let k = 0; k < N * CLASSES; k++) {
+  for (let k = 0; k < BINS; k++) {
     vAt[k + 1] += vAt[k]
     iAt[k + 1] += iAt[k]
   }
-  const dPos = new Float32Array(vAt[N * CLASSES] * 3),
-    dCol = new Uint8Array(vAt[N * CLASSES] * 4),
-    dIdx = new Uint32Array(iAt[N * CLASSES]),
+  const dPos = new Float32Array(vAt[BINS] * 3),
+    dCol = new Uint8Array(vAt[BINS] * 4),
+    dIdx = new Uint32Array(iAt[BINS]),
     vNext = vAt.slice(),
     iNext = iAt.slice(),
     glow = new Map([[lamp, 0], [glass, 110]])
@@ -535,7 +579,8 @@ function packCity() {
     const a = m.instanceMatrix.array,
       c = m.instanceColor.array,
       o = i * 16,
-      cell = Math.floor(k / CLASSES),
+      cell = Math.floor(k / (CLASSES * SQUARES)),
+      square = cell * SQUARES + (k % SQUARES),
       v = vNext[k],
       n = shape.v.length / 3,
       tint = m.material.color,
@@ -559,6 +604,7 @@ function packCity() {
       dCol[w * 4 + 2] = shape.c ? root(shape.c[q * 3 + 2]) : b
       dCol[w * 4 + 3] = e
       grow(cell, X, Y, Z)
+      swell(square, X, Y, Z)
     }
     solids.thing(m.geometry, a, o, shape)
     vNext[k] += n
@@ -601,7 +647,7 @@ function packCity() {
     rest.set(all_.subarray(t0, t), t0 - i * 6)
   })
   rest.set(all_.subarray(opened.length ? opened.at(-1) + 6 : 0), (opened.length ? opened.at(-1) + 6 : 0) - gates.length)
-  const hAt = byCell(rest, hPos, hIdx, 0),
+  const hAt = byCell(rest, hPos, hIdx, 0, 0, true),
     gateAt = byCell(gates, hPos, hIdx, rest.length)
   yards.start(src.geometry, garages.all())
   packed.push(src)
@@ -611,7 +657,7 @@ function packCity() {
   // what sticks out of the fronts (in the walls' own material), and the wires
   const partIdx = new Uint32Array(hung.f),
     own = (a, n, norm) => new T.BufferAttribute(a, n, norm).onUpload(free),
-    partAt = byCell(hung.idx.subarray(0, hung.f), hung.pos, partIdx, 0),
+    partAt = byCell(hung.idx.subarray(0, hung.f), hung.pos, partIdx, 0, 0, true),
     parts = stretches(
       geometry({ position: own(hung.pos.slice(0, hung.v * 3), 3), color: own(hung.col.slice(0, hung.v * 3), 3, true), wl: own(hung.wl.slice(0, hung.v * 2), 2), wt: own(hung.wt.slice(0, hung.v * 4), 4) }, partIdx),
       houses.material,
@@ -636,16 +682,31 @@ function packCity() {
     m4 = new T.Matrix4(),
     cells = [],
     dist = new Float32Array(N)
-  function look(cam, sx, sz, reach, fine = 1) {
+  const every = [houses, carpet, lower, hole, ridge, ground, details, parts, lines, channel, murk, surface, railing],
+    outside = (a, o) => {
+      for (const { normal: n, constant } of pyramid.planes)
+        if ((n.x > 0 ? a[o + 1] : a[o]) * n.x + (n.y > 0 ? a[o + 3] : a[o + 2]) * n.y + (n.z > 0 ? a[o + 5] : a[o + 4]) * n.z + constant < 0) return true
+      return false
+    },
+    // the things of one square of a cell: big ones, smaller ones, the smallest
+    small_ = (list, c, q, classes) => {
+      for (let k = 0; k < classes; k++) {
+        const b = (c * CLASSES + k) * SQUARES + q
+        push(list, iAt[b], iAt[b + 1])
+      }
+    },
+    big_ = (list, c, classes) => push(list, iAt[c * CLASSES * SQUARES], iAt[(c * CLASSES + classes) * SQUARES])
+  function look(cam, fine = 1) {
     m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
     pyramid.setFromProjectionMatrix(m4)
     const { x, z } = cam.position,
       far = cam.far,
+      [near, mid] = shades.maps,
       cl = (v, n) => clamp(Math.floor(v / PACK), 0, n - 1)
     cells.length = 0
-    for (const m of [houses, carpet, lower, hole, ridge, ground, details, parts, lines, channel, murk, surface, railing]) m.view.n = m.cast.n = 0
+    for (const m of every) m.view.n = m.cast[0].n = m.cast[1].n = 0
     waterClock.value = time
-    lines.material.uniforms.uDot.value = 1 / renderer.domElement.height
+    lines.material.uniforms.uDot.value = 1 / lens.high
     // things reach over the edge of their cell: look one cell further than the distance itself
     for (let j = cl(z - far + D / 2 - PACK, ROWS); j <= cl(z + far + D / 2 + PACK, ROWS); j++)
       for (let i = cl(x - far + W / 2 - PACK, COLS); i <= cl(x + far + W / 2 + PACK, COLS); i++) {
@@ -655,24 +716,32 @@ function packCity() {
           dz = max(box[o + 4] - z, 0, z - box[o + 5]),
           d = hypot(dx, dz)
         if (d > far) continue
-        // the sun's shadow box: what stands in it or towards the sun from it
-        if (box[o] < sx + reach && box[o + 1] > sx - reach && box[o + 4] < sz + reach && box[o + 5] > sz - reach) {
-          push(houses.cast, hAt[c], hAt[c + 1])
-          // (nothing smaller than a metre, and what sticks out of the fronts only close by)
-          push(details.cast, iAt[c * CLASSES], iAt[c * CLASSES + 2])
-          if (box[o] < sx + 3.2 && box[o + 1] > sx - 3.2 && box[o + 4] < sz + 3.2 && box[o + 5] > sz - 3.2) push(parts.cast, partAt[c], partAt[c + 1])
-          else push(houses.cast, gateAt[c], gateAt[c + 1])
-          push(ground.cast, rise[c], rise[c + 1])
-          push(channel.cast, digAt[c], digAt[c + 1])
-          push(railing.cast, railAt[c], railAt[c + 1])
-        }
-        let inside = true
-        for (const { normal: n, constant } of pyramid.planes)
-          if ((n.x > 0 ? box[o + 1] : box[o]) * n.x + (n.y > 0 ? box[o + 3] : box[o + 2]) * n.y + (n.z > 0 ? box[o + 5] : box[o + 4]) * n.z + constant < 0) {
-            inside = false
-            break
+        // the shadows: square by square, whatever stands between the sun and one of the two maps near you
+        if (d < 12 && shades.holds(mid, box, o)) {
+          const by = shades.holds(near, box, o)
+          for (let q = 0; q < SQUARES; q++) {
+            const s = c * SQUARES + q
+            if (part[s * 6] > part[s * 6 + 1] || !shades.holds(mid, part, s * 6)) continue
+            const close = by && shades.holds(near, part, s * 6),
+              H = hAt.squares,
+              P = partAt.squares
+            push(houses.cast[1], H[s], H[s + 1])
+            push(parts.cast[1], P[s], P[s + 1])
+            // (nothing smaller than a metre, but where the map is sharp)
+            small_(details.cast[1], c, q, 3)
+            if (!close) continue
+            push(houses.cast[0], H[s], H[s + 1])
+            push(parts.cast[0], P[s], P[s + 1])
+            small_(details.cast[0], c, q, 4)
           }
-        if (!inside) continue
+          for (let k = by ? 0 : 1; k < 2; k++) {
+            if (d > 7) push(houses.cast[k], gateAt[c], gateAt[c + 1])
+            push(ground.cast[k], rise[c], rise[c + 1])
+            push(channel.cast[k], digAt[c], digAt[c + 1])
+            push(railing.cast[k], railAt[c], railAt[c + 1])
+          }
+        }
+        if (outside(box, o)) continue
         dist[c] = d
         cells.push(c)
       }
@@ -692,13 +761,25 @@ function packCity() {
     for (const c of cells) push(ground.view, rise[c], rise[c + 1])
     cells.sort((p, q) => dist[p] - dist[q])
     for (const c of cells) {
-      push(houses.view, hAt[c], hAt[c + 1])
+      if (dist[c] < PACK) {
+        // where the camera stands and next to it: only the squares in view, and the smallest things only near by
+        for (let q = 0; q < SQUARES; q++) {
+          const s = c * SQUARES + q,
+            o = s * 6
+          if (part[o] > part[o + 1] || outside(part, o)) continue
+          push(houses.view, hAt.squares[s], hAt.squares[s + 1])
+          push(parts.view, partAt.squares[s], partAt.squares[s + 1])
+          small_(details.view, c, q, hypot(max(part[o] - x, 0, x - part[o + 1]), max(part[o + 4] - z, 0, z - part[o + 5])) < 6 * fine ? 4 : 3)
+        }
+      } else {
+        push(houses.view, hAt[c], hAt[c + 1])
+        big_(details.view, c, dist[c] < 8 * fine ? 4 : dist[c] < 15 * fine ? 3 : 2)
+        if (dist[c] < 7 * fine) push(parts.view, partAt[c], partAt[c + 1])
+      }
       if (dist[c] >= 7 * fine) push(houses.view, gateAt[c], gateAt[c + 1])
-      push(details.view, iAt[c * CLASSES], iAt[c * CLASSES + (dist[c] < 8 * fine ? 3 : dist[c] < 15 * fine ? 2 : 1)])
       push(channel.view, digAt[c], digAt[c + 1])
       if (dist[c] < 9 * fine) push(railing.view, railAt[c], railAt[c + 1])
       if (dist[c] < 4 * fine) push(railing.view, wordAt[c], wordAt[c + 1])
-      if (dist[c] < 7 * fine) push(parts.view, partAt[c], partAt[c + 1])
       if (dist[c] < 10 * fine) push(lines.view, lineAt[c], lineAt[c + 1])
     }
     crowns.look(cam, fine)
@@ -712,6 +793,22 @@ function packCity() {
   pack = {
     still,
     look,
+    // the wide map of the shadows: which cells of the town throw one into it, and some of them to be drawn next (solid:
+    // only houses and what is as massive)
+    under(map) {
+      const list = []
+      for (let c = 0; c < N; c++) if (box[c * 6] <= box[c * 6 + 1] && shades.holds(map, box, c * 6)) list.push(c)
+      return list
+    },
+    shadow(list, from, to, solid) {
+      for (const m of every) m.cast[2].n = 0
+      for (const c of list.slice(from, to)) {
+        push(houses.cast[2], hAt[c], hAt[c + 1])
+        push(houses.cast[2], gateAt[c], gateAt[c + 1])
+        big_(details.cast[2], c, solid ? 1 : 2)
+        if (!solid) push(ground.cast[2], rise[c], rise[c + 1])
+      }
+    },
     // the meshes it stands in for leave the scene, so that nothing walks through them every frame either
     use(on) {
       for (const m of packed) on ? scene.remove(m) : scene.add(m)

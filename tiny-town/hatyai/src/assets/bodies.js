@@ -628,7 +628,7 @@ function drift(dt) {
   upload(p, n * 3)
   upload(k, n * 4)
   upload(s, n)
-  moteMat.uniforms.uHigh.value = renderer.domElement.height / 2
+  moteMat.uniforms.uHigh.value = lens.high / 2
   if (scene.fog) {
     moteMat.uniforms.uFog.value.copy(scene.fog.color)
     moteMat.uniforms.uNear.value = scene.fog.near

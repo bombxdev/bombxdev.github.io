@@ -275,6 +275,11 @@ const figures = (() => {
       const m = new T.Mesh(g, material)
       m.customDepthMaterial = shadow
       m.castShadow = level < 3
+      if (level === 2) {
+        // (too far away for the sharpest shadow map, shades.js)
+        m.onBeforeShadow = () => g.setDrawRange(0, shades.pass ? Infinity : 0)
+        m.onAfterShadow = () => g.setDrawRange(0, Infinity)
+      }
       m.receiveShadow = true
       m.frustumCulled = false
       m.matrixAutoUpdate = false
