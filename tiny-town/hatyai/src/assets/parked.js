@@ -26,6 +26,8 @@ function findParking() {
     const lo = min(f.ua, f.ub),
       hi = max(f.ua, f.ub)
     for (let k = Math.ceil(lo - 0.3); k + 1 <= hi + 0.3; k++) {
+      // (before a house only where it has a shop)
+      if (f.house && !f.shops.some((q) => k + 0.5 > q.a && k + 0.5 < q.b)) continue
       const u = clamp((f.l * (k + 0.5 - f.ua)) / (f.ub - f.ua), 0, f.l),
         x0 = f.x + f.ux * u,
         z0 = f.z + f.uz * u

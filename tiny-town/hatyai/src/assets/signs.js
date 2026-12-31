@@ -320,6 +320,15 @@ function drawSigns() {
   upload(iLook, n * 4)
 }
 
+// the name on the board of a shop (frontage.js). p: the middle of its face, w and h: how large that is
+function writeBoard(f, p, w, h, shop) {
+  const [back, ink] = shop.paint
+  addFace({
+    x: p[0] + f.nx * 0.0004, y: p[1], z: p[2] + f.nz * 0.0004, nx: f.nx, nz: f.nz, w: min(w, h * 4.6), h: h * 0.97,
+    key: 'b' + shop.name, lines: boardLines(shop.name), back: new T.Color(back), ink: new T.Color(ink), glow: 0.75,
+  })
+}
+
 // the names on the landmarks
 drawPlaceNames()
 dressing.push(setSigns)

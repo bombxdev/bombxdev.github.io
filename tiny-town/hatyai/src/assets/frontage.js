@@ -1,8 +1,9 @@
 // ---- what sticks out of the fronts, seen from the street ----
-// On the walls themselves sign boards, awnings and air conditioners are painted flat (facade.js). Here they get their
-// depth, at the same places by the same throws of the dice, in one mesh with the walls' own material. Shops whose names
-// OpenStreetMap knows get a board with that name. Along one side of the streets go the concrete poles with their wires.
-// Only the driver sees any of this; it is put together once, before the town is packed (pack.js)
+// On the walls themselves the shops of the map have their fronts and the colours of their boards (facade.js). Here the boards
+// get their depth, with the names on them (signs.js); over the pavement go awnings and, before many a shop, a second sign for
+// those who come along the street. All that in one mesh with the walls' own material. Along one side of the streets go the
+// concrete poles with their wires. Only the driver sees any of this; it is put together once, before the town is packed
+// (pack.js)
 const hung = {
   v: 0,
   f: 0,
@@ -64,52 +65,17 @@ function wire(x0, y0, z0, x1, y1, z1, sag, thick, steps = 6) {
   }
 }
 
-// ---- the boards of real shops ----
-// [board, letters] by kind of shop, and for those everybody knows by their colours
-const BOARD_PAINT = {
-  food: [['#f2c22e', '#a81c17'], ['#c22a22', '#fff0c0'], ['#f7f1e1', '#a81c17'], ['#14704a', '#fff0c0'], ['#e8732a', '#ffffff']],
-  cafe: [['#4a3226', '#f3e3c3'], ['#2f5d46', '#f7f4ec'], ['#f3eee2', '#4a3226']],
-  hotel: [['#1f3f6b', '#ffffff'], ['#6b1f2a', '#ffe9b8'], ['#f7f4ec', '#7a5a1e'], ['#14504a', '#f6e7b4']],
-  gold: [['#a81c17', '#ffd34d']],
-  seven: [['#f7f7f3', '#0b6b43']],
-  bank: [['#1d3f7a', '#ffffff']],
-  mini: [['#f7f7f3', '#0d8a86'], ['#f7f7f3', '#c22a22']],
-  store: [['#c22a22', '#ffffff'], ['#1d56a5', '#ffffff'], ['#f7f7f3', '#1d56a5']],
-  drug: [['#fbfaf5', '#14704a'], ['#14704a', '#ffffff']],
-  clinic: [['#f4f2ea', '#1f3f8f'], ['#2f8fc0', '#ffffff']],
-  tour: [['#0f6b8f', '#ffffff'], ['#f7f4ec', '#0f4f8f']],
-  motor: [['#f7f4ec', '#c22a22'], ['#c22a22', '#ffffff']],
-  phone: [['#e8732a', '#ffffff'], ['#1d56a5', '#ffffff']],
-  beauty: [['#d95a8a', '#ffffff'], ['#6b2f5e', '#ffe9b8']],
-  home: [['#1d56a5', '#ffd34d'], ['#f2c22e', '#1f3f8f']],
-  post: [['#c22a22', '#ffffff']],
-  shop: [['#2b2e33', '#f0e6cc'], ['#1d56a5', '#ffffff'], ['#ffffff', '#c22a22'], ['#0f6b5f', '#ffffff']],
+// how colourful a colour is, from 0 to 1
+const vivid = (c) => {
+  const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))
+  return (max(...v) - min(...v)) / 255
 }
-const KNOWN_PAINT = [
-  ['กรุงไทย', '#0f9fd8', '#ffffff'], ['กสิกร', '#0f8a43', '#ffffff'], ['ไทยพาณิชย์', '#4b2a7b', '#ffffff'], ['กรุงศรี', '#f6c81e', '#4a3a2c'],
-  ['ธนาคารกรุงเทพ', '#1b3f94', '#ffffff'], ['ทหารไทย', '#1a63b0', '#ffffff'],
-  ['ทีเอ็มบีธนชาต', '#1c3f94', '#ffffff'], ['เกียรตินาคินภัทร', '#5b4a9e', '#ffffff'], ['ทิสโก้', '#1f55a5', '#ffffff'], ['ธ.ก.ส.', '#0f6b3a', '#f6dc7a'],
-  ['อาคารสงเคราะห์', '#ec7a1c', '#ffffff'], ['ซีไอเอ็มบี', '#a31b27', '#ffffff'], ['ไอซีบีซี', '#c21f2b', '#ffffff'], ['ธนชาต', '#ef7a1f', '#ffffff'], ['ออมสิน', '#e2207f', '#ffffff'],
-  ['อิสลาม', '#13693c', '#ffffff'], ['ยูโอบี', '#17366f', '#ffffff'], ['บิ๊กซี', '#f7f7f3', '#3f8f2f'], ['โลตัส', '#f7f7f3', '#0d8a86'],
-  ['แม็คโคร', '#c22a22', '#ffffff'], ['ท็อปส์', '#f7f7f3', '#c8202a'], ['อเมซอน', '#25523f', '#ffffff'], ['สตาร์บัคส์', '#155c43', '#ffffff'],
-  ['แมคโดนัลด์', '#bf2219', '#ffc72c'], ['เค เอฟ ซี', '#c1121f', '#ffffff'], ['วัตสัน', '#0f9ea0', '#ffffff'], ['Watsons', '#0f9ea0', '#ffffff'],
-  ['โฮมโปร', '#1b3f94', '#ffffff'], ['Honda', '#c8202a', '#ffffff'], ['Suzuki', '#f7f7f3', '#1b3f94'], ['Yamaha', '#1b3f94', '#ffffff'],
-  ['อินทนิล', '#3b2a20', '#e9d9bd'], ['กาแฟพันธุ์ไทย', '#7a2e1d', '#fbe9c8'], ['เดลี คาเฟ่', '#c22a22', '#ffffff'], ['เบอร์เกอร์คิง', '#8c2a16', '#ffc845'],
-  ['เท็กซัส ชิคเก้น', '#e0641c', '#ffffff'], ['เชลล์ ซีเล็ค', '#f7f7f3', '#c8202a'], ['ฟิต ออโต้', '#1b4a98', '#ffffff'], ['เคแอนด์เค', '#c8202a', '#ffffff'],
-  ['dtac', '#0f9fd8', '#ffffff'], ['3BB', '#ef7a1f', '#ffffff'], ['ไปรษณีย์', '#c22a22', '#ffffff'], ['MK', '#c22a22', '#ffffff'],
-]
-// what one sees under the board
-const BOARD_FRONT = { gold: 'gold', seven: 'seven', bank: 'bank', mini: 'mart', cafe: 'cafe', food: 'food', store: 'goods', shop: 'goods', home: 'boxes', motor: 'boxes' }
-// those that are two bays wide, and what is in the second; no awnings hang before them
-const BESIDE = { seven: 'seven', mini: 'mart', bank: 'glass', store: 'glass', hotel: null }
-
-// the bays that carry the name of a known shop, by the square in which their middle lies
-const boardsAt = new Map(),
-  hasBoard = (x, z) => (boardsAt.get(cellKey(Math.floor(x), Math.floor(z))) || []).some((p) => hypot(p[0] - x, p[2] - z) < 0.01)
+// the cloth of an awning: that of the board or of its letters, whichever has more colour; else one of those one sees everywhere
+const CLOTHS = ['#1f6b50', '#2a5f9f', '#8e2a22', '#b5672a', '#4a5a5f', '#7a7f7c', '#2f7f86'],
+  clothOf = ([back, ink], die) => (vivid(back) > 0.4 ? back : vivid(ink) > 0.45 ? ink : CLOTHS[Math.floor(die * CLOTHS.length)])
 
 dressing.push(() => {
   hung.start()
-  boardsAt.clear()
   for (const key of Object.keys(wires)) wires[key] = []
   // a wall in its own measures: s bays along (as they are counted on the wall), y storeys up, o units out of it
   const at = (f, s, y, o) => {
@@ -120,13 +86,14 @@ dressing.push(() => {
     const p = at(f, s, y, o)
     return hung.dot(p[0], p[1], p[2], tx, ty, layer, c)
   }
-  // a box on the wall that shows one picture on its front; its edges carry the colours of the picture's rim
-  const slab = (f, a, b, y0, y1, o, layer, [s0, s1, t0, t1], c) => {
-    const v = [o, 0].map((q) => [corner(f, a, y0, q, s0, t0, layer, c), corner(f, b, y0, q, s1, t0, layer, c), corner(f, b, y1, q, s1, t1, layer, c), corner(f, a, y1, q, s0, t1, layer, c)])
-    const [p, w] = v
+  // a box whose front shows what its four corners say, and its edges the rim of that. make(s, y, o, tx, ty): a corner
+  const box_ = (make, a, b, y0, y1, o0, o1, [s0, s1, t0, t1]) => {
+    const [p, w] = [o1, o0].map((q) => [make(a, y0, q, s0, t0), make(b, y0, q, s1, t0), make(b, y1, q, s1, t1), make(a, y1, q, s0, t1)])
     hung.quad(p[0], p[1], p[2], p[3])
     for (let i = 0; i < 4; i++) hung.quad(p[i], p[(i + 1) % 4], w[(i + 1) % 4], w[i])
+    return w
   }
+  const slab = (f, a, b, y0, y1, o, layer, [s0, s1, t0, t1], c) => box_((s, y, q, tx, ty) => corner(f, s, y, q, tx, ty, layer, c), a, b, y0, y1, 0, o, [s0, s1, t0, t1])
   // what is deep enough to stand on, for whoever climbs (solids.js): from a to b along the front, joined to the one before
   // it if they are in line
   const shelves = []
@@ -157,30 +124,10 @@ dressing.push(() => {
       hung.quad(top[i], mid[i], foot, foot)
     }
   }
-  const WHITE = new T.Color(1, 1, 1),
-    STEEL = new T.Color(0x9a9d9b),
+  const STEEL = new T.Color(0x9a9d9b),
     RAIL = new T.Color(0x2c2f31),
-    tone = new T.Color()
-
-  // ---- the shops whose names are known, on the fronts nearest to where the map has them
-  const byPlace = new Map(),
-    byHouse = new Map((town.boards || []).map((q) => [q[4], []]))
-  shopFronts.forEach((f, i) => {
-    f.i = i
-    byHouse.get(f.id)?.push(f)
-    const key = cellKey(Math.floor(f.x + f.ux * f.l * 0.5), Math.floor(f.z + f.uz * f.l * 0.5))
-    if (!byPlace.has(key)) byPlace.set(key, [])
-    byPlace.get(key).push(f)
-  })
-  const taken = new Set(), // bays that carry a real name
-    neat = new Set(),
-    bayKey = (f, k) => f.i * 1024 + k,
-    take = (f, k) => {
-      taken.add(bayKey(f, k))
-      const p = at(f, k + 0.5, 0, 0)
-      for (const i of new Set([Math.floor(p[0] - 0.01), Math.floor(p[0] + 0.01)]))
-        for (const j of new Set([Math.floor(p[2] - 0.01), Math.floor(p[2] + 0.01)])) boardsAt.set(cellKey(i, j), [...(boardsAt.get(cellKey(i, j)) || []), p])
-    }
+    tone = new T.Color(),
+    ink = new T.Color()
   // (y0 to y1: is there something of a name sign on the wall between these floors? out: or of a traffic sign, up to so far
   // before it)
   const covered = (f, a, b, y0, y1, out = 0) => {
@@ -195,116 +142,77 @@ dressing.push(() => {
       }
     return false
   }
-  const bayOf = (f, k) => {
-    const lo = min(f.ua, f.ub),
-      hi = max(f.ua, f.ub),
-      a = max(k, lo),
-      b = min(k + 1, hi)
-    return b - a > 0.6 && !covered(f, a, b, 0.05, 1.25) ? [a, b] : null
-  }
-  let hangs = 0
-  const lost = [] // those for which there is no front
-  for (const [name, kind, x, z, home] of town.boards || []) {
-    let best = null
-    const weigh = (f, reach, steps) => {
-      const u = clamp((x - f.x) * f.ux + (z - f.z) * f.uz, 0, f.l),
-        d = hypot(x - f.x - f.ux * u, z - f.z - f.uz * u) + (f.kind === 1 ? 0.05 : 0)
-      if (d > reach || (best && d > best.d + 0.1)) return
-      const s = f.ua + ((f.ub - f.ua) * u) / f.l
-      for (let i = 0; i <= steps * 2; i++) {
-        const k = Math.floor(s) + (i % 2 ? (i + 1) / 2 : -i / 2),
-          cost = d + Math.ceil(i / 2) * 0.04
-        if ((best && cost >= best.cost) || taken.has(bayKey(f, k)) || !bayOf(f, k)) continue
-        best = { f, k, d, cost }
-      }
-    }
-    // (on its own house, however large that is; else on one close by)
-    if (home !== undefined) for (const f of byHouse.get(home)) weigh(f, 3, 10)
-    if (!best)
-      for (let i = Math.floor(x) - 1; i <= Math.floor(x) + 1; i++)
-        for (let j = Math.floor(z) - 1; j <= Math.floor(z) + 1; j++) for (const f of byPlace.get(cellKey(i, j)) || []) weigh(f, 0.7, 3)
-    if (!best) {
-      lost.push([name, kind, x, z])
-      continue
-    }
-    const { f, k } = best
-    let [a, b] = bayOf(f, k)
-    take(f, k)
-    const low = f.floors < 1.5,
-      foot = low ? 0.7 : 0.86
-    // the shop itself, open for business (a hotel and a big store have their own glass front)
-    const open = ([a, b], k, what) => {
-      if (what && (f.kind < 2 || (kind !== 'hotel' && kind !== 'store'))) hung.quad(...[[a, 0], [b, 0], [b, foot], [a, foot]].map(([s, y]) => corner(f, s, y, 0.0009, s - k, y, LAYER[what], WHITE)))
-      if (kind in BESIDE) neat.add(bayKey(f, k))
-    }
-    open([a, b], k, BOARD_FRONT[kind] || 'glass')
-    // a long name takes the bay next door as well
-    if (name.length > 15 || kind in BESIDE)
-      for (const q of [k + 1, k - 1]) {
-        const next = bayOf(f, q)
-        if (!next || taken.has(bayKey(f, q))) continue
-        take(f, q)
-        open(next, q, BESIDE[kind])
-        a = min(a, next[0])
-        b = max(b, next[1])
-        break
-      }
-    const known = KNOWN_PAINT.find(([word]) => name.includes(word)),
-      list = BOARD_PAINT[kind] || BOARD_PAINT.shop,
-      [back, ink] = known ? known.slice(1) : list[Math.floor(dice(hangs, 7, 1) * list.length)],
-      p = at(f, (a + b) / 2, foot + 0.17, 0),
-      wide = (((b - a) * f.l) / Math.abs(f.ub - f.ua)) * 0.97,
-      high = 0.34 * f.storey,
-      deep = 0.0085,
-      board = frame(p[0], p[2], atan2(-f.uz, f.ux), p[1])
-    // (the frame's third direction points into the street or into the house, depending on which way the wall runs)
-    const out = f.nx * f.uz - f.nz * f.ux > 0 ? -1 : 1
-    board(0, 0, (out * deep) / 2, wide, high, deep, new T.Color(back).multiplyScalar(0.92).getHex())
-    // letters never wider than twice their natural width: a board that is too long for its name keeps its ends plain
-    const w = min(wide * 0.985, high * 4.6)
-    addFace({
-      x: p[0] + f.nx * (deep + 0.0004), y: p[1], z: p[2] + f.nz * (deep + 0.0004), nx: f.nx, nz: f.nz, w, h: high * 0.95,
-      key: 'b' + name, lines: boardLines(name), back: new T.Color(back), ink: new T.Color(ink), glow: 0.75,
-    })
-    hangs++
+  // the board of a shop: a box on the wall, or on the edge of the eaves
+  const board = (f, { a, b, shop }) => {
+    const [y0, belt] = f.board,
+      y1 = mix(y0, belt, shop.high),
+      deep = 0.0028 + 0.0052 * ((shop.die * 17) % 1),
+      o = f.eaves ? f.eaves + 0.001 : 0
+    if (covered(f, a, b, y0, y1)) return
+    const [back, letters] = shop.paint,
+      k = Math.floor(shop.die * 3)
+    tone.set(back)
+    ink.set(letters)
+    const rim = [ink.r * 255, ink.g * 255, ink.b * 255, tone.r * 255, tone.g * 255, tone.b * 255],
+      make = (s, y, q, tx, ty) => hung.put(...at(f, s, y, q), tx, ty, BOARD, ...rim)
+    const w = box_(make, a + 0.012, b - 0.012, y0, y1, o, o + deep, [a - shop.a, b - shop.a, (k + 0.03) / 3, (k + 0.97) / 3])
+    if (o) hung.quad(w[0], w[1], w[2], w[3])
+    writeBoard(f, at(f, (a + b) / 2, (y0 + y1) / 2, o + deep), ((b - a - 0.024) * f.l) / Math.abs(f.ub - f.ua), (y1 - y0) * f.storey, shop)
   }
 
-  // ---- the others, bay by bay
   const upper = RANGE.upper,
-    worn = RANGE.worn,
-    tall = LAYER.tall
+    worn = RANGE.worn
+  let hangs = 0
   for (const f of shopFronts) {
-    if (f.kind > 1) continue
-    const { own, kind, floors } = f,
-      foot = floors > 1.5 ? 0.86 : 0.7,
+    const { own, kind, floors, foot } = f,
       lo = min(f.ua, f.ub),
       hi = max(f.ua, f.ub),
       has = (pair, k) => k >= lo - 0.02 && k + 1 <= hi + 0.02 && k >> 1 === pair
+    // ---- the shops of the map
+    for (const q of f.shops) {
+      const { a, b, shop } = q
+      hangs++
+      board(f, q)
+      // its awning, of cloth in its own colours or of tin; none before glass from pillar to pillar, nor where a traffic sign is
+      if (!shop.trade.cloth || f.eaves || covered(f, a, b, foot - 0.2, foot, 0.036)) continue
+      const die = (shop.die * 7) % 1,
+        cloth = die < shop.trade.cloth
+      if (!cloth && (shop.die * 23) % 1 > 0.4) continue
+      if (cloth) tone.set(clothOf(shop.paint, (shop.die * 41) % 1)).multiplyScalar(0.92)
+      const k_ = Math.floor(((shop.die * 31) % 1) ** 1.6 * 3)
+      for (let k = Math.floor(a + 0.001); k < b - 0.001; k++) {
+        const [s, e] = [max(k, a), min(k + 1, b)],
+          ends = [s <= a + 0.001, e >= b - 0.001]
+        if (cloth) awning(f, s, e, foot - 0.005, 0.1, 0.036, 0.06, LAYER.cloth, [s - k, e - k, (k_ + 0.02) / 3, (k_ + 0.98) / 3], tone, ends)
+        else awning(f, s, e, foot - 0.015, 0.055, 0.04, 0.02, LAYER.tin, [s - k, e - k, 0.02, 0.98], STEEL, ends)
+      }
+    }
+    if (kind > 1) {
+      settle(f)
+      continue
+    }
+    // ---- the rest of the row, bay by bay: nobody knows what is there, so there is no sign
     for (let k = Math.floor(lo + 0.02); k < hi - 0.02; k++) {
-      const bay = bayOf(f, k)
-      if (!bay) continue
-      const [a, b] = bay,
-        pair = k >> 1,
-        real = taken.has(bayKey(f, k))
+      const a = max(k, lo),
+        b = min(k + 1, hi)
+      if (b - a < 0.6 || covered(f, a, b, 0.05, 1.25)) continue
+      const pair = k >> 1,
+        shop = f.shops.find((q) => k + 0.5 > q.a && k + 0.5 < q.b)
       // the paint of this pair of bays (as the wall has it)
       const hue = Math.floor(dice(pair, own, SHOP.paint) * PAINTS.length * 1.8)
       tone.copy(f.wall)
-      if (hue < PAINTS.length) tone.lerp(new T.Color(PAINTS[hue]), 0.8)
-      const signed = real || dice(k, own, SHOP.sign) < SHOP.signShare[kind]
-      if (signed && !real) {
-        const q = Math.floor(dice(k, own, SHOP.which) * SHOP.signs),
-          lean = 0.005 + 0.006 * dice(k, own, 61)
-        slab(f, a + 0.02, b - 0.02, foot, foot + 0.32, lean, LAYER.sign0 + Math.floor(q / 3), [a + 0.02 - k, b - 0.02 - k, ((q % 3) + 0.01) / 3, ((q % 3) + 0.99) / 3], WHITE)
-      }
-      const ends = [k - 1, k + 1].map((q) => !has(pair, q) || neat.has(bayKey(f, q)))
-      // (no room for an awning where a traffic sign stands)
-      const barred = neat.has(bayKey(f, k)) || covered(f, max(pair * 2, lo), min(pair * 2 + 2, hi), foot - 0.2, foot, 0.036)
-      if (!barred && dice(pair, own, SHOP.awning) < SHOP.awningShare[kind]) {
-        const q = Math.floor(dice(pair, own, SHOP.cloth) * SHOP.awnings)
-        awning(f, a, b, foot - 0.005, 0.1, 0.034, 0.06, LAYER.awning0 + Math.floor(q / 3), [a - k, b - k, ((q % 3) + 0.02) / 3, ((q % 3) + 0.98) / 3], WHITE, ends)
-      } else if (!barred && dice(pair, own, 62) < 0.4) {
-        // a sheet of metal on brackets
-        awning(f, a, b, foot - 0.015, 0.055, 0.04, 0.02, LAYER.tin, [a - k, b - k, 0.02, 0.98], STEEL, ends)
+      if (hue < PAINTS.length) tone.lerp(ink.set(PAINTS[hue]), 0.8)
+      if (!shop) {
+        const die = dice(pair, own, SHOP.awning),
+          free = (q) => has(pair, q) && !f.shops.some((s) => q + 0.5 > s.a && q + 0.5 < s.b),
+          ends = [!free(k - 1), !free(k + 1)]
+        if (die < 0.62 && !covered(f, max(pair * 2, lo), min(pair * 2 + 2, hi), foot - 0.2, foot, 0.036)) {
+          if (die < 0.24) {
+            // an old awning, its colours washed out
+            const c = ink.set(CLOTHS[Math.floor(dice(pair, own, SHOP.cloth) * CLOTHS.length)]).lerp(STEEL, 0.35)
+            awning(f, a, b, foot - 0.005, 0.1, 0.034, 0.06, LAYER.cloth, [a - k, b - k, 0.02 / 3, 0.98 / 3], c, ends)
+          } else awning(f, a, b, foot - 0.015, 0.055, 0.04, 0.02, LAYER.tin, [a - k, b - k, 0.02, 0.98], STEEL, ends) // a sheet of metal on brackets
+        }
       }
       if (kind) continue
       // the floors above, on the streets only: balconies (the air conditioners: yards.js)
@@ -313,7 +221,7 @@ dressing.push(() => {
           spoilt = !f.old && dice(k, own, 16 + s) < 0.17,
           layer = f.old ? -1 : spoilt ? worn[0] + Math.floor(dice(k, own, 70 + s) * worn[1]) : upper[0] + Math.floor(pick * upper[1])
         if (covered(f, a, b, s, s + 0.95, layer === LAYER.balcony ? 0.02 : 0)) continue
-        if (layer === LAYER.balcony && (s > 1 || !signed)) {
+        if (layer === LAYER.balcony && (s > 1 || !shop)) {
           // a floor that juts out, and a steel railing one can see through
           slab(f, a + 0.01, b - 0.01, s - 0.02, s + 0.035, 0.02, LAYER.canopy, [0, 1, 0.1, 0.2], tone)
           shelf(f, a + 0.01, b - 0.01, s - 0.02, s + 0.035, 0.02)
@@ -324,23 +232,10 @@ dressing.push(() => {
           }
         }
       }
-      // an upright sign across the pavement, to be read from both ends of the street
-      if (floors > 2 && k === pair * 2 && dice(pair, own, 63) < 0.13 && !covered(f, a, b, 1.2, floors, 0.03)) {
-        const j = Math.floor(dice(pair, own, 64) * 5),
-          y0 = 1.28,
-          y1 = min(floors - 0.1, y0 + 1.25),
-          t = 0.02,
-          faces = [-t, t].map((d, i) =>
-            // (whoever looks along the wall to the right has the house on the left, and the other way round)
-            [[0.004, y0], [0.031, y0], [0.031, y1], [0.004, y1]].map(([o, y], q) => corner(f, k + 0.04 + d, y, o, (j + ((q === 1 || q === 2) === (i === 0) ? 0.99 : 0.01)) / 5, q > 1 ? 1 : 0, tall, WHITE)),
-          )
-        for (const q of faces) hung.quad(...q)
-        for (let i = 0; i < 4; i++) hung.quad(faces[0][i], faces[0][(i + 1) % 4], faces[1][(i + 1) % 4], faces[1][i])
-      }
     }
     settle(f)
   }
-  if (window.tinyTownStats) Object.assign(window.tinyTownStats, { boards: hangs, lost })
+  if (window.tinyTownStats) Object.assign(window.tinyTownStats, { boards: hangs })
 })
 
 // ---- concrete poles: cross arms, insulators, a transformer now and then, and the wires from one to the next ----

@@ -63,7 +63,7 @@ async function main() {
       '\nconst PEOPLE=' +
       JSON.stringify(people) +
       '\n' +
-      (await Promise.all(['optics', 'facade', 'surface', 'landmarks', 'letters', 'nameboards', 'stations', 'scene', 'models', 'coach', 'motion', 'folk', 'figures', 'cast', 'acts', 'limp', 'riders', 'ways', 'traffic', 'contact', 'pack', 'pacer', 'stuff', 'bounce', 'shades', 'mirrors', 'world', 'solids', 'wheels', 'garages', 'water', 'underpass', 'trains', 'signs', 'roadsigns', 'frontage', 'yards', 'planting', 'leaves', 'smoke', 'bodies', 'waves', 'wakes', 'boats', 'market', 'climb', 'ascent', 'roofs', 'parked', 'strollers', 'engine', 'course', 'race', 'start', 'fish', 'fishing', 'wild', 'fight', 'rage', 'wire', 'online', 'referee', 'treasures', 'hunt', 'club', 'drive'].map((name) => read(`assets/${name}.js`)))).join('\n') +
+      (await Promise.all(['optics', 'trades', 'interiors', 'facade', 'surface', 'landmarks', 'letters', 'nameboards', 'stations', 'scene', 'models', 'coach', 'motion', 'folk', 'figures', 'cast', 'acts', 'limp', 'riders', 'ways', 'traffic', 'contact', 'pack', 'pacer', 'stuff', 'bounce', 'shades', 'mirrors', 'world', 'solids', 'wheels', 'garages', 'water', 'underpass', 'trains', 'signs', 'roadsigns', 'frontage', 'yards', 'planting', 'leaves', 'smoke', 'bodies', 'waves', 'wakes', 'boats', 'market', 'climb', 'ascent', 'roofs', 'parked', 'strollers', 'engine', 'course', 'race', 'start', 'fish', 'fishing', 'wild', 'fight', 'rage', 'wire', 'online', 'referee', 'treasures', 'hunt', 'club', 'drive'].map((name) => read(`assets/${name}.js`)))).join('\n') +
       '\n</script></body>'
   }
   await writeFile(output, result, { flag: 'wx' })
