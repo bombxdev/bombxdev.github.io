@@ -21,6 +21,9 @@ const optic = {
   uSunGlow: { value: new T.Vector3() },
   uGlowWay: { value: new T.Vector3(0, 1, 0) }, // (in the evening that lies where the sun went down)
   uFloorInk: { value: new T.Vector3() },
+  // the houses, trees and streets as a mirror sees them (mirrors.js): where they were taken; w: one as soon as there are any
+  uMirror: { value: null },
+  uMirrorAt: { value: new T.Vector4() },
   // the way through a dot of the film, one unit deep: the corner of the picture, and one dot to the right and up
   uRay: { value: new T.Vector3() },
   uRayX: { value: new T.Vector3() },
@@ -78,6 +81,19 @@ const FILM = 4 // the brightest the film can hold
   vec3 mirrorTone(vec3 d, float dull) {
     float edge = 0.04 + 0.3 * dull;
     return mix(uFloorInk, skyTone(normalize(vec3(d.x, max(d.y, 0.02), d.z))), smoothstep(-edge, edge, d.y));
+  }
+  // and with the town in it: seen from the place P, in the direction d. The pictures of it were taken where you are, and what
+  // stands in them is taken to be three units off: so a window across the street mirrors its own side of it
+  uniform samplerCube uMirror;
+  uniform vec4 uMirrorAt;
+  vec3 mirrorAt(vec3 P, vec3 d, float dull) {
+    vec3 c = P - uMirrorAt.xyz;
+    float b = dot(c, d), q = dot(c, c) - 9.0;
+    vec3 w = q < 0.0 ? normalize(c + d * (sqrt(b * b - q) - b)) : d;
+    float fine = length(max(abs(dFdx(w)), abs(dFdy(w)))) * float(textureSize(uMirror, 0).x) * 0.5;
+    vec4 m = textureLod(uMirror, w, max(log2(max(fine, 0.01)), 9.0 * sqrt(max(dull - 0.03, 0.0)) * (1.0 - 0.3 * dull)));
+    vec3 seen = m.rgb / max(m.a, 0.004);
+    return mix(mirrorTone(d, dull), seen * seen * ${FILM.toFixed(1)}, m.a * uMirrorAt.w);
   }
   #ifdef USE_FOG
     varying float vFogDepth;
@@ -181,7 +197,7 @@ const FILM = 4 // the brightest the film can hold
     float edge = 1.0 - max(dot(N, V), 0.0), rough = max(1.0 - gloss, 0.04), rim = edge * edge;
     rim *= rim * edge;
     float F = sheen + (max(gloss, sheen) - sheen) * rim;
-    gleam = mirrorTone(reflect(-V, N), rough) * F * cave * (0.25 + 0.75 * near.x);
+    gleam = mirrorAt(P, reflect(-V, N), rough) * F * cave * mix(0.25 + 0.75 * near.x, 1.0, gloss * gloss * 0.7);
     if (facing > 0.0) {
       vec3 H = normalize(V + uSunWay);
       float a = rough * rough, nh = max(dot(N, H), 0.0), lh = max(dot(uSunWay, H), 0.1), q = nh * nh * (a * a - 1.0) + 1.0;
@@ -449,6 +465,7 @@ const lens = (() => {
       renderer.render(scene, chase)
       renderer.setRenderTarget(null)
       info.autoReset = true
+      if (pack) mirrors.next()
       street = false
     },
     // every program of the drive, made at the click and not on the road

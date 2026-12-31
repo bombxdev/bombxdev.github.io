@@ -128,6 +128,8 @@ const solids = (() => {
       if (geo.userData.airy || (shape.i.length < 3000 && !geo.userData.firm)) return
       return void later(a.slice(o, o + 16), shape, geo.userData.holy)
     }
+    // (a trunk is round)
+    if (geo === trunk) return void round(x, z, hypot(a[o], a[o + 1], a[o + 2]) * 0.38, y - a[o + 5] / 2, y + a[o + 5] / 2)
     const su = hypot(a[o], a[o + 1], a[o + 2]),
       sv = hypot(a[o + 4], a[o + 5], a[o + 6]),
       sw = hypot(a[o + 8], a[o + 9], a[o + 10]),

@@ -92,6 +92,10 @@ const shades = (() => {
     place(near, x + dx * half * 0.62, y, z + dz * half * 0.62)
     place(mid, x + dx * 1.9, y, z + dz * 1.9)
     want = [x + dx * 3, z + dz * 3, y]
+    p.seen(eye)
+  }
+  // and where they lie as seen from there
+  p.seen = (eye) => {
     const { uShadeAt, uShadeBy } = optic,
       show = (k, s) => {
         uShadeAt.value[k].set(s.u - (eye.x * U.x + eye.z * U.z), s.v - (eye.x * V.x + eye.y * V.y + eye.z * V.z), s.w - (eye.x * L.x + eye.y * L.y + eye.z * L.z))

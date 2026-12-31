@@ -7,6 +7,8 @@
 const PART = { body: 0, wheel: 1, front: 2, tailL: 3, tailR: 4, head: 5, back: 6, door: 7, rider: 8, legL: 9, legR: 10, armL: 11, armR: 12, bars: 13, hair: 14, scarf: 15, bag: 16, skirt: 17, cap: 18, forked: 19, hind: 20, stand: 21 }
 // what a person wears, as bits (the parts hair .. cap above): the graphics card leaves the others out
 const WEAR = { hair: 1, scarf: 2, bag: 4, skirt: 8, cap: 16 }
+// what a face is made of (for whoever stands next to it: the light falls differently on paint, glass and rubber)
+const MATTER = { dull: 0, paint: 1, glass: 2, chrome: 3, rubber: 4, lamp: 5, tail: 6, black: 7, skin: 8, cloth: 9, plate: 10, alloy: 11 }
 const DARK = 0x1b1c20,
   TYRE = 0x17181a,
   CHROME = 0xb9bec4,
@@ -16,7 +18,8 @@ function sculpt(k = 0.24) {
   const faces = []
   let part = 0,
     hub = [0, 0, 0],
-    shine = 0
+    shine = 0,
+    matter
   const s = {
     faces,
     // the faces made in `make` belong to this part, which turns about this point
@@ -36,9 +39,17 @@ function sculpt(k = 0.24) {
       shine = before
       return s
     },
+    // made of this (MATTER)
+    of(m, make) {
+      const before = matter
+      matter = m
+      make()
+      matter = before
+      return s
+    },
     // mask: how much of the instance's colour a face takes (1: all, the paint; 0.5: its second colour; 0: none)
     face(p, color, mask = 0, gloss = shine) {
-      faces.push({ p, color, mask, part, hub, shine: gloss })
+      faces.push({ p, color, mask, part, hub, shine: gloss, matter })
       return s
     },
     // top: [scale along, scale across, shift along] of the upper face
@@ -209,6 +220,8 @@ function sculpt(k = 0.24) {
         root = (v) => Math.round(Math.sqrt(clamp(v, 0, 1)) * 255)
       faces.forEach((f, i) => {
         const n = normals[i],
+          // (where nobody said it: by its colour)
+          made = f.matter ?? (f.color === GLASS && !f.mask ? MATTER.glass : f.color === TYRE ? MATTER.rubber : f.color === CHROME ? MATTER.chrome : f.part === PART.head ? MATTER.lamp : f.part === PART.tailL || f.part === PART.tailR ? MATTER.tail : f.mask && f.shine > 0.5 ? MATTER.paint : MATTER.dull),
           ids = f.p.map((p) => {
             let x = 0,
               y = 0,
@@ -222,13 +235,14 @@ function sculpt(k = 0.24) {
             }
             const l = hypot(x, y, z) || 1,
               q = [x / l, y / l, z / l].map((v) => Math.round(v * 127)),
-              id = `${key(p)}|${q}|${f.color}|${f.mask}|${f.part}|${f.shine}|${f.hub}`
+              id = `${key(p)}|${q}|${f.color}|${f.mask}|${f.part}|${f.shine}|${f.hub}|${made}`
             if (!seen.has(id)) {
               seen.set(id, pos.length / 3)
               pos.push(p[0] * k, p[1] * k, p[2] * k)
               nor.push(...q, 0)
               ink.set(f.color)
-              col.push(root(ink.r), root(ink.g), root(ink.b), Math.round(f.mask * 255))
+              // (the fourth byte: whose colour it takes, and what it is made of)
+              col.push(root(ink.r), root(ink.g), root(ink.b), (f.mask > 0.75 ? 192 : f.mask > 0.25 ? 64 : 0) + made * 4 + 2)
               piv.push(f.hub[0] * k, f.hub[1] * k, f.hub[2] * k, f.part + min(0.98, f.shine) * 0.5)
             }
             return seen.get(id)
@@ -683,7 +697,10 @@ function motorbike(s, { basket = false } = {}) {
   s.as(PART.tailR, [0, 0, 0], () => s.box(-0.88, 0.8, 0.035, 0.04, 0.07, 0.07, 0x7d1512))
   s.box(-0.92, 0.62, 0, 0.02, 0.16, 0.2, 0xf4f3ec)
   if (basket) s.as(PART.bars, STEER_HEAD, () => s.box(0.66, 0.96, 0, 0.24, 0.2, 0.3, 0x8b9197, 0, [1.15, 1.15, 0.02]))
-  // the rider: hips on the seat, hands on the bar, feet on the pegs, a helmet
+  return aboard(s)
+}
+// the rider as one sees them from afar: hips on the seat, hands on the bar, feet on the pegs, a helmet
+function aboard(s) {
   s.as(PART.rider, STEER_HEAD, () => {
     const shirt = [0xffffff, TRIM],
       jeans = 0x2b3a55,
@@ -976,7 +993,7 @@ function troddenAt(u, x, z) {
   return deep * u.kind.scale
 }
 // ---- the one material of everything that moves ----
-const LAMP = { brake: 1, left: 2, right: 4, back: 8, dusk: 16, dead: 32 }
+const LAMP = { brake: 1, left: 2, right: 4, back: 8, dusk: 16, dead: 32, nobody: 64 }
 const movingVertex = `
   attribute vec4 aHub;
   #ifdef USE_INSTANCING
@@ -1166,6 +1183,20 @@ const movingShape = `
 `
 const movingPaint = `
   vShine = fract(aHub.w) * 2.04;
+  #ifdef STREET
+    vMade = float((int(aCol.a * 255.0 + 0.5) & 63) >> 2);
+    vNobody = (bits & 64) != 0 ? 1.0 : 0.0;
+    {
+      // where the eye is, as the vehicle itself has it, and where its front seats are: for the look through its windows
+      #ifdef USE_INSTANCING
+        mat4 here = modelMatrix * instanceMatrix;
+      #else
+        mat4 here = modelMatrix;
+      #endif
+      vEye = (cameraPosition - here[3].xyz) * mat3(here) / dot(here[0].xyz, here[0].xyz);
+      vCab = part == 7 ? aHub.xyz + vec3(-0.12, 0.108, -0.0288) : aHub.xyz;
+    }
+  #endif
   vAt = position;
   vHurt = hurt;
   vGlow = vec3(0.0);
@@ -1191,12 +1222,110 @@ const movingPaint = `
     else if ((lamps & 1) != 0) vGlow = vec3(2.2, 0.08, 0.04);
     else if (dusk_) vGlow = vec3(0.6, 0.02, 0.01);
   }`
+// how paint, glass, metal and rubber take the light (for the driver, see optics.js)
+const SEEN_IN = `
+  #ifdef STREET
+    varying vec3 vEye, vCab;
+    varying float vMade, vNobody;
+  #endif
+`
+const MADE_OF = `
+        #ifdef STREET
+        vec3 behind = vec3(0.0);
+        {
+          int made = int(vMade + 0.5);
+          vec3 at = vAt / 0.24; // (in metres)
+          // little light comes in from below, and the road's dust sticks to what is low
+          cave = 0.35 + 0.65 * smoothstep(0.05, 0.6, at.y);
+          float dust = 0.35 * (1.0 - smoothstep(0.2, 0.62, at.y));
+          gloss = 0.24;
+          if (made == ${MATTER.paint}) {
+            gloss = 0.985;
+            sheen = 0.045;
+          } else if (made == ${MATTER.glass}) {
+            // The panes are tinted, as nearly all are in this sun: one sees the light of the windows on the far side through
+            // them, and before it the backs of the seats and whoever drives
+            dust = 0.0;
+            gloss = 0.99;
+            sheen = 0.05;
+            diffuseColor.rgb = vec3(0.004);
+            if (vCab.z > 0.0) {
+              vec3 seat = vCab / 0.24, way = normalize(vAt - vEye), lo = vec3(seat.x - 1.8, seat.y - 0.35, -seat.z), hi = vec3(seat.x + 0.95, seat.y + 0.46, seat.z);
+              way = mix(way, sign(way) * 1e-4, step(abs(way), vec3(1e-4)));
+              vec3 ends = max((lo - at) / way, (hi - at) / way);
+              float t = min(ends.x, min(ends.y, ends.z));
+              vec3 e = at + way * t;
+              bool open = ends.y > t && e.y > seat.y + 0.03 && e.y < seat.y + 0.4 && (ends.x <= t || (abs(e.x - seat.x + 0.45) > 0.06 && e.x > seat.x - 1.45 && e.x < seat.x + 0.62));
+              vec3 look = normalize(-vViewPosition) * mat3(viewMatrix), inner = uSkyInk * 0.1;
+              behind = open ? mirrorAt(cameraPosition - vViewPosition * mat3(viewMatrix), look, 0.12) * 0.34 : inner * 0.12;
+              for (int i = 0; i < 2; i++) {
+                // (the backs of the seats, one row behind the other)
+                float to = (seat.x - 0.26 - float(i) * 0.92 - at.x) / way.x;
+                vec3 h = at + way * to;
+                if (to > 0.0 && to < t) {
+                  float off = abs(abs(h.z) - 0.36);
+                  float back = length(max(vec2(off, h.y - seat.y + 0.4) - vec2(0.15, 0.4), 0.0)), rest = length(max(vec2(off, abs(h.y - seat.y - 0.2)) - vec2(0.07, 0.03), 0.0));
+                  if (back < 0.1 || rest < 0.055) {
+                    behind = inner * 0.3;
+                    t = to;
+                  }
+                }
+              }
+              if (vNobody < 0.5) {
+                vec3 o = at - vec3(seat.x - 0.06, seat.y + 0.17, 0.36);
+                float b = dot(o, way), c = dot(o, o) - 0.0121, q = b * b - c;
+                if (q > 0.0 && -b - sqrt(q) > 0.0 && -b - sqrt(q) < t) {
+                  vec3 n = (o - way * (b + sqrt(q))) / 0.11;
+                  behind = inner * (n.y > 0.25 - n.x * 0.5 ? vec3(0.05, 0.04, 0.035) : vec3(0.75, 0.44, 0.3)) * (0.6 + 0.4 * n.y + 0.5 * max(n.x, 0.0));
+                }
+                o = (at - vec3(seat.x - 0.1, seat.y - 0.16, 0.36)) / vec3(0.15, 0.24, 0.23);
+                vec3 w = way / vec3(0.15, 0.24, 0.23);
+                float a = dot(w, w);
+                b = dot(o, w);
+                q = b * b - a * (dot(o, o) - 1.0);
+                if (q > 0.0 && (-b - sqrt(q)) / a > 0.0 && (-b - sqrt(q)) / a < t) behind = inner * vec3(0.5, 0.55, 0.62);
+              }
+              behind *= 0.45;
+            }
+          } else if (made == ${MATTER.chrome}) {
+            diffuseColor.rgb *= 0.35;
+            gloss = 0.94;
+            sheen = 0.62;
+          } else if (made == ${MATTER.alloy}) {
+            diffuseColor.rgb *= 0.6;
+            gloss = 0.74;
+            sheen = 0.3;
+          } else if (made == ${MATTER.lamp}) {
+            // a clear cover, behind it a bright bowl with ribs
+            dust = 0.0;
+            diffuseColor.rgb *= 0.45 + 0.55 * smoothstep(0.1, 0.6, abs(fract(at.z * 16.0 + at.y * 3.0) - 0.5) * 2.0);
+            gloss = 0.99;
+            sheen = 0.1;
+          } else if (made == ${MATTER.tail}) {
+            dust = 0.0;
+            diffuseColor.rgb *= 0.8 + 0.6 * abs(fract(at.y * 18.0) - 0.5) * 2.0;
+            behind = diffuseColor.rgb * uSkyInk * 0.18;
+            gloss = 0.985;
+            sheen = 0.05;
+          } else if (made == ${MATTER.black}) {
+            gloss = 0.94;
+            sheen = 0.04;
+          } else if (made == ${MATTER.rubber}) {
+            gloss = 0.4;
+            cave = 0.75;
+            dust *= 0.6;
+          }
+          gloss = mix(gloss, 0.2, max(bare, dust * 0.8));
+          sheen *= 1.0 - 0.7 * bare;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.27, 0.225, 0.165), dust * (0.55 + 0.45 * fract(sin(dot(floor(vAt * 60.0), vec3(12.99, 78.23, 37.72))) * 4375.85)));
+        }
+        #endif`
 function movingMaterial(o = {}) {
   const m = new T.MeshLambertMaterial({ side: T.DoubleSide, ...o })
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uMurky: murky, uDents: { value: dentTable }, uTop: skyTint.top, uHaze: skyTint.haze, uFloorTint: skyTint.ground, uSunAt: skyTint.sun, uDay: skyTint.day, ...m.userData.uniforms })
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\n  attribute vec4 aCol;\n  varying vec3 vTint, vGlow;\n  varying float vShine, vHurt, vHigh;\n  varying vec3 vAt;' + DRY + movingVertex)
+      .replace('#include <common>', '#include <common>\n  attribute vec4 aCol;\n  varying vec3 vTint, vGlow;\n  varying float vShine, vHurt, vHigh;\n  varying vec3 vAt;\n' + SEEN_IN + DRY + movingVertex)
       .replace('#include <beginnormal_vertex>', movingShape + movingPaint)
       .replace('#include <begin_vertex>', `vec3 transformed = P;
         #ifdef USE_INSTANCING
@@ -1210,7 +1339,7 @@ function movingMaterial(o = {}) {
         '#include <common>',
         `#include <common>
         uniform vec3 uTop, uHaze, uFloorTint, uSunAt; uniform float uDay;
-        varying vec3 vTint, vGlow, vAt; varying float vShine, vHurt, vHigh;${SUNK}`,
+        varying vec3 vTint, vGlow, vAt; varying float vShine, vHurt, vHigh;${SUNK}${SEEN_IN}`,
       )
       .replace('#include <color_fragment>', `
         diffuseColor.rgb = vTint;
@@ -1219,6 +1348,7 @@ function movingMaterial(o = {}) {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.155, 0.15), bare * 0.7);
         // what is under water is lost in it (water.js)
         float drowned = sunk(vHigh);
+        ${MADE_OF}
         diffuseColor.rgb = mix(diffuseColor.rgb, ${MURK}, drowned);`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         // bent metal shows its creases
@@ -1227,8 +1357,9 @@ function movingMaterial(o = {}) {
           normal = normalize(mix(normal, crease, min(1.0, vHurt * 2.5)));
         }
         if (drowned > 0.0) normal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, drowned));`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow;\n#ifdef STREET\ntotalEmissiveRadiance += behind * (1.0 - drowned);\n#endif')
       .replace('#include <opaque_fragment>', `
+        #ifndef STREET
         if (vShine > 0.02 && drowned < 0.5) {
           // the sky, the haze over the horizon and the road, mirrored in paint and glass
           vec3 eye = normalize(vViewPosition), up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, ray = reflect(-eye, normal);
@@ -1238,6 +1369,7 @@ function movingMaterial(o = {}) {
           outgoingLight = mix(outgoingLight, env, f);
           outgoingLight += uDay * vShine * pow(max(dot(ray, (viewMatrix * vec4(uSunAt, 0.0)).xyz), 0.0), 90.0) * 0.9 * (1.0 - bare);
         }
+        #endif
         #include <opaque_fragment>`)
   }
   m.customProgramCacheKey = () => 'moving'

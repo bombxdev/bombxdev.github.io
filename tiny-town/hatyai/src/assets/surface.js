@@ -46,7 +46,7 @@ const STREET_LOOK = `
           c *= 0.93 + 0.14 * big;
           if (kind < 4.5) {
             bool slabs = kind < 0.5;
-            float old = smoothstep(0.4, 0.62, g1.g * 0.6 + g2.b * 0.4), wet = 0.0;
+            float old = smoothstep(0.5, 0.66, g1.g * 0.6 + g2.b * 0.4);
             vec4 s = slabs ? flatStuff(P, ${STUFF.concrete}.0, 25.0, 0.5) : flatStuff(P, ${STUFF.asphalt}.0, 25.0, 0.484);
             // repairs: a rectangle of new, darker asphalt here and there, its edge sealed with tar
             vec2 slab = vec2(floor(n / 0.23), floor(x / max(wide, 0.05)));
@@ -56,9 +56,9 @@ const STREET_LOOK = `
             float patchy = luck < 0.12 ? band(into, 0.0, 1.0, wp) : 0.0, seam = luck < 0.12 ? band(into, -0.0004, 0.0007, wp) : 0.0;
             s.z = mix(s.z, s.z * 0.62 + 0.04, patchy);
             // cracks where it is old
-            float torn = (slabs ? 0.75 : 0.95) * old * (1.0 - patchy);
-            s.z *= mix(1.0, min(net.z / 0.5, 1.02), torn);
-            s.xy += net.xy * torn * 1.2;
+            float torn = (slabs ? 0.6 : 0.62) * old * (1.0 - patchy);
+            s.z *= mix(1.0, min(net.z / 0.42, 1.0), torn);
+            s.xy += net.xy * torn * 0.7;
             gloss = slabs ? 0.2 : 0.26;
             if (!slabs) {
               // the lanes: polished where the wheels run, dark with drops of oil between
@@ -384,7 +384,9 @@ function groundMaterial(o = {}) {
           float bare = smoothstep(0.5, 0.75, g1.a * 0.6 + g2.b * 0.4), dry = smoothstep(0.45, 0.8, g1.g * 0.6 + g2.r * 0.4);
           vec4 soil = flatStuff(P, ${STUFF.earth}.0, 25.0, 0.484), other = built > 0.3 ? flatStuff(P, ${STUFF.concrete}.0, 25.0, 0.5) : vec4(0.0), lawn = built < 0.66 ? flatStuff(P, ${STUFF.grass}.0, 25.0, 0.374) : vec4(0.0);
           float paved = smoothstep(0.42, 0.56, built + (soil.w - 0.35) * 0.12), stony = (1.0 - bare) * smoothstep(0.4, 0.6, built + (soil.w - 0.4) * 0.3);
-          vec3 green = mix(c, c * vec3(1.16, 1.02, 0.72), dry * 0.7) * (0.93 + 0.14 * big);
+          // (the bright greens of the map, as grass is)
+          c = mix(c, dot(c, vec3(0.25, 0.65, 0.1)) * vec3(0.86, 1.12, 0.36), 0.7);
+          vec3 green = mix(c, c * vec3(1.2, 1.0, 0.72), dry * 0.7) * (0.8 + 0.12 * big);
           // (the lawn is thin in places, and there the soil shows)
           float thinner = smoothstep(0.52, 0.72, g2.g * 0.6 + g1.b * 0.4 + (0.3 - lawn.w) * 0.25);
           vec3 earth_ = vec3(0.35, 0.275, 0.185) * (0.9 + 0.2 * big) * soil.z;

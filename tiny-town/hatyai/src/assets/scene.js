@@ -53,7 +53,7 @@ if (renderer.capabilities.isWebGL2) {
       { render } = shadowMap
     shadowMap.render = function (...a) {
       // (the drive has shadows of its own, shades.js)
-      if (street) return shades.draw((sheets, things) => render.call(this, sheets, things, a[2]))
+      if (street) return mirrors.busy ? undefined : shades.draw((sheets, things) => render.call(this, sheets, things, a[2]))
       drawing = true
       render.apply(this, a)
       drawing = false
@@ -85,6 +85,7 @@ function random() {
 const pick = (list) => list[Math.floor(random() * list.length)]
 const cube = new T.BoxGeometry(),
   leaf = new T.DodecahedronGeometry(0.5),
+  trunk = new T.BoxGeometry(), // (of a tree: rounder for the driver, see pack.js)
   cone = new T.ConeGeometry(0.5, 1, 8),
   disc = new T.CylinderGeometry(0.5, 0.5, 1, 24)
 const standard = new T.MeshLambertMaterial({ flatShading: true })
@@ -2750,7 +2751,7 @@ for (let i = 0; i < W * D * (REAL ? 3 : 1.13) && trees < (REAL ? 22000 : S < 1 ?
     h = r * (1.5 + random() * 0.89)
   lots.push([x, z, r * 0.76])
   if (REAL) stakes.push({ x, z, r: 0.075 * TS, y: hillAt(x, z), h: h * 0.9 })
-  b(0, h * 0.48, 0, (REAL ? 0.15 : 0.22) * TS, h, (REAL ? 0.15 : 0.22) * TS, REAL ? 0x7f6047 : wood)
+  b(0, h * 0.48, 0, (REAL ? 0.15 : 0.22) * TS, h, (REAL ? 0.15 : 0.22) * TS, REAL ? 0x7f6047 : wood, trunk)
   b(
     0,
     h,

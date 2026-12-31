@@ -1600,7 +1600,7 @@ function wallMaterial(o = {}) {
             vec2 uv = vAt * vec2(${(FRONT.bay / 2.4).toFixed(4)}, ${(FRONT.storey / 2.4).toFixed(4)}) + vFront.z * 0.37;
             plaster = texture(uStuff, vec3(uv, ${STUFF.concrete}.0));
             vec4 net = texture(uStuff, vec3(uv * 0.31, ${STUFF.cracks}.0));
-            float streak = texture2D(uGrain, vec2(vSpot.x + vSpot.z, vSpot.y * 0.09) * 2.7).g, torn = smoothstep(0.45, 0.95, years) * smoothstep(0.45, 0.6, cloudy.a);
+            float streak = texture2D(uGrain, vec2(vSpot.x + vSpot.z, vSpot.y * 0.09) * 2.7).g, torn = 0.5 * smoothstep(0.55, 1.0, years) * smoothstep(0.5, 0.64, cloudy.a);
             float grime = smoothstep(0.42, 0.75, streak) * (0.16 + 0.5 * exp(-up * 1.7)) * (0.25 + years) + 0.22 * years * (1.0 - smoothstep(0.0, 0.35 + 0.3 * cloudy.b, vAt.y));
             paint = mix(paint, vec3(dot(paint, vec3(0.3333))), 0.3 * grime) * (0.94 + 0.12 * cloudy.r) * (1.0 - 0.75 * grime) * (0.72 + 0.56 * plaster.z) * mix(1.0, min(net.z * 2.0, 1.0), torn);
             vec2 tilt = (plaster.xy * 2.0 - 1.0) * 0.4 + (net.xy * 2.0 - 1.0) * torn * 0.8;

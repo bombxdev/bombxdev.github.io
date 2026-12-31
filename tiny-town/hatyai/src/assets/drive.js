@@ -4037,6 +4037,7 @@ scene.add(skyDome)
     ascents.start()
     roofs.start()
     stuff.start()
+    mirrors.start()
     lens.ready()
     window.driveStep(1 / 60)
     flushFleets()
@@ -4079,6 +4080,7 @@ scene.add(skyDome)
     scene.fog = null
     sun.castShadow = true
     shades.rest()
+    mirrors.rest()
     pacer.stop()
     glowMat.sizeAttenuation = false
     glowMat.needsUpdate = true
@@ -4885,6 +4887,7 @@ scene.add(skyDome)
     stirred.set(time * 0.011, time * 0.007)
     // the shadows follow you
     shades.follow(px, foot ? d.walker.y : c.y, pz, dx, dz, foot, chase.position)
+    mirrors.stand(px, (foot ? d.walker.y : c.y) + 0.036, pz)
     pack.look(chase, pacer.level > 3 ? 0.7 : 1)
     // lamp glows sized in metres now that the view is in perspective
     glowMat.size = 0.2 * lens.scale
