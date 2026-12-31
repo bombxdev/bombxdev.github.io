@@ -345,7 +345,7 @@ scene.add(skyDome)
     puff('bandpass', 1500, v * 0.28, 0.05)
   }
   function puff(type, tone, loud, long, rise = 0.002) {
-    if (!audio) return
+    if (!audio || !(loud > 0.002)) return // (too soft to be heard, and nothing can grow to nothing at all)
     const { ctx, master, noise } = audio,
       t = ctx.currentTime,
       s = ctx.createBufferSource(),

@@ -197,7 +197,7 @@ const bounce = (() => {
   }
   function size(m) {
     if (n === m) return false
-    for (const t of pair) t.dispose()
+    for (const { t } of pair) t.dispose()
     n = m
     pair = [0, 1].map(() => {
       const t = new T.WebGL3DRenderTarget(n, n, LAYERS)

@@ -16,6 +16,7 @@ const patchMesh = (() => {
     transparent: true,
     depthWrite: false,
     side: T.DoubleSide,
+    forceSinglePass: true,
     stencilWrite: true,
     stencilWriteMask: 0,
     stencilRef: 1,

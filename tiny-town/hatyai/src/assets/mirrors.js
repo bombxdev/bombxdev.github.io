@@ -87,6 +87,7 @@ const mirrors = (() => {
     optic.uMirror.value = blank
     scene.children = list.concat(lamps_)
     scene.onAfterRender = () => {}
+    scene.matrixWorldAutoUpdate = false // (the picture before this one has done that)
     info.autoReset = false
     renderer.setClearAlpha(0)
     renderer.setRenderTarget(to, face)
@@ -95,6 +96,7 @@ const mirrors = (() => {
     renderer.setRenderTarget(null)
     info.autoReset = true
     scene.children = children
+    scene.matrixWorldAutoUpdate = true
     scene.onAfterRender = onAfterRender
     m.busy = false
     optic.uMirror.value = target.texture

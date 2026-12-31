@@ -12,6 +12,21 @@ let pack = null
 // what only the driver sees (street signs, wires, shop boards ...): functions that put it together with frame(), called
 // once before the town is packed
 const dressing = []
+// The town is packed once more when the browser has taken the graphics memory back. What the dressing had put up by then goes
+// first: its poles, the signs on them, and the room those kept free
+let dressed = []
+function takeDown() {
+  if (!dressed.length) return
+  const gone = new Set(dressed)
+  let n = 0
+  for (const q of stakes) if (!gone.has(q)) stakes[n++] = q
+  stakes.length = n
+  cellsS.clear()
+  staked = 0
+  for (const [key, list] of signAreas) signAreas.set(key, list.filter((q) => !q.put))
+  posted.length = signPoles.length = 0
+  tipping.clear()
+}
 // ---- and everything that moves ----
 // Close to you every car and person is its detailed model, further off the plain one; and only what is in view is
 // written down. One draw call per kind and distance, for as many of them as there are
@@ -556,7 +571,10 @@ function packCity() {
   packed.push(...boxes, ...scene.children.filter((m) => m.userData.mapOnly))
   faceCells.clear()
   solids.clear()
+  takeDown()
+  const bare = stakes.length
   for (const make of dressing) make()
+  dressed = stakes.slice(bare)
   for (const [key, list] of batches) {
     const own = key === glass || key === lamp,
       at = new Float32Array(list.length * 16),

@@ -540,9 +540,9 @@ function putUpSigns() {
         s = -cos(h) // (it faces whoever comes)
       keep(q)
       posted.push(q)
-      claim({ x, z, c, s, x0: t.reach - t.half - 0.003, x1: t.reach + t.half + 0.003, z0: -0.01, z1: 0.005, y0: y + t.low - 0.004, y1: y + t.high + 0.004, ahead: 0.3 })
+      claim({ x, z, c, s, x0: t.reach - t.half - 0.003, x1: t.reach + t.half + 0.003, z0: -0.01, z1: 0.005, y0: y + t.low - 0.004, y1: y + t.high + 0.004, ahead: 0.3, put: true })
       // (and its post)
-      for (const p of stake || []) claim({ x: p.x, z: p.z, c, s, x0: -0.004, x1: 0.004, z0: -0.008, z1: 0.003, y0: y - 0.05, y1: y + t.low, ahead: 0.02 })
+      for (const p of stake || []) claim({ x: p.x, z: p.z, c, s, x0: -0.004, x1: 0.004, z0: -0.008, z1: 0.003, y0: y - 0.05, y1: y + t.low, ahead: 0.02, put: true })
       for (const p of stake || []) {
         p.sign = q
         stakes.push(p)

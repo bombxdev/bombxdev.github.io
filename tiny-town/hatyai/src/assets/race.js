@@ -263,6 +263,7 @@ function makeProps() {
       transparent: true,
       depthWrite: false,
       side: T.DoubleSide,
+      forceSinglePass: true,
       uniforms: { uInk: { value: new T.Color(0xffc21a) }, uAlpha: { value: 0.5 } },
       vertexShader: 'varying float vUp; void main() { vUp = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `${PLAINLY}uniform vec3 uInk; uniform float uAlpha; varying float vUp;
