@@ -140,6 +140,7 @@ const pacer = (() => {
     const dot = new Uint8Array(4)
     let ms = 1e9
     for (let i = 0; i < 3; i++) {
+      pack.look(chase, p.level > 3 ? 0.7 : 1) // (after each picture the mirrors make lists of their own)
       const t0 = performance.now()
       lens.shoot()
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot)
