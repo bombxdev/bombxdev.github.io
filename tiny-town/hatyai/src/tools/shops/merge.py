@@ -105,8 +105,47 @@ for r in A:
         q['m'] = q.get('m', 1) + 1
         continue
     out.append(r); cell[(i, j)].append(r)
+# One business with two pins far apart: a hotel has one house, and whoever gives the same address twice stands there only once.
+# What OpenStreetMap knows goes first, then the pin that lies nearer to the street of the address
+from streets import place, away
+def plainly(s): return re.sub('[^' + TH + 'a-z0-9]', '', GENE.sub('', GEN.sub('', re.sub('หาดใหญ่', '', s))).lower())
+def where(r):
+    n = re.match(r'(?:เลขที่|no\.?|ที่)? ?(\d+(?:[/-]\d+)*)', r['a'].strip(), re.I); st, family = place(r['a'])
+    return (n[1], tuple(sorted(st or family))) if n and (st or family) else None
+def astray(r):
+    st, family = place(r['a'])
+    return round(away(st or family, r['x'], r['z']), 1) if st or family else 1.0
+groups = collections.defaultdict(list)
+for r in out:
+    a = re.sub(r'\W', '', r['a'].lower()); w = where(r); chain = r['k'] in CHAIN or r['_b']
+    for n in {r['n'], r['s']} - {''}:
+        p = plainly(n)
+        if group(r['k']) == 2 and len(p) >= 4: groups[('house', p)].append(r)
+        if r['k'] == 'bank' and w: groups[('bank', bank(r['n']), w)].append(r)
+        if len(key(n)) >= 4:
+            if w: groups[('door', key(n), w)].append(r)
+            if len(a) >= 8 and not chain: groups[('address', key(n), a)].append(r)
+double = set()
+for what, g in groups.items():
+    g = [r for r in g if id(r) not in double]
+    if len(g) < 2: continue
+    g.sort(key=lambda r: (not r.get('osm'), astray(r) > 2, -r['c'], astray(r)))
+    for r in g[1:]:
+        if r is not g[0] and not (r.get('osm') and what[0] != 'house'): double.add(id(r))
+# … and the same name twice within a kilometre, unless each has a door of its own
+named = collections.defaultdict(list)
+for r in out:
+    if id(r) not in double and not (r['k'] in CHAIN or r['_b']) and len(plainly(r['n'])) >= 6: named[key(r['n'])].append(r)
+for g in named.values():
+    if len(g) < 2: continue
+    g.sort(key=lambda r: (not r.get('osm'), astray(r) > 2, -r['c'], astray(r)))
+    for i, r in enumerate(g):
+        if any(id(q) not in double and math.hypot(q['x'] - r['x'], q['z'] - r['z']) < 24 and not (where(q) and where(r) and where(q) != where(r)) for q in g[:i]) and not r.get('osm'): double.add(id(r))
+out = [r for r in out if id(r) not in double]
+print('one business at two places:', len(double), file=sys.stderr)
 for r in out:
     for k in ('_k', '_ks', '_o', '_b', 'spots'): r.pop(k)
+    if r['s'] and re.sub(r'\W', '', r['s'].lower()) == re.sub(r'\W', '', r['n'].lower()): r['s'] = ''
 json.dump(out, open(S + 'merged.json', 'w'), ensure_ascii=False)
 print(len(A), '->', len(out), 'twice', twice)
 core = [r for r in out if -63 < r['x'] < -41 and 6 < r['z'] < 64]

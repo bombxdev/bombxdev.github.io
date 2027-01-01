@@ -64,6 +64,11 @@ Major Cineplex
 Aroi D Delivery
 ห้างหุ้นส่วนจำกัด
 Western Union
+Daiichi Hotel
+จุลดิศ หาดใหญ่ พลาซ่า
+阿嫲点心
+Pasinee Skin Clinic
+Dark lord club
 '''.replace('\n', '|').split('|')) - {''}
 FIX = {}
 for l in '''
@@ -512,6 +517,26 @@ Watsons => วัตสัน / Watsons [cosmetic]
 วัตสัน => วัตสัน / Watsons [cosmetic]
 Otteri wash & dry => Otteri Wash & Dry / ร้านสะดวกซัก [laundry]
 Otteri Wash & Dry => Otteri Wash & Dry / ร้านสะดวกซัก [laundry]
+MK Restaurants => เอ็มเค / MK Restaurants [grill]
+เอ็มเค => เอ็มเค / MK Restaurants [grill]
+Hatyai Indian Lucky Restaurant y => Hatyai Indian Lucky / ร้านอาหารอินเดีย [roti]
+ไดอิชิ => โรงแรมไดอิชิ / Daiichi Hotel [hotel]
+โรงแรมเอเซีย แกรนด์ => โรงแรมเอเซีย แกรนด์ / Asia Grand Hotel [hotel]
+Asia Grand Hotel => โรงแรมเอเซีย แกรนด์ / Asia Grand Hotel [hotel]
+โรงแรมเดอะคัลเลอร์ => โรงแรมเดอะคัลเลอร์ / The Color Hotel [hotel]
+The Color Hotel => โรงแรมเดอะคัลเลอร์ / The Color Hotel [hotel]
+Hadyai Rama Hotel => โรงแรมหาดใหญ่รามา / Hatyai Rama Hotel [hotel]
+โรงแรมหาดใหญ่รามา => โรงแรมหาดใหญ่รามา / Hatyai Rama Hotel [hotel]
+โรงแรมหาดใหญ่ การ์เด้น โฮม => Kiss Gardenhome Chic Hotel / โรงแรมหาดใหญ่ การ์เด้น โฮม [hotel]
+Kiss Gardenhome Chic Hotel => Kiss Gardenhome Chic Hotel / โรงแรมหาดใหญ่ การ์เด้น โฮม [hotel]
+Cholatarn Hotel => โรงแรมชลธาร / Cholatarn Hotel [hotel]
+บจก.ชลธาร โฮเต็ล => โรงแรมชลธาร / Cholatarn Hotel [hotel]
+ร.พ มิตรภาพสามัคคี => โรงพยาบาลมิตรภาพสามัคคี / มูลนิธิท่งเซียเซี่ยงตึ๊ง [clinic]
+Cathay Guest House => คาเธ่ย์ เกสต์เฮ้าส์ / Cathay Guest House [hostel]
+คาเธ่ย์ เกสต์เฮ้าส์ => คาเธ่ย์ เกสต์เฮ้าส์ / Cathay Guest House [hostel]
+Centara Hat Yai => โรงแรมเซ็นทารา หาดใหญ่ / Centara Hotel Hat Yai [hotel]
+เจบี หรรษา => โรงแรมหรรษา เจบี / Hansa JB Hotel [hotel]
+Hansa JB Hotel => โรงแรมหรรษา เจบี / Hansa JB Hotel [hotel]
 '''.strip().split('\n'):
     a, b = l.split(' => ')
     m = re.match(r'^(.*?)(?: / (.*?))? \[(\w+)\]$', b)
