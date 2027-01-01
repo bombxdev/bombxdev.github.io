@@ -2358,7 +2358,8 @@ function behindBoard(x, z, a) {
   return footprints.find((p) => p.top && Math.abs(p[0][0] - u) < 5 && Math.abs(p[0][1] - w) < 5 && insidePoly(p, u, w))?.top
 }
 function raiseSigns(metre) {
-  const list = [...(town.signs || [])],
+  const weld = welder(),
+    list = [...(town.signs || [])],
     bank = town.landmarks.find((l) => l._market)?._market
   // (the letters by the water at Khlong Hae stand where its bank is, between two of the stairs)
   if (bank) {
@@ -2398,10 +2399,16 @@ function raiseSigns(metre) {
     for (const [key, geo, size] of [['solid', g.done(), 1], ['hull', far.done(), 1 / HULL], ['lit', lit.done(), 1 / HULL], ['steel', steel.done(), 1 / HULL]]) {
       if (!geo.attributes.position.count) continue
       if (size !== 1) geo.scale(size, size, size)
-      geo.userData.firm = true
-      parts[key] = geo
-      geo.computeBoundingBox()
-      const { min: p, max: q } = geo.boundingBox
+      // (they are kept for as long as the town is there: every corner only once, and without what nobody asks for)
+      const one = weld(geo.attributes.position.array, null, geo.attributes.color.array),
+        slim = new T.BufferGeometry()
+      slim.setAttribute('position', new T.BufferAttribute(one.v, 3))
+      slim.setAttribute('color', new T.BufferAttribute(one.c, 3))
+      slim.setIndex(new T.BufferAttribute(one.i, 1))
+      slim.userData = { ...geo.userData, firm: true, ready: key !== 'steel' }
+      parts[key] = slim
+      slim.computeBoundingBox()
+      const { min: p, max: q } = slim.boundingBox
       area.x0 = min(area.x0, (p.x * m) / size)
       area.x1 = max(area.x1, (q.x * m) / size)
       area.z0 = min(area.z0, (p.z * m) / size)
@@ -2422,9 +2429,10 @@ function raiseSigns(metre) {
       n = parts.reduce((q, d) => q + d[key].attributes.position.count, 0),
       pos = new Float32Array(n * 3),
       col = new Float32Array(n * 3),
-      idx = []
+      idx = new Uint32Array(parts.reduce((q, d) => q + d[key].index.count, 0))
     if (!n) continue
-    let v = 0
+    let v = 0,
+      e = 0
     for (const { place: [x, z, a, y, k], [key]: geo } of parts) {
       const p = geo.attributes.position.array,
         s = k * size,
@@ -2435,14 +2443,13 @@ function raiseSigns(metre) {
         pos[v * 3 + i + 2] = z + (c * p[i + 2] - t * p[i]) * s
       }
       col.set(geo.attributes.color.array, v * 3)
-      if (geo.index) for (const i of geo.index.array) idx.push(v + i)
-      else for (let i = 0; i < p.length / 3; i++) idx.push(v + i)
+      for (const i of geo.index.array) idx[e++] = v + i
       v += p.length / 3
     }
     const geo = new T.BufferGeometry()
     geo.setAttribute('position', new T.BufferAttribute(pos, 3))
     geo.setAttribute('color', new T.BufferAttribute(col, 3))
-    geo.setIndex(new T.BufferAttribute(Uint32Array.from(idx), 1))
+    geo.setIndex(new T.BufferAttribute(idx, 1))
     const mesh = new T.Mesh(geo, painted)
     mesh.userData.mapOnly = true
     mesh.castShadow = key === 'solid' || key === 'hull' || key === 'lit' || key === 'steel'

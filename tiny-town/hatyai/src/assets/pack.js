@@ -637,6 +637,7 @@ function packCity() {
     return out
   }
   // the corners of a shape without the duplicates that carry texture and normals
+  const weld = welder()
   function corners(geo) {
     if (shapes.has(geo)) return shapes.get(geo)
     if (geo.userData.ready) {
@@ -650,26 +651,8 @@ function packCity() {
       idx = geo.index ? geo.index.array : [...Array(p.length / 3).keys()],
       own = geo.userData.painted && geo.attributes.color.array, // (the landmarks: a colour for every triangle)
       round = geo.userData.steel && rounded(p, idx),
-      seen = new Map(),
-      v = [],
-      c = [],
-      n = [],
-      list = []
-    for (let j = 0; j < idx.length; j++) {
-      const i = idx[j],
-        at = [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]],
-        key = at.map((q) => Math.round(q * 1e4)).join() + (own ? own.subarray(i * 3, i * 3 + 3).join() : '') + (round ? round.subarray(j * 3, j * 3 + 3).map((q) => Math.round(q * 40)).join() : '')
-      if (!seen.has(key)) {
-        seen.set(key, v.length / 3)
-        v.push(...at)
-        if (own) c.push(own[i * 3], own[i * 3 + 1], own[i * 3 + 2])
-        if (round) n.push(...round.subarray(j * 3, j * 3 + 3))
-      }
-      list.push(seen.get(key))
-    }
-    const tris = []
-    for (let i = 0; i < list.length; i += 3) if (list[i] !== list[i + 1] && list[i + 1] !== list[i + 2] && list[i] !== list[i + 2]) tris.push(list[i], list[i + 1], list[i + 2])
-    const s = { v: Float32Array.from(v), i: (v.length > 196605 ? Uint32Array : Uint16Array).from(tris), c: own && Float32Array.from(c), n: round && n, size: extent(v) }
+      s = weld(p, idx, own || null, round || null)
+    s.size = extent(s.v)
     shapes.set(geo, s)
     return s
   }
