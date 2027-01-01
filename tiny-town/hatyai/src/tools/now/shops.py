@@ -100,6 +100,13 @@ for r in M:
     if r['shut'] and r['shut'] >= r['day']: go(r, 'closed in ' + r['shut'][:4])
     elif r['life'] < 0.45: go(r, 'no sign of life')
     elif r['k'] in ('hotel', 'hostel') and r['life'] < 0.7: go(r, 'cannot be booked')
+# ---- the brands' names of today ----
+for words, name, second, _ in table.CALLED:
+    for r in M:
+        if re.search(words, r['n'], re.I): r['n'], r['s'] = name, second
+for words, x, z, reach in table.TWICE:
+    for r in M:
+        if 'left' not in r and re.search(words, r['n'], re.I) and math.hypot(r['x'] - x, r['z'] - z) < reach: go(r, 'the same twice')
 out = [r for r in M if 'left' not in r]
 for r in out: r.pop('told', None); r.pop('shut', None)
 json.dump(out, open(S + 'living.json', 'w'), ensure_ascii=False)

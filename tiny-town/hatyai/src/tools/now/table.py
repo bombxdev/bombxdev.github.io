@@ -91,7 +91,7 @@ NAMED = [
     (r'red ?planet|เรด ?แพลนเน็ต', -52.77, 41.52, 2, 'โรงแรมอีซี่ แพลนเนต หาดใหญ่', 'EASY PLANET', 'https://us.trip.com/hotels/hat-yai-hotel-detail-996830/easy-planet-hat-yai/review.html'),
     (r'sakura ?grand|ซากุระ ?แกรนด์', -51.41, 46.17, 2, 'โรงแรมญันนะตีย์ ฮาลาล', 'YANNATY HOTEL HALAL', 'https://us.trip.com/hotels/hat-yai-hotel-detail-45743725/yannaty-hotel/'),
     (r'siam ?center|สยามเซ็?นเตอร์', -54, 31, 6, 'โรงแรมสยามเซ็นเตอร์ ฮาลาล', 'SIAM CENTER HALAL HOTEL', 'https://www.reic.or.th/News/RealEstate/440393'),
-    (r'\bj\.?b\.?\b.*hotel|เจ\.?บี\.?', -39, 12, 4, 'โรงแรมหรรษา เจบี', 'HANSA JB HOTEL', 'https://sg.trip.com/hotels/hat-yai-hotel-detail-1512414/hansa-jb-hotel-hatyai/review.html'),
+    (r'\bj\.?b\.?\b.*hotel|เจ\.?บี\.?', -39, 12, 7, 'โรงแรมหรรษา เจบี', 'HANSA JB HOTEL', 'https://sg.trip.com/hotels/hat-yai-hotel-detail-1512414/hansa-jb-hotel-hatyai/review.html'),
     (r'ชัชฎา|cha?u?d?t?chada', -35.32, 62.69, 2, 'โรงแรมชัชฎา', 'CHUDCHADA PLACE', 'https://us.trip.com/hotels/hat-yai-hotel-detail-3723986/chudchada-place-hat-yai/review.html'),
     (r'magic ?museum', 30.3, -46.1, 2, 'Magic Theater & Museum', '', 'https://www.openstreetmap.org'),
     (r'^โซล|^seoul', -36.9, 10.2, 3, 'โซล บาร์บีคิว', '', 'https://wanderlog.com/place/details/10908659'),
@@ -111,4 +111,135 @@ NEW = [
     ('duck', 'ข้าวมันไก่เบตง', 'Betong Chicken Rice', -47.5, 39.8, 'ถนนกิมประดิษฐ์', 'https://wanderlog.com/place/details/1624246'),
     ('fried', 'ไก่ทอดบังเลาะห์ กิมหยง', "Bang'loh", -53.6, 25.2, 'ถนนแสงอาทิตย์', 'https://wanderlog.com/place/details/11469022'),
     ('west', 'แมคโดนัลด์', "McDonald's", -50.25, 31.95, 'ถนนประชาธิปัตย์', 'https://wanderlog.com/place/details/1624275'),
+]
+
+# ---- well-known places to eat that had guests in 2026 ----
+# (the name on the map, other ways it is written, x, z, where from: its page with the day of the newest guest's words)
+FOOD = [
+    ('ไก่ทอดเดชา', 'Decha', -44.42, 37.37, 'https://wanderlog.com/place/details/1624291'),
+    ('ไก่ทอดซอฟียา', 'Sofeeya', -43.09, 37.82, 'https://wanderlog.com/place/details/2350124'),
+    ('ไก่ทอดหาดใหญ่มีนา', 'Meena', -53.62, 27.33, 'https://wanderlog.com/place/details/4315714'),
+    ('ไก่ทอดบังเลาะห์ กิมหยง', "Bang'loh", -53.54, 25.18, 'https://wanderlog.com/place/details/11469022'),
+    ('โชคดี แต่เตี้ยม', 'Chokdee', -39.3, 42.67, 'https://wanderlog.com/place/details/2031463'),
+    ('กุ๊กชัยติ่มซำ', 'Cook Chai', -38.61, 64.33, 'https://wanderlog.com/place/details/2680328'),
+    ('อาม่าติ่มซำ', 'Ama', -2.36, 34.76, 'https://wanderlog.com/place/details/4685936'),
+    ('ติ่มซำ ชาบูระ', 'Chabura', -60.67, -23.14, 'https://wanderlog.com/place/details/2680384'),
+    ('ต้นม่วงติ่มซำ', 'Tonmoung', -17.37, -2.07, 'https://wanderlog.com/place/details/2851000'),
+    ('โกตี๋โอชา', 'Gotee Ocha', -51.52, 39.04, 'https://wanderlog.com/place/details/5673692'),
+    ('หนานหยวน', 'Nanyuan', -44.23, 48.88, 'https://wanderlog.com/place/details/1624363'),
+    ('บะหมี่หงส์ทอง', 'Hong Thong', -49.59, 46.71, 'https://wanderlog.com/place/details/4679505'),
+    ('บะหมี่เจ๊อ้วน', 'Je Ouan', -46.56, 25.26, 'https://wanderlog.com/place/details/4175308'),
+    ('ถนัดศรีหาดใหญ่', 'Thanadsri', -53.03, 36.22, 'https://wanderlog.com/place/details/1624268'),
+    ('ก๋วยเตี๋ยวเรือเฉินหลง', 'Cheng Long', -48.05, 30.07, 'https://wanderlog.com/place/details/1037381'),
+    ('ก๋วยเตี๋ยวเรือชูเจริญ', 'Choo Jaroen', -39.46, 25.13, 'https://wanderlog.com/place/details/6723739'),
+    ('เย็นตาโฟเจ๊เล็ก', 'Je Lek', -41.42, 37.55, 'https://wanderlog.com/place/details/4831847'),
+    ('ราดหน้าโกฉ่อน', 'Ko Chon', -38.87, 24.6, 'https://wanderlog.com/place/details/4175466'),
+    ('ข้าวมันไก่เบตง', 'Betong', -47.46, 39.81, 'https://wanderlog.com/place/details/1624246'),
+    ('มุ่ยกี่โอชา', 'Mui Kee', -44.79, 31.42, 'https://wanderlog.com/place/details/1624348'),
+    ('ต้าเหยิน เบตง', 'Da Yen', -50.14, 48.56, 'https://wanderlog.com'),
+    ('ข้าวขาหมูอินเตอร์ โกชิว', 'Ko Chew', -47.76, 40.28, 'https://wanderlog.com/place/details/2851065'),
+    ('เจ๊เช็ง ตือฮวนเกี้ยมฉ่าย', 'Qing Jie', -39.3, 41.64, 'https://wanderlog.com/place/details/4545853'),
+    ('ข้าวต้มนายยาว', 'Nai Yao', -49.32, 42.67, 'https://wanderlog.com/place/details/3920305'),
+    ('ข้าวต้มเซาะฮึ้ง', 'Sor Hueng', -57.25, 27.49, 'https://wanderlog.com/place/details/5673700'),
+    ('โจ๊กสงขลา', 'Jok Songkhla', -52.82, -1.06, 'https://wanderlog.com/place/details/4608954'),
+    ('ดาวเทียม', 'Dao Thiam', -51.73, 36.57, 'https://wanderlog.com/place/details/2680343'),
+    ('กันเอง', 'Kan Eng', -45.66, 39.59, 'https://wanderlog.com/place/details/1624264'),
+    ('อ้า', 'Ar', -55.31, 29.4, 'https://wanderlog.com'),
+    ('ในรู', 'Nai Roo', -53.06, 23.14, 'https://wanderlog.com/place/details/1022599'),
+    ('อาหารไทยเจ๊เล็ก สาย 2', 'Jaelek', -52.37, 45.83, 'https://wanderlog.com/place/details/2989191'),
+    ('บ้านคุณปู่', 'Baan Khun Pu', -42.67, 25.48, 'https://wanderlog.com/place/details/2680303'),
+    ('ป่ายาง', 'Pa Yang', -2.25, 34.26, 'https://wanderlog.com/place/details/2680364'),
+    ('ครัวปะ-หยัด', 'Krua Pa-Yad', -24.87, 52.81, 'https://wanderlog.com/place/details/5145612'),
+    ('อาหารบนเขา', 'Bon Khao', 41.87, -68.02, 'https://wanderlog.com/place/details/2103651'),
+    ('เกียปิง', 'Jia Ping', -52.77, 42.91, 'https://wanderlog.com'),
+    ('วอชิงตัน', 'Washington', -55.15, 38.43, 'https://wanderlog.com/place/details/4348909'),
+    ('ต่อฮวด', 'Torhuad', -24.45, 20.51, 'https://wanderlog.com/place/details/7715974'),
+    ('ครัวหาดใหญ่', 'Hatyai Kitchen', -11.43, 14.81, 'https://wanderlog.com/place/details/18832392'),
+    ('เดอะ เติร์ด', 'The Third', -22.33, 7.62, 'https://wanderlog.com/place/details/12273272'),
+    ('ส้มตำหัวไม้', 'Hua Mai', -18.06, 38.85, 'https://wanderlog.com/place/details/4831855'),
+    ('ช่องเขาซีฟู้ด', 'Chong Khao', -11.59, 24.12, 'https://wanderlog.com/place/details/1624285'),
+    ('Bankampu', '', -39.64, 41.85, 'https://wanderlog.com/place/details/1624351'),
+    ('เจ๊มะนาว ปูไข่ดอง', 'J. Ma Now', -35.29, 68.39, 'https://wanderlog.com/place/details/4831879'),
+    ('บุฟเฟ่ต์ริมน้ำ กะทะร้อน', 'Rimnam', -85.04, 21.55, 'https://wanderlog.com/place/details/1624322'),
+    ('ริมรั้ว กะทะร้อน', 'Rim Rua', -0.32, -35.45, 'https://wanderlog.com/place/details/1038376'),
+    ('คลองแห บุฟเฟต์ ทะเลเผา', 'Khlong Hae', -63.43, -66.13, 'https://wanderlog.com/place/details/4290590'),
+    ('หมูกระทะแป๊ะยิ้ม', 'Paeyim', -42.72, 19.85, 'https://wanderlog.com/place/details/4552064'),
+    ('Nikudake', '', -10.02, 24.79, 'https://wanderlog.com/place/details/14418926'),
+    ('โซล บาร์บีคิว', 'Seoul', -36.96, 10.3, 'https://wanderlog.com/place/details/10908659'),
+    ('ร้านอาหารฮามิด', 'Hamid', -48.95, 31.16, 'https://wanderlog.com/place/details/3460634'),
+    ('ร้านอาหารกลันตัน', 'Kelantan', -46.64, 36.01, 'https://wanderlog.com/place/details/4290701'),
+    ('ตำรับมุสลิม', '', -54.31, 45.8, 'https://wanderlog.com'),
+    ('บ้านครัว', 'Ban Khrua', -85.89, 45.49, 'https://wanderlog.com/place/details/5251793'),
+    ('หนมจีน ณ ภูเก็ต', 'Nomjeen', -8.51, 11.46, 'https://wanderlog.com/place/details/4780755'),
+    ('โรตี ดิฟอเรส', 'De Forest', 33.33, 62.28, 'https://wanderlog.com/place/details/5051714'),
+    ('กูโรตีชาชัก', 'Gu Roti', -29.17, 4.88, 'https://wanderlog.com/place/details/6807495'),
+    ('มันเดือย หน้าสถานีรถไฟ', 'Mun Duey', -59.29, 40.87, 'https://wanderlog.com/place/details/3010436'),
+    ('ชีวิตชีวา', 'Cheevit Cheeva', -21.16, 26.38, 'https://wanderlog.com/place/details/3789657'),
+    ('ไอศกรีมไทย-ไท', 'Thai-Tai', -42.72, 36.86, 'https://wanderlog.com/place/details/3010457'),
+    ('บัวลอยแป๊ะอ้วน', 'Paeauan', -36.04, 25.53, 'https://wanderlog.com/place/details/5052739'),
+    ('ป้าแอ๊ะนมสด', 'Pa-Ad', -47.84, 37.74, 'https://wanderlog.com/place/details/1624267'),
+    ('Have a bread day', '', -80.08, 37.18, 'https://wanderlog.com/place/details/9870647'),
+    ('โลเคิลส์', 'Locals.hdy', -10.39, 30.68, 'https://wanderlog.com/place/details/1987807'),
+    ('Lagom House', '', -42.51, -3.34, 'https://wanderlog.com/place/details/4658600'),
+    ('ไทยอรุณรังนก', 'Thai Aroon', -44.28, 48.33, 'https://wanderlog.com'),
+    ('แมคโดนัลด์', "McDonald's", -50.25, 31.95, 'https://wanderlog.com/place/details/1624275'),
+    ('แมคโดนัลด์', "McDonald's", -34.63, 52.76, 'https://wanderlog.com/place/details/3072617'),
+    ('ทันจิ ราเมง', 'Tanji', -36.83, 17.38, 'https://wanderlog.com/place/details/5301949'),
+    ('คาเฟ่ อเมซอน', 'Café Amazon', -54.68, 27.97, 'https://wanderlog.com/place/details/4785479'),
+]
+
+# ---- brands that go by another name now ----
+# (words in the name or the second line, the name, the second line, where from)
+CALLED = [
+    (r'^tesco|^เทสโก้', 'โลตัส', "Lotus's", 'https://corporate.lotuss.com'),
+    (r'^ธนาคาร(?:ทหารไทย|ธนชาต)', 'ธนาคารทีเอ็มบีธนชาต', 'ttb', 'https://www.ttbbank.com'),
+    (r'^kerry express', 'KEX Express', '', 'https://th.kex-express.com'),
+    (r'^บริษัท กสท', 'โทรคมนาคมแห่งชาติ', 'NT', 'https://www.ntplc.co.th'),
+    (r'^บี-?ควิก เอสโซ่', 'บี-ควิก', 'B-Quik', 'https://www.b-quik.com'),
+]
+# the same place under a second name: (words, x, z, how far around)
+TWICE = [(r'^icbc$', -4.4, -2.9, 1), (r'^โลตัสเอ็กเพรส', -23.1, 61.3, 1), (r'^the wisdom lounge', -16.9, 70.1, 1)]
+
+# ---- the map: places that are new, or had no name yet ----
+# (the name, its sort, x, z, where from)
+PLACES = [
+    ('จี แกเธอร์ (g gather)', 'mall', -8.3, 57.0, 'https://www.greenwaynightmarket.com/shops/g-gather/'),
+    ('อินดิโก้ เซ็นเตอร์', 'mall', -43.6, 54.4, 'https://www.openstreetmap.org'),
+    ('โอ๊ควูด เซ็นทรัล หาดใหญ่ (เปิดต้นปี 2027)', 'hotel', -16.26, 71.41, 'https://www.discoverasr.com/en/oakwood/thailand/oakwood-central-hat-yai'),
+    ('ตึกศูนย์อุบัติเหตุ รพ.หาดใหญ่', 'hospital', -60.57, 4.53, 'https://www.openstreetmap.org'),
+    ('ตลาดเปิดท้ายฟลอริดา', 'market', -51.2, 54.9, 'https://www.openstreetmap.org'),
+]
+# hotels that our map has at the wrong place
+MOVED = {'โรงแรมหรรษา เจบี': (-38.94, 11.9)}
+# hotels that opened since 2023 (read on their pages at Trip.com): the name, x, z, where from
+HOTELS = [
+    ('โรงแรมหาดใหญ่ ฮาวร์', -52.83, 42.35, 'https://www.trip.com/hotels/hat-yai-hotel-detail-113227428/'),
+    ('โรงแรมเฟาวน์เทน วิว', -50.55, 11.85, 'https://www.trip.com'),
+    ('โรงแรมเออร์เบินลี', -53.3, 32.4, 'https://www.trip.com'),
+    ('ซีซี โฮเทล', -41.06, 24.9, 'https://www.trip.com'),
+    ('สแน็ป แมนชั่น', -22.65, 1.62, 'https://www.trip.com'),
+    ('โรงแรมหาดใหญ่ มิดทาวน์', -30.6, 52.8, 'https://www.trip.com'),
+    ('โรงแรมเทอร็อค', -54.7, 30.6, 'https://www.trip.com'),
+]
+# large signs: (words in the sign, what is replaced, by what)
+SIGNS = [
+    (r'^MAGIC MUSEUM', r'^MAGIC MUSEUM HATYAI$', 'MAGIC THEATER & MUSEUM'),
+    (r'^ตลาดหาดใหญ่พลาซ่า$', r'^ตลาดหาดใหญ่พลาซ่า$', 'ตลาดพลาซ่า 2'),
+]
+CAPTIONS = {
+    'หอนาฬิกาหาดใหญ่': 'โฉมใหม่ปี 2026 แผ่นเหล็กฉลุลายดอกไม้หุ้มหอเดิม หน้าจัตุรัสนครหาดใหญ่',
+    'วงเวียนน้ำพุ': 'โฉมใหม่ สระโค้งกรุกระเบื้องน้ำเงินหกสระ นั่งเล่นรอบน้ำพุได้',
+    'ตลาดกิมหยง': 'ตลาดเก่ากลางเมือง ข้างถนนเพชรเกษมเชิงสะพานข้ามทางรถไฟ',
+}
+LANDMARKS = [
+    {'kind': 'chinagate', 'name': 'ซุ้มประตูไชน่าทาวน์', 'caption': 'ซุ้ม 中國城 คร่อมถนนศุภสารรังสรรค์ ขับรถลอดได้ ข้างสวนหย่อมศุภสารรังสรรค์', 'at': [-31.95, 23.751], 'high': 14, 'clear': 0.01},
+    {'kind': 'dragonpillar', 'name': 'เสามังกร ท่งเซียเซี่ยงตึ๊ง', 'caption': 'เสาหินแกรนิตแกะสลักมังกรพัน สูงราว 24 เมตร หน้ามูลนิธิมิตรภาพสามัคคี สมโภชกุมภาพันธ์ 2026', 'at': [-38.05, 23.35], 'high': 26, 'clear': 0.01},
+]
+NEW_SIGNS = [
+    {'kind': 'chinagate', 'at': [-31.95, 23.751], 'a': -1.5261, 'half': 7.55, 'couplet': '合順向善縱橫萬里錦繡中泰創未來'},
+    {'kind': 'dragonpillar', 'at': [-38.05, 23.35], 'a': 0.0887},
+    {'kind': 'marquee', 'at': [-54.5, 16.81], 'a': 1.5539, 'wide': 38, 'deep': 8, 'y': 0},
+]
+STARTS = [
+    {'name': 'ซุ้มไชน่าทาวน์', 'of': 'ซุ้มประตูไชน่าทาวน์', 'from': [-34.2, 24.0, -0.083], 'see': [-31.95, 23.75]},
 ]

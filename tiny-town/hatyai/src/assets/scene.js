@@ -2608,6 +2608,9 @@ for (const [ri, road] of REAL ? [] : roads.entries())
     }
   }
 const LS = REAL ? 0.14 : FULL ? 0.5 : S < 1 ? 0.7 : 1
+// (streets whose power lines lie in the ground since the rebuilding: lamps on both sides, no concrete poles. Chinatown's are
+// red, with a bow of gold and a lantern; those of นิพัทธ์อุทิศ 1 and 2 are slim and blue)
+const STREET_LAMPS = roads.map((_, i) => (/^ถนนศุภสารรังสรรค์$/.test(town.roadNames?.[i]) ? 'red' : /^ถนนนิพัทธ์อุทิศ [12]$/.test(town.roadNames?.[i]) ? 'blue' : ''))
 for (const [ri, road] of roads.entries())
   for (const side of [-1, 1])
     for (let n = 2.2 * LS; n < road.length - 1; n += 5.6 * LS) {
@@ -2641,7 +2644,7 @@ for (const [ri, road] of roads.entries())
           y = roadY(px, pz) + deck.up(m) + 0.15 * LV
         lampGlows.push(px, y + 1.42 * LS, pz)
         lampHeads.push([px - sin(a) * side * 0.37 * LS, y + 1.44 * LS, pz - cos(a) * side * 0.37 * LS, y, ri])
-        lampPost(frame(px, pz, a, y, LS), side)
+        lampPost(frame(px, pz, a, y, LS), side, false, STREET_LAMPS[ri])
         continue
       }
       if (lift[ri](m) > 0.05 || deckAt(x, z)) continue
@@ -2662,22 +2665,34 @@ for (const [ri, road] of roads.entries())
       lots.push([x, z, 0.2 * LS])
       lampGlows.push(x, hillAt(x, z) + 1.42 * LS, z)
       lampHeads.push([x - sin(a) * side * 0.37 * LS, hillAt(x, z) + 1.44 * LS, z - cos(a) * side * 0.37 * LS, hillAt(x, z), ri])
-      const pole = REAL && side < 0
+      const pole = REAL && side < 0 && !STREET_LAMPS[ri]
       lampSpots.push({ x, z, y: hillAt(x, z), a, ri, side, m, pole })
-      lampPost(frame(x, z, a, hillAt(x, z), LS), side, pole)
+      lampPost(frame(x, z, a, hillAt(x, z), LS), side, pole, STREET_LAMPS[ri])
       if (REAL) stakes.push({ x, z, r: pole ? 0.0036 : 0.0024, y: hillAt(x, z), h: 1.45 * LS })
     }
 // slim and grey, as they are: a steel mast, or a lamp on an arm of a concrete power pole
-function lampPost(b, side, pole = false) {
+function lampPost(b, side, pole = false, sort = '') {
   if (!REAL) {
     b(0, 0.75, 0, 0.06, 1.5, 0.06, 0x3a4550)
     b(0, 1.48, -side * 0.18, 0.06, 0.05, 0.4, 0x3a4550)
     b(0, 1.42, -side * 0.34, 0.2, 0.1, 0.16, 'lamp')
     return
   }
+  const paint = sort === 'red' ? 0xa3271f : sort === 'blue' ? 0x2c5f9e : 0x8d9498
   if (pole) b(0, 0.85, 0, 0.046, 1.7, 0.046, 0xb4b0a6)
-  else b(0, 0.74, 0, 0.026, 1.48, 0.026, 0x8d9498)
-  b(0, 1.47, -side * 0.19, 0.016, 0.016, 0.38, 0x8d9498)
+  else b(0, 0.74, 0, 0.026, 1.48, 0.026, paint)
+  if (sort === 'red') {
+    // the bow of gold below the arm, a lantern in a red frame
+    for (let i = 0; i < 7; i++) {
+      const [t, u] = [(i / 7) * PI, ((i + 1) / 7) * PI],
+        at = (v) => [1.2 + 0.2 * cos(v), -side * (0.013 + 0.17 * sin(v))],
+        [[y, z], [v, w]] = [at(t), at(u)]
+      b(0, (y + v) / 2, (z + w) / 2, 0.012, hypot(v - y, w - z) * 1.05, 0.012, 0xc99a3c, cube, atan2(w - z, v - y))
+    }
+    b(0, 0.72, -side * 0.075, 0.07, 0.12, 0.07, 'lamp')
+    for (const y of [0.65, 0.79]) b(0, y, -side * 0.055, 0.086, 0.016, 0.12, paint)
+  }
+  b(0, 1.47, -side * 0.19, 0.016, 0.016, 0.38, paint)
   b(0, 1.452, -side * 0.37, 0.05, 0.026, 0.12, 'lamp')
 }
 function urban(x, z) {

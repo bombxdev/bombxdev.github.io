@@ -89,8 +89,9 @@ lanterns = [[*p, *q, 7.6] for p, q in (([-50.88, 34.17], [-50.47, 34.1]), ([-50.
 lanterns += [[*along(ASEAN, 0.5 + 0.17 * i, -0.15), *along(ASEAN, 0.5 + 0.17 * i, 0.128), 5.0] for i in range(15)]
 P['bazaar'] = {'walk': [GREEN, ASEAN], 'rows': rows, 'ranks': ranks, 'racks': racks, 'lanterns': lanterns}
 
-# ---- the halls: open below, sheet metal above and on their gables. The height measured from space is that of the roof's middle ----
-HALLS = [892, 50357, 50358, 968, 43641, 43644, 43645, 43646, 52118, 50432, 623, 670, 671, 1749, 10598, 10599, 10600, 10601, 10603]
+# ---- the halls: open below, sheet metal above and on their gables. The height measured from space is that of the roof's middle.
+# (The second hall of the Plaza, house 671, is a new building of concrete since 2026: now/houses.py) ----
+HALLS = [892, 50357, 50358, 968, 43641, 43644, 43645, 43646, 52118, 50432, 623, 670, 1749, 10598, 10599, 10600, 10601, 10603]
 STYLE = {'name': 'โรงตลาด', 'walls': ['#c3c6c2', '#b8bdbb', '#cdcbc0'], 'roofs': ['#9aa4a8', '#8b979c', '#a7acab'], 'gables': 18}
 if P['buildingStyles'][-1]['name'] != STYLE['name']:
     P['buildingStyles'].append(STYLE)

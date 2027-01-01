@@ -683,6 +683,7 @@ function stationFront(b, place, W, D) {
   g.limb([[0, 0, 7.2, 0.07], [0, 12.4, 7.2, 0.05]], 0xe4e4e0, 6)
   for (const [i, c] of [0xc8242c, 0xffffff, 0x2a2f78, 0xffffff, 0xc8242c].entries()) g.box(1.25, 12 - [0, 0.3, 0.68, 1.06, 1.36][i], 7.2, 2.4, [0.3, 0.3, 0.46, 0.3, 0.3][i], 0.05, c)
   b(0, 0, 0, 1, 1, 1, 0xffffff, g.done())
+  staged.push({ kind: 'trainhotel', place, wide: W })
   placeName(place, [{ text: 'สถานีรถไฟหาดใหญ่', size: 62, y: 62, weight: 800 }, { text: 'HAADYAI STATION', size: 46, y: 114, weight: 800 }], 0, 6.42, 0.93, W * 0.5, 1.62, '#f7f7f4', '#c0901a')
 }
 
