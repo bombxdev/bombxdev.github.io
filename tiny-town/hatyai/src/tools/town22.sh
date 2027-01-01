@@ -34,5 +34,7 @@ $PY sights/sights.py "$OUT"        # พระโพธิสัตว์กว�
 $PY sights/chedis.py "$OUT"        # เจดีย์สเตนเลส และเจดีย์ชเวดากองจำลอง
 $PY sights/khok.py "$OUT"          # วัดโคกสมานคุณ
 $PY sights/markets.py "$OUT"       # แผงค้า ตุ๊กตุ๊ก โคมไฟ และลานของตลาด
+$PY sights/starts.py "$OUT"        # where the drive begins at each of them
+$PY heights/stout.py "$OUT"        # no small house by itself stands there like a tower
 $PY sights/finish.py "$OUT"
 # (then the letters of the boards: src/scripts/fonts.py, and the raised ones: src/scripts/letters.mjs)

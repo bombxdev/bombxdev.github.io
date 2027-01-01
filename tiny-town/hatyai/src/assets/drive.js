@@ -2593,14 +2593,15 @@ scene.add(skyDome)
     // whose turn it is: the foot that stands on a rung stays on it. Sliding down both hands and feet are on the rails
     const slides = r.v < -0.06
     r.slide = (r.slide || 0) + ((slides ? 1 : 0) - (r.slide || 0)) * min(1, dt * 12)
-    r.at = slides ? 0 : wrapped(0.25 + (p.y + 0.0117 - q.top - 0.4 * q.rung) / (2 * q.rung))
+    r.at = slides ? 0 : fraction(0.25 + (p.y + 0.0117 - q.top - 0.4 * q.rung) / (2 * q.rung))
     const beat = Math.floor((p.y - q.y) / q.rung)
     if (beat !== r.beat && r.how === 'go') {
       r.beat = beat
       slides ? puff('bandpass', 2600, 0.05, 0.09) : puff('bandpass', 1500 + Math.random() * 500, 0.07, 0.05), slides || puff('lowpass', 260, 0.1, 0.06)
     }
   }
-  const wrapped = (v) => v - Math.floor(v)
+  // (not to be called wrapped: that is what brings an angle back into the circle, ways.js)
+  const fraction = (v) => v - Math.floor(v)
   // knocked down, by a car, off your motorcycle or by somebody's fist: you fall as a body falls (limp.js), lie there for a
   // moment and get up. (vx, vz): what carries you along, hard: how hard it was; hit: where the push came in
   function tumble(p, vx, vz, hard, { hit = null, stay = 0.35 + min(1.1, hard * 1.6), tone = 0.3, lift = min(3.4, 0.4 + hard * 5), hurt = hard > 0.06 ? (hard - 0.05) * 125 : 0 } = {}) {
@@ -2703,7 +2704,7 @@ scene.add(skyDome)
     if (p.rungs?.q && p.rungs.how !== 'over') {
       const { at, slide = 0, q, how, t: since, long } = p.rungs,
         // (you rise from rung to rung, not evenly)
-        part = wrapped((at - 0.25) * 2),
+        part = fraction((at - 0.25) * 2),
         y = mix(p.was ?? p.y, p.y, t) + (how === 'go' ? (1 - slide) * q.rung * ((1 - cos(PI * part)) / 2 - part) : 0)
       o.position.set(x, y, z)
       o.rotation.set(0, h, 0)

@@ -21,6 +21,7 @@ const club = (() => {
     hall = null,
     fresh = true, // you have just come in
     strange = false, // you had lost the others: what they have agreed without you counts
+    ahead = null, // the match that is on there, heard of before the room itself: one message has overtaken the other
     again = null, // what you knew of the room before your page was loaded anew: { code, term, mine (you kept it), hall }
     boss = '', // who keeps the room, as far as it has been said
     known = new Map(), // who has been announced already: id -> name
@@ -475,9 +476,13 @@ const club = (() => {
         if (fresh) arrive()
         keep()
         crown()
-        return drawList()
+        drawList()
+        if (ahead) hunt.take(ahead)
+        ahead = null
+        return
       }
-      if (m.t === 'hunt') return hunt.take(m.g)
+      // (it would shut the panel, and that means: you do not want to get in any more)
+      if (m.t === 'hunt') return fresh ? void (ahead = m.g) : hunt.take(m.g)
     }
     if (chief()) {
       if (m.t === 'ask') asked(from, m)
@@ -584,7 +589,7 @@ const club = (() => {
   function gone() {
     // (a number that nobody has answered to stays in the address: it can be tried again)
     const was = !fresh
-    room = party.room = hall = null
+    room = party.room = hall = ahead = null
     fresh = true
     lamp?.release()
     known.clear()

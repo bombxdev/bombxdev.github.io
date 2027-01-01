@@ -82,12 +82,14 @@ export function layout(data) {
   const links = input.links ?? []
   if (!Array.isArray(links) || !links.every((i) => Number.isInteger(i) && roads[i])) fail('links must be indices of roads')
   // the places offered as a start for the drive: { name, at } or { name, of: the name of a landmark or place }, and
-  // from: [x, z, heading], the spot on a street with the best view of it, where it is not simply the next one
+  // from: [x, z, heading], the spot on a street with the best view of it, where it is not simply the next one; see: [x, z],
+  // what of it the view is turned to at first, where it is not its middle
   const starts = (input.starts ?? []).map((s) => {
     const at = s?.at ?? [...landmarks, ...(input.places ?? [])].find((l) => l.name === s?.of)?.at
     if (typeof s?.name !== 'string' || !inside(at)) fail('each start needs a name, and at (on the board) or of (the name of a landmark or place)')
     if (s.from && !(s.from.length === 3 && inside(s.from.slice(0, 2)) && Number.isFinite(s.from[2]))) fail('from needs x, z and a heading')
-    return { name: s.name, at, from: s.from }
+    if (s.see && !(s.see.length === 2 && inside(s.see))) fail('see needs x and z')
+    return { name: s.name, at, from: s.from, see: s.see }
   })
   const tr = input.terrain
   if (

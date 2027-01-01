@@ -11,9 +11,9 @@ let startEl = null, // the panel, made when it is first asked for,
   startSeat = null, // who asked for it (while it is open),
   chosen = null // and what is chosen: { x, z, h, y, ri, name, spot }
 // a start from which you see a place: on a street that leads towards it or passes by, a little way off, further from a
-// large building; rather on a street with traffic than in a lane. from: the plan knows a good one, [x, z, heading].
-// look: how far to the left (+) or right the place is
-function approach(x, z, from = null) {
+// large building; rather on a street with traffic than in a lane. from: the plan knows a good one, [x, z, heading], and
+// perhaps what of the place should be in the picture, see: [x, z]. look: how far to the left (+) or right that is
+function approach(x, z, from = null, see = null) {
   const home = buildingAt(x, z),
     l = town.landmarks.find((l) => l.at[0] === x && l.at[1] === z),
     size = home ? hypot(home.x1 - home.x0, home.z1 - home.z0) / 2 : l ? (max(...KINDS[l.kind].plaza) * (l._k || 1)) / 2 : 0,
@@ -35,7 +35,7 @@ function approach(x, z, from = null) {
           dx = x - u,
           dz = z - w,
           far = hypot(dx, dz),
-          look = wrapped(atan2(-dz, dx) - h),
+          look = wrapped((see ? atan2(w - see[1], see[0] - u) : atan2(-dz, dx)) - h),
           off = Math.abs(look),
           away = from ? hypot(u - from[0], w - from[1]) : 0
         if (from ? away > 0.7 || Math.abs(wrapped(h - from[2])) > 0.6 : far < 0.6 + size * 0.6 || far > REACH || off > 1.75) continue
@@ -53,10 +53,21 @@ function approach(x, z, from = null) {
           if (hid) cost += min(1.8, 0.8 + 0.1 * hid)
           if (best && best.cost <= cost) continue
         }
-        // not on top of another car, nor right in front of one
+        // no post or tree right before your eyes: they are behind you, turned to the place (drive.js, enter)
+        const view = h + Math.sign(look) * max(0, off - 0.45 * Math.atan((0.577 * innerWidth) / innerHeight))
+        for (let t = 0.05; t < 0.21; t += 0.02)
+          if (stakeNear(u - t * cos(view), w + t * sin(view), 0.018)) {
+            cost += 0.3
+            break
+          }
+        if (best && best.cost <= cost) continue
+        // not on top of another car, nor right in front of one; on a spot that the plan has chosen they make room
+        // (traffic.js, makeWay)
         const [c, q] = [cos(h), sin(h)]
-        if (taken.some((p) => Math.abs((p.x - u) * q + (p.z - w) * c) < 0.09 && Math.abs((p.x - u) * c - (p.z - w) * q + 0.16) < 0.44 && Math.abs(p.y - y) < 0.06)) continue
-        best = { x: u, z: w, h, y, ri, look, cost }
+        const full = taken.some((p) => Math.abs((p.x - u) * q + (p.z - w) * c) < 0.09 && Math.abs((p.x - u) * c - (p.z - w) * q + 0.16) < 0.44 && Math.abs(p.y - y) < 0.06)
+        if (full && !from) continue
+        if (full) cost += 0.6
+        if (!best || best.cost > cost) best = { x: u, z: w, h, y, ri, look, cost, full }
       }
   }
   return best
@@ -64,7 +75,7 @@ function approach(x, z, from = null) {
 // the places in the list: those the plan names (town.starts), or else its landmarks, the sights first
 function startSpots() {
   const sights = town.landmarks.filter((l) => l.name && !l.inset && l.kind !== 'school').sort((a, b) => !!a.cat - !!b.cat)
-  return (town.starts?.length ? town.starts : sights).map((l) => ({ name: l.name, x: l.at[0], z: l.at[1], from: l.from }))
+  return (town.starts?.length ? town.starts : sights).map((l) => ({ name: l.name, x: l.at[0], z: l.at[1], from: l.from, see: l.see }))
 }
 // ---- the map: drawn as lines and surfaces for the size it has on the screen, so it is sharp however close you look ----
 function makeStartMap(el) {
@@ -493,7 +504,7 @@ function chooseSpot(s, glide = true) {
     startMap.glide(chosen.x, chosen.z, max(startMap.k, 26))
     return
   }
-  const p = startSeat.ride === 'longtail' ? startSeat.near(s.x, s.z) : approach(s.x, s.z, s.from)
+  const p = startSeat.ride === 'longtail' ? startSeat.near(s.x, s.z) : approach(s.x, s.z, s.from, s.see)
   p ? settleOn(p, s) : pickStreet(s.x, s.z, s)
   if (glide) startMap.glide((s.x + chosen.x) / 2, (s.z + chosen.z) / 2, 42)
 }
