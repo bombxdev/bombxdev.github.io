@@ -54,6 +54,10 @@ for (const c of courses)
       kind = tail ? longtails : sampans,
       unit = newBoat(kind, tail ? (r < 0.62 ? ABOARD.roof : 0) | (r < 0.5 ? ABOARD.people : r > 0.7 ? ABOARD.goods : 0) : (r < 0.26 ? ABOARD.roof : 0) | (r < 0.5 ? ABOARD.goods : 0) | (r > 0.66 ? ABOARD.people : 0))
     if (!unit) break
+    // (it lies there from the start: nobody moves it before you have come near its canal)
+    c.river.ride(c.from + n, 0, lane3)
+    unit.o.position.set(lane3[0], 0.0012, lane3[1])
+    unit.o.rotation.y = lane3[2]
     c.boats.push({ unit, c, n, dir: random() < 0.5 ? 1 : -1, s: 0, v: 0, pace: (tail ? 0.085 : 0.036) * (0.8 + random() * 0.55), x: 0, z: 0, h: null, r: 0, turn: null, away: 0, phase: random() * 9, stroke: random() * 6, ox: 0, oz: 0, px: 0, pz: 0, wk: 0, long: kind.long, wide: kind.wide })
   }
 // boats that belong to nobody's course: tied up at a pier, or left by you
@@ -178,8 +182,19 @@ let sailed = null
 function sail(now) {
   const dt = clamp(now - (sailed ?? now), 0, 0.1)
   sailed = now
-  for (const c of courses) if (nearFocus(c.box, 4)) for (const b of c.boats) onCourse(b, c, now, dt)
-  for (const b of adrift) if (!focus || Math.abs(b.x - focus[0]) + Math.abs(b.z - focus[1]) < 24) drifting(b, dt)
+  // (the water lies lower for the driver than on the map: boats far off only go down with it)
+  const sunk = !!drive,
+    lower = ({ unit: u }) => (u.o.position.y = sunk ? LEVEL - u.kind.draught : 0.0012)
+  for (const c of courses) {
+    if (nearFocus(c.box, 4)) for (const b of c.boats) onCourse(b, c, now, dt)
+    else if (c.sunk !== sunk) c.boats.forEach(lower)
+    c.sunk = sunk
+  }
+  for (const b of adrift) {
+    if (!focus || Math.abs(b.x - focus[0]) + Math.abs(b.z - focus[1]) < 24) drifting(b, dt)
+    else if (b.sunk !== sunk) lower(b)
+    b.sunk = sunk
+  }
 }
 // what you are in the water, for them
 const youAfloat = () => {
@@ -470,6 +485,7 @@ function castOff(b) {
 function leaveAfloat(unit, x, z, h, vx = 0, vz = 0, r = 0, tie = null, home = null) {
   const b = { unit, c: null, tie, home, x, z, h, vx, vz, r, phase: x * 7 + z * 3, long: unit.kind.long, wide: unit.kind.wide }
   unit.visible = true
+  afloat(b, x, z, h, 0, 0)
   adrift.push(b)
   return b
 }
