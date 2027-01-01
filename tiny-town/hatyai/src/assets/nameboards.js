@@ -2209,8 +2209,10 @@ const PLACES = {
   office: (g, ink, b, s, o) => officeBoard(g, ink, s, o, { wall: 0xb9b2a6, panel: 0x33373c, face: 0xe0bb58 }),
   // a department store, a terminal: large letters on a light band
   mall(g, ink, b, s) {
-    const [band, face] = [[0xf4f3ef, 0xb3201c], [0x23272c, 0xf6f3ea], [0xf4f3ef, 0x1f4f9a], [0xe9c23a, 0x5b1a18]][Math.floor(dice(s.text[0].length, s.text[0].charCodeAt(3) || 5, 6) * 4)],
-      { w, y0, y1 } = onWall({ ...s, high: s.high > 9 ? s.high : max(s.high, 4.4) }, sizeOf('heavy', s.text, 1.1) + 2, s.text.length > 1 ? 2.3 : 1.7)
+    const [band, face] = s.paint || [[0xf4f3ef, 0xb3201c], [0x23272c, 0xf6f3ea], [0xf4f3ef, 0x1f4f9a], [0xe9c23a, 0x5b1a18]][Math.floor(dice(s.text[0].length, s.text[0].charCodeAt(3) || 5, 6) * 4)],
+      // (large: how many times as large as others, on the long walls of a department store)
+      k = s.large || 1,
+      { w, y0, y1 } = onWall({ ...s, high: s.high > 9 ? s.high - (k - 1) * 1.2 : max(s.high, 4.4) }, sizeOf('heavy', s.text, 1.1 * k) + 2 * k, (s.text.length > 1 ? 2.3 : 1.7) * k)
     if (s.high < 3) {
       // (a bus bay without a house)
       for (const t of [-1, 1]) g.limb([[t * 2.2, 0, -0.1, 0.07], [t * 2.2, 3.1, -0.1, 0.07]], 0x9aa0a4, 6)
@@ -2218,7 +2220,7 @@ const PLACES = {
       return void title(ink, 'heavy', s.text, 0, 2.2, 3.2, 0.08, 4.7, face, { most: 0.42 })
     }
     block(g, -w / 2, w / 2, y0, y1, 0, 0.2, band)
-    title(ink, 'heavy', s.text, 0, y0, y1, 0.23, w - 0.8, face, { most: 1.1 })
+    title(ink, 'heavy', s.text, 0, y0, y1, 0.23, w - 0.8, face, { most: 1.1 * k })
   },
   // the name of a hotel or of flats along the top of its tower, in letters that shine at night: fixed to the wall under the
   // roof, or standing on the edge of the roof before a rail

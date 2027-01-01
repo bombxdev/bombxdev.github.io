@@ -117,7 +117,8 @@ const bazaar = (() => {
     // street is drawn
     keep(ri, side, n) {
       let out = 0
-      for (const q of tight.get(ri) || []) if (q.side === side && n > q.a - 0.45 && n < q.b + 0.45) out = max(out, q.out * smoothstep(clamp(min(n - q.a, q.b - n) / 0.4 + 1, 0, 1)))
+      // (they begin to swing out well before it, and are clear of it when they get there)
+      for (const q of tight.get(ri) || []) if (q.side === side && n > q.a - 0.6 && n < q.b + 0.6) out = max(out, q.out * smoothstep(clamp((min(n - q.a, q.b - n) + 0.14) / 0.44 + 1, 0, 1)))
       return out
     },
     // does something at (x, z), r wide, stand where one of the stalls is?

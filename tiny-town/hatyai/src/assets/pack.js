@@ -683,6 +683,7 @@ function packCity() {
     // the greens of what has leaves: the packed city keeps their number, and which way the outside of the crown looks
     greensOf = new Map(),
     green = new Uint8Array(256 * 4).fill(255)
+  let inks = 0
   {
     const p = bole.attributes.position
     for (let i = 0; i < p.count; i++) {
@@ -739,12 +740,18 @@ function packCity() {
     vNext = vAt.slice(),
     iNext = iAt.slice(),
     glow = new Map([[lamp, 0], [glass, 110]]),
-    // (the number of a colour; more than the list holds: the last one stands for all others)
+    // (the number of a colour: that of one which looks the same, if there is one. When the list is full, the nearest one)
     shadeOf = (r, g, b) => {
       const key = (r << 16) | (g << 8) | b
       if (!greensOf.has(key)) {
-        greensOf.set(key, min(255, greensOf.size))
-        green.set([r, g, b], greensOf.get(key) * 4)
+        let best = 0,
+          far = Infinity
+        for (let k = 0; k < inks; k++) {
+          const d = max(Math.abs(green[k * 4] - r), Math.abs(green[k * 4 + 1] - g), Math.abs(green[k * 4 + 2] - b))
+          if (d < far) [best, far] = [k, d]
+        }
+        if (far > 1 && inks < 256) green.set([r, g, b], (best = inks++) * 4)
+        greensOf.set(key, best)
       }
       return greensOf.get(key)
     },

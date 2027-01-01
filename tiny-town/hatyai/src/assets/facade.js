@@ -59,6 +59,7 @@ const ROOMS = (() => {
   const shop = [0.16, 3.84, 0, 2.95],
     table = (x0, x1, z0, z1, c = '#d9dcdc') => [x0, x1, 0, 0.95, z0, z1, c, 'legs'],
     stools = (x0, x1, z, c, n) => [x0, x1, 0, 0.56, z, z + 0.36, c, n],
+    market = (back, side, things) => ({ at: [0.14, 4, 0, 2.9], deep: 6, back, side, lamp: 0.6, floor: '#8a8780', top: '#8f8b80', things }),
     mall = (skin, things, floor = '#d8d5cc', top = '#f2f2ee') => ({ at: [-4, 8, 0, 2.75], deep: 8, back: skin, side: skin, lamp: 0.9, floor, top, things })
   return {
     goods: { at: shop, deep: 5.2, back: 'wGoods', side: 'wGoods', lamp: 0.45, floor: '#9b9486', top: '#cbc6b8', things: [[2.35, 3.8, 0, 1.3, 0.5, 1.15, 'wCase'], [0.95, 1.95, 0, 1.9, 1.7, 4.4, 'wGoods']] },
@@ -73,6 +74,13 @@ const ROOMS = (() => {
     bank: { at: [0.16, 2.95, 0, 2.95], deep: 5.4, back: 'wOffice', side: 'wOffice', lamp: 0.8, floor: '#c9c8c2', top: '#e8e8e4', things: [[0.16, 2.95, 0, 1.4, 3.6, 4.1, 'wWood'], stools(0.4, 2.7, 1.7, '#2f4f7a', 4)] },
     stall: { at: [0.14, 4, 0, 2.9], deep: 6, back: 'wGoods', side: 'wGoods', lamp: 0.6, floor: '#8a8780', top: '#8f8b80', things: [[0.25, 1.75, 0, 1.45, 0.12, 1.2, 'wFruit'], [2.35, 3.9, 0, 1.45, 0.12, 1.2, 'wFruit'], [0.25, 3.9, 0, 1.45, 2.8, 3.8, 'wFruit']] },
     stall2: { at: [0.14, 4, 0, 2.9], deep: 6, back: 'wGoods', side: 'wPlain', lamp: 0.6, floor: '#8a8780', top: '#8f8b80', things: [[0.25, 2.2, 0, 1.2, 0.12, 1.1, 'wCase'], [2.6, 3.9, 0, 2.3, 0.4, 1.6, 'wGoods'], [0.25, 2.4, 0, 1.45, 2.7, 3.6, 'wFruit']] },
+    // (a market hall sells everything: no bay the same as the one beside it, see INSIDE)
+    stall3: market('wClothes', 'wClothes', [[0.3, 0.75, 0, 1.6, 0.5, 2.6, 'wClothes'], [1.4, 3.0, 0, 0.95, 0.4, 1.3, 'wClothes'], [3.4, 3.85, 0, 1.6, 0.5, 2.6, 'wClothes']]),
+    stall4: market('wShoes', 'wShoes', [[0.25, 3.1, 0, 0.95, 0.2, 1.2, 'wShoes'], [1.2, 2.6, 0, 1.35, 2.6, 3.4, 'wShoes']]),
+    stall5: market('wToys', 'wGoods', [[0.25, 1.8, 0, 1.0, 0.15, 1.1, 'wToys'], [2.3, 3.9, 0, 1.0, 0.15, 1.1, 'wToys'], [1.3, 2.8, 0, 1.5, 2.6, 3.3, 'wToys']]),
+    stall6: market('wSnack', 'wSnack', [[0.25, 2.0, 0, 1.1, 0.15, 1.0, 'wSnack'], [2.5, 3.9, 0, 1.1, 0.15, 1.0, 'wSnack'], [1.2, 2.8, 0, 1.6, 2.4, 3.2, 'wSnack']]),
+    stall7: market('wCurry', 'wTile', [[0.25, 2.1, 0, 1.2, 0.2, 0.95, 'wCurry'], table(2.5, 3.7, 1.2, 2.0, '#c9a071'), stools(2.3, 3.8, 2.2, '#c23a2c', 3), table(0.6, 2.4, 3.2, 4.0, '#c9a071')]),
+    stall8: market('wPhones', 'wGoods', [[0.25, 3.2, 0, 1.05, 0.2, 0.9, 'wPhones'], [1.0, 2.4, 0, 1.5, 2.6, 3.2, 'wPhones']]),
     // Behind the glass of a mall or a tower. They are wider than a bay, so that one sees along inside; and the ones of each
     // kind stand here in a row: the first is the one its layer names, and which of them it is, is thrown every three bays (INSIDE)
     mallGlass: { at: [-4, 8, 0, 2.75], deep: 9, back: 'wOffice', side: 'wOffice', lamp: 0.9, floor: '#dedcd4', top: '#f0f0ec', things: [[0.4, 1.9, 0, 1.15, 3.4, 4.2, '#d9c39a'], [2.7, 3.2, 0, 2.75, 3.0, 3.5, '#e4e3dd'], [-1.3, -0.8, 0, 2.75, 3.0, 3.5, '#e4e3dd'], [5.2, 7.0, 0, 1.0, 5.5, 6.3, 'wCase']] },
@@ -1621,7 +1629,10 @@ function wallMaterial(o = {}) {
             // through a hole into the room behind it. (Far off, where a bay is only a dozen dots wide: the colour of its back
             // wall, as light as it is in there)
             int room = known ? int(vFront.z + 0.5) : int(mark.a * 255.0 + 0.5);
-            if (!known && (room == ${roomId('mallGlass')} || room == ${roomId('foyer')})) {
+            if (!known && (room == ${roomId('stall')} || room == ${roomId('stall2')})) {
+              int o = int(vFront.z + 0.5), n = int(max(floor(vAt.x), 0.0));
+              room = ${roomId('stall')} + (n * 3 + int(dice(n / 8, o, 98) * 8.0)) % 8;
+            } else if (!known && (room == ${roomId('mallGlass')} || room == ${roomId('foyer')})) {
               int o = int(vFront.z + 0.5);
               room += int(dice((int(max(floor(vAt.x), 0.0)) + int(dice(0, o, 93) * 3.0)) / 3, o, 97) * (room == ${roomId('foyer')} ? 4.0 : 8.0));
             }
