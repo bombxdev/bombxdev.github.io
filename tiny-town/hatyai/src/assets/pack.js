@@ -412,8 +412,8 @@ function packCity() {
           .replace('#include <project_vertex>', `#include <project_vertex>
             vDtl = (modelMatrix * vec4(transformed, 1.0)).xyz;
             vCrown = vec3(0.0);
-            // (leaves, and what is round: the number of their colour, and which way the outside of the crown looks)
-            if (color.a > 0.983 && color.a < 0.998 && abs(color.a - 0.9882) > 0.002) {
+            // (leaves, what is round, and metal: the number of their colour, and which way the outside looks)
+            if (color.a > 0.979 && color.a < 0.998 && abs(color.a - 0.9882) > 0.002) {
               vColor.rgb = texelFetch(uGreens, ivec2(int(color.b * 255.0 + 0.5), 0), 0).rgb;
               vColor.rgb *= vColor.rgb;
               vCrown = vec3(color.r * 2.0 - 1.0, 0.0, color.g * 2.0 - 1.0);
@@ -602,7 +602,42 @@ function packCity() {
         for (let i = k; i < v.length; i += 3) (lo = min(lo, v[i])), (hi = max(hi, v[i]))
         return hi - lo
       })
+  // metal: which way it looks at each corner of its triangles, round where it bends by less than seventy degrees
+  function rounded(p, idx) {
+    const at = new Map(),
+      keys = [],
+      face = [],
+      out = new Float32Array(idx.length * 3)
+    for (let t = 0; t < idx.length; t += 3) {
+      const [a, b, c] = [idx[t] * 3, idx[t + 1] * 3, idx[t + 2] * 3],
+        [ux, uy, uz, vx, vy, vz] = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2], p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]],
+        [x, y, z] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx],
+        l = hypot(x, y, z) || 1e-9
+      face.push([x / l, y / l, z / l, l])
+      for (const i of [a, b, c]) {
+        const key = `${Math.round(p[i] * 1e4)},${Math.round(p[i + 1] * 1e4)},${Math.round(p[i + 2] * 1e4)}`
+        keys.push(key)
+        if (at.has(key)) at.get(key).push(t / 3)
+        else at.set(key, [t / 3])
+      }
+    }
+    keys.forEach((key, j) => {
+      const own = face[Math.floor(j / 3)]
+      let [x, y, z] = [0, 0, 0]
+      for (const t of at.get(key)) {
+        const f = face[t]
+        if (f[0] * own[0] + f[1] * own[1] + f[2] * own[2] < 0.33) continue
+        x += f[0] * f[3]
+        y += f[1] * f[3]
+        z += f[2] * f[3]
+      }
+      const l = hypot(x, y, z) || 1
+      out.set([x / l, y / l, z / l], j * 3)
+    })
+    return out
+  }
   // the corners of a shape without the duplicates that carry texture and normals
+  const weld = welder()
   function corners(geo) {
     if (shapes.has(geo)) return shapes.get(geo)
     if (geo.userData.ready) {
@@ -615,23 +650,9 @@ function packCity() {
     const p = geo.attributes.position.array,
       idx = geo.index ? geo.index.array : [...Array(p.length / 3).keys()],
       own = geo.userData.painted && geo.attributes.color.array, // (the landmarks: a colour for every triangle)
-      seen = new Map(),
-      v = [],
-      c = [],
-      list = []
-    for (const i of idx) {
-      const at = [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]],
-        key = at.map((q) => Math.round(q * 1e4)).join() + (own ? own.subarray(i * 3, i * 3 + 3).join() : '')
-      if (!seen.has(key)) {
-        seen.set(key, v.length / 3)
-        v.push(...at)
-        if (own) c.push(own[i * 3], own[i * 3 + 1], own[i * 3 + 2])
-      }
-      list.push(seen.get(key))
-    }
-    const tris = []
-    for (let i = 0; i < list.length; i += 3) if (list[i] !== list[i + 1] && list[i + 1] !== list[i + 2] && list[i] !== list[i + 2]) tris.push(list[i], list[i + 1], list[i + 2])
-    const s = { v: Float32Array.from(v), i: (v.length > 196605 ? Uint32Array : Uint16Array).from(tris), c: own && Float32Array.from(c), size: extent(v) }
+      round = geo.userData.steel && rounded(p, idx),
+      s = weld(p, idx, own || null, round || null)
+    s.size = extent(s.v)
     shapes.set(geo, s)
     return s
   }
@@ -645,6 +666,7 @@ function packCity() {
     // the greens of what has leaves: the packed city keeps their number, and which way the outside of the crown looks
     greensOf = new Map(),
     green = new Uint8Array(256 * 4).fill(255)
+  let inks = 0
   {
     const p = bole.attributes.position
     for (let i = 0; i < p.count; i++) {
@@ -654,6 +676,78 @@ function packCity() {
     // (nobody sees a mast from below)
     mast.setIndex([...mast.index.array].slice(0, -18))
   }
+  // a landmark is one piece, but put together from hundreds: every part of it by itself, so that from afar only those are
+  // drawn that are still to be seen. Parts are what hangs together; the letters of a board stay with each other (airy)
+  function split(s, airy) {
+    const n = s.v.length / 3,
+      up = new Uint32Array(n),
+      at = new Map(),
+      dot = max(...s.size) / 130000,
+      lo = [0, 1, 2].map((k) => {
+        let q = Infinity
+        for (let i = k; i < s.v.length; i += 3) q = min(q, s.v[i])
+        return q
+      }),
+      find = (i) => {
+        while (up[i] !== i) i = up[i] = up[up[i]]
+        return i
+      }
+    for (let i = 0; i < n; i++) {
+      const key = (Math.round((s.v[i * 3] - lo[0]) / dot) * 131072 + Math.round((s.v[i * 3 + 1] - lo[1]) / dot)) * 131072 + Math.round((s.v[i * 3 + 2] - lo[2]) / dot),
+        j = at.get(key)
+      up[i] = j ?? i
+      if (j === undefined) at.set(key, i)
+    }
+    for (let t = 0; t < s.i.length; t += 3) {
+      const a = find(s.i[t])
+      up[find(s.i[t + 1])] = a
+      up[find(s.i[t + 2])] = a
+    }
+    // (how high most of the letters are)
+    let high = 0
+    if (airy) {
+      const tall = new Map()
+      for (let i = 0; i < n; i++) {
+        const a = find(i),
+          b = tall.get(a) || [Infinity, -Infinity],
+          y = s.v[i * 3 + 1]
+        tall.set(a, [min(b[0], y), max(b[1], y)])
+      }
+      const all = [...tall.values()].map(([a, b]) => b - a).sort((a, b) => a - b)
+      high = all[Math.floor(all.length * 0.7)]
+    }
+    const parts = new Map()
+    for (let t = 0; t < s.i.length; t += 3) {
+      const a = airy ? 0 : find(s.i[t])
+      let p = parts.get(a)
+      if (!p) parts.set(a, (p = { tris: [], box: [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity] }))
+      for (let q = 0; q < 3; q++) {
+        const i = s.i[t + q]
+        p.tris.push(i)
+        for (let k = 0; k < 3; k++) {
+          p.box[k * 2] = min(p.box[k * 2], s.v[i * 3 + k])
+          p.box[k * 2 + 1] = max(p.box[k * 2 + 1], s.v[i * 3 + k])
+        }
+      }
+    }
+    return [...parts.values()].map(({ tris, box: b }) => {
+      const own = new Map(),
+        part = { v: [], c: [], n: s.n && [], i: [], high, size: [b[1] - b[0], b[3] - b[2], b[5] - b[4]], mid: [(b[0] + b[1]) / 2, (b[2] + b[3]) / 2, (b[4] + b[5]) / 2] }
+      for (const i of tris) {
+        if (!own.has(i)) {
+          own.set(i, own.size)
+          for (let k = i * 3; k < i * 3 + 3; k++) {
+            part.v.push(s.v[k])
+            part.c.push(s.c[k])
+            if (s.n) part.n.push(s.n[k])
+          }
+        }
+        part.i.push(own.get(i))
+      }
+      return part
+    })
+  }
+  const split_ = new Map()
   // which shape stands for it. w, h, d: how wide, high and deep it is
   function shapeFor(m, i, w, h, d) {
     const g = m.geometry,
@@ -665,8 +759,8 @@ function packCity() {
     const c = m.instanceColor.array
     return Math.abs(c[i * 3] - square.r) + Math.abs(c[i * 3 + 2] - square.b) < 0.002 ? g : mast
   }
-  // big and solid; big; smaller; the smallest
-  const CLASSES = 4,
+  // big and solid; big; smaller; small; the smallest
+  const CLASSES = 5,
     things = []
   // (in each cell: first all big things, square by square, then the smaller ones ...)
   const BINS = N * CLASSES * SQUARES,
@@ -679,16 +773,37 @@ function packCity() {
         size = [hypot(a[o], a[o + 1], a[o + 2]), hypot(a[o + 4], a[o + 5], a[o + 6]), hypot(a[o + 8], a[o + 9], a[o + 10])],
         half = (Math.abs(a[o + 1]) + Math.abs(a[o + 5]) + Math.abs(a[o + 9])) / 2
       if (m.isInstancedMesh && a[o + 13] + half < -0.02) continue // the underside of the board
-      const shape = corners(shapeFor(m, i, ...size)),
-        [s0, s1] = size.sort((p, q) => q - p),
+      const geo = shapeFor(m, i, ...size),
+        shape = corners(geo)
+      if (shape.c && shape.i.length > 240) {
+        if (!split_.has(geo)) split_.set(geo, split(shape, geo.userData.airy))
+        // (the piece is as large in every direction)
+        const k = size[0]
+        for (const part of split_.get(geo)) {
+          const [x, y, z] = part.mid,
+            X = a[o] * x + a[o + 4] * y + a[o + 8] * z + a[o + 12],
+            Z = a[o + 2] * x + a[o + 6] * y + a[o + 10] * z + a[o + 14],
+            [s0, s1] = part.size.map((q) => q * k).sort((p, q) => q - p),
+            seen = part.high * k || Math.sqrt(s0 * s1),
+            c = cellAt(X, Z),
+            solid_ = !part.high && min(part.size[0], part.size[2]) * k > 0.07 && part.size[1] * k > 0.05,
+            b = (c * CLASSES + (solid_ ? 0 : seen > 0.05 ? 1 : seen > 0.02 ? 2 : seen > 0.0095 || part.high ? 3 : 4)) * SQUARES + squareAt(c, X, Z) - c * SQUARES
+          vAt[b + 1] += part.v.length / 3
+          iAt[b + 1] += part.i.length
+          things.push([m, i, b, part, null])
+        }
+        things.push([m, i, -1, shape, shape])
+        continue
+      }
+      const [s0, s1] = size.sort((p, q) => q - p),
         seen = Math.sqrt(s0 * s1),
         [bx, by, bz] = shape.size,
         solid_ = !m.geometry.userData.leafy && min(Math.abs(a[o]) * bx + Math.abs(a[o + 4]) * by + Math.abs(a[o + 8]) * bz, Math.abs(a[o + 2]) * bx + Math.abs(a[o + 6]) * by + Math.abs(a[o + 10]) * bz) > 0.07 && Math.abs(a[o + 1]) * bx + Math.abs(a[o + 5]) * by + Math.abs(a[o + 9]) * bz > 0.05,
         c = cellAt(a[o + 12], a[o + 14]),
-        k = (c * CLASSES + (solid_ ? 0 : seen > 0.05 ? 1 : seen > 0.02 ? 2 : 3)) * SQUARES + squareAt(c, a[o + 12], a[o + 14]) - c * SQUARES
+        k = (c * CLASSES + (solid_ ? 0 : seen > 0.05 ? 1 : seen > 0.02 ? 2 : seen > 0.0095 ? 3 : 4)) * SQUARES + squareAt(c, a[o + 12], a[o + 14]) - c * SQUARES
       vAt[k + 1] += shape.v.length / 3
       iAt[k + 1] += shape.i.length
-      things.push([m, i, k, shape])
+      things.push([m, i, k, shape, shape])
     }
   }
   for (let k = 0; k < BINS; k++) {
@@ -700,12 +815,40 @@ function packCity() {
     dIdx = new Uint32Array(iAt[BINS]),
     vNext = vAt.slice(),
     iNext = iAt.slice(),
-    glow = new Map([[lamp, 0], [glass, 110]])
-  for (const [m, i, k, shape] of things) {
+    glow = new Map([[lamp, 0], [glass, 110]]),
+    // (the number of a colour: that of one which looks the same, if there is one. When the list is full, the nearest one)
+    shadeOf = (r, g, b) => {
+      const key = (r << 16) | (g << 8) | b
+      if (!greensOf.has(key)) {
+        let best = 0,
+          far = Infinity
+        for (let k = 0; k < inks; k++) {
+          const d = max(Math.abs(green[k * 4] - r), Math.abs(green[k * 4 + 1] - g), Math.abs(green[k * 4 + 2] - b))
+          if (d < far) [best, far] = [k, d]
+        }
+        if (far > 1 && inks < 256) green.set([r, g, b], (best = inks++) * 4)
+        greensOf.set(key, best)
+      }
+      return greensOf.get(key)
+    },
+    // (which way it looks there, folded into two numbers)
+    fold = (at, nx, ny, nz, shade) => {
+      const l = Math.abs(nx) + Math.abs(ny) + Math.abs(nz) || 1
+      nx /= l
+      nz /= l
+      if (ny < 0) [nx, nz] = [(1 - Math.abs(nz)) * (nx < 0 ? -1 : 1), (1 - Math.abs(nx)) * (nz < 0 ? -1 : 1)]
+      dCol[at] = Math.round((nx * 0.5 + 0.5) * 255)
+      dCol[at + 1] = Math.round((nz * 0.5 + 0.5) * 255)
+      dCol[at + 2] = shade
+    }
+  // (whole: what is solid of it, once for all its parts)
+  for (const [m, i, k, shape, whole] of things) {
     const a = m.instanceMatrix.array,
       c = m.instanceColor.array,
-      o = i * 16,
-      cell = Math.floor(k / (CLASSES * SQUARES)),
+      o = i * 16
+    if (whole) solids.thing(m.geometry, a, o, whole)
+    if (k < 0) continue
+    const cell = Math.floor(k / (CLASSES * SQUARES)),
       square = cell * SQUARES + (k % SQUARES),
       v = vNext[k],
       n = shape.v.length / 3,
@@ -713,22 +856,13 @@ function packCity() {
       r = root(c[i * 3] * tint.r),
       g = root(c[i * 3 + 1] * tint.g),
       b = root(c[i * 3 + 2] * tint.b),
-      e = glow.get(m.material) ?? (m.geometry.userData.lit ? 1 : shape === shapes.get(mast) || shape === shapes.get(orb) ? 251 : m.geometry.userData.leafy && c[i * 3 + 1] > c[i * 3] * 1.1 ? (m.geometry === hedge ? 253 : 254) : m.geometry === trunk ? 252 : 255),
+      e = glow.get(m.material) ?? (m.geometry.userData.lit ? 1 : m.geometry.userData.steel ? 250 : shape === shapes.get(mast) || shape === shapes.get(orb) ? 251 : m.geometry.userData.leafy && c[i * 3 + 1] > c[i * 3] * 1.1 ? (m.geometry === hedge ? 253 : 254) : m.geometry === trunk ? 252 : 255),
       leafy = e === 254 || e === 253 || e === 251,
       // (the leaves of leaves.js lie over the crowns: what is under them is a little smaller than the whole)
       core = e === 254 ? 0.88 : 1,
       // (1 over the square of how long, high and wide it is)
       [i0, i1, i2] = [0, 4, 8].map((q) => 1 / (a[o + q] ** 2 + a[o + q + 1] ** 2 + a[o + q + 2] ** 2))
-    let shade = 0
-    if (leafy) {
-      const key = (r << 16) | (g << 8) | b
-      shade = greensOf.get(key)
-      if (shade === undefined) {
-        // (more than the list holds: the last one stands for all others)
-        greensOf.set(key, (shade = min(255, greensOf.size)))
-        green.set([r, g, b], shade * 4)
-      }
-    }
+    const shade = leafy ? shadeOf(r, g, b) : 0
     for (let q = 0; q < n; q++) {
       const x = shape.v[q * 3] * core,
         y = shape.v[q * 3 + 1] * core,
@@ -745,22 +879,14 @@ function packCity() {
       dCol[w * 4 + 2] = shape.c ? root(shape.c[q * 3 + 2]) : b
       dCol[w * 4 + 3] = e
       if (leafy) {
-        // (which way it looks there, folded into two numbers)
-        let nx = a[o] * x * i0 + a[o + 4] * y * i1 + a[o + 8] * z * i2,
-          ny = a[o + 1] * x * i0 + a[o + 5] * y * i1 + a[o + 9] * z * i2,
-          nz = a[o + 2] * x * i0 + a[o + 6] * y * i1 + a[o + 10] * z * i2
-        const l = Math.abs(nx) + Math.abs(ny) + Math.abs(nz) || 1
-        nx /= l
-        nz /= l
-        if (ny < 0) [nx, nz] = [(1 - Math.abs(nz)) * (nx < 0 ? -1 : 1), (1 - Math.abs(nx)) * (nz < 0 ? -1 : 1)]
-        dCol[w * 4] = Math.round((nx * 0.5 + 0.5) * 255)
-        dCol[w * 4 + 1] = Math.round((nz * 0.5 + 0.5) * 255)
-        dCol[w * 4 + 2] = shade
+        fold(w * 4, a[o] * x * i0 + a[o + 4] * y * i1 + a[o + 8] * z * i2, a[o + 1] * x * i0 + a[o + 5] * y * i1 + a[o + 9] * z * i2, a[o + 2] * x * i0 + a[o + 6] * y * i1 + a[o + 10] * z * i2, shade)
+      } else if (shape.n) {
+        const [nx, ny, nz] = [shape.n[q * 3], shape.n[q * 3 + 1], shape.n[q * 3 + 2]]
+        fold(w * 4, a[o] * nx + a[o + 4] * ny + a[o + 8] * nz, a[o + 1] * nx + a[o + 5] * ny + a[o + 9] * nz, a[o + 2] * nx + a[o + 6] * ny + a[o + 10] * nz, shadeOf(dCol[w * 4], dCol[w * 4 + 1], dCol[w * 4 + 2]))
       }
       grow(cell, X, Y, Z)
       swell(square, X, Y, Z)
     }
-    solids.thing(m.geometry, a, o, shape)
     vNext[k] += n
     const at = iNext[k]
     for (let q = 0; q < shape.i.length; q++) dIdx[at + q] = v + shape.i[q]
@@ -806,6 +932,7 @@ function packCity() {
   const hAt = byCell(rest, hPos, hIdx, 0, 0, true),
     gateAt = byCell(gates, hPos, hIdx, rest.length)
   yards.start(src.geometry, garages.all())
+  goods.start()
   packed.push(src)
   const houses = stretches(geometry(src.geometry.attributes, hIdx), material({ side: T.DoubleSide }, 'houses', src.material.onBeforeCompile, false), 0)
   houses.castShadow = true
@@ -883,12 +1010,12 @@ function packCity() {
               P = partAt.squares
             push(houses.cast[1], H[s], H[s + 1])
             push(parts.cast[1], P[s], P[s + 1])
-            // (nothing smaller than a metre, but where the map is sharp)
+            // (nothing smaller than a metre, but where the map is sharp; the smallest only right where you are)
             small_(details.cast[1], c, q, 3)
             if (!close) continue
             push(houses.cast[0], H[s], H[s + 1])
             push(parts.cast[0], P[s], P[s + 1])
-            small_(details.cast[0], c, q, 4)
+            small_(details.cast[0], c, q, hypot(max(part[s * 6] - x, 0, x - part[s * 6 + 1]), max(part[s * 6 + 4] - z, 0, z - part[s * 6 + 5])) < 0.7 ? 5 : 4)
           }
           for (let k = by ? 0 : 1; k < 2; k++) {
             if (d > 7) push(houses.cast[k], gateAt[c], gateAt[c + 1])
@@ -925,7 +1052,8 @@ function packCity() {
           if (part[o] > part[o + 1] || outside(part, o)) continue
           push(houses.view, hAt.squares[s], hAt.squares[s + 1])
           push(parts.view, partAt.squares[s], partAt.squares[s + 1])
-          small_(details.view, c, q, hypot(max(part[o] - x, 0, x - part[o + 1]), max(part[o + 4] - z, 0, z - part[o + 5])) < 6 * fine ? 4 : 3)
+          const near = hypot(max(part[o] - x, 0, x - part[o + 1]), max(part[o + 4] - z, 0, z - part[o + 5]))
+          small_(details.view, c, q, near < 3.5 * fine ? 5 : near < 6 * fine ? 4 : 3)
         }
       } else {
         push(houses.view, hAt[c], hAt[c + 1])
@@ -940,6 +1068,7 @@ function packCity() {
     }
     greens.look(cam, fine)
     yards.look(cam, fine)
+    goods.look(cam)
     ridge.visible = ridge.view.n > 0
     parts.visible = parts.view.n > 0
     lines.visible = lines.view.n > 0

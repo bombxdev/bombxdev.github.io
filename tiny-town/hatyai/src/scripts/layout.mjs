@@ -1,6 +1,6 @@
 const point = (p) => Array.isArray(p) && p.length >= 2 && p.slice(0, 2).every(Number.isFinite)
 export const KINDS = [
-  'chuechang',
+  'chuechang', 'guanyin', 'brahma', 'steelchedi', 'goldchedi', 'samprang',
   'temple', 'market', 'church', 'mall', 'station', 'school', 'police', 'clocktower', 'fountain',
   'reclining', 'airport', 'central', 'university', 'buddha', 'floating', 'stadium', 'hospital', 'bus',
 ]
@@ -82,12 +82,14 @@ export function layout(data) {
   const links = input.links ?? []
   if (!Array.isArray(links) || !links.every((i) => Number.isInteger(i) && roads[i])) fail('links must be indices of roads')
   // the places offered as a start for the drive: { name, at } or { name, of: the name of a landmark or place }, and
-  // from: [x, z, heading], the spot on a street with the best view of it, where it is not simply the next one
+  // from: [x, z, heading], the spot on a street with the best view of it, where it is not simply the next one; see: [x, z],
+  // what of it the view is turned to at first, where it is not its middle
   const starts = (input.starts ?? []).map((s) => {
     const at = s?.at ?? [...landmarks, ...(input.places ?? [])].find((l) => l.name === s?.of)?.at
     if (typeof s?.name !== 'string' || !inside(at)) fail('each start needs a name, and at (on the board) or of (the name of a landmark or place)')
     if (s.from && !(s.from.length === 3 && inside(s.from.slice(0, 2)) && Number.isFinite(s.from[2]))) fail('from needs x, z and a heading')
-    return { name: s.name, at, from: s.from }
+    if (s.see && !(s.see.length === 2 && inside(s.see))) fail('see needs x and z')
+    return { name: s.name, at, from: s.from, see: s.see }
   })
   const tr = input.terrain
   if (
@@ -114,9 +116,12 @@ export function layout(data) {
       fail('each place needs a name, an at on the board and a cat from placeCategories')
     const signals = input.signals ?? []
     if (!signals.every(inside)) fail('signals must be [x,z] points on the board')
-    // name boards of real shops: [name, kind, x, z, the number of their house if it is known]
+    // name boards of real shops: [name, kind, x, z, the number of their house, a second line, how many bays wide, the name in
+    // Chinese]; the last four may be left out
     const boards = input.boards ?? []
-    if (!boards.every((b) => typeof b[0] === 'string' && typeof b[1] === 'string' && inside([b[2], b[3]]) && (b.length < 5 || (Number.isInteger(b[4]) && b[4] >= 0 && b[4] < B.length)))) fail('boards must be [name, kind, x, z] and perhaps the number of a building')
+    const text = (v) => v === undefined || typeof v === 'string'
+    if (!boards.every((b) => typeof b[0] === 'string' && typeof b[1] === 'string' && inside([b[2], b[3]]) && (b.length < 5 || (Number.isInteger(b[4]) && b[4] >= 0 && b[4] < B.length)) && text(b[5]) && (b.length < 7 || (Number.isInteger(b[6]) && b[6] > 0)) && text(b[7])))
+      fail('boards must be [name, kind, x, z] and perhaps the number of a building, a second line, how many bays wide, a name in Chinese')
     // the name signs of places, built after the real ones where photographs were found (nameboards.js)
     const signs = input.signs ?? []
     if (!signs.every((q) => typeof q.kind === 'string' && inside(q.at) && Number.isFinite(q.a ?? 0))) fail('signs must be { kind, at: [x, z], a }')
@@ -141,13 +146,32 @@ export function layout(data) {
     if (!railway.every((s) => rails[s.rail] && s.rows?.length > 1 && rising(s.rows.map((r) => r[0])) && s.rows.every((r) => r.length === 4 && r.every((v) => v >= 0 && v < 400)) && s.bridges.every((b) => rising([b.from, b.to]) && [b.from, b.to].every((n) => s.rows.some((r) => r[0] === n)) && rising([b.from, ...b.piers, b.to]))))
       fail('railway must be [{ rail, rows: [[n, height, left, right], ...], bridges: [{ from, to, look, piers }] }], a bridge from row to row')
     if (!gone.every((k) => B[k])) fail('gone must be the numbers of buildings')
+    // what goes on in the street round the markets: { walk: numbers of the lanes where nobody drives; rows of stalls:
+    // [{ sort, line: [x0, z0, x1, z1] as those see it who buy } or { sort, road, side: -1 | 1, from, to }]; ranks of tuk-tuks:
+    // [{ road, side, from, to } or { spots: [[x, z, heading], ...] }]; racks of motorcycles: [[x0, z0, x1, z1], ...]; lanterns:
+    // [[x0, z0, x1, z1, height in metres, 1: yellow ones], ...] }
+    const bazaar = input.bazaar ?? {},
+      onRoad = (r) => roads[r.road] && Math.abs(r.side) === 1 && r.from >= 0 && r.to > r.from,
+      four = (q) => Array.isArray(q) && q.length >= 4 && q.every(Number.isFinite) && inside(q.slice(0, 2)) && inside(q.slice(2, 4))
+    if (
+      !(bazaar.walk ?? []).every((ri) => roads[ri]) ||
+      !(bazaar.rows ?? []).every((r) => typeof r.sort === 'string' && (r.road === undefined ? four(r.line) : onRoad(r))) ||
+      !(bazaar.ranks ?? []).every((r) => (r.road === undefined ? r.spots?.every((q) => q.length === 3 && inside(q.slice(0, 2))) : onRoad(r))) ||
+      ![...(bazaar.racks ?? []), ...(bazaar.lanterns ?? [])].every(four)
+    )
+      fail('bazaar must be { walk, rows, ranks, racks, lanterns } (see layout.mjs)')
+    // the cable car: from and to, its stations: { at, deck: how high the platform is over the ground, in metres, or the kind
+    // of a landmark whose terrace it is level with }; pylons: where they stand between the two, from 0 to 1 (sights.js)
+    const cable = input.cable
+    if (cable && !([cable.from, cable.to].every((s) => inside(s?.at) && (Number.isFinite(s.deck) || landmarks.some((l) => l.kind === s.deck))) && rising([0, ...(cable.pylons ?? []), 1])))
+      fail('cable must be { from: { at, deck }, to: { at, deck }, pylons: [0-1, ...] }')
     const grounds = input.grounds ?? []
     if (!grounds.every((g) => Array.isArray(g.points) && g.points.length >= 3 && g.points.every(inside)))
       fail('each ground needs 3+ points on the board')
     if (input.buildingHeightScale !== undefined && !(input.buildingHeightScale > 0 && input.buildingHeightScale <= 5))
       fail('buildingHeightScale must be 0-5')
     Object.assign(real, {
-      realScale: true, buildings: B, buildingStyles: styles, placeCategories: cats, places, signals, grounds, boards, signs, stations, traffic, underpasses, railway, gone,
+      realScale: true, buildings: B, buildingStyles: styles, placeCategories: cats, places, signals, grounds, boards, signs, stations, traffic, underpasses, railway, gone, cable, bazaar,
       buildingHeightScale: input.buildingHeightScale,
     })
   }

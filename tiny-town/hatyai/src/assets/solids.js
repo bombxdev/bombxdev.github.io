@@ -10,7 +10,12 @@ const solids = (() => {
     ROUND = 1,
     TRI = 2,
     NONE = [],
-    cells = new Map()
+    cells = new Map(),
+    // where a temple stands there are thousands of triangles in one cell. Such a cell is divided into smaller ones the
+    // first time somebody asks for it (`finer`); what is entered there afterwards is sorted in when the next one asks
+    MANY = 90,
+    FINE = 8,
+    SUB = CELL / FINE
   let count = 0
   function enter(q, x0, x1, z0, z1) {
     count++
@@ -21,6 +26,43 @@ const solids = (() => {
         cells.get(key).push(q)
       }
     return q
+  }
+  const part = (p, i) => max(0, min(FINE - 1, Math.floor((p - i * CELL) / SUB)))
+  // (i, j: which cell `list` belongs to)
+  function finer(list, i, j) {
+    const f = (list.finer ??= { n: 0, parts: Array.from({ length: FINE * FINE }, () => []) })
+    for (; f.n < list.length; f.n++) {
+      const q = list[f.n]
+      let x0, x1, z0, z1
+      if (q.k === TRI) {
+        const { v } = q
+        x0 = min(v[0], v[3], v[6])
+        x1 = max(v[0], v[3], v[6])
+        z0 = min(v[2], v[5], v[8])
+        z1 = max(v[2], v[5], v[8])
+      } else {
+        const ex = q.k === ROUND ? q.r : Math.abs(q.c) * q.hu + Math.abs(q.s) * q.hw,
+          ez = q.k === ROUND ? q.r : Math.abs(q.s) * q.hu + Math.abs(q.c) * q.hw
+        x0 = q.x - ex
+        x1 = q.x + ex
+        z0 = q.z - ez
+        z1 = q.z + ez
+      }
+      const a = part(x0 - RIM, i),
+        b = part(x1 + RIM, i),
+        c = part(z0 - RIM, j),
+        d = part(z1 + RIM, j)
+      for (let e = a; e <= b; e++) for (let g = c; g <= d; g++) f.parts[e * FINE + g].push(q)
+    }
+    return f.parts
+  }
+  // what there is at a point
+  function near(x, z) {
+    const i = Math.floor(x / CELL),
+      j = Math.floor(z / CELL),
+      list = cells.get(cellKey(i, j))
+    if (!list) return NONE
+    return list.length < MANY ? list : finer(list, i, j)[part(x, i) * FINE + part(z, j)]
   }
   // the carved places are many thousands of triangles: each is taken apart only when somebody comes near it. That is done
   // bit by bit on the way there (`ahead`), and whatever is still left the moment something close to it is asked for
@@ -83,7 +125,7 @@ const solids = (() => {
         for (const w of l) if (!w.done) carve(w, Infinity)
       }
     }
-    return cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || NONE
+    return near(x, z)
   }
   // an upright box: its middle, the way its length runs (as frame() has it), half its length and depth, from lo to hi.
   // fall: how much lower its top lies on the +w side (an awning). holy: nobody climbs onto it. rail: too thin to stand on
@@ -257,24 +299,30 @@ const solids = (() => {
   }
   // the highest place at a point that a wheel can stand on, not above `most`; -Infinity: nothing but the ground
   function tread(x, z, most) {
-    const list = cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL)))
     let best = -Infinity
-    if (list)
-      for (const q of list) {
-        if (q.lo > most || q.hi <= best || q.holy || q.soft) continue
-        const y = topOf(q, x, z)
-        if (y !== null && y <= most && y > best) best = y
-      }
+    for (const q of near(x, z)) {
+      if (q.lo > most || q.hi <= best || q.holy || q.soft) continue
+      const y = topOf(q, x, z)
+      if (y !== null && y <= most && y > best) best = y
+    }
     return best
   }
   // what stands in the way of something round between two heights: false, or true with `hit`
-  function bars(x, z, lo, hi, r) {
+  // (all: also what gives way, pots and leaves)
+  function bars(x, z, lo, hi, r, all = false) {
     hit.deep = 1e-6
     hit.by = null
     for (let i = row(x, r, -1); i <= row(x, r, 1); i++)
       for (let j = row(z, r, -1); j <= row(z, r, 1); j++) {
         const list = cells.get(cellKey(i, j))
-        if (list) for (const q of list) if (!q.soft) meet(q, x, z, lo, hi, r)
+        if (!list) continue
+        if (list.length < MANY) {
+          for (const q of list) if (all || !q.soft) meet(q, x, z, lo, hi, r)
+          continue
+        }
+        const parts = finer(list, i, j),
+          R = max(0, r - MARGIN)
+        for (let e = part(x - R, i); e <= part(x + R, i); e++) for (let g = part(z - R, j); g <= part(z + R, j); g++) for (const q of parts[e * FINE + g]) if (all || !q.soft) meet(q, x, z, lo, hi, r)
       }
     return !!hit.by
   }

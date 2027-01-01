@@ -260,19 +260,15 @@ const garages = (() => {
   // that are left out from now on. (After the graphics card has forgotten everything it only draws them again)
   function open(geo) {
     const { position, color, wl, wt } = geo.attributes,
-      at = { pos: position.array, col: color.array, wl: wl.array, wt: wt.array },
-      idx = geo.index.array
+      at = { pos: position.array, col: color.array, wl: wl.array, wt: wt.array }
     if (!list) {
       list = []
       const front = rangeId('houseFront')
-      for (let t = 0; t < idx.length; ) {
-        const p = idx[t],
-          wear = at.wt[p * 4]
-        if (wear === front) {
-          const w = search(at, p, t)
-          if (w) list.push(w)
-        }
-        t += wear === PLAIN ? 3 : 6
+      for (let i = 0; i < houseWalls.length; i += 2) {
+        const [p, t] = [houseWalls[i], houseWalls[i + 1]]
+        if (t === NO || at.wt[p * 4] !== front) continue
+        const w = search(at, p, t)
+        if (w) list.push(w)
       }
       // (only now: every house is looked at as it was)
       const done = new Set()

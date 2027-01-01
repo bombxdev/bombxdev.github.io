@@ -49,7 +49,38 @@ const ascents = (() => {
   // open ground, level with the rest, with only sky over it
   function clearAt(x, z, g) {
     return !outside(x, z) && !onRoad(x, z) && !buildingAt(x, z) && !near(x, z, tracks, 0.03) && !noGround(x, z) && shoreAt(x, z) > 0.012 && !inPool(x, z, 0.01) && Math.abs(max(0, meshAt(x, z)) - g) < 0.012 &&
-      !stakeNear(x, z, 0.008) && !bySign(x, z, 0.006) && !garages.room(x, z, 0.2) && !solids.stuck(x, z, g + 0.006, g + 9, 0.004) && solids.ceiling(x, z, g + 0.006) === Infinity
+      // (nor before the name of the house)
+      // (nor where somebody has parked)
+      !stakeNear(x, z, 0.008) && !bySign(x, z, 0.032) && !parkedOn(x, z, 0.012) && !garages.room(x, z, 0.2) && !solids.stuck(x, z, g + 0.006, g + 9, 0.004) && solids.ceiling(x, z, g + 0.006) === Infinity
+  }
+  // whether that is the front of a shop: a ladder leaves every shop with a name alone, and a flight of stairs the whole row
+  let rows = null // unit square -> [x, z, ux, uz, nx, nz, from, to, somebody's shop]
+  function beforeShop(x, z, half, stairs) {
+    if (!rows) {
+      rows = new Map()
+      const add = (f, a, b, shop) => {
+        const per = f.l / (f.ub - f.ua),
+          [u0, u1] = [(a - f.ua) * per, (b - f.ua) * per].sort((p, q) => p - q),
+          q = [f.x, f.z, f.ux, f.uz, f.nx, f.nz, u0, u1, shop],
+          m = (u0 + u1) / 2,
+          key = cellKey(Math.floor(f.x + f.ux * m), Math.floor(f.z + f.uz * m))
+        rows.has(key) ? rows.get(key).push(q) : rows.set(key, [q])
+      }
+      for (const f of shopFronts) {
+        // (a long row in pieces, so that looking into the squares round a place finds it)
+        if (f.kind < 2 && !f.house) for (let a = min(f.ua, f.ub), e = max(f.ua, f.ub); a < e - 0.02; a += 4) add(f, a, min(a + 4, e), false)
+        for (const q of f.shops) add(f, q.a, q.b, true)
+      }
+    }
+    const i0 = Math.floor(x), j0 = Math.floor(z)
+    for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++)
+      for (const [X, Z, ux, uz, nx, nz, u0, u1, shop] of rows.get(cellKey(i, j)) || []) {
+        if (!shop && !stairs) continue
+        const u = (x - X) * ux + (z - Z) * uz,
+          w = (x - X) * nx + (z - Z) * nz
+        if (u > u0 - half && u < u1 + half && Math.abs(w) < 0.06) return true
+      }
+    return false
   }
   // how far it is to the nearest street, roughly; and whether the wall itself looks out on one
   function streetFrom(x, z, nx, nz) {
@@ -84,7 +115,7 @@ const ascents = (() => {
           if (stairs ? high < 0.15 || high > 0.7 : high < 0.105 || high > 0.46) continue
           const { far, front } = streetFrom(x + w.nx * 0.03, z + w.nz * 0.03, w.nx, w.nz),
             cost = far + (front ? 0.5 : 0) + (stairs ? -0.25 : 0)
-          if (cost >= best.cost) continue
+          if (cost >= best.cost || beforeShop(x, z, half, stairs)) continue
           let free = true
           for (const d of stairs ? [0.012, 0.03, 0.05, 0.066] : [0.014, 0.027, 0.042]) for (const e of stairs ? [-0.078, -0.04, 0, 0.04, 0.066] : [-0.011, 0.011]) free &&= clearAt(x + w.nx * d + w.nz * e, z + w.nz * d - w.nx * e, g)
           if (!free) continue
@@ -136,7 +167,9 @@ const ascents = (() => {
       return
     }
     // (X: along the wall to the right of whoever looks at it from outside, Z: out of it)
-    const n = max(2, Math.round(h / STOREY)),
+    // (no step higher than your feet can take, with the next one already before them)
+    const even = max(2, Math.round(h / STOREY)),
+      n = h / even > 0.092 ? even + 1 : even,
       s = h / n,
       r = s / 16,
       a = atan2(nx, nz)

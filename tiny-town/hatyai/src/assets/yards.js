@@ -271,8 +271,7 @@ const yards = (() => {
   // Takes down which wall lies in which square, once the houses stand (pack.js). geo: all of them; opened: the walls with a
   // garage in them. (Again when the graphics card has forgotten everything: then what is solid is gone as well)
   function start(geo, opened) {
-    const { position, wl, wt } = geo.attributes,
-      idx = geo.index.array
+    const { position, wl, wt } = geo.attributes
     src = { pos: position.array, wl: wl.array, wt: wt.array }
     cells.clear()
     doors = new Map(opened.map((w) => [w.p, w]))
@@ -280,15 +279,12 @@ const yards = (() => {
       const ranges = new Set(['houseFront', 'houseSide', 'back', 'shop', 'soi'].map(rangeId)),
         list = [],
         count = new Uint32Array(COLS * ROWS + 1)
-      for (let t = 0; t < idx.length; ) {
-        const p = idx[t],
-          wear = src.wt[p * 4]
-        if (ranges.has(wear)) {
-          const c = cellOf((src.pos[p * 3] + src.pos[p * 3 + 3]) / 2, (src.pos[p * 3 + 2] + src.pos[p * 3 + 5]) / 2)
-          list.push(c, p)
-          count[c + 1]++
-        }
-        t += wear === PLAIN ? 3 : 6
+      for (let i = 0; i < houseWalls.length; i += 2) {
+        const p = houseWalls[i]
+        if (!ranges.has(src.wt[p * 4])) continue
+        const c = cellOf((src.pos[p * 3] + src.pos[p * 3 + 3]) / 2, (src.pos[p * 3 + 2] + src.pos[p * 3 + 5]) / 2)
+        list.push(c, p)
+        count[c + 1]++
       }
       for (let c = 0; c < count.length - 1; c++) count[c + 1] += count[c]
       from = count
@@ -328,6 +324,7 @@ const yards = (() => {
   // ---- which wall has what
   const tint = new T.Color()
   function furnish(c) {
+    goods.lay(c) // (what the shops have outside comes first)
     const { pos, wl, wt } = src,
       list = Object.fromEntries(names.map((n) => [n, []])),
       solid_ = [],
@@ -369,6 +366,7 @@ const yards = (() => {
           const u = (l * (k + m / FRONT.bay - ua)) / (ub - ua)
           return [x + ux * u + nx * o, z + uz * u + nz * o, u]
         },
+        here = shopsOn.get(p), // the shops of the map in it
         front = wear === FRONT_ || wear === SHOP_ || wear === SOI,
         house = wear === FRONT_ || wear === SIDE,
         // how fond they are of plants here
@@ -383,7 +381,7 @@ const yards = (() => {
         // (not on the pavement, where people walk)
         if (onRoad(X, Z) || onRoad(X + nx * r, Z + nz * r) || buildingAt(X, Z) || buildingAt(X + nx * r, Z + nz * r) || deckAt(X, Z) || noGround(X, Z, 0.02) || parkedOn(X, Z, r)) return
         const y = floorAt(X, Z)
-        if (Math.abs(y - y0) > 0.02 || openWater(X, Z) || solids.bars(X, Z, y + 0.004, y + 0.04, r) || stakeNear(X, Z, r + 0.003) || bySign(X, Z, r, { before: true })) return
+        if (Math.abs(y - y0) > 0.02 || openWater(X, Z) || solids.bars(X, Z, y + 0.004, y + 0.04, r, true) || stakeNear(X, Z, r + 0.003) || bySign(X, Z, r, { before: true })) return
         put(kind, X, y, Z, h + die * 6.28, size, (die * 113) % 1)
       }
       const hang = (k, s, m, up, die) => {
@@ -397,8 +395,10 @@ const yards = (() => {
         put('cooler', X, y, Z, h, 1, die)
       }
       for (let k = Math.ceil(min(ua, ub) - 0.01); k + 1 <= max(ua, ub) + 0.01; k++) {
-        const pick = dice(k, own, 1)
+        const pick = dice(k, own, 1),
+          shop = here?.find((q) => k + 0.5 > q.a && k + 0.5 < q.b)?.shop
         if (wear === FRONT_) {
+          if (shop) continue
           // plants beside the door and below the windows
           if (green > 0.3) {
             const layer = Math.floor(pick * 4),
@@ -420,22 +420,18 @@ const yards = (() => {
           for (let s = 0; s < floors; s++) if (dice(k, own, 131 + s) < (s ? 0.24 : 0.12)) hang(k, s, 1 + 2 * dice(k, own, 140 + s), 0.16, dice(k, own, 150 + s))
         } else {
           // shops: a pot before the pillar between two of them, the gas bottle of the kitchen, and the units on the floors above
-          const kind = wear === SHOP_ ? 0 : 1,
-            [first, many] = RANGE[kind ? 'soi' : 'shop'],
-            layer = first + Math.floor(pick * many)
           if (dice(k, own, 122) < 0.3) stand(['croton', 'blades', 'palm', 'column', 'paper'][Math.floor(dice(k, own, 123) * 5)], k, 0.02, dice(k, own, 124))
-          if (layer === LAYER.food && dice(k, own, 125) < 0.55) stand('bottle', k, 3.9, dice(k, own, 126))
+          if (/^w(Noodle|Curry|Duck|Fried|Dim|China|Grill)$/.test(shop && ROOMS[shop.trade.room].back) && dice(k, own, 125) < 0.55) stand('bottle', k, 3.9, dice(k, own, 126))
           if (above !== UP) continue
-          const pair = k >> 1,
-            sign = dice(k, own, SHOP.sign) < SHOP.signShare[kind]
+          const pair = k >> 1
           for (let s = 1; s < floors; s++) {
             const spoilt = dice(k, own, 16 + s) < 0.17,
               up = spoilt ? RANGE.worn[0] + Math.floor(dice(k, own, 70 + s) * RANGE.worn[1]) : RANGE.upper[0] + Math.floor(dice(dice(0, own, SHOP.alike) < 0.6 ? 0 : pair, own, SHOP.window) * RANGE.upper[1])
             if (up === LAYER.balcony || up === LAYER.arches || up === LAYER.fins) continue
             if (up === LAYER.cooler) {
               hang(k, s, 3.05, 1.62, dice(k, own, 150 + s))
-              if (s > 1 || !(sign || hasBoard(...spot(k, FRONT.bay / 2, 0)))) hang(k, s, 3.05, 0.5, dice(k, own, 160 + s))
-            } else if ((s > 1 || !(sign || hasBoard(...spot(k, FRONT.bay / 2, 0)))) && dice(k, own, 50 + s) < 0.2) hang(k, s, 0.75 + 2.5 * dice(k, own, 55 + s), 0.12, dice(k, own, 150 + s))
+              if (s > 1 || !shop) hang(k, s, 3.05, 0.5, dice(k, own, 160 + s))
+            } else if ((s > 1 || !shop) && dice(k, own, 50 + s) < 0.2) hang(k, s, 0.75 + 2.5 * dice(k, own, 55 + s), 0.12, dice(k, own, 150 + s))
           }
         }
       }
@@ -463,6 +459,7 @@ const yards = (() => {
     }
   }
   const giveWay = (q) => {
+    goods.giveWay(q)
     for (const cell of cells.values()) clear_(q, cell)
   }
   function gone(cell, a, i) {

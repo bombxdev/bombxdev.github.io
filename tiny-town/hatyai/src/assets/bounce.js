@@ -180,18 +180,24 @@ const bounce = (() => {
     lit = 0
     for (const [px, py, pz, ground, ri] of lampHeads) if (near(px, pz)) put(px, pz, px, pz, py, 0.66, ground, dice(ri, 5, 1) < 0.62 ? 0 : 1, 0.62)
     for (const f of shopFronts) {
-      if (f.kind > 1 || !near(f.x, f.z)) continue
-      const e = min(0.03, f.l * 0.2),
-        x0 = f.x + f.ux * e,
-        z0 = f.z + f.uz * e,
-        x1 = f.x + f.ux * (f.l - e),
-        z1 = f.z + f.uz * (f.l - e),
-        how = (f.kind ? 0.3 : 0.5) + 0.4 * dice(f.own, 3, 1),
-        hue = dice(f.own, 3, 2) < 0.45 ? 2 : 3
-      // (the street on the left)
-      if (f.ux * f.nz - f.uz * f.nx > 0) put(x0, z0, x1, z1, f.y + 0.06, 0.3, f.y, hue, how)
-      else put(x1, z1, x0, z0, f.y + 0.06, 0.3, f.y, hue, how)
+      if (!near(f.x, f.z)) continue
+      // from t to u of its length, with the street on the left
+      const shine_ = (t, u, how, hue) => {
+        const [p, q] = (f.ux * f.nz - f.uz * f.nx > 0) === t < u ? [t, u] : [u, t]
+        put(f.x + f.ux * f.l * p, f.z + f.uz * f.l * p, f.x + f.ux * f.l * q, f.z + f.uz * f.l * q, f.y + 0.06, 0.3, f.y, hue, how)
+      }
+      // Every shop of the map as much as there are lamps in it: a pharmacy lights up the street, a storeroom does not. From the
+      // rest of the row, which is shut, only falls what comes through the windows
+      for (const { a, b, shop } of f.shops) {
+        const { lamp } = ROOMS[shop.trade.room],
+          [t, u] = [a + 0.1, b - 0.1].map((s) => (s - f.ua) / (f.ub - f.ua))
+        shine_(t, u, 0.34 + 0.56 * lamp, lamp > 0.78 ? 3 : 2)
+      }
+      if (!f.shops.length && f.kind < 2) shine_(0.1, 0.9, (f.kind ? 0.1 : 0.16) + 0.14 * dice(f.own, 3, 1), dice(f.own, 3, 2) < 0.7 ? 2 : 3)
     }
+    // the bulbs of the stalls, and the lanterns in a row over the street
+    for (const q of bazaar.stalls) if (q.open && !q.gone && near(q.x, q.z)) put(q.x + sin(q.h) * 0.03, q.z + cos(q.h) * 0.03, q.x + sin(q.h) * 0.03, q.z + cos(q.h) * 0.03, q.y + 0.058, 0.36, q.y, q.i % 3 ? 0 : 1, 0.7)
+    for (const { a, b, high } of bazaar.strings) if (near((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) put(...a, ...b, hillAt(...a) + high - 0.02, 0.5, hillAt(...a), 1, 0.3)
     list.needsUpdate = true
     lamps.setDrawRange(0, lit * 6)
   }

@@ -2,9 +2,9 @@
 // The places are thrown with the shops' own dice, so the same motorcycle always stands before the same shop. A pool of
 // vehicles follows you about and fills the places nearest to you. Each is a body with a mass like any other (bodies.js):
 // drive into a row and it falls over, one onto the next; with F you ride one away. Those in the garages of the houses
-// (garages.js) are of the same kind
-const PARK = { bikes: 170, cars: 36, cell: 2, reach: 6 }
-const parkPlaces = new Map() // cell -> [{ x, z, y, h, car, hue, home: in a garage, fits: 'sedan': too short for a pickup }]
+// (garages.js) are of the same kind, and so are the tuk-tuks that wait for passengers (bazaar.js)
+const PARK = { bikes: 170, cars: 36, tuks: 10, cell: 2, reach: 6 }
+const parkPlaces = new Map() // cell -> [{ x, z, y, h, car, hue, home: in a garage, fits: 'sedan': too short for a pickup, tuk: for a tuk-tuk }]
 const CAR_AREA = [-0.085, -0.045, 0, 0.045, 0.085].flatMap((a) => [-0.034, 0, 0.034].map((b) => [a, b])) // where a car stands
 let parkMade = false
 function findParking() {
@@ -16,16 +16,30 @@ function findParking() {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (used.has(spotKey(x + i * 0.02, z + j * 0.02))) return false
     return true
   }
-  const add = (x, z, h, car, hue, fits = null) => {
+  const add = (x, z, h, car, hue, fits = null, tuk = false) => {
+    if (!tuk && bazaar.at(x, z, car ? 0.05 : 0.02)) return
     const key = cellKey(Math.floor(x / PARK.cell), Math.floor(z / PARK.cell))
     if (!parkPlaces.has(key)) parkPlaces.set(key, [])
-    parkPlaces.get(key).push({ x, z, y: floorAt(x, z), h, car, hue, home: !!fits, fits })
+    parkPlaces.get(key).push({ x, z, y: floorAt(x, z), h, car, hue, home: !!fits, fits, tuk })
+  }
+  // (theirs are the best places)
+  for (const q of bazaar.ranks) {
+    if (solid(q.x, q.z)) continue
+    for (const b of [-0.03, 0, 0.03]) for (const a of [-0.06, -0.03, 0, 0.03, 0.06]) used.add(spotKey(q.x + cos(q.h) * a + sin(q.h) * b, q.z - sin(q.h) * a + cos(q.h) * b))
+    add(q.x, q.z, q.h, true, q.hue, null, true)
+  }
+  for (const q of bazaar.racks) {
+    if (solid(q.x, q.z) || onRoad(q.x, q.z) || !free(q.x, q.z) || stakeNear(q.x, q.z, 0.02) || bySign(q.x, q.z, 0.015)) continue
+    used.add(spotKey(q.x, q.z))
+    add(q.x, q.z, q.h, false, q.hue)
   }
   for (const q of garages.places) add(q.x, q.z, q.h, q.fits !== 'bike', q.hue, q.fits)
   for (const f of shopFronts) {
     const lo = min(f.ua, f.ub),
       hi = max(f.ua, f.ub)
     for (let k = Math.ceil(lo - 0.3); k + 1 <= hi + 0.3; k++) {
+      // (before a house only where it has a shop)
+      if (f.house && !f.shops.some((q) => k + 0.5 > q.a && k + 0.5 < q.b)) continue
       const u = clamp((f.l * (k + 0.5 - f.ua)) / (f.ub - f.ua), 0, f.l),
         x0 = f.x + f.ux * u,
         z0 = f.z + f.uz * u
@@ -119,15 +133,17 @@ let parkedNear = [], // those you could touch
 function park(dt) {
   if (!parkMade) findParking()
   // one or two more a frame until the pool is complete
-  for (let i = 0; i < 6 && parked.length < PARK.bikes + PARK.cars; i++) {
+  for (let i = 0; i < 6 && parked.length < PARK.bikes + PARK.cars + PARK.tuks; i++) {
     // (two thirds of the cars are saloons: hardly any garage is long enough for a pickup)
-    const cars = parked.filter((p) => p.car),
-      car = cars.length < PARK.cars && (parked.length % 9 === 4 || parked.length - cars.length >= PARK.bikes),
-      unit = car ? (cars.filter((p) => p.unit.kind === pickups).length * 3 > cars.length ? sedans : pickups).add(0xffffff) : bikes.add(0xffffff, 0x2b3a55)
+    const cars = parked.filter((p) => p.car && !p.tuk),
+      tuks = parked.filter((p) => p.tuk).length,
+      tuk = tuks < PARK.tuks && (parked.length % 20 === 7 || parked.length - tuks >= PARK.bikes + PARK.cars),
+      car = tuk || (cars.length < PARK.cars && (parked.length % 9 === 4 || parked.length - tuks - cars.length >= PARK.bikes)),
+      unit = tuk ? tuktuks.add(...TUKS[0]) : car ? (cars.filter((p) => p.unit.kind === pickups).length * 3 > cars.length ? sedans : pickups).add(0xffffff) : bikes.add(0xffffff, 0x2b3a55)
     if (!unit) break
     unit.visible = false
     unit.still = true
-    parked.push({ unit, car, b: null, at: null, hit: false })
+    parked.push({ unit, car, tuk, b: null, at: null, hit: false })
   }
   sinceParked += dt
   if (sinceParked > 0.4) {
@@ -154,10 +170,12 @@ function placesAround(grid, R) {
 }
 function refill() {
   const [x, z] = focus,
-    list = [[], []]
-  for (const q of placesAround(parkPlaces, PARK.reach)) list[q.car ? 1 : 0].push(q)
-  list.forEach((want, car) => {
-    const pool = parked.filter((p) => !!p.car === !!car)
+    list = [[], [], []],
+    sort = (q) => (q.tuk ? 2 : q.car ? 1 : 0)
+  for (const q of placesAround(parkPlaces, PARK.reach)) list[sort(q)].push(q)
+  list.forEach((want, which) => {
+    const pool = parked.filter((p) => sort(p) === which),
+      car = which === 1
     // (the nearest first)
     want.sort((p, q) => p.cost - q.cost)
     if (want.length > pool.length) want.length = pool.length
@@ -191,7 +209,7 @@ function stand(p, q) {
   unit.brake = unit.back = false
   unit.lean = p.car ? 0 : -0.17
   unit.steer = p.car ? 0 : (q.hue - 0.5) * 0.7
-  const tones = p.car ? CARS : BIKES
+  const tones = p.tuk ? TUKS.map(([c]) => c) : p.car ? CARS : BIKES
   unit.paint.set(tones[Math.floor(q.hue * tones.length)])
   o.position.set(q.x, q.y + 0.001 * LV, q.z)
   const [along, across] = tiltAt(q.x, q.z, q.h)

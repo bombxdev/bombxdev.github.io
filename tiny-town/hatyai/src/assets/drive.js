@@ -2593,14 +2593,15 @@ scene.add(skyDome)
     // whose turn it is: the foot that stands on a rung stays on it. Sliding down both hands and feet are on the rails
     const slides = r.v < -0.06
     r.slide = (r.slide || 0) + ((slides ? 1 : 0) - (r.slide || 0)) * min(1, dt * 12)
-    r.at = slides ? 0 : wrapped(0.25 + (p.y + 0.0117 - q.top - 0.4 * q.rung) / (2 * q.rung))
+    r.at = slides ? 0 : fraction(0.25 + (p.y + 0.0117 - q.top - 0.4 * q.rung) / (2 * q.rung))
     const beat = Math.floor((p.y - q.y) / q.rung)
     if (beat !== r.beat && r.how === 'go') {
       r.beat = beat
       slides ? puff('bandpass', 2600, 0.05, 0.09) : puff('bandpass', 1500 + Math.random() * 500, 0.07, 0.05), slides || puff('lowpass', 260, 0.1, 0.06)
     }
   }
-  const wrapped = (v) => v - Math.floor(v)
+  // (not to be called wrapped: that is what brings an angle back into the circle, ways.js)
+  const fraction = (v) => v - Math.floor(v)
   // knocked down, by a car, off your motorcycle or by somebody's fist: you fall as a body falls (limp.js), lie there for a
   // moment and get up. (vx, vz): what carries you along, hard: how hard it was; hit: where the push came in
   function tumble(p, vx, vz, hard, { hit = null, stay = 0.35 + min(1.1, hard * 1.6), tone = 0.3, lift = min(3.4, 0.4 + hard * 5), hurt = hard > 0.06 ? (hard - 0.05) * 125 : 0 } = {}) {
@@ -2703,7 +2704,7 @@ scene.add(skyDome)
     if (p.rungs?.q && p.rungs.how !== 'over') {
       const { at, slide = 0, q, how, t: since, long } = p.rungs,
         // (you rise from rung to rung, not evenly)
-        part = wrapped((at - 0.25) * 2),
+        part = fraction((at - 0.25) * 2),
         y = mix(p.was ?? p.y, p.y, t) + (how === 'go' ? (1 - slide) * q.rung * ((1 - cos(PI * part)) / 2 - part) : 0)
       o.position.set(x, y, z)
       o.rotation.set(0, h, 0)
@@ -3718,9 +3719,9 @@ scene.add(skyDome)
     if (now - swing.t < 0.25) return
     Object.assign(swing, { t: now, size: min(1, size), x, z })
   }
-  // pots and jars before the houses do not stop a vehicle, they go to pieces under it (yards.js)
+  // pots before the houses and the carts of the shops do not stop a vehicle, they go to pieces under it (yards.js, goods.js)
   function smash(b) {
-    const hard = b.unit.visible && !b.sea && !b.unit.kind.boat ? yards.crush(b) : 0
+    const hard = b.unit.visible && !b.sea && !b.unit.kind.boat ? max(yards.crush(b), goods.crush(b)) : 0
     if (!hard) return
     const near = clamp(1.6 - hypot(b.x - focus[0], b.z - focus[1]), 0, 1)
     puff('highpass', 2400, near * min(0.16, 0.05 + hard * 0.2), 0.11)
@@ -3897,7 +3898,7 @@ scene.add(skyDome)
   function spawnPoint(px, pz, up = 0, keepOff = null) {
     let best = null
     for (const [ri, road] of roads.entries()) {
-      if (road.length < 1) continue
+      if (road.length < 1 || bazaar.walk.has(ri)) continue
       const b = (road.box ||= boxOf(road)),
         extra = busy(ri) ? 0 : 0.2
       if (best && hypot(max(b[0] - px, 0, px - b[1]), max(b[2] - pz, 0, pz - b[3])) + extra > best.d) continue
@@ -3912,7 +3913,7 @@ scene.add(skyDome)
     let first = null
     for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5]) {
       const n = clamp(best.n + k * 0.3, 0.3, road.length - 0.3),
-        [x, z, a] = road.at(n, laneOf[ri](side, n)),
+        [x, z, a] = road.at(n, bazaar.berth(ri, side, n)),
         h = side < 0 ? a : wrapped(a + PI),
         y = roadY(x, z) + lift[ri](n) + 0.15 * LV,
         s = { x, z, h, y, ri }
@@ -3927,7 +3928,7 @@ scene.add(skyDome)
       pickup: () => pickups.add(0x2b5f8f),
       bike: () => bikes.add(0xc4201a, 0x2f7fb8),
       saleng: () => salengs.add(0xc4201a, 0x2f7fb8),
-      tuktuk: () => tuktuks.add(0x4aa9dc, 0xd9772c),
+      tuktuk: () => tuktuks.add(0x3f9fd8, 0x26282c),
       songthaew: () => songthaews.add(0xf1f1ee, 0x2a5fa8),
       longtail: () => longtails.add(0xc83824, 0xf1f1ee, 0),
       sampan: () => sampans.add(0x2f7f58, 0x3a6ea8, 0),
@@ -4041,6 +4042,7 @@ scene.add(skyDome)
     mirrors.start()
     lens.ready()
     window.driveStep(1 / 60)
+    drawSigns(true) // (what stands on the boards near by)
     flushFleets()
     crowd.warm()
     cloud.visible = patchMesh.visible = wakeMesh.visible = true // (smoke, rings on the water and the wake of a boat: the same)
@@ -4201,6 +4203,7 @@ scene.add(skyDome)
       pack.use(true)
       stuff.start()
       lettering.start()
+      drawSigns(true)
     }
   })
   // (some phones never give it back, and there is nothing to be seen any more. Then the page has to be loaded anew: with

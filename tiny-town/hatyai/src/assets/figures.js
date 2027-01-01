@@ -326,8 +326,8 @@ const figures = (() => {
       ;(lists[level] ||= [])[sex] = { m, g, most, n: 0, close: 0, words, reals: new Float32Array(words.buffer), data, triangles: count / 3 }
     })
   })
-  // What throws their shadows (shades.js): on the sharp map where you are nobody needs the finest shape, and only those
-  // near it do throw one there; on the map of the street everybody is shaped like those who are some way off
+  // What throws their shadows (shades.js): on the sharp map where you are everybody is a little coarser than what you see,
+  // and only those near it do throw one there; on the map of the street everybody is shaped like those far off
   lists.forEach((both, level) =>
     both.forEach((l, sex) => {
       const like = (k) => {
@@ -337,7 +337,7 @@ const figures = (() => {
         g.boundingSphere = new T.Sphere()
         return g
       }
-      l.forms = [level < 2 ? like(1) : null, level < 3 ? like(2) : null]
+      l.forms = [level < 2 ? like(level + 1) : null, level < 3 ? like(3) : null]
     }),
   )
   CASTS.push((pass) => {

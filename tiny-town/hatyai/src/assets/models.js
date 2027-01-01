@@ -448,7 +448,7 @@ const MODEL = {
     for (const x of [-1.5, 1.42]) both((d) => s.wheel(x, d * 0.79, 0.34, 0.22, x > 0))
     return s.geometry()
   },
-  // Hat Yai's own tuk-tuk: a small snub-nosed Japanese truck, mostly light blue, with benches and a painted roof
+  // Hat Yai's own tuk-tuk: a small snub-nosed Japanese truck, mostly light blue, with benches under a black canopy
   tuktuk() {
     const s = sculpt(),
       half = 0.66
@@ -459,21 +459,18 @@ const MODEL = {
     cabin(s, 0.9, 0.63, [[0.27, 0.92, 0.56, 'p', true], [0.32, 1.48, 0.54, 'd'], [0.4, 1.54, 0.54, 'w'], [0.98, 1.55, 0.54, 'w'], [1.1, 1.52, 0.54, 'p', true], [1.52, 0.9, 0.58]])
     trimCar(s, { nose: 1.56, tail: -1.62, half: 0.62, headY: 0.7, tailY: 0.72, tailH: 0.16, tailW: 0.16, head: 0.2, lampW: 0.22, mirror: [1.36, 1.05], doors: [0.36, 1.16], belt: 0.87, sill: 0.4, plate: 0xf0a81c, plateY: 0.5 })
     s.box(1.62, 0.7, 0, 0.03, 0.14, 0.72, DARK).box(1.62, 0.44, 0, 0.12, 0.12, 1.24, 0x202226)
-    const post = 0x3a6ea8
+    const post = 0x1d1f22
     both((d) => {
-      for (const x of [-1.52, -0.7, 0.16]) s.box(x, 1.24, d * 0.6, 0.045, 0.78, 0.04, post)
-      s.box(-0.68, 1.06, d * 0.62, 1.7, 0.14, 0.03, 0xb8342a)
-      s.box(-0.68, 1.24, d * 0.62, 1.7, 0.03, 0.03, CHROME)
-      s.box(-0.68, 0.84, d * 0.45, 1.66, 0.06, 0.3, 0x2f9aa0)
-      s.box(-0.68, 1.02, d * 0.57, 1.66, 0.2, 0.04, 0x2f9aa0)
-      // the painted edge of the roof
-      s.box(-0.25, 1.66, d * 0.665, 2.9, 0.1, 0.02, 0xf4f1e6)
-      s.box(-0.25, 1.6, d * 0.668, 2.9, 0.03, 0.02, 0xc83824)
+      for (const x of [-1.54, 0.18]) s.box(x, 1.22, d * 0.6, 0.045, 0.74, 0.04, post)
+      s.box(-0.68, 0.95, d * 0.63, 1.8, 0.17, 0.03, post)
+      s.box(-0.68, 1.16, d * 0.62, 1.7, 0.03, 0.03, CHROME)
+      s.box(-0.68, 0.84, d * 0.45, 1.66, 0.06, 0.3, 0x24506e)
+      s.box(-0.68, 1.02, d * 0.57, 1.66, 0.2, 0.04, 0x24506e)
     })
-    // an arched roof from the back to over the windscreen
+    // the canopy: canvas from the back to over the rear edge of the cab
     s.loft(
-      [-1.68, -0.6, 0.5, 1.2, 1.5].map((x, i) => ({ x, p: [[1.6 - (i === 4 ? 0.08 : 0), 0.66], [1.7 - (i === 4 ? 0.06 : 0), 0.64], [1.79 - (i === 4 ? 0.05 : 0), 0.38], [1.82 - (i === 4 ? 0.05 : 0), 0]] })),
-      (i) => [i === 3 || i === 4 ? 0x23262b : 0xffffff, i === 3 || i === 4 ? 0 : TRIM],
+      [[-1.68, 1.6], [-0.6, 1.655], [0.18, 1.64], [0.44, 1.56]].map(([x, y]) => ({ x, p: [[y - 0.1, 0.645], [y - 0.02, 0.64], [y + 0.05, 0.4], [y + 0.075, 0]] })),
+      () => [0xffffff, TRIM],
     )
     s.box(-1.72, 0.4, 0, 0.2, 0.05, 1.1, 0xb8bec4)
     door(s, 0.36, 1.16, 0.4, 0.88, half, 1.48, 0.1)
@@ -888,8 +885,8 @@ const FAR = (() => {
     tuktuk: () => {
       const s = sculpt()
       s.box(-0.02, 0.62, 0, 3.16, 0.56, 1.32, ...W, [0.98, 0.96, 0]).box(0.86, 1.2, 0, 1.2, 0.6, 1.2, GLASS, 0, [0.62, 0.84, -0.14])
-      s.box(-0.68, 1.0, 0, 1.7, 0.2, 1.24, 0xb8342a).box(-0.15, 1.72, 0, 3.1, 0.18, 1.34, ...T2, [0.98, 0.7, 0]).box(-0.15, 1.62, 0, 3.0, 0.08, 1.36, 0xf4f1e6)
-      both((d) => s.box(-1.52, 1.3, d * 0.6, 0.06, 0.7, 0.05, 0x3a6ea8).box(-0.6, 1.3, d * 0.6, 0.06, 0.7, 0.05, 0x3a6ea8))
+      s.box(-0.68, 0.96, 0, 1.76, 0.2, 1.26, 0x1d1f22).box(-0.62, 1.62, 0, 2.1, 0.18, 1.3, ...T2, [0.98, 0.7, 0]).box(0.8, 1.5, 0, 0.9, 0.05, 1.08, ...W)
+      both((d) => s.box(-1.54, 1.3, d * 0.6, 0.06, 0.6, 0.05, 0x1d1f22).box(0.18, 1.3, d * 0.6, 0.06, 0.6, 0.05, 0x1d1f22))
       return lights(wheels(s, [-0.95, 0.98], 0.27, 1.32), -1.6, 1.58, 0.64, 0.72, 0.7)
     },
     truck: () => {

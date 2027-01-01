@@ -386,17 +386,20 @@ function wayPast(c, k, seen, yours, lo, hi, red, oneWay) {
   return best
 }
 // you have just been put down in the street in front of them: whoever comes up behind has seen you for a while, and is
-// slow enough to stop
-function makeWay({ x, z, h }) {
+// slow enough to stop. full: somebody stands on that very spot, and is as good as gone on (start.js, approach)
+function makeWay({ x, z, h, y, full }) {
   for (const { cars } of lanes)
-    for (const c of cars) {
+    for (const c of [...cars]) {
       const p = c.car.o.position,
         dx = p.x - x,
         dz = p.z - z
       if (Math.abs(dx) > 1.2 || Math.abs(dz) > 1.2) continue
       const behind = dz * sin(h) - dx * cos(h),
         aside = Math.abs(dx * sin(h) + dz * cos(h))
-      if (behind > 0 && behind < 1.2 && aside < 0.1) c.v = min(c.v, Math.sqrt(max(0, behind - c.long - 0.1) * 0.7))
+      if (full && aside < 0.1 && behind > -0.29 && behind < 0.61 && Math.abs(p.y - y) < 0.06) {
+        if (c.free) mend?.(c)
+        goOut(c, time)
+      } else if (behind > 0 && behind < 1.2 && aside < 0.1) c.v = min(c.v, Math.sqrt(max(0, behind - c.long - 0.1) * 0.7))
     }
 }
 // a short toot, not more than one every couple of seconds from all of them together

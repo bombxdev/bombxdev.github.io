@@ -2,6 +2,78 @@
 // A carving is one mesh whose triangles each carry their own colour, put together in metres; frame() then sets it in
 // the town like any box. x runs to the right as you face the front, y up, z out of the front towards you.
 const painted = new T.MeshLambertMaterial({ flatShading: true, vertexColors: true })
+// every corner of a shape once: two are one where their place (to a ten-thousandth), their colour and the way they look
+// agree. own: a colour for every corner of p, round: a direction for every corner of every triangle. -> { v: the corners,
+// i: the triangles, c, n }. (Hundreds of shapes, one after the other, share the room it needs)
+function welder() {
+  let most = 0,
+    table = null, // where a corner like this one was put down
+    at = null, // its place, colour and direction in whole numbers
+    first = null // and the corner it was first seen in: of p, of the triangles
+  return (p, idx, own = null, round = null) => {
+    const N = idx ? idx.length : p.length / 3
+    if (N > most) {
+      most = Math.ceil(N * 1.2)
+      table = new Int32Array(1 << (33 - Math.clz32(most)))
+      at = new Int32Array(most * 9)
+      first = new Int32Array(most * 2)
+    }
+    const mask = (1 << (33 - Math.clz32(N))) - 1,
+      bits = own && new Int32Array(own.buffer, own.byteOffset, own.length),
+      list = new Uint32Array(N)
+    table.fill(-1, 0, mask + 1)
+    let m = 0
+    for (let j = 0; j < N; j++) {
+      const i = (idx ? idx[j] : j) * 3,
+        e = m * 9
+      at[e] = Math.round(p[i] * 1e4)
+      at[e + 1] = Math.round(p[i + 1] * 1e4)
+      at[e + 2] = Math.round(p[i + 2] * 1e4)
+      for (let k = 0; k < 3; k++) {
+        at[e + 3 + k] = bits ? bits[i + k] : 0
+        at[e + 6 + k] = round ? Math.round(round[j * 3 + k] * 40) : 0
+      }
+      let h = 7
+      for (let k = e; k < e + 9; k++) h = Math.imul(h ^ at[k], 0x5bd1e995) ^ (h >>> 13)
+      h ^= h >>> 15
+      for (h &= mask; ; h = (h + 1) & mask) {
+        const q = table[h]
+        if (q < 0) {
+          table[h] = m
+          first[m * 2] = i
+          first[m * 2 + 1] = j * 3
+          list[j] = m++
+          break
+        }
+        let same = true
+        for (let k = 0; k < 9 && same; k++) same = at[q * 9 + k] === at[e + k]
+        if (same) {
+          list[j] = q
+          break
+        }
+      }
+    }
+    const v = new Float32Array(m * 3),
+      c = own && new Float32Array(m * 3),
+      n = round && new Float32Array(m * 3)
+    for (let q = 0; q < m; q++)
+      for (let k = 0; k < 3; k++) {
+        v[q * 3 + k] = p[first[q * 2] + k]
+        if (c) c[q * 3 + k] = own[first[q * 2] + k]
+        if (n) n[q * 3 + k] = round[first[q * 2 + 1] + k]
+      }
+    // (and no triangle that has become a line)
+    let e = 0
+    for (let j = 0; j < N; j += 3) {
+      const [a, b, d] = [list[j], list[j + 1], list[j + 2]]
+      if (a === b || b === d || a === d) continue
+      list[e++] = a
+      list[e++] = b
+      list[e++] = d
+    }
+    return { v, i: (m > 65535 ? Uint32Array : Uint16Array).from(list.subarray(0, e)), c, n }
+  }
+}
 function carving() {
   const pos = [],
     col = [],
@@ -291,6 +363,10 @@ function buddha(b, place, deep) {
   }
   round(12.9, 3.25, 4.2)
   round(8.8, 4.92, 1.8)
+  // the edge of the forecourt where the hill falls away: open to the cars' way up (nameboards.js) and to the cable car (sights.js)
+  g.railing([-19.7, 0.1, -15.7], [-19.7, 0.1, 18], marble)
+  g.railing([19.7, 0.1, -15.7], [19.7, 0.1, -5.6], marble)
+  for (const [p, q] of town.cable ? [[-19.7, -8.4], [6.6, 19.7]] : [[-19.7, 19.7]]) g.railing([p, 0.1, -15.7], [q, 0.1, -15.7], marble)
   // the landing in front, stairs going down to both sides, and up to the statue
   g.box(0, 1.6, 15.2, 8.4, 3.2, 4.4, granite)
   g.railing([-4.1, 3.2, 17.2], [4.1, 3.2, 17.2], marble)

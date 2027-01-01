@@ -10,8 +10,10 @@
 const FRONT = { size: 256, bay: 4, storey: 3.4 }
 // the layers by group: a building picks from a group at random, so its members stay together
 const FRONT_LAYERS = {
-  shop: ['goods', 'boxes', 'glass', 'food', 'half', 'roll', 'rollBlue', 'rollCream', 'fold', 'home'],
-  known: ['gold', 'seven', 'bank', 'cafe', 'mart'],
+  // (nobody knows what is behind these: they are shut, or somebody lives there)
+  shop: ['boxes', 'rollSlit', 'rollBlue', 'roll', 'rollCream', 'rollGreen', 'rollRust', 'half', 'leaves', 'fold', 'home', 'slideDoor'],
+  // (and these belong to the shops of the map: trades.js says which has which)
+  known: ['open', 'gateOpen', 'hang', 'clear', 'white', 'dark', 'lobby', 'counter', 'tiled', 'red', 'wood', 'grille', 'glass', 'gold', 'seven', 'bank', 'cafe', 'mart'],
   upper: ['louvre', 'slide', 'balcony', 'cage', 'fins', 'blocks', 'arches', 'grey'],
   worn: ['cooler', 'closed', 'cage2'],
   old: ['blue', 'blue2'],
@@ -19,21 +21,25 @@ const FRONT_LAYERS = {
   back: ['pipes', 'kitchen', 'bars'],
   house: ['hDoor', 'hSlide', 'hGate', 'hWindow', 'hPlain'],
   houseUp: ['hUp', 'hUp2', 'hWood', 'hWood2'],
-  tower: ['hotel', 'grid', 'pane'],
+  tower: ['hotel', 'grid', 'pane', 'piers'],
+  condo: ['flats', 'flats2'],
   office: ['corridor', 'corridor2', 'ribbon'],
   metal: ['sheet', 'sheet2', 'sheetDoor'],
   temple: ['wat', 'watDoor'],
   shrine: ['moon', 'lattice'],
-  mall: ['panel', 'panel2', 'mallGlass'],
+  mall: ['panel', 'panel2', 'mallGlass', 'foyer'],
   market: ['stall', 'stall2'],
   stripe: ['stripe'],
-  // sign boards (4 x 1.13 m) and awnings lie three to a layer, one above the other; upright signs (0.8 m) five side by side
-  sign: ['sign0', 'sign1', 'sign2', 'sign3', 'sign4', 'sign5'],
-  awning: ['awning0', 'awning1'],
-  tall: ['tall'],
+  // boards as one sees them from afar, and the cloth of awnings: three to a layer, one above the other
+  board: ['plate', 'cloth'],
   part: ['coolerBox', 'canopy', 'tin', 'advert0', 'advert1', 'rail'],
   // seen through the holes: the walls of the rooms, and the faces of what stands in them
   room: ['wGoods', 'wCarton', 'wTile', 'wHome', 'wFridge', 'wOffice', 'wCafe', 'wGold', 'wPlain', 'wCase', 'wFruit', 'wDoor', 'wClass', 'wFan', 'wWood', 'wSofa'],
+  // (interiors.js)
+  shopRoom: [
+    'wNoodle', 'wCurry', 'wDuck', 'wFried', 'wDim', 'wChina', 'wGrill', 'wAsia', 'wWest', 'wCake', 'wTea', 'wBar', 'wLobby', 'wHall', 'wPills', 'wClinic', 'wHerb', 'wSpecs', 'wHair', 'wMass', 'wWash', 'wClothes', 'wGowns',
+    'wRolls', 'wDrape', 'wShoes', 'wPhones', 'wTech', 'wAppl', 'wBikes', 'wTyres', 'wGarage', 'wTools', 'wGym', 'wSport', 'wBooks', 'wSchool', 'wMusic', 'wTour', 'wRates', 'wParcel', 'wSnack', 'wToys', 'wAmulet', 'wFlower', 'wPet',
+  ],
 }
 const LAYER = {},
   GROUP = {}
@@ -52,12 +58,13 @@ const LAYERS = Object.keys(LAYER).length
 const ROOMS = (() => {
   const shop = [0.16, 3.84, 0, 2.95],
     table = (x0, x1, z0, z1, c = '#d9dcdc') => [x0, x1, 0, 0.95, z0, z1, c, 'legs'],
-    stools = (x0, x1, z, c, n) => [x0, x1, 0, 0.56, z, z + 0.36, c, n]
+    stools = (x0, x1, z, c, n) => [x0, x1, 0, 0.56, z, z + 0.36, c, n],
+    market = (back, side, things) => ({ at: [0.14, 4, 0, 2.9], deep: 6, back, side, lamp: 0.6, floor: '#8a8780', top: '#8f8b80', things }),
+    mall = (skin, things, floor = '#d8d5cc', top = '#f2f2ee') => ({ at: [-4, 8, 0, 2.75], deep: 8, back: skin, side: skin, lamp: 0.9, floor, top, things })
   return {
     goods: { at: shop, deep: 5.2, back: 'wGoods', side: 'wGoods', lamp: 0.45, floor: '#9b9486', top: '#cbc6b8', things: [[2.35, 3.8, 0, 1.3, 0.5, 1.15, 'wCase'], [0.95, 1.95, 0, 1.9, 1.7, 4.4, 'wGoods']] },
     boxes: { at: shop, deep: 5.6, back: 'wCarton', side: 'wPlain', lamp: 0.25, floor: '#8f897d', top: '#bdb7a9', things: [[0.18, 1.35, 0, 1.75, 0.3, 1.5, 'wCarton'], [2.7, 3.82, 0, 0.95, 0.35, 1.7, '#ded6c1'], [2.3, 3.8, 0, 2.2, 2.6, 4.2, 'wCarton']] },
     glass: { at: shop, deep: 4.6, back: 'wOffice', side: 'wPlain', lamp: 0.5, floor: '#b9b6ad', top: '#dcdad2', things: [[0.8, 2.5, 0, 1.0, 2.3, 3.1, 'wWood'], stools(1.1, 2.2, 1.5, '#39424a', 2), [3.0, 3.8, 0, 2.3, 3.5, 4.2, 'wGoods']] },
-    food: { at: shop, deep: 6, back: 'wTile', side: 'wTile', lamp: 0.55, floor: '#b3a48e', top: '#d9d5c8', things: [[0.2, 1.55, 0, 1.25, 0.25, 0.95, 'wCase'], table(2.1, 3.5, 1.2, 2.1), stools(1.75, 3.75, 2.35, '#c23a2c', 3)] },
     half: { at: [0.16, 3.84, 0, 1.6], deep: 4.4, back: 'wHome', side: 'wPlain', lamp: 0.2, floor: '#8f887b', top: '#a9a395', things: [[0.2, 1.3, 0, 1.75, 2.2, 3.4, 'wCarton'], [2.4, 3.8, 0, 0.62, 1.3, 2.2, 'wSofa'], [1.5, 2.2, 0, 0.88, 3.2, 4.0, 'wCarton']] },
     fold: { at: shop, deep: 5.4, back: 'wHome', side: 'wPlain', lamp: 0.25, floor: '#a79c8a', top: '#cfc9bb', things: [[0.18, 0.9, 0, 2.0, 2.4, 3.9, 'wWood'], [2.75, 3.8, 0, 0.62, 2.0, 3.6, 'wSofa'], table(1.5, 2.35, 2.5, 3.3, '#8a6240')] },
     home: { at: shop, deep: 4.8, back: 'wHome', side: 'wPlain', lamp: 0.2, floor: '#b9ab93', top: '#d6d1c4', things: [[0.3, 2.0, 0, 0.62, 2.6, 3.5, 'wSofa'], [2.6, 3.8, 0, 1.9, 3.7, 4.4, 'wWood']] },
@@ -65,10 +72,31 @@ const ROOMS = (() => {
     seven: { at: [0.16, 3.84, 0, 2.2], deep: 6.4, back: 'wFridge', side: 'wGoods', lamp: 1, floor: '#e3e4e0', top: '#f2f3f0', things: [[2.75, 3.8, 0, 1.35, 1.0, 2.4, 'wCase'], [0.35, 1.0, 0, 1.75, 1.4, 5.0, 'wGoods'], [1.7, 2.35, 0, 1.75, 1.9, 5.0, 'wGoods']] },
     mart: { at: [0.16, 3.84, 0, 2.4], deep: 6, back: 'wFridge', side: 'wGoods', lamp: 0.85, floor: '#dcd9d0', top: '#eeeeea', things: [[0.2, 1.4, 0, 1.35, 0.9, 1.6, 'wCase'], [1.9, 2.6, 0, 1.8, 1.6, 4.8, 'wGoods'], [3.1, 3.8, 0, 1.8, 1.6, 4.8, 'wGoods']] },
     bank: { at: [0.16, 2.95, 0, 2.95], deep: 5.4, back: 'wOffice', side: 'wOffice', lamp: 0.8, floor: '#c9c8c2', top: '#e8e8e4', things: [[0.16, 2.95, 0, 1.4, 3.6, 4.1, 'wWood'], stools(0.4, 2.7, 1.7, '#2f4f7a', 4)] },
-    cafe: { at: shop, deep: 4.6, back: 'wCafe', side: 'wCafe', lamp: 0.55, floor: '#8d6f52', top: '#6a5442', things: [[1.6, 3.8, 0, 1.4, 2.6, 3.3, 'wCase'], table(0.45, 1.25, 1.0, 1.7, '#caa57a'), stools(2.4, 3.4, 1.2, '#3a2d24', 2)] },
     stall: { at: [0.14, 4, 0, 2.9], deep: 6, back: 'wGoods', side: 'wGoods', lamp: 0.6, floor: '#8a8780', top: '#8f8b80', things: [[0.25, 1.75, 0, 1.45, 0.12, 1.2, 'wFruit'], [2.35, 3.9, 0, 1.45, 0.12, 1.2, 'wFruit'], [0.25, 3.9, 0, 1.45, 2.8, 3.8, 'wFruit']] },
     stall2: { at: [0.14, 4, 0, 2.9], deep: 6, back: 'wGoods', side: 'wPlain', lamp: 0.6, floor: '#8a8780', top: '#8f8b80', things: [[0.25, 2.2, 0, 1.2, 0.12, 1.1, 'wCase'], [2.6, 3.9, 0, 2.3, 0.4, 1.6, 'wGoods'], [0.25, 2.4, 0, 1.45, 2.7, 3.6, 'wFruit']] },
-    mallGlass: { at: [0, 4, 0, 2.75], deep: 8, back: 'wOffice', side: 'wOffice', lamp: 0.9, floor: '#dedcd4', top: '#f0f0ec', things: [[0.5, 1.7, 0, 1.3, 2.6, 3.4, '#d9c39a'], [2.7, 3.2, 0, 2.75, 3.0, 3.5, '#e4e3dd'], stools(2.0, 3.8, 5.0, '#a8553c', 3)] },
+    // (a market hall sells everything: no bay the same as the one beside it, see INSIDE)
+    stall3: market('wClothes', 'wClothes', [[0.3, 0.75, 0, 1.6, 0.5, 2.6, 'wClothes'], [1.4, 3.0, 0, 0.95, 0.4, 1.3, 'wClothes'], [3.4, 3.85, 0, 1.6, 0.5, 2.6, 'wClothes']]),
+    stall4: market('wShoes', 'wShoes', [[0.25, 3.1, 0, 0.95, 0.2, 1.2, 'wShoes'], [1.2, 2.6, 0, 1.35, 2.6, 3.4, 'wShoes']]),
+    stall5: market('wToys', 'wGoods', [[0.25, 1.8, 0, 1.0, 0.15, 1.1, 'wToys'], [2.3, 3.9, 0, 1.0, 0.15, 1.1, 'wToys'], [1.3, 2.8, 0, 1.5, 2.6, 3.3, 'wToys']]),
+    stall6: market('wSnack', 'wSnack', [[0.25, 2.0, 0, 1.1, 0.15, 1.0, 'wSnack'], [2.5, 3.9, 0, 1.1, 0.15, 1.0, 'wSnack'], [1.2, 2.8, 0, 1.6, 2.4, 3.2, 'wSnack']]),
+    stall7: market('wCurry', 'wTile', [[0.25, 2.1, 0, 1.2, 0.2, 0.95, 'wCurry'], table(2.5, 3.7, 1.2, 2.0, '#c9a071'), stools(2.3, 3.8, 2.2, '#c23a2c', 3), table(0.6, 2.4, 3.2, 4.0, '#c9a071')]),
+    stall8: market('wPhones', 'wGoods', [[0.25, 3.2, 0, 1.05, 0.2, 0.9, 'wPhones'], [1.0, 2.4, 0, 1.5, 2.6, 3.2, 'wPhones']]),
+    // Behind the glass of a mall or a tower. They are wider than a bay, so that one sees along inside; and the ones of each
+    // kind stand here in a row: the first is the one its layer names, and which of them it is, is thrown every three bays (INSIDE)
+    mallGlass: { at: [-4, 8, 0, 2.75], deep: 9, back: 'wOffice', side: 'wOffice', lamp: 0.9, floor: '#dedcd4', top: '#f0f0ec', things: [[0.4, 1.9, 0, 1.15, 3.4, 4.2, '#d9c39a'], [2.7, 3.2, 0, 2.75, 3.0, 3.5, '#e4e3dd'], [-1.3, -0.8, 0, 2.75, 3.0, 3.5, '#e4e3dd'], [5.2, 7.0, 0, 1.0, 5.5, 6.3, 'wCase']] },
+    mall1: mall('wClothes', [[0.4, 1.0, 0, 1.6, 1.4, 4.4, 'wClothes'], [2.2, 3.5, 0, 0.95, 1.5, 2.6, 'wClothes'], [5.0, 5.6, 0, 1.6, 1.4, 4.4, 'wClothes'], [2.3, 3.3, 0, 1.6, 4.4, 5.0, 'wClothes']]),
+    mall2: mall('wShoes', [[0.5, 1.5, 0, 1.0, 1.6, 3.6, 'wShoes'], [2.6, 3.6, 0, 1.35, 2.4, 4.6, 'wShoes'], [5.2, 6.2, 0, 1.0, 1.6, 3.6, 'wShoes'], [-2.0, -1.2, 0, 1.35, 2.4, 4.6, 'wShoes']]),
+    mall3: mall('wPills', [[0.3, 2.3, 0, 1.15, 1.5, 2.2, 'wPills'], [3.0, 3.5, 0, 2.75, 2.6, 3.1, '#f4f2ee'], [4.4, 6.4, 0, 1.15, 1.5, 2.2, 'wPills'], [0.3, 2.3, 0, 1.15, 4.0, 4.7, 'wPills']]),
+    mall4: mall('wCafe', [[1.4, 3.8, 0, 1.3, 3.6, 4.3, 'wCake'], [0.4, 1.3, 0, 0.95, 1.2, 2.0, '#b98d60', 'legs'], [2.4, 3.3, 0, 0.95, 1.2, 2.0, '#b98d60', 'legs'], [5.0, 5.9, 0, 0.95, 1.2, 2.0, '#b98d60', 'legs']], '#a88a68', '#e9dfce'),
+    mall5: mall('wPhones', [[0.3, 1.5, 0, 1.05, 1.4, 2.0, 'wPhones'], [2.4, 3.6, 0, 1.05, 1.4, 2.0, 'wPhones'], [1.2, 2.8, 0, 1.05, 3.8, 4.5, 'wPhones'], [5.0, 6.2, 0, 1.05, 1.4, 2.0, 'wPhones']]),
+    mall6: mall('wGoods', [[0.3, 1.0, 0, 1.75, 1.2, 5.6, 'wGoods'], [2.4, 3.1, 0, 1.75, 1.2, 5.6, 'wGoods'], [4.5, 5.2, 0, 1.75, 1.2, 5.6, 'wGoods'], [-1.8, -1.1, 0, 1.75, 1.2, 5.6, 'wGoods']]),
+    mall7: mall('wToys', [[0.4, 1.7, 0, 1.0, 1.3, 2.3, 'wToys'], [2.5, 3.7, 0, 1.0, 1.3, 2.3, 'wToys'], [1.0, 3.0, 0, 1.55, 4.2, 4.9, 'wToys']]),
+    foyer: { at: [-3, 7, 0.16, 2.78], deep: 6.5, back: 'wLobby', side: 'wWood', lamp: 0.75, floor: '#c9bda6', top: '#efe8d8', things: [[1.0, 3.4, 0, 1.15, 4.4, 5.0, 'wWood'], [0.3, 1.0, 0, 0.75, 1.4, 3.2, 'wSofa'], [5.0, 5.7, 0, 0.75, 1.4, 3.2, 'wSofa'], [1.5, 2.3, 0, 0.5, 1.9, 2.7, '#5d4230']] },
+    foyer1: { at: [-3, 7, 0.16, 2.78], deep: 5.5, back: 'wHall', side: 'wPlain', lamp: 0.55, floor: '#b9b2a4', top: '#e6e1d4', things: [[0.5, 2.4, 0, 0.75, 3.4, 4.2, 'wSofa'], [3.0, 3.4, 0, 1.5, 1.0, 1.4, '#3f6b35'], [1.0, 1.9, 0, 0.5, 2.2, 2.8, '#5d4230'], [5.2, 6.6, 0, 0.75, 3.4, 4.2, 'wSofa']] },
+    // (the curtain is drawn)
+    foyer2: { at: [-3, 7, 0.16, 2.78], deep: 0.55, back: 'wDrape', side: 'wPlain', lamp: 0.1, floor: '#8f887b', top: '#bdb7a9', things: [] },
+    // (the dining room)
+    foyer3: { at: [-3, 7, 0.16, 2.78], deep: 7, back: 'wWood', side: 'wPlain', lamp: 0.65, floor: '#9a7a5a', top: '#e9dfcb', things: [[0.5, 1.5, 0, 0.95, 1.2, 2.2, '#f3efe6'], [2.5, 3.5, 0, 0.95, 1.8, 2.8, '#f3efe6'], [1.2, 2.2, 0, 0.95, 3.8, 4.8, '#f3efe6'], [4.6, 5.6, 0, 0.95, 1.2, 2.2, '#f3efe6']] },
     // behind a folding gate that is shut: nobody is at home
     hGate: { at: [0.28, 3.72, 0, 2.75], deep: 6.6, back: 'wPlain', side: 'wPlain', lamp: 0, floor: '#a39c8f', top: '#b9b3a6', things: [[0.35, 1.1, 0, 1.7, 5.2, 6.4, 'wWood'], [2.6, 3.65, 0, 0.88, 5.2, 6.4, 'wCarton']] },
     hSlide: { at: [0.5, 3.5, 0.1, 2.55], deep: 4.6, back: 'wHome', side: 'wPlain', lamp: 0.2, floor: '#b8a78c', top: '#d6d1c4', things: [[0.7, 2.3, 0, 0.62, 2.4, 3.3, 'wSofa'], [2.7, 3.5, 0, 1.9, 3.7, 4.4, 'wWood']] },
@@ -82,10 +110,14 @@ const ROOMS = (() => {
     },
     hUp2: { at: [0.3, 3.7, 0.1, 2.6], deep: 1.4, back: 'wDoor', side: 'wPlain', lamp: 0, floor: '#b0987c', top: '#cfc9bb' },
     hotel: { at: [0.25, 3.75, 0.2, 2.85], deep: 1.4, back: 'wDoor', side: 'wPlain', lamp: 0, floor: '#a59d8f', top: '#d2cec2' },
+    flats: { at: [0.16, 2.5, 0.15, 2.9], deep: 1.4, back: 'wDoor', side: 'wPlain', lamp: 0, floor: '#a59d8f', top: '#d2cec2' },
+    flats2: { at: [1.5, 3.84, 0.15, 2.9], deep: 1.4, back: 'wDoor', side: 'wPlain', lamp: 0, floor: '#a59d8f', top: '#d2cec2' },
     corridor: { at: [0.2, 4, 0.1, 2.85], deep: 2.2, back: 'wClass', side: 'wPlain', lamp: 0, floor: '#a59d8f', top: '#c9c3b6' },
     corridor2: { at: [0.2, 4, 0.1, 2.85], deep: 2.2, back: 'wClass', side: 'wPlain', lamp: 0, floor: '#a59d8f', top: '#c9c3b6' },
     // (the front of an air conditioner is as large as a bay: here a metre is a fifth of one)
     coolerBox: { at: [0.2, 2.9, 0.1, 3.3], deep: 0.7, back: 'wFan', side: '#33363a', lamp: 0, floor: '#33363a', top: '#26282b' },
+    // those of the shops of the map
+    ...SHOP_ROOMS,
   }
 })()
 function paintFronts(size = FRONT.size) {
@@ -297,14 +329,6 @@ function paintFronts(size = FRONT.size) {
       r(0.16, 2.78, 3.68, 0.12, '#8f8c82')
       portal()
     },
-    goods() {
-      wall()
-      room()
-      // (what hangs from the beam)
-      for (let i = 0; i < 9; i++) r(0.3 + rnd() * 3.2, 2.2 + rnd() * 0.3, 0.1 + rnd() * 0.12, 0.42, any(GOODS))
-      r(0.16, 2.62, 3.68, 0.03, '#8d8a80')
-      portal()
-    },
     boxes() {
       wall()
       room()
@@ -318,11 +342,6 @@ function paintFronts(size = FRONT.size) {
       r(1.96, 1.1, 0.04, 0.6, '#efefec')
       r(2.08, 1.1, 0.04, 0.6, '#efefec')
       for (const [x, w, h, c] of [[0.3, 0.5, 0.7, '#e6e1d2'], [3.05, 0.55, 0.75, '#d8493a'], [0.36, 0.38, 0.4, '#3f7fb0']]) r(x, 1.1 + rnd() * 0.4, w, h, c)
-      portal()
-    },
-    food() {
-      wall()
-      room()
       portal()
     },
     half() {
@@ -344,7 +363,7 @@ function paintFronts(size = FRONT.size) {
       cage(0.2, 0.35, 3.6, 2.45, '#bdbdb4', 0.3)
       portal()
     },
-    // ---- shops whose name is known (OpenStreetMap): their fronts say what they are
+    // ---- shops that everybody knows by their fronts (the others: interiors.js)
     gold() {
       wall()
       r(0.16, 0, 3.68, 2.95, '#8e1512')
@@ -711,6 +730,47 @@ function paintFronts(size = FRONT.size) {
         pane(i + 0.03, 0.04, 0.94, 0.82, '#5f7f92', '#46606f')
       }
     },
+    piers() {
+      // ribs from the street to the roof, and narrow windows deep between them: hotels of the eighties
+      wall()
+      for (let i = 0; i < 3; i++) {
+        const x = i * 1.333 + 0.36
+        shade(x - 0.14, 0, 0.9, 3.4, 0.14)
+        sash(x, 0.85, 0.62, 1.75, 1, '#8c9391', { curtain: 0.7, top: '#8197a2', low: '#33434c' })
+        r(x - 0.36, 0, 0.24, 3.4, grey(1.06), PAINT)
+        shade(x - 0.12, 0, 0.06, 3.4, 0.26)
+      }
+      r(0.24, 2.9, 0.8, 0.5, grey(0.86), PAINT)
+      drips(0, 3.4, 4, 5, 0.08)
+    },
+    // ---- condominiums: in every bay a balcony, and a strip of wall with a window and the louvre for the air conditioners
+    flats() {
+      wall()
+      hole(0.16, 0.15, 2.34, 2.75)
+      pane(0.16, 0.2, 2.34, 0.92, '#8fa9b5', '#5d7480')
+      r(0.16, 1.1, 2.34, 0.06, '#d5d8d7')
+      for (const x of [0.94, 1.72]) r(x, 0.2, 0.03, 0.9, '#c3c8c8')
+      r(0, 0, 4, 0.17, grey(1.06), PAINT)
+      shade(0, 0, 4, 0.03, 0.3)
+      r(2.5, 0, 0.16, 3.4, grey(1.05), PAINT)
+      shade(2.66, 0, 0.05, 3.4, 0.22)
+      sash(2.95, 1.15, 0.75, 1.45, 1, '#dfe2e0', { curtain: 0.6, top: '#8ea6b1', low: '#3a4d57' })
+      slats(2.9, 0.28, 0.85, 0.62, '#9aa0a0', 0.09, 0.3)
+    },
+    flats2() {
+      // (a dark strip with a window runs up beside the balconies, whose rail is a wall)
+      wall()
+      r(0, 0, 1.3, 3.4, '#6a645d')
+      shade(1.3, 0, 0.05, 3.4, 0.25)
+      sash(0.22, 0.45, 0.86, 2.35, 1, '#46433f', { curtain: 0.5, top: '#7f96a2', low: '#2c3b44' })
+      r(0.22, 1.25, 0.86, 0.05, '#46433f')
+      hole(1.5, 0.15, 2.34, 2.75)
+      r(1.5, 0.15, 2.34, 0.55, grey(1.0), PAINT)
+      pane(1.5, 0.7, 2.34, 0.42, '#8fa9b5', '#6a818d')
+      r(1.5, 1.1, 2.34, 0.05, '#d5d8d7')
+      r(1.3, 0, 2.7, 0.17, grey(1.06), PAINT)
+      shade(1.3, 0, 2.7, 0.03, 0.3)
+    },
     // ---- schools, offices, hospitals
     corridor() {
       // the open gallery along every floor of a Thai school
@@ -828,8 +888,22 @@ function paintFronts(size = FRONT.size) {
     mallGlass() {
       r(0, 0, 4, 3.4, '#d9dcdc')
       for (let i = 0; i < 3; i++) glass(0.06 + i * 1.32, 0.06, 1.24, 2.64)
-      for (const [x, c] of [[0.3, '#d8493a'], [3.0, '#3f7fb0']]) r(x, 1.0, 0.6, 1.1, c)
+      // (a strip on the glass, so that nobody walks into it, and the handles of the door in the middle)
+      for (let i = 0; i < 3; i++) for (let k = 0; k < 12; k++) r(0.1 + i * 1.32 + k * 0.1, 1.22, 0.05, 0.05, '#dfe6e6')
+      for (const x of [1.93, 2.05]) r(x, 0.85, 0.03, 0.75, '#b4babc')
+      r(1.995, 0.06, 0.015, 2.64, '#9fa6a8')
       r(0, 2.75, 4, 0.65, '#f3f3ef')
+    },
+    foyer() {
+      // hotels and condominiums: glass between pillars, a stone kerb below, a band of dark metal above
+      wall(1)
+      r(0.3, 0, 3.4, 0.16, '#6f6a62')
+      r(0.3, 0.16, 3.4, 2.62, '#3c3a37')
+      for (let i = 0; i < 3; i++) glass(0.36 + i * 1.12, 0.2, 1.04, 2.5)
+      for (let i = 0; i < 3; i++) r(0.36 + i * 1.12, 2.12, 1.04, 0.04, '#3c3a37')
+      r(0.3, 2.78, 3.4, 0.14, '#2c2b29')
+      for (const x of [0, 3.7]) for (let i = 0; i < 3; i++) shade(x, 0.72 + i * 0.72, 0.3, 0.015, 0.25)
+      shade(0.3, 2.66, 3.4, 0.12, 0.3)
     },
     stall() {
       // an open market hall under bare bulbs
@@ -1069,9 +1143,7 @@ function paintFronts(size = FRONT.size) {
       r(0, 0, 4, 0.07, '#33302c')
     },
   })
-  // ---- sign boards. Shops whose names are known get them spelled out by signs.js; these are the words one reads in
-  // every street, painted on boards of 4 x 1.13 m: three to a layer, from the bottom up
-  const BOARD = 3.4 / 3
+  // ---- the hoardings on blind walls
   const words = (text, x, y, w, h, color, weight = 700) => {
     // text of a given height (its middle at y) that is squeezed if it would run out of its width
     g.save()
@@ -1085,99 +1157,7 @@ function paintFronts(size = FRONT.size) {
     g.fillText(text, 0, 0)
     g.restore()
   }
-  const board = (k, back, ink, text, sub, o = {}) => {
-    const y = k * BOARD
-    r(0, y, 4, BOARD, back, '#00a')
-    if (o.edge) for (const q of [[0, y, 4, 0.07], [0, y + BOARD - 0.07, 4, 0.07], [0, y, 0.07, BOARD], [3.93, y, 0.07, BOARD]]) r(...q, o.edge, '#00a')
-    if (o.foot) r(0, y, 4, 0.36, o.foot, '#00a')
-    let x = 2,
-      w = 3.6
-    if (o.badge) {
-      round(0.55, y + BOARD / 2, 0.38, 0.38, o.badge, '#00a')
-      round(0.55, y + BOARD / 2, 0.24, 0.24, back, '#00a')
-      x = 2.45
-      w = 2.8
-    }
-    words(text, x, y + (sub ? 0.68 : 0.55), w, sub ? 0.6 : 0.72, ink)
-    if (sub) words(sub, x, y + (o.foot ? 0.16 : 0.2), w, o.foot ? 0.2 : 0.25, o.small || ink, 600)
-  }
-  // Chinese characters by their strokes (few computers here have a font for them): big, gold, trade, tea, shop
-  const HAN = {
-    大: [[0.08, 0.62, 0.92, 0.62], [0.5, 0.95, 0.48, 0.55, 0.1, 0.06], [0.5, 0.6, 0.92, 0.06]],
-    金: [[0.5, 0.97, 0.05, 0.6], [0.5, 0.97, 0.95, 0.6], [0.3, 0.6, 0.7, 0.6], [0.18, 0.4, 0.82, 0.4], [0.5, 0.6, 0.5, 0.07], [0.27, 0.3, 0.33, 0.17], [0.73, 0.3, 0.67, 0.17], [0.07, 0.06, 0.93, 0.06]],
-    行: [[0.36, 0.95, 0.1, 0.72], [0.38, 0.68, 0.06, 0.4], [0.25, 0.52, 0.25, 0.04], [0.5, 0.84, 0.92, 0.84], [0.44, 0.56, 0.97, 0.56], [0.76, 0.56, 0.76, 0.06, 0.62, 0.12]],
-    茶: [[0.08, 0.86, 0.92, 0.86], [0.33, 0.97, 0.33, 0.76], [0.67, 0.97, 0.67, 0.76], [0.5, 0.76, 0.06, 0.44], [0.5, 0.76, 0.94, 0.44], [0.24, 0.42, 0.76, 0.42], [0.5, 0.58, 0.5, 0.03], [0.45, 0.36, 0.18, 0.1], [0.55, 0.36, 0.82, 0.1]],
-    店: [[0.5, 0.99, 0.54, 0.88], [0.12, 0.84, 0.94, 0.84], [0.18, 0.84, 0.16, 0.4, 0.05, 0.04], [0.55, 0.74, 0.55, 0.42], [0.55, 0.6, 0.84, 0.6], [0.34, 0.42, 0.8, 0.42, 0.8, 0.07, 0.34, 0.07, 0.34, 0.42]],
-  }
-  const upright = (k, back, ink, edge, text) => {
-    const x = k * 0.8
-    r(x, 0, 0.8, 3.4, edge, '#00a')
-    r(x + 0.05, 0.05, 0.7, 3.3, back, '#00a')
-    const letters = [...text],
-      step = 3.2 / letters.length,
-      w = min(0.58, step * 0.8)
-    letters.forEach((c, i) => {
-      const y = 3.3 - (i + 0.5) * step
-      if (!HAN[c]) return words(c, x + 0.4, y, 0.6, min(0.72, step * 0.95), ink, 800)
-      for (const s of HAN[c]) for (let q = 0; q + 3 < s.length; q += 2) line(x + 0.4 + (s[q] - 0.5) * w, y + (s[q + 1] - 0.5) * w, x + 0.4 + (s[q + 2] - 0.5) * w, y + (s[q + 3] - 0.5) * w, w * 0.11, ink, '#00a')
-    })
-  }
-  // cloth and plastic awnings, three to a layer; the lowest quarter of each is the hem that hangs down in front
-  const awning = (k, a, b, n = 10) => {
-    const y = k * BOARD
-    for (let i = 0; i < n; i++) r((i * 4) / n, y, 4 / n + 0.01, BOARD, i % 2 ? b : a)
-    for (let i = 0; i < 7; i++) fade(rnd() * 4, y, 0.1 + rnd() * 0.5, BOARD * (0.5 + rnd() * 0.5), 0.12)
-    shade(0, y, 4, BOARD * 0.25, 0.18)
-    shade(0, y + BOARD * 0.24, 4, 0.03, 0.35)
-  }
   Object.assign(T_, {
-    sign0() {
-      board(0, '#f2c22e', '#b3201b', 'ร้านอาหาร', 'อาหารตามสั่ง · ข้าวแกง', { edge: '#b3201b' })
-      board(1, '#fbfaf5', '#14704a', 'ร้านขายยา', 'PHARMACY', { badge: '#14704a' })
-      board(2, '#b3201b', '#ffd34d', 'ห้างทอง', 'ทองรูปพรรณ', { edge: '#d8a02c' })
-    },
-    sign1() {
-      board(0, '#1d56a5', '#ffffff', 'เครื่องเขียน', 'ถ่ายเอกสาร · เข้าเล่ม', { foot: '#ffd34d', small: '#1d3f7a' })
-      board(1, '#f7f4ec', '#c8302a', 'ซ่อมรถจักรยานยนต์', 'อะไหล่ · ปะยาง', { edge: '#c8302a' })
-      board(2, '#e46a9a', '#ffffff', 'เสริมสวย', 'ตัด · ดัด · สระ · ไดร์')
-    },
-    sign2() {
-      board(0, '#14704a', '#fff3c4', 'ของฝากหาดใหญ่', 'ขนม · ผลไม้อบแห้ง', { edge: '#e9c55a' })
-      board(1, '#e8732a', '#ffffff', 'โทรศัพท์มือถือ', 'ซ่อม · อุปกรณ์')
-      board(2, '#f4f2ea', '#1f3f8f', 'คลินิกทันตกรรม', 'DENTAL CLINIC', { badge: '#2f8fc0' })
-    },
-    sign3() {
-      board(0, '#f6efe0', '#7a3b1e', 'ก๋วยเตี๋ยว', 'ข้าวมันไก่ · ข้าวหมูแดง', { edge: '#c8302a', small: '#c8302a' })
-      board(1, '#2b2e33', '#f0e6cc', 'แว่นตา · นาฬิกา', 'OPTICAL')
-      board(2, '#f2c22e', '#1f3f8f', 'วัสดุก่อสร้าง', 'สี · ประปา · ไฟฟ้า', { foot: '#1f3f8f', small: '#ffffff' })
-    },
-    sign4() {
-      board(0, '#4a3226', '#f3e3c3', 'กาแฟสด', 'COFFEE', { badge: '#c98a45' })
-      board(1, '#8fcbe0', '#143f6b', 'ซัก อบ รีด', 'LAUNDRY')
-      board(2, '#6b2f5e', '#ffe9b8', 'นวดแผนไทย', 'THAI MASSAGE', { edge: '#d8a02c' })
-    },
-    sign5() {
-      board(0, '#ffffff', '#d2222a', 'เสื้อผ้าแฟชั่น', 'ปลีก · ส่ง', { foot: '#d2222a', small: '#ffffff' })
-      board(1, '#0f6b8f', '#ffffff', 'ผ้าม่าน · ที่นอน', 'CURTAIN & BEDDING')
-      board(2, '#e9e4d0', '#2d5a2f', 'ใบชา · สมุนไพร', 'TEA & HERBS', { edge: '#2d5a2f' })
-    },
-    awning0() {
-      awning(0, '#c9502f', '#f3ead8')
-      awning(1, '#1f7a5a', '#1f7a5a')
-      awning(2, '#2f6db0', '#eef0ee')
-    },
-    awning1() {
-      awning(0, '#2a62a8', '#2a62a8')
-      awning(1, '#d9a22b', '#f0c654', 16)
-      awning(2, '#4a4038', '#c95a3c')
-    },
-    tall() {
-      upright(0, '#b3201b', '#ffd34d', '#d8a02c', '大金行')
-      upright(1, '#f3efe2', '#b3201b', '#14704a', '茶行')
-      upright(2, '#14704a', '#ffffff', '#e9e4d0', 'HOTEL')
-      upright(3, '#d8a02c', '#8e1512', '#8e1512', '金店')
-      upright(4, '#1d56a5', '#ffffff', '#e9e4d0', 'ROOMS')
-    },
     advert0() {
       const f = g.createLinearGradient(0, 0, size, size)
       f.addColorStop(0, '#2f8fd0')
@@ -1202,9 +1182,10 @@ function paintFronts(size = FRONT.size) {
       round(1.4, 2.65, 0.18, 0.18, '#ffe08a')
       words('เที่ยว', 2.9, 2.6, 1.8, 0.62, '#1f3f8f')
       words('ภาคใต้', 2.9, 1.9, 1.8, 0.62, '#1f3f8f')
-      words('รับจัดทัวร์', 2, 0.55, 3.4, 0.62, '#ffffff')
+      words('จังหวัดสงขลา', 2, 0.55, 3.4, 0.62, '#ffffff')
     },
   })
+  Object.assign(T_, shopArt({ r, hole, glass, shade, fade, shape, round, line, wall, portal, slats, roller, pane, shelf, rnd, any, grey, PAINT, HOLE, PANE, GOODS }))
   // ---- from the two pictures to the textures
   const linear = Float32Array.from({ length: 256 }, (_, i) => (i <= 10 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4)),
     byte = (v) => Math.round((v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055) * 255),
@@ -1223,7 +1204,9 @@ function paintFronts(size = FRONT.size) {
     const a = g.getImageData(0, 0, size, size).data,
       b = m.getImageData(0, 0, size, size).data,
       behind = rooms.indexOf(name) + 1,
-      e = behind && o.getImageData(0, 0, size, size).data
+      // (behind the fronts of the known shops lies whatever room the shop has)
+      open = behind || FRONT_LAYERS.known.includes(name),
+      e = open && o.getImageData(0, 0, size, size).data
     // the first row of a texture is its lowest
     for (let y = 0; y < size; y++)
       for (let x = 0, p = (size - 1 - y) * size * 4, q = (k * size + y) * size * 4; x < size; x++, p += 4, q += 4) {
@@ -1236,7 +1219,7 @@ function paintFronts(size = FRONT.size) {
         const h = (k * half + (y >> 1)) * half * 4 + (x >> 1) * 4
         marks[h] += b[p + 1] / 4
         marks[h + 1] += b[p + 2] / 4
-        if (behind) marks[h + 2] += e[p] / 4
+        if (open) marks[h + 2] += e[p] / 4
         marks[h + 3] = behind
       }
   }
@@ -1246,12 +1229,13 @@ function paintFronts(size = FRONT.size) {
 // ---- which front goes where ----
 // the ranges a wall picks from: the groups above, and parts of them
 const RANGE = {
-  shop: GROUP.shop, // (the first two are lined with signs and awnings)
-  soi: [LAYER.half, 6],
+  shop: GROUP.shop, // (the first two are rows of shop houses: every pair of bays has its own coat of paint)
+  soi: [LAYER.roll, 9],
   ...Object.fromEntries(Object.entries(GROUP).filter(([k]) => k !== 'shop')),
   houseFront: [LAYER.hDoor, 4],
   houseSide: [LAYER.hWindow, 2],
   lobby: [LAYER.mallGlass, 1],
+  foyer: [LAYER.foyer, 1],
   hall: [LAYER.glass, 1],
   shed: [LAYER.sheet, 2],
   gate: [LAYER.sheetDoor, 1],
@@ -1260,12 +1244,13 @@ const RANGE = {
   bands: [LAYER.ribbon, 1],
   grid: [LAYER.grid, 1],
   prayer: [LAYER.arches, 1],
-  goldfront: [LAYER.gold, 1],
 }
 const RANGES = Object.keys(RANGE),
   rangeId = (name) => RANGES.indexOf(name),
   PLAIN = 255, // a roof
-  HUNG = 254 // something that sticks out of a front and says itself which layer it shows
+  HUNG = 254, // something that sticks out of a front and says itself which layer it shows
+  KNOWN = 253, // the front of a shop of the map: its layer, and the number of the room behind it
+  BOARD = 252 // the board over it: the colour of its letters; that of the board itself is the paint
 // by building style: [facing a street, facing a soi, an open side or back, up against the neighbour], each
 // [the front at street level, the floors above it]
 const DRESS = (() => {
@@ -1275,7 +1260,7 @@ const DRESS = (() => {
   return [
     houses,
     shops,
-    [['lobby', 'tower'], ['hall', 'tower'], ['bands', 'tower'], ['side', 'side']],
+    [['foyer', 'tower'], ['hall', 'tower'], ['bands', 'tower'], ['side', 'side']],
     all('gallery', 'office', 'side'), // schools
     [['watDoor', 'wat'], ['wat', 'wat'], ['wat', 'wat'], ['wat', 'wat']].map((w) => w.map((k) => (k === 'watDoor' || k === 'wat' ? 'temple' : k))),
     all('prayer', 'prayer', 'side'),
@@ -1292,6 +1277,8 @@ const DRESS = (() => {
     all('market', 'bands'),
     all('bands', 'bands', 'side'),
     all('lobby', 'bands'),
+    [['foyer', 'condo'], ['hall', 'condo'], ['bands', 'condo'], ['side', 'condo']], // condominiums
+    [['market', 'shed'], ['market', 'shed'], ['market', 'shed'], ['shed', 'shed']], // market halls
   ].map((w) => w.map(([a, b]) => [rangeId(a), rangeId(b)]))
 })()
 // the same throw of the dice here and on the graphics card: a number from 0 to 1 for three whole numbers
@@ -1302,19 +1289,19 @@ function dice(a, b, c) {
   h ^= h >>> 15
   return (h >>> 8) / 16777216
 }
-// how a row of shops is laid out, bay by bay (the numbers are the third one of the throw; two bays share an awning,
+// how a row of shop houses is laid out, bay by bay (the numbers are the third one of the throw; two bays share an awning,
 // a coat of paint and a kind of window)
-const SHOP = {
-  sign: 4, which: 5, awning: 2, cloth: 3, paint: 6, window: 7, alike: 8,
-  signs: FRONT_LAYERS.sign.length * 3, awnings: FRONT_LAYERS.awning.length * 3,
-  signShare: [0.74, 0.3], awningShare: [0.66, 0.4],
-}
+const SHOP = { awning: 2, cloth: 3, paint: 6, window: 7, alike: 8 }
 const PAINTS = ['#ece8de', '#d9d6cd', '#e8d9a8', '#b9cfb4', '#b4cbd8', '#dcb7a2', '#cfc3ac', '#e6e0d2']
 // ---- the sky and the street as glass and car paint mirror them (set by the drive mode's sky)
 const skyTint = { top: { value: new T.Color(0x4b8fdc) }, haze: { value: new T.Color(0xe6e1d3) }, ground: { value: new T.Color(0x4a4a48) }, sun: { value: new T.Vector3(0, 1, 0) }, day: { value: 1 } }
-// the rooms as a table the graphics card can read, ten dots for each: the opening; how deep, back, sides, lamp; floor;
-// ceiling; and twice three for the things in it. A plain colour is a number below nought
-const ROOM_DOTS = 10
+// the rooms as a table the graphics card can read, twelve dots for each: the opening; how deep, back, sides, lamp; floor;
+// ceiling; and twice four for the things in it. A plain colour is a number below nought
+const ROOM_DOTS = 12,
+  roomId = (() => {
+    const all = Object.keys(ROOMS)
+    return (name) => all.indexOf(name) + 1
+  })()
 function roomTable() {
   const names = Object.keys(ROOMS),
     data = new Float32Array((names.length + 1) * ROOM_DOTS * 4),
@@ -1382,7 +1369,7 @@ const WEATHER = `
           if (px < 0.003) c += (speck(p * 290.0) - 0.5) * 0.13 * (1.0 - smoothstep(0.001, 0.003, px));
           return c;
         }`
-// What one sees through a hole in a front: the walls, the floor or the ceiling of the room behind it, or one of the three
+// What one sees through a hole in a front: the walls, the floor or the ceiling of the room behind it, or one of the four
 // things that stand in it, whichever the line from the eye through that spot meets first. p: the spot, in the metres of a bay;
 // d: the way the line runs on, in the same metres for every unit of the town; from: how many units the eye is away; gx, gy: how
 // far the spot moves on the front from one dot of the picture to the next (from which follows how much of a wall one dot sees).
@@ -1491,12 +1478,23 @@ function wallMaterial(o = {}) {
         int kind = int(vFront.x + 0.5);
         // (within a building it is as light as its last number says: the garages)
         float glassy = 0.0, inner = kind >= ${HUNG} && vFront.w > 1.5 ? vFront.w / 255.0 : 1.0;
+        // (what sticks out of a wall; a shop of the map; a bay may be the mirror image of the one beside it)
+        bool loose = kind == ${HUNG} || kind == ${BOARD}, known = kind == ${KNOWN};
+        float turned = 1.0;
         #ifdef STREET
         // the wall's own directions as the camera has them: up, out of the wall, to the right for whoever stands before it
         vec3 vx = dFdx(-vViewPosition), vy = dFdy(-vViewPosition), wallUp = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, wallOut = normalize(cross(vx, vy)), wallRight = normalize(cross(wallUp, wallOut));
         vec4 cloudy = texture2D(uGrain, vSpot.xz * 0.61 + vSpot.y * 0.37), plaster = vec4(0.5);
         if (kind == ${PLAIN}) {
-          if (vFront.y > 0.5) {
+          if (vFront.y > 1.5) {
+            // sheet metal: ribs down the slope, a lap every few metres, and no sheet quite like the next; rust where the rain stands
+            float rib = vAt.x * 15.0, fine = 1.0 - smoothstep(0.25, 0.6, fwidth(rib)), at_ = fract(rib), lap = fract(vAt.y * 0.8);
+            float rust = smoothstep(0.58, 0.82, cloudy.b * 0.7 + cloudy.a * 0.4), other = dice(int(floor(vAt.x * 1.25)), int(floor(vAt.y * 0.8)), 6);
+            paint *= (0.84 + 0.24 * cloudy.g) * (0.9 + 0.2 * other) * (1.0 - 0.3 * smoothstep(0.66, 0.9, at_) * fine) * (1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.03 + fwidth(vAt.y), lap)));
+            paint = mix(paint, vec3(0.2, 0.09, 0.045), 0.45 * rust);
+            bump = (wallRight * mat3(viewMatrix)) * 0.5 * (step(0.66, at_) - step(0.9, at_) * 2.0) * fine;
+            gloss = 0.3 * (1.0 - rust);
+          } else if (vFront.y > 0.5) {
             // tiles: each row lies over the next one, and not all of them are as old
             float row = vSpot.y * 190.0, rows = 1.0 - smoothstep(0.25, 0.6, fwidth(row)), at_ = fract(row);
             vec2 id = vec2(floor(row), floor(dot(vSpot.xz, normalize(wallRight * mat3(viewMatrix)).xz) * 110.0));
@@ -1513,11 +1511,13 @@ function wallMaterial(o = {}) {
           diffuseColor.rgb = paint * inner;
         } else {
           vec2 at = vAt, gx = dFdx(vAt), gy = dFdy(vAt);
+          if (known) turned = gx.x * dot(vx, wallRight) + gy.x * dot(vy, wallRight) < 0.0 ? -1.0 : 1.0;
         #else
         if (kind == ${PLAIN}) {
           // a roof: rows of tiles or sheet metal on a slope, weathered concrete on a flat one
           float row = vSpot.y * 190.0, rows = 1.0 - smoothstep(0.25, 0.6, fwidth(row));
-          paint *= vFront.y > 0.5 ? 1.0 - 0.3 * smoothstep(0.55, 1.0, fract(row)) * rows : 1.0;
+          if (vFront.y > 1.5) paint *= 1.0 - 0.3 * smoothstep(0.6, 0.9, fract(vAt.x * 15.0)) * (1.0 - smoothstep(0.25, 0.6, fwidth(vAt.x * 15.0)));
+          else paint *= vFront.y > 0.5 ? 1.0 - 0.3 * smoothstep(0.55, 1.0, fract(row)) * rows : 1.0;
           if (vFront.y < 0.5 && !isOrthographic) {
             // (cast in fields of four metres: vAt counts them)
             float px = max(length(dFdx(vSpot.xz)), length(dFdy(vSpot.xz)));
@@ -1528,11 +1528,16 @@ function wallMaterial(o = {}) {
         } else {
           vec2 at = vAt, gx = dFdx(vAt), gy = dFdy(vAt);
           vec3 vx = dFdx(-vViewPosition), vy = dFdy(-vViewPosition);
+          if (known) {
+            vec3 right_ = cross((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, cross(vx, vy));
+            turned = gx.x * dot(vx, right_) + gy.x * dot(vy, right_) < 0.0 ? -1.0 : 1.0;
+          }
         #endif
-          float wide = max(abs(gx.x) + abs(gy.x), abs(gx.y) + abs(gy.y)), layer = vFront.y, lit = 1.0, dim = inner;
-          if (kind != ${HUNG}) {
+          float wide = max(abs(gx.x) + abs(gy.x), abs(gx.y) + abs(gy.y)), layer = kind == ${BOARD} ? ${LAYER.plate}.0 : vFront.y, lit = 1.0, dim = inner;
+          if (!loose) {
             // (where a bay is no bigger than a dot, one front stands for the whole wall)
             bool far = wide > 0.45;
+            if (!known) {
             int bay = far ? 0 : int(floor(at.x)), storey = far ? min(int(max(at.y, 0.0)), 1) : int(max(at.y, 0.0)), own = int(vFront.z + 0.5), pair = bay >> 1;
             bool shop = kind < 2;
             vec2 from = uRange[storey == 0 ? kind : int(vFront.y + 0.5)];
@@ -1543,23 +1548,7 @@ function wallMaterial(o = {}) {
               int hue = int(dice(pair, own, ${SHOP.paint}) * ${(PAINTS.length * 1.8).toFixed(1)});
               if (hue < ${PAINTS.length}) paint = mix(paint, uPaints[hue], 0.8);
               if (storey > 0 && dice(bay, own, 16 + storey) < 0.17) layer = uRange[${rangeId('worn')}].x + floor(dice(bay, own, 70 + storey) * uRange[${rangeId('worn')}].y);
-              // the sign board over the shop and the awning under it, flat on the wall: what sticks out is only
-              // there for whoever drives past
-              float foot = vFront.w > 1.5 ? 0.86 : 0.7, x = fract(at.x);
-              if (!far && at.y > foot && at.y < foot + 0.32) {
-                if (x > 0.02 && x < 0.98 && dice(bay, own, ${SHOP.sign}) < (kind == 0 ? ${SHOP.signShare[0]} : ${SHOP.signShare[1]})) {
-                  int k = int(dice(bay, own, ${SHOP.which}) * ${SHOP.signs.toFixed(1)});
-                  layer = uRange[${rangeId('sign')}].x + float(k / 3);
-                  at.y = (float(k % 3) + 0.01 + 0.98 * (at.y - foot) / 0.32) / 3.0;
-                  lit = 1.0;
-                }
-              } else if (!far && at.y < foot && at.y > foot - 0.18 && dice(pair, own, ${SHOP.awning}) < (kind == 0 ? ${SHOP.awningShare[0]} : ${SHOP.awningShare[1]})) {
-                int k = int(dice(pair, own, ${SHOP.cloth}) * ${SHOP.awnings.toFixed(1)});
-                layer = uRange[${rangeId('awning')}].x + float(k / 3);
-                at.y = (float(k % 3) + 0.02 + 0.96 * (at.y - foot + 0.18) / 0.18) / 3.0;
-                gx.y *= 1.85;
-                gy.y *= 1.85;
-              }
+            }
             }
             // dirt splashed up from the street, a ledge along the top
             float up = vFront.w - vAt.y;
@@ -1575,26 +1564,26 @@ function wallMaterial(o = {}) {
           vec4 f = textureGrad(uFronts, vec3(at, layer), gx, gy);
           const vec2 PER = vec2(${(1 / (FRONT.bay * 0.024)).toFixed(2)}, ${(1 / (FRONT.storey * 0.024)).toFixed(2)});
           const float RECESS = 0.0034;
-          bool sunk_ = kind != ${HUNG} && wide < 0.12 && f.a < 0.2;
+          bool sunk_ = !loose && wide < 0.12 && f.a < 0.2;
           if (sunk_) {
             // Whatever is not wall, windows, doors, shutters, lies a hand's breadth deeper: from the side one sees past the edge
             // of the opening, or what thickness the wall has; and the sun does not reach into its corner
             vec3 look = normalize(-vViewPosition), sun = (viewMatrix * vec4(uSunWay, 0.0)).xyz;
             float into = max(-dot(look, wallOut), 0.12), so = dot(sun, wallOut);
-            vec2 slip = clamp(vec2(dot(look, wallRight), dot(look, wallUp)) / into, -4.0, 4.0) * RECESS * PER;
+            vec2 slip = clamp(vec2(dot(look, wallRight) * turned, dot(look, wallUp)) / into, -4.0, 4.0) * RECESS * PER;
             vec4 g = textureGrad(uFronts, vec3(at + slip, layer), gx, gy);
             if (g.a < 0.2) {
               at += slip;
               f = g;
             } else {
               f = vec4(0.0, 0.0, 0.0, 0.52);
-              bump = (abs(slip.x) * PER.y > abs(slip.y) * PER.x ? -sign(slip.x) * wallRight : -sign(slip.y) * wallUp) * mat3(viewMatrix) * 1.6;
+              bump = (abs(slip.x) * PER.y > abs(slip.y) * PER.x ? -sign(slip.x) * turned * wallRight : -sign(slip.y) * wallUp) * mat3(viewMatrix) * 1.6;
               cave = 0.75;
             }
-            if (so > 0.04) veil = 1.0 - smoothstep(0.1, 0.3, textureGrad(uFronts, vec3(at + vec2(dot(sun, wallRight), dot(sun, wallUp)) / so * RECESS * PER, layer), gx, gy).a);
+            if (so > 0.04) veil = 1.0 - smoothstep(0.1, 0.3, textureGrad(uFronts, vec3(at + vec2(dot(sun, wallRight) * turned, dot(sun, wallUp)) / so * RECESS * PER, layer), gx, gy).a);
           }
           vec4 mark = textureGrad(uMarks, vec3(at, layer), gx, gy);
-          if (kind != ${HUNG}) {
+          if (!loose) {
             // plaster with pores, washed out and streaked by the rain, the older the worse; here and there a net of cracks
             float years = dice(3, int(vFront.z + 0.5), 91), up = vFront.w - vAt.y;
             vec2 uv = vAt * vec2(${(FRONT.bay / 2.4).toFixed(4)}, ${(FRONT.storey / 2.4).toFixed(4)}) + vFront.z * 0.37;
@@ -1621,11 +1610,13 @@ function wallMaterial(o = {}) {
           #else
           vec4 f = textureGrad(uFronts, vec3(at, layer), gx, gy), mark = textureGrad(uMarks, vec3(at, layer), gx, gy);
           #endif
+          // (of a board the picture only says where its letters are)
+          if (kind == ${BOARD}) f = vec4(paint * f.g + vFront.yzw / 255.0 * (f.r + f.b), 0.0);
           diffuseColor.rgb = (f.rgb + paint * f.a * 1.5) * dim;
           // windows with a lamp behind them, shops open to the street, lighted signs
           shines = uDusk * lit * mark.g * mix(f.rgb * 1.7, vec3(1.0, 0.7, 0.36) * 0.85, mark.r);
           #ifdef STREET
-          if (uDusk > 0.0 && kind != ${HUNG} && mark.r > 0.02) {
+          if (uDusk > 0.0 && !loose && mark.r > 0.02) {
             // from close by no two of them are alike: bulbs, tubes, somewhere a television; curtains; lighter towards the ceiling
             int b = int(floor(vAt.x)), k = int(max(vAt.y, 0.0)), o = int(vFront.z + 0.5);
             float which = dice(b, o, 44 + k), drawn = dice(b, o, 61 + k), y = fract(at.y);
@@ -1637,7 +1628,14 @@ function wallMaterial(o = {}) {
           if (mark.b > 0.004) {
             // through a hole into the room behind it. (Far off, where a bay is only a dozen dots wide: the colour of its back
             // wall, as light as it is in there)
-            int room = int(mark.a * 255.0 + 0.5);
+            int room = known ? int(vFront.z + 0.5) : int(mark.a * 255.0 + 0.5);
+            if (!known && (room == ${roomId('stall')} || room == ${roomId('stall2')})) {
+              int o = int(vFront.z + 0.5), n = int(max(floor(vAt.x), 0.0));
+              room = ${roomId('stall')} + (n * 3 + int(dice(n / 8, o, 98) * 8.0)) % 8;
+            } else if (!known && (room == ${roomId('mallGlass')} || room == ${roomId('foyer')})) {
+              int o = int(vFront.z + 0.5);
+              room += int(dice((int(max(floor(vAt.x), 0.0)) + int(dice(0, o, 93) * 3.0)) / 3, o, 97) * (room == ${roomId('foyer')} ? 4.0 : 8.0));
+            }
             float near = 1.0 - smoothstep(0.07, 0.1, wide);
             vec4 seen = vec4(0.0);
             if (near < 1.0) {
@@ -1650,7 +1648,7 @@ function wallMaterial(o = {}) {
               vec3 up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, out_ = normalize(cross(vx, vy)), right = normalize(cross(up, out_)),
                 eye = isOrthographic ? vec3(0.0, 0.0, -1.0) : normalize(-vViewPosition);
               vec2 metres = BAY * vec2(length(vec2(gx.x, gy.x)) / max(length(vec2(dot(vx, right), dot(vy, right))), 1e-9), length(vec2(gx.y, gy.y)) / max(length(vec2(dot(vx, up), dot(vy, up))), 1e-9));
-              vec4 deep = inside(room, vec3(fract(at) * BAY, 0.0), vec3(dot(eye, right) * metres.x, dot(eye, up) * metres.y, -dot(eye, out_) * sqrt(metres.x * metres.y)), isOrthographic ? 1e6 : length(vViewPosition), gx * BAY, gy * BAY, paint);
+              vec4 deep = inside(room, vec3(fract(at) * BAY, 0.0), vec3(dot(eye, right) * metres.x * turned, dot(eye, up) * metres.y, -dot(eye, out_) * sqrt(metres.x * metres.y)), isOrthographic ? 1e6 : length(vViewPosition), gx * BAY, gy * BAY, paint);
               seen = mix(seen, deep, near);
             }
             diffuseColor.rgb += seen.rgb * mark.b * dim;
@@ -1684,10 +1682,47 @@ function wallMaterial(o = {}) {
   mat.customProgramCacheKey = () => 'walls'
   return mat
 }
+// ---- the shops of the map ----
+// `town.boards`: the name of every one, its trade, the middle of its front on the wall, the house, a second line for its board,
+// how many bays it has, and its Chinese name if it goes by one. What follows from the trade (trades.js) is settled here, once
+// for all: how it opens to the street, the room behind that, the colours of its board
+const shopList = [],
+  // what is beside the entrance of a front that has only one
+  ASIDE = { lobby: 'glass', bank: 'glass', cafe: 'clear', white: 'clear', tiled: 'open', grille: 'clear' }
+const shopOf = (() => {
+  const hues = new Map() // the colours of the boards so far, by squares of a quarter of a unit
+  return ([name, kind, x, z, house, small = '', bays = 1, han = '']) => {
+    const trade = tradeOf(kind),
+      n = shopList.length,
+      choices = trade.front.split(' '),
+      front = choices[Math.floor(dice(n, house, 120) ** 1.5 * choices.length)], // (the first is the usual one)
+      i = Math.floor(x * 4),
+      j = Math.floor(z * 4),
+      near = []
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const q of hues.get(cellKey(a, b)) || []) if (hypot(q.x - x, q.z - z) < 0.12 + 0.05 * bays) near.push(q.color)
+    const paint = boardPaint(name, kind, dice(n, house, 121), near),
+      key = cellKey(i, j)
+    hues.set(key, [...(hues.get(key) || []), { x, z, color: paint[0] }])
+    const main = bays > 2 ? 1 : 0,
+      fronts = [...Array(bays).keys()].map((q) => LAYER[q === main ? front : ASIDE[front] || front]),
+      die = dice(n, house, 122),
+      // (how much of the height there is its board takes: they are never all of a size)
+      high = trade.wide || bays > 1 ? 1 : [1, 0.88, 1, 0.76][Math.floor(((die * 61) % 1) * 4)],
+      shop = { n, name, kind, trade, x, z, house, small, bays, han, front, fronts, room: roomId(trade.room), paint, die, high, brand: BRAND_PAINT.some(([word]) => name.includes(word)), a: 0, b: 0 }
+    shopList.push(shop)
+    return shop
+  }
+})()
 // ---- all walls and roofs of the town in one mesh ----
 // the walls along the streets, for what sticks out of them when you drive past (frontage.js). kind: 0 a row of shops on a
-// street, 1 on a soi, 2 any other front
+// street, 1 on a soi, 2 any other front; shops: those of the map on it, from which bay to which
 const shopFronts = []
+// Every wall of the houses once, for whoever looks for a place on it (yards.js, garages.js): the first of its four corners in
+// the mesh, and where its two triangles begin in the index. A wall that is cut open for a shop has NO triangles of its own
+const houseWalls = [],
+  NO = 0xffffffff,
+  // the shops on a wall, by its first corner
+  shopsOn = new Map()
 // an outline drawn inwards from all its sides: every corner by its own distance d[i]
 const inwards = (side, out, d) =>
   side.map((s, i) => {
@@ -1735,6 +1770,8 @@ function tiles(side, out) {
   return null
 }
 const SLAB = new T.Color('#a8a298')
+// (from this height on, in decimetres, a house is a tower: it has a parapet, and a house for the lifts on its roof)
+const HIGH_RISE = 250
 // (the corners and triangles of all houses: their roofs carry you, see solids.js)
 let houseMesh = null
 function raise(blds, styles, HS) {
@@ -1744,10 +1781,14 @@ function raise(blds, styles, HS) {
     ni = 0
   for (const { b, pts } of blds) {
     const tiled = styles[b[0]]?.hip
-    nv += (tiled ? 7 : 5) * pts.length + 2
-    ni += (tiled ? 15 : 9) * pts.length + 12
+    if (styles[b[0]]?.gables) [nv, ni] = [nv + 900, ni + 1500]
+    nv += (tiled ? 7 : 5) * pts.length + 2 + (b[1] > HIGH_RISE ? 20 : 0)
+    ni += (tiled ? 15 : 9) * pts.length + 12 + (b[1] > HIGH_RISE ? 30 : 0)
   }
-  const pos = new Float32Array(nv * 3),
+  // (a shop of the map cuts its wall into pieces: 20 corners more at the most, and as many for every wall round a bend)
+  nv += (town.boards?.length || 0) * 28
+  ni += (town.boards?.length || 0) * 42
+  let pos = new Float32Array(nv * 3),
     col = new Uint8Array(nv * 3),
     wl = new Uint16Array(nv * 2),
     wt = new Uint8Array(nv * 4),
@@ -1788,10 +1829,17 @@ function raise(blds, styles, HS) {
   const oldRow = roads.filter((_, i) => town.roadNames?.[i] === 'ถนนนิพัทธ์อุทิศ 1').flatMap((r) => r.parts),
     OLD = ['#dd8357', '#e19a86', '#84c3a0', '#e8cf8e', '#92c1d4', '#e8dfcb', '#d9795a'].map((c) => new T.Color(c)),
     [oldShop, oldUp, blind] = [rangeId('shop'), rangeId('old'), rangeId('side')]
-  const low = new T.Color()
-  // the houses in which the map has a shop by name (town.boards, hung up by frontage.js)
+  const low = new T.Color(),
+    tone = new T.Color(),
+    ink = new T.Color(),
+    shades_ = [new T.Color(), new T.Color()]
+  // the shops of the map by their houses
   const shops = new Map()
-  for (const [, , x, z, home] of town.boards || []) if (home !== undefined) shops.set(home, [...(shops.get(home) || []), [x, z]])
+  for (const row of town.boards || []) {
+    const list = shops.get(row[4])
+    list ? list.push(row) : shops.set(row[4], [row])
+  }
+  let homeless = 0
   for (const { b, k, pts } of blds) {
     const st = styles[b[0]] || styles[1],
       n = pts.length,
@@ -1858,29 +1906,63 @@ function raise(blds, styles, HS) {
         if (r.look < 2) seen = true
       }
     }
-    // a shop has its front on the side nearest to it, those to the street before the others
-    for (const [x, z] of shops.get(k) || []) {
-      let front = null,
-        least = Infinity
+    // the shops of the map: on which wall each is, and which of its bays it has
+    for (const row of shops.get(k) || []) {
+      const [, , x, z, , , wide = 1] = row
+      let on = null,
+        least = 0.02,
+        along = 0
       for (const r of runs) {
-        if (r.l < BAY * 0.7) continue
+        if (r.l < BAY * 0.55) continue
         for (const s of r.sides) {
           const u = clamp((x - s.x) * s.ux + (z - s.z) * s.uz, 0, s.l),
-            d = hypot(x - s.x - s.ux * u, z - s.z - s.uz * u) + [0, 0, 0.25, 0.6][r.look]
-          if (d < least) [front, least] = [r, d]
+            d = hypot(x - s.x - s.ux * u, z - s.z - s.uz * u)
+          if (d < least) [on, least, along] = [r, d, s.at + u]
         }
       }
-      if (front) front.look = min(front.look, 1)
+      if (!on) {
+        homeless++
+        continue
+      }
+      const bays = max(1, Math.round(on.l / BAY)),
+        shop = shopOf(row)
+      shop.a = clamp(Math.round((out > 0 ? 1 - along / on.l : along / on.l) * bays - wide / 2), 0, max(0, bays - wide))
+      shop.b = min(bays, shop.a + wide)
+      ;(on.shops ||= []).push(shop)
+      on.look = min(on.look, 1)
+      pts.shop = true
     }
     let wall = st.walls[Math.floor(hash * st.walls.length)],
       old = false
-    if (b[0] === 1 && best === 0 && oldRow.length && b[1] < 125 && near(cx, cz, oldRow, 0.32) && dice(k, 9, 1) < 0.62) {
+    if (b[0] === 1 && best === 0 && oldRow.length && b[1] < 80 && near(cx, cz, oldRow, 0.32) && dice(k, 9, 1) < 0.8) {
       old = true
       wall = OLD[Math.floor(dice(k, 9, 2) * OLD.length)]
       h = 8.4 / MPU
     }
+    // On a slope the floor of a shop, or of a house with its front to the street, is as high as the street before it and not as
+    // the lowest corner: what is below that is a plinth
+    const lowest = g0,
+      levels = [],
+      before = (r, u) => {
+        const s = r.sides.find((q) => q.at + q.l >= u) || r.sides.at(-1),
+          d = u - s.at
+        return hillAt(s.x + s.ux * d + s.uz * out * 0.03, s.z + s.uz * d - s.ux * out * 0.03)
+      }
+    for (const r of runs)
+      for (const q of r.shops || []) {
+        const m = (q.a + q.b) / 2 / max(1, Math.round(r.l / BAY))
+        levels.push(before(r, r.l * (out > 0 ? 1 - m : m)))
+      }
+    if (!levels.length && b[0] <= 1 && best < 2) {
+      const r = runs.filter((q) => q.look === best && q.l > BAY * 0.55).sort((p, q) => q.l - p.l)[0]
+      if (r) levels.push(before(r, r.l / 2))
+    }
+    if (levels.length) {
+      const up = min(max(...levels), min(...levels) + 0.5 / MPU)
+      if (up > g0 + 0.3 / MPU) g0 = up
+    }
     const base = g0 - 0.01,
-      top = hillAt(cx, cz) + h,
+      top = max(hillAt(cx, cz) + h, g0 > lowest ? g0 + 3.2 / MPU : 0),
       floors = max(1, Math.round(((top - g0) * MPU - 0.6) / FRONT.storey)),
       rise = (y) => ((y - g0) / (top - g0)) * floors
     // roof height, for the drive camera (it is pulled in front of a building rather than into it)
@@ -1891,10 +1973,22 @@ function raise(blds, styles, HS) {
     const wear = DRESS[b[0]] || DRESS[1],
       s0 = rise(base)
     low.copy(wall).multiplyScalar(0.93)
+    // the eaves, if it has any: how far they reach out over the walls
+    const hip = st.hip && n === 4 && (x1 - x0) * (z1 - z0) < 0.5 && b[1] < 140,
+      drawnIn = !hip && st.hip && b[1] < 140 && tiles(side, out),
+      eaves_ = hip ? min(0.017, (min(side[0].l + side[2].l, side[1].l + side[3].l) / 2) * 0.12) : drawnIn ? min(0.015, min(...drawnIn) * 0.25) : 0,
+      // How high the fronts of its shops are, and where their boards begin and end, in storeys: over the ground floor; in a house
+      // of one floor on the edge of its eaves, or along the edge of its flat roof
+      onEaves = floors < 1.5 && eaves_ > 0,
+      storey_ = (top - g0) / floors,
+      foot = floors > 1.5 || onEaves ? 0.86 : 0.74,
+      signs_ = onEaves ? [1 - (eaves_ * 0.68 + 0.005) / storey_, 1 + (0.024 - eaves_ * 0.68) / storey_] : [foot, foot + (floors > 1.5 ? 0.34 : 0.32)]
     for (const r of runs) {
       let [a, up] = wear[r.look],
         bays = max(1, Math.round(r.l / BAY)),
         u0 = 0
+      // (what rises over the roofs of its neighbours, or over its own podium, has windows on that side too)
+      if (r.look === 3 && floors > 6.5) up = wear[2][1]
       if (old && r.look < 2) [a, up] = [oldShop, oldUp]
       if (r.l < BAY * 0.55) {
         // too narrow for a front of any kind: a strip from the middle of a plain wall
@@ -1906,22 +2000,163 @@ function raise(blds, styles, HS) {
         // (counted from left to right for whoever stands in front, so that signs can be read)
         const ua = u0 + (out > 0 ? 1 - s.at / r.l : s.at / r.l) * bays,
           ub = u0 + (out > 0 ? 1 - (s.at + s.l) / r.l : (s.at + s.l) / r.l) * bays,
-          p = put(s.x, base, s.z, low, ua, s0, a, up, own, floors)
+          p = put(s.x, base, s.z, low, ua, s0, a, up, own, floors),
+          here = []
         put(s.X, base, s.Z, low, ub, s0, a, up, own, floors)
         put(s.X, top, s.Z, wall, ub, floors, a, up, own, floors)
         put(s.x, top, s.z, wall, ua, floors, a, up, own, floors)
-        tri(p, p + 1, p + 2)
-        tri(p, p + 2, p + 3)
-        if (b[0] && r.look < 2 && r.l >= BAY * 0.55) shopFronts.push({ x: s.x, z: s.z, ux: s.ux, uz: s.uz, nx: s.uz * out, nz: -s.ux * out, l: s.l, ua, ub, kind: min(a, 2), own, floors, y: g0, storey: (top - g0) / floors, wall, old, id: k })
+        for (const shop of r.shops || []) {
+          const from = max(shop.a, min(ua, ub)),
+            to = min(shop.b, max(ua, ub))
+          if (to - from > 0.06) here.push({ a: from, b: to, shop })
+        }
+        if (!here.length) {
+          houseWalls.push(p, f)
+          tri(p, p + 1, p + 2)
+          tri(p, p + 2, p + 3)
+        } else {
+          // Cut open. Of the ground floor every bay of a shop is a piece by itself, with the board over it; what is between them is
+          // wall as before; and over all that goes the rest of the wall in one piece
+          houseWalls.push(p, NO)
+          shopsOn.set(p, here)
+          here.sort((q, w) => q.a - w.a)
+          const spot = (u) => {
+              const t = clamp((u - ua) / (ub - ua), 0, 1)
+              return [mix(s.x, s.X, t), mix(s.z, s.Z, t)]
+            },
+            // from bay to bay, from storey to storey; what it shows from there to there; in which colour
+            piece = (a0, a1, q0, q1, u0, u1, t0, t1, c0, c1, ...wear_) => {
+              const [A, B] = [spot(a0), spot(a1)],
+                [y, Y] = [q0, q1].map((q) => (q === s0 ? base : q === floors ? top : g0 + q * storey_)),
+                e = put(A[0], y, A[1], c0, u0, t0, ...wear_)
+              put(B[0], y, B[1], c0, u1, t0, ...wear_)
+              put(B[0], Y, B[1], c1, u1, t1, ...wear_)
+              put(A[0], Y, A[1], c1, u0, t1, ...wear_)
+              tri(e, e + 1, e + 2)
+              tri(e, e + 2, e + 3)
+            },
+            // the paint of the wall at some height (it is a little darker at the foot)
+            at = (q, c, to = 0) => shades_[to].copy(c).multiplyScalar(mix(0.93, 1, (q - s0) / (floors - s0))),
+            belt = min(floors, onEaves ? foot : signs_[1]),
+            plain = (from, to) => to - from > 0.002 && piece(from, to, s0, belt, from, to, s0, belt, at(s0, wall), at(belt, wall, 1), a, up, own, floors)
+          let done = min(ua, ub)
+          for (const q of here) {
+            plain(done, q.a)
+            done = q.b
+            // (all bays of a shop have the paint of its first two)
+            tone.copy(wall)
+            if (a < 2) {
+              const hue = Math.floor(dice(q.shop.a >> 1, own, SHOP.paint) * PAINTS.length * 1.8)
+              if (hue < PAINTS.length) tone.lerp(ink.set(PAINTS[hue]), 0.8)
+            }
+            for (let i = Math.floor(q.a + 0.001); i < q.b - 0.001; i++) {
+              const from = max(i, q.a),
+                to = min(i + 1, q.b),
+                j = i - q.shop.a,
+                // (every other one the other way round)
+                [u0, u1] = j % 2 ? [2 * i + 1 - from, 2 * i + 1 - to] : [from, to]
+              piece(from, to, s0, foot, u0, u1, s0, foot, at(s0, tone), at(foot, tone, 1), KNOWN, q.shop.fronts[j] ?? q.shop.fronts[0], q.shop.room, floors)
+            }
+            // the board, flat on the wall: for the map, and for whoever is far away
+            tone.set(q.shop.paint[0])
+            ink.set(q.shop.paint[1])
+            const k_ = Math.floor(q.shop.die * 3),
+              show = [(k_ + 0.03) / 3, (k_ + 0.97) / 3, tone, tone, BOARD, ink.r * 255, ink.g * 255, ink.b * 255]
+            if (onEaves) {
+              const [A, B] = [spot(q.a), spot(q.b)],
+                o = eaves_ + 0.004,
+                e = v
+              for (const [P, u, t] of [[A, 0, 0], [B, 1, 0], [B, 1, 1], [A, 0, 1]])
+                put(P[0] + s.uz * out * o, g0 + mix(signs_[0], signs_[1], t * q.shop.high) * storey_, P[1] - s.ux * out * o, tone, (u ? q.b : q.a) - q.shop.a, show[t], BOARD, show[5], show[6], show[7])
+              tri(e, e + 1, e + 2)
+              tri(e, e + 2, e + 3)
+            } else {
+              const over = mix(foot, belt, q.shop.high)
+              piece(q.a, q.b, foot, over, q.a - q.shop.a, q.b - q.shop.a, ...show)
+              if (over < belt - 0.001) piece(q.a, q.b, over, belt, q.a, q.b, over, belt, at(over, wall), at(belt, wall, 1), a, up, own, floors)
+            }
+          }
+          plain(done, max(ua, ub))
+          if (belt < floors - 0.001) piece(min(ua, ub), max(ua, ub), belt, floors, min(ua, ub), max(ua, ub), belt, floors, at(belt, wall), at(floors, wall, 1), a, up, own, floors)
+        }
+        if ((b[0] && r.look < 2 && r.l >= BAY * 0.55) || here.length)
+          shopFronts.push({ x: s.x, z: s.z, ux: s.ux, uz: s.uz, nx: s.uz * out, nz: -s.ux * out, l: s.l, ua, ub, kind: b[0] ? min(a, 2) : 2, own, floors, y: g0, storey: storey_, wall, old, id: k, shops: here, foot, board: signs_, eaves: onEaves ? eaves_ : 0, house: !b[0] })
       }
     }
-    const roofC = st.roofs[Math.floor(((hash * 7919) % 1) * st.roofs.length)],
-      hip = st.hip && n === 4 && (x1 - x0) * (z1 - z0) < 0.5 && b[1] < 140
-    if ((b[0] === 1 || b[0] === 2) && !hip && (x1 - x0) * (z1 - z0) > 0.004 && hash > 0.3) {
+    if (g0 > lowest)
+      for (const s of side) {
+        if (min(hillAt(s.x, s.z), hillAt(s.X, s.Z)) > base) continue
+        const e = put(s.x, lowest - 0.01, s.z, low, 0.3, 0, blind, blind, own, 1)
+        put(s.X, lowest - 0.01, s.Z, low, 0.7, 0, blind, blind, own, 1)
+        put(s.X, base, s.Z, low, 0.7, 0.9, blind, blind, own, 1)
+        put(s.x, base, s.z, low, 0.3, 0.9, blind, blind, own, 1)
+        tri(e, e + 1, e + 2)
+        tri(e, e + 2, e + 3)
+      }
+    const roofC = st.roofs[Math.floor(((hash * 7919) % 1) * st.roofs.length)]
+    if ((b[0] === 1 || b[0] === 2) && !hip && b[1] <= HIGH_RISE && (x1 - x0) * (z1 - z0) > 0.004 && hash > 0.3) {
       // a water tank
       const tx = cx + ((hash * 13) % 1 - 0.5) * (x1 - x0) * 0.4,
         tz = cz + ((hash * 29) % 1 - 0.5) * (z1 - z0) * 0.4
       frame(tx, tz, 0, top, 1)(0, 0.024, 0, 0.03, 0.036, 0.03, hash > 0.62 ? 0x2f6fa8 : 0xc9cdd1, disc)
+    }
+    if (st.gables) {
+      // a market hall: gables side by side over all its depth, of sheet metal, their ridges along its longest wall
+      const run = side.reduce((a, b) => (b.l > a.l ? b : a)),
+        over = (x, z) => (x - run.x) * run.uz - (z - run.z) * run.ux, // across the ridges
+        far = (x, z) => (x - run.x) * run.ux + (z - run.z) * run.uz, // along them
+        w0 = min(...pts.map(([x, z]) => over(x, z))),
+        deep = max(...pts.map(([x, z]) => over(x, z))) - w0,
+        start = min(...pts.map(([x, z]) => far(x, z))) - 0.05,
+        many = clamp(Math.round((deep * MPU) / st.gables), 1, 8),
+        half = deep / many / 2,
+        high = (w) => {
+          const k = (w - w0) / half
+          return half * 0.27 * (k < 0 ? k : k > 2 * many ? 2 * many - k : 1 - Math.abs((k % 2) - 1))
+        }
+      // the walls go up under the gables
+      for (const s of side) {
+        const [a, b_] = [over(s.x, s.z), over(s.X, s.Z)],
+          cuts = [0, 1]
+        for (let k = 0; k <= 2 * many; k++) {
+          const t = (w0 + k * half - a) / (b_ - a || 1e-9)
+          if (t > 0.001 && t < 0.999) cuts.push(t)
+        }
+        cuts.sort((p, q) => p - q)
+        for (let i = 1; i < cuts.length; i++) {
+          const [p, q] = [cuts[i - 1], cuts[i]],
+            [hp, hq] = [p, q].map((t) => max(0, high(mix(a, b_, t))))
+          if (max(hp, hq) < 0.002) continue
+          const [up] = [(DRESS[b[0]] || DRESS[1])[2][1]],
+            corner = (t, y) => put(mix(s.x, s.X, t), y, mix(s.z, s.Z, t), wall, (t * s.l) / BAY, floors + (y - top) / STOREY, up, up, own, floors + 1),
+            e = corner(p, top)
+          corner(q, top)
+          corner(q, top + hq)
+          corner(p, top + hp)
+          tri(e, e + 1, e + 2)
+          tri(e, e + 2, e + 3)
+        }
+      }
+      // the slopes, a little wider than the walls, cut at every ridge and every gutter
+      const f0 = f,
+        wide = inwards(side, out, side.map(() => -0.015)),
+        below = (list, at, sign) =>
+          list.flatMap((p, i) => {
+            const q = list[(i + 1) % list.length],
+              [a, b_] = [(over(...p) - at) * sign, (over(...q) - at) * sign],
+              t = a / (a - b_)
+            return [...(a <= 0 ? [p] : []), ...(a < 0 !== b_ < 0 && a !== 0 && b_ !== 0 ? [[mix(p[0], q[0], t), mix(p[1], q[1], t)]] : [])]
+          })
+      for (let k = 0; k < 2 * many; k++) {
+        let piece = wide
+        if (k) piece = below(piece, w0 + k * half, -1)
+        if (k < 2 * many - 1) piece = below(piece, w0 + (k + 1) * half, 1)
+        if (piece.length < 3) continue
+        const e = piece.map(([x, z]) => put(x, top + high(over(x, z)) + 0.003, z, roofC, (far(x, z) - start) / BAY, (over(x, z) - w0 + 0.05) / BAY, PLAIN, 2, own, 0))
+        for (const [a, b_, c] of T.ShapeUtils.triangulateShape(piece.map(([x, z]) => new T.Vector2(x, z)), [])) tri(e[a], e[b_], e[c])
+      }
+      pts.tiles = [f0, f]
+      continue
     }
     const f0 = f
     if (hip) {
@@ -1955,9 +2190,10 @@ function raise(blds, styles, HS) {
       tri(rf[Dd], rf[A], rA)
     } else {
       // an outline with wings, or a large hall: the tiles rise from every edge to a flat middle
-      const d = st.hip && b[1] < 140 && tiles(side, out),
+      const d = drawnIn,
+        tower = b[1] > HIGH_RISE,
         flat = d ? inwards(side, out, d) : pts,
-        y = (i) => (d ? top + d[i] * 0.68 : top),
+        y = (i) => (d ? top + d[i] * 0.68 : tower ? top - 0.026 : top),
         deck = d && max(...d) > 0.09 ? SLAB : roofC,
         // (the fields of its concrete run along its longest wall)
         run = side.reduce((a, b) => (b.l > a.l ? b : a)),
@@ -1967,6 +2203,33 @@ function raise(blds, styles, HS) {
         w0 = Math.floor(min(...cw)),
         rf = flat.map(([x, z], i) => put(x, y(i), z, deck, cu[i] - u0, cw[i] - w0, PLAIN, 0, own, 0))
       for (const [a, b2, c] of T.ShapeUtils.triangulateShape(flat.map(([x, z]) => new T.Vector2(x, z)), [])) tri(rf[a], rf[b2], rf[c])
+      if (tower) {
+        // the house over the lifts and the stairs, somewhere near the middle, along the longest wall
+        const inside = (x, z) => pts.reduce((on, [X0, Z0], i) => { const [X1, Z1] = pts[(i + 1) % n]; return Z0 > z !== Z1 > z && x < ((X1 - X0) * (z - Z0)) / (Z1 - Z0) + X0 ? !on : on }, false)
+        let spot = null
+        for (const k_ of [1, 0.75, 0.5])
+          for (const [su, sw] of [[0, 0], [-0.25, 0], [0.25, 0], [0, 0.2], [0, -0.2]]) {
+            if (spot) break
+            const wide = max(...cu) - u0 - (min(...cu) - u0), deep = max(...cw) - w0 - (min(...cw) - w0),
+              [u, w, hu, hw] = [((min(...cu) + max(...cu)) / 2 + su * wide) * BAY, ((min(...cw) + max(...cw)) / 2 + sw * deep) * BAY, min(0.15, wide * BAY * 0.22) * k_, min(0.09, deep * BAY * 0.26) * k_],
+              c4 = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => [u + hu * p, w + hw * q]).map(([p, q]) => [run.x + run.ux * p + run.uz * q, run.z + run.uz * p - run.ux * q])
+            if (hw > 0.03 && c4.every(([x, z]) => inside(x, z))) spot = c4
+          }
+        if (spot) {
+          const [y0, y1] = [top - 0.03, top + 0.075], lid = []
+          for (let i = 0; i < 4; i++) {
+            const [[xa, za], [xb, zb]] = [spot[i], spot[(i + 1) % 4]], e = put(xa, y0, za, low, 0.3, 0, blind, blind, own, 1)
+            put(xb, y0, zb, low, 0.7, 0, blind, blind, own, 1)
+            put(xb, y1, zb, wall, 0.7, 1, blind, blind, own, 1)
+            put(xa, y1, za, wall, 0.3, 1, blind, blind, own, 1)
+            tri(e, e + 1, e + 2)
+            tri(e, e + 2, e + 3)
+          }
+          for (const [x, z] of spot) lid.push(put(x, y1, z, deck, 0, 0, PLAIN, 0, own, 0))
+          tri(lid[0], lid[1], lid[2])
+          tri(lid[0], lid[2], lid[3])
+        }
+      }
       if (d) {
         const e = d.map((q) => -min(0.015, q * 0.25)),
           eaves = inwards(side, out, e).map(([x, z], i) => put(x, top + e[i] * 0.68, z, roofC, 0, 0, PLAIN, 1, own, 0)),
@@ -1982,6 +2245,10 @@ function raise(blds, styles, HS) {
     // (which triangles are the roof, where it is not simply flat)
     if (hip) pts.tiles = [f0, f]
   }
+  if (window.tinyTownStats) Object.assign(window.tinyTownStats, { shops: shopList.length, homeless })
+  // (nothing keeps the room that was not needed)
+  if (v * 3 < pos.length * 0.97) [pos, col, wl, wt] = [pos.slice(0, v * 3), col.slice(0, v * 3), wl.slice(0, v * 2), wt.slice(0, v * 4)]
+  if (f < idx.length * 0.97) idx = idx.slice(0, f)
   houseMesh = { pos, idx }
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.BufferAttribute(pos.subarray(0, v * 3), 3))

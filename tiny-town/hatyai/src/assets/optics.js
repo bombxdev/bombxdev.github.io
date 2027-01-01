@@ -136,7 +136,7 @@ const FILM = 4 // the brightest the film can hold
   // it mirrors when you look at it squarely (stone, paint and water 0.04, metal far more), how open it lies to the sky (a
   // joint, a crack: less), and how much light comes through it from behind (leaves, cloth)
   float gloss = 0.12, sheen = 0.03, cave = 1.0, thin = 0.0, veil = 1.0; // (veil: how much of the sun its own unevenness lets through)
-  vec3 gleam = vec3(0.0);
+  vec3 gleam = vec3(0.0), tinge = vec3(1.0); // (tinge: what metal throws back has the colour of the metal)
   // and which way its little unevennesses tilt it (in the directions of the town). They come from the close-ups of stuff.js
   uniform highp sampler2DArray uStuff;
   vec3 bump = vec3(0.0);
@@ -254,6 +254,7 @@ const FILM = 4 // the brightest the film can hold
       float a = rough * rough, nh = max(dot(N, H), 0.0), lh = max(dot(uSunWay, H), 0.1), q = nh * nh * (a * a - 1.0) + 1.0;
       gleam += uSunInk * sunny * facing * min(a * a / (q * q) * 0.25 / (lh * lh), 40.0) * F;
     }
+    gleam *= tinge;
   }`)
   forStreet('opaque_fragment', chunk.opaque_fragment + '\n#ifdef LIT\n  gl_FragColor.rgb += gleam;\n#endif')
   forStreet('colorspace_fragment', `

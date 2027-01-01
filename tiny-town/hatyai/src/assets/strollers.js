@@ -3,7 +3,7 @@
 // of pavement, most of them near the markets. A pool of figures follows you about and plays those nearest to you.
 // They keep to the pavement; hit one and it falls like anyone else (hitPeople), walk into one and it stops or turns round,
 // strike one and those who see it run (s.scared: until when)
-const STROLL = { pool: 90, reach: 4, density: [0.19, 0.045, 0.08], stands: 0.3, stride: (2 * PI) / (0.108 * sin(0.5)) }
+const STROLL = { pool: 150, reach: 4, density: [0.19, 0.045, 0.08], stands: 0.3, stride: (2 * PI) / (0.108 * sin(0.5)) }
 const strolls = new Map() // cell -> [{ x, z, ri, n, side, stands, h, id }]
 const strollers = [] // { u: the figure, q: whom it plays (null: nobody now), m, w, h: how far along, how far out, heading }
 let talkers = [], // those who stand: placed once all the motorcycles are
@@ -24,7 +24,7 @@ function addStroll(q) {
 // someone before the shop at this bay (k, own: its dice), on this side of the street
 function strollAt(p, m, side, k, own) {
   const n = p.start + m
-  if (Math.abs(lift[p.ri](n)) > 0.003) return
+  if (Math.abs(lift[p.ri](n)) > 0.003 || bazaar.walk.has(p.ri)) return
   const [kerb, asphalt] = roadW(p.ri),
     big = (town.roadClass?.[p.ri] || 'major') === 'major',
     id = Math.floor(dice(k, own, 92) * 1e6)
@@ -49,6 +49,32 @@ function standAbout(free) {
   talkers = []
   // and those who fill the tanks (stations.js)
   for (const q of attendants) addStroll({ ...q, stands: true, y: floorAt(q.x, q.z) })
+  // those who sell at the stalls of the markets, and those who buy there (bazaar.js)
+  for (const s of bazaar.stalls) {
+    if (!bazaar.stands(s)) continue
+    const at = (u, w, h, id) => {
+        const [x, z] = bazaar.spot(s, u, w)
+        if (!solids.stuck(x, z, s.y + 0.01, s.y + 0.04, 0.007) && !stakeNear(x, z, 0.01)) addStroll({ x, z, h, stands: true, y: floorAt(x, z), id })
+      },
+      n = dice(s.n, 5, 150)
+    at((dice(s.n, 6, 150) - 0.5) * 0.8, 0.4, s.h - PI / 2, 600000 + s.i * 4)
+    for (let i = n < 0.28 ? 2 : n < 0.68 ? 1 : 0; i < 2; i++) at((i ? 0.42 : -0.42) + (dice(s.n, 7 + i, 150) - 0.5) * 0.36, 1.84 + dice(s.n, 9 + i, 150) * 0.16, s.h + PI / 2 + (dice(s.n, 11 + i, 150) - 0.5) * 0.9, 600001 + s.i * 4 + i)
+  }
+  // a driver beside the first tuk-tuk of a row
+  for (const [i, q] of bazaar.ranks.entries()) {
+    if (!q.first) continue
+    const [x, z] = [q.x + cos(q.h) * 0.03 - sin(q.h) * 0.042, q.z - sin(q.h) * 0.03 - cos(q.h) * 0.042]
+    if (!solid(x, z) && !stakeNear(x, z, 0.012)) addStroll({ x, z, h: q.h + 2.4, stands: true, y: floorAt(x, z), id: 690000 + i })
+  }
+  // and on a lane where nobody drives people stroll along between the stalls
+  for (const ri of bazaar.walk)
+    for (let i = 0, n = 0.2; n < roads[ri].length - 0.2; n += 0.1, i++) {
+      const id = 700000 + ri * 100 + i,
+        side = i % 2 ? 1 : -1,
+        mid = 0.01 + 0.026 * dice(id, 1, 4),
+        [x, z] = roads[ri].at(n, side * mid)
+      addStroll({ x, z, ri, n, side, mid, apart: 0.005, r: 0.5 + dice(id, 1, 1) * 1.3, v: 0.026 + dice(id, 1, 2) * 0.016, id })
+    }
 }
 // its stretch of the pavement: as far as both its ways, up and down, go without a street in between
 const pavementOf = new Map()

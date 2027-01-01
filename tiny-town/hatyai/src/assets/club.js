@@ -21,6 +21,7 @@ const club = (() => {
     hall = null,
     fresh = true, // you have just come in
     strange = false, // you had lost the others: what they have agreed without you counts
+    ahead = null, // the match that is on there, heard of before the room itself: one message has overtaken the other
     again = null, // what you knew of the room before your page was loaded anew: { code, term, mine (you kept it), hall }
     boss = '', // who keeps the room, as far as it has been said
     known = new Map(), // who has been announced already: id -> name
@@ -475,9 +476,13 @@ const club = (() => {
         if (fresh) arrive()
         keep()
         crown()
-        return drawList()
+        drawList()
+        if (ahead) hunt.take(ahead)
+        ahead = null
+        return
       }
-      if (m.t === 'hunt') return hunt.take(m.g)
+      // (it would shut the panel, and that means: you do not want to get in any more)
+      if (m.t === 'hunt') return fresh ? void (ahead = m.g) : hunt.take(m.g)
     }
     if (chief()) {
       if (m.t === 'ask') asked(from, m)
@@ -528,11 +533,11 @@ const club = (() => {
     const all = []
     for (const [ri, road] of roads.entries()) {
       const b = (road.box ||= boxOf(road))
-      if (road.length < 1 || hypot(max(b[0] - x, 0, x - b[1]), max(b[2] - z, 0, z - b[3])) > 2.6) continue
+      if (road.length < 1 || bazaar.walk.has(ri) || hypot(max(b[0] - x, 0, x - b[1]), max(b[2] - z, 0, z - b[3])) > 2.6) continue
       for (let n = 0.35; n < road.length - 0.35; n += 0.28) {
         if (lift[ri](n) > 0.02) continue
         for (const s of town.roadOneway?.[ri] ? [-1] : [1, -1]) {
-          const [u, w, a] = road.at(n, laneOf[ri](s, n)),
+          const [u, w, a] = road.at(n, bazaar.berth(ri, s, n)),
             d = hypot(u - x, w - z)
           if (d < 2.6 && !dipAt(u, w) && !solid(u, w, true, roadY(u, w))) all.push({ x: u, z: w, h: s < 0 ? a : wrapped(a + PI), y: roadY(u, w) + 0.15 * LV, d: d + (busy_(ri) ? 0 : 0.12) })
         }
@@ -584,7 +589,7 @@ const club = (() => {
   function gone() {
     // (a number that nobody has answered to stays in the address: it can be tried again)
     const was = !fresh
-    room = party.room = hall = null
+    room = party.room = hall = ahead = null
     fresh = true
     lamp?.release()
     known.clear()

@@ -226,7 +226,7 @@ const sedans = vehicle('sedan', 2.24, 0.88, { most: 1100, top: 1.2, pull: 1, axl
 const CARS = [0xf1f1ee, 0xf1f1ee, 0xf1f1ee, 0xe6e4dc, 0xb9bdc1, 0xb9bdc1, 0xa9adb1, 0x7c8186, 0x55595e, 0x17191c, 0x17191c, 0x24272c, 0x8c1f1d, 0xb3261e, 0x1f3f77, 0x2b5f8f, 0x8a7a62, 0x4a3b30],
   // body and canopy of the songthaews and tuk-tuks, cab and box of the lorries
   SONGS = [[0xf1f1ee, 0x2f7f58], [0xf1f1ee, 0x2a5fa8], [0x6b1a1f, 0x1c1d21], [0x6b1a1f, 0x1c1d21], [0x9b1f22, 0x1f2024], [0x24437c, 0x24437c], [0x2f7f58, 0x2f7f58]],
-  TUKS = [[0x4aa9dc, 0xd9772c], [0x4aa9dc, 0xe9e6dc], [0x4aa9dc, 0x2f86c0], [0x3f9fd4, 0x26282c], [0x55b4e2, 0xd9772c], [0xc23a2e, 0x26282c]],
+  TUKS = [[0x3f9fd8, 0x26282c], [0x3a97d4, 0x2b2d31], [0x4aa9dc, 0x26282c], [0x2b6fc4, 0x26282c], [0x2390a8, 0x2b2d31], [0xc22a26, 0x26282c]],
   LORRIES = [[0xf1f1ee, 0xe4e4e0], [0x2b5f9f, 0xe4e4e0], [0xf1f1ee, 0x3a6ea8], [0x3f8f5f, 0xd9d4c4], [0xc9483a, 0xe4e4e0]],
   BIKES = [0xb3261e, 0xb3261e, 0x1f3f77, 0x2b5f8f, 0x17191c, 0x17191c, 0xf1f1ee, 0x55595e, 0xd98a2a, 0x2f7f6a, 0xc86a8f],
   AWNINGS = [0xc83824, 0x2a5fa8, 0x2f7f58, 0xe0a52a, 0x2f86c0]
@@ -414,6 +414,22 @@ function lane(ri, road, side, dir = side, thin = false) {
       b = max(town.roadOneway?.[ri] === 2 && inner < asphalt / 4 - 1e-4 ? inner : right - wide - 0.004, a)
     // third: 1 where it can put two wheels on the kerb if it must, 0 between the walls of a bridge
     return dir > 0 ? [a, b, on ? 0 : 1] : [-b, -a, on ? 0 : 1]
+  }
+  // where stalls stand at the kerb, or tuk-tuks wait there, everybody keeps clear of them (bazaar.js)
+  if (bazaar.tight.has(ri)) {
+    const { home, room } = ln,
+      left = (d) => bazaar.keep(ri, -dir, dir > 0 ? d : L - d),
+      right = (d) => bazaar.keep(ri, dir, dir > 0 ? d : L - d)
+    ln.home = (d, wide = 0.012) => {
+      const [a, b] = [left(d), right(d)],
+        s = home(d, wide)
+      return !a && !b ? s : clamp(s, a ? a - asphalt / 2 + wide + (thin ? 0.006 : ln.edge ? 0.034 : 0.01) : -9, b ? asphalt / 2 - b - wide - 0.01 : 9)
+    }
+    ln.room = (d, wide = 0.034) => {
+      const [lo, hi, free] = room(d, wide),
+        [a, b] = [left(d), right(d)]
+      return a || b ? [lo + a, max(hi - b, lo + a), 0] : [lo, hi, free]
+    }
   }
   for (let i = 0; i < total; i++) {
     const car = thin ? newBike() : newRide()
@@ -739,7 +755,7 @@ function asphaltAt(x, z) {
   if (deck) return deck.up < CLEAR ? 2 : 0
   for (const p of paved.get(cellKey(Math.floor(x), Math.floor(z))) || []) {
     const main = busy(p.ri) ? 2 : 1
-    if (main <= on) continue
+    if (main <= on || bazaar.walk.has(p.ri)) continue
     const dx = x - p.x,
       dz = z - p.z,
       u = clamp(dx * p.c - dz * p.s, 0, p.l)
@@ -1111,22 +1127,23 @@ const flares = (() => {
 })()
 glows.frustumCulled = flares.frustumCulled = false
 scene.add(glows, flares)
-// cable car cabins
+// the two cabins of the cable car (sights.js); on the map they are drawn larger than life, as the cars are
 for (const c of cables) {
-  const cabins = [0, 1, 2].map(() =>
-    model([
-      [0, -0.35, 0, 0.55, 0.5, 0.5, 0xe8732a],
-      [0, -0.3, 0, 0.57, 0.2, 0.52, 0x9fd2e8],
-      [0, 0, 0, 0.04, 0.5, 0.04, 0x30343a],
-    ]),
-  )
-  cabins.forEach((cab) => cab.scale.setScalar(REAL ? 0.15 : max(S, 0.6)))
-  movers.push((time) => {
-    cabins.forEach((cab, i) => {
-      const f = (time / 14 + i / 3) % 1,
-        g = f < 0.5 ? f * 2 : 2 - f * 2
-      cab.position.set(mix(c.from[0], c.to[0], g), mix(c.from[1], c.to[1], g) + (0.25 - 0.3 * sin(PI * g)) * Q, mix(c.from[2], c.to[2], g))
+  const geo = cabin8(),
+    cabins = [-1, 1].map((side) => {
+      const cab = new T.Mesh(geo, painted)
+      cab.castShadow = cab.userData.moves = true
+      cab.rotation.y = c.a
+      scene.add(cab)
+      return [cab, side]
     })
+  movers.push((time) => {
+    const f = cabinAt(time)
+    for (const [cab, side] of cabins) {
+      const [x, y, z] = c.rope(side < 0 ? f : 1 - f)
+      cab.position.set(x + cos(c.a) * side * c.side, y, z - sin(c.a) * side * c.side)
+      cab.scale.setScalar((drive ? 1 : 1.7) / MPU)
+    }
   })
 }
 const crowds = {
@@ -1146,16 +1163,21 @@ const crowds = {
   university: { n: 7, c: [1.2, 1.3], r: [2.0, 1.0], v: 0.3 },
   buddha: { n: 8, c: [0, 22], r: [9, 3], v: 0.08 },
   floating: { n: 8, c: [0, 2.0], r: [4.0, 0.35], v: 0.25 },
+  // (in metres, up: how high the floor they walk on is)
+  guanyin: [{ n: 4, c: [0, 14.4], r: [2.7, 1.7], v: 0.12, up: 1.5 }],
+  steelchedi: [{ n: 5, c: [0, 18.6], r: [4.6, 2.6], v: 0.08, up: 4.7 }, { n: 4, c: [0, 0], r: [7.6, 7.6], v: 0.05, up: 8.8 }],
+  goldchedi: [{ n: 5, c: [0, 0], r: [14.7, 14.7], v: 0.04, up: 0.95 }],
+  samprang: [{ n: 5, c: [-2, 18.9], r: [14, 1.2], v: 0.05, up: 0.06 }, { n: 4, c: [0, 0.25], r: [13.5, 0.65], v: 0.045, up: 2.33 }, { n: 2, c: [22.2, -39], r: [0.5, 3], v: 0.12, up: 0.02 }],
+  brahma: [{ n: 4, c: [0, 8.3], r: [3.2, 1.6], v: 0.1, up: 1.9 }, { n: 5, c: [-0.5, 21.6], r: [7.5, 1.7], v: 0.07, up: 1.9 }],
   stadium: { n: 10, c: [0, 0], r: [82, 41], v: 0.05 },
 }
-for (const l of town.landmarks) {
-  const cr = crowds[l.kind]
-  if (!cr || l._market || (REAL && !l._model)) continue
+for (const [l, cr] of town.landmarks.flatMap((l) => [].concat(crowds[l.kind] || []).map((cr) => [l, cr]))) {
+  if (l._market || (REAL && !l._model && !cr.up)) continue
   const a = ((l.yaw || 0) * PI) / 180,
     c = cos(a),
     sn = sin(a),
     [lx, lz] = l.at,
-    k = l._k || 1
+    k = cr.up ? 1 / MPU : l._k || 1
   const place = (u, w) => [lx + (c * u + sn * w) * k, lz + (-sn * u + c * w) * k]
   for (let i = 0; i < cr.n; i++) {
     const bag = random() < 0.5 && l.kind === 'market'
@@ -1176,7 +1198,7 @@ for (const l of town.landmarks) {
     movers.push((time) => {
       const [x, z] = pos(time),
         [x1, z1] = pos(time + 0.05)
-      const y = (l._y || 0) + (l.kind === 'station' ? 0.44 * k : l.kind === 'floating' ? 0.29 * k : l.inset ? 0.06 : REAL ? 0.01 : 0.094)
+      const y = (l._y || 0) + (cr.up ? cr.up * k : l.kind === 'station' ? 0.44 * k : l.kind === 'floating' ? 0.29 * k : l.inset ? 0.06 : REAL ? 0.01 : 0.094)
       // (in the drive you come so close that you see whether their feet are on the floor)
       if (!focus || Math.abs(x - focus[0]) > 4 || Math.abs(z - focus[1]) > 4) obj.floor = null
       else if (obj.floor == null || (drive.frame + i) % 4 === 0) obj.floor = floorFor(x, z, y)
