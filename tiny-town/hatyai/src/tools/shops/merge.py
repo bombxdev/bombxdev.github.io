@@ -61,6 +61,8 @@ def same(p, q, d):
     kp, kq = p['_k'], q['_k']
     if p['k'] == q['k'] == 'bank' and bank(p['n']) != bank(q['n']): return False
     if p['k'] == q['k'] and p['k'] in CHAIN and d < CHAIN[p['k']]: return True
+    # (two shops that are both called only after their trade are two, unless they stand in one place)
+    if hand.DOES.match(p['n']) and hand.DOES.match(q['n']): return p['k'] == q['k'] and d < 0.4 and not (p['s'] and q['s'])
     if kp and kp == kq and d < (3 if len(kp) > 5 else 1.2): return True
     ks = p['_ks'], q['_ks']
     if ks[0] & ks[1] and d < (2.5 if max(len(t) for t in ks[0] & ks[1]) > 5 else 0.8): return True
@@ -78,7 +80,7 @@ def same(p, q, d):
     return False
 twice = 0
 for r in A:
-    r['_k'] = key(r['n']); r['_ks'] = {r['_k'], key(r['s'])} - {''}
+    r['_k'] = key(r['n']); r['_ks'] = {r['_k'], '' if hand.offers(r['s']) else key(r['s'])} - {''}
     r['_o'] = sound(r['n']); r['_b'] = brand(r)
     r['spots'] = [(r['x'], r['z'], r['c'])]
     i, j = math.floor(r['x']), math.floor(r['z'])
@@ -118,7 +120,7 @@ def astray(r):
 groups = collections.defaultdict(list)
 for r in out:
     a = re.sub(r'\W', '', r['a'].lower()); w = where(r); chain = r['k'] in CHAIN or r['_b']
-    for n in {r['n'], r['s']} - {''}:
+    for n in {r['n'], '' if hand.offers(r['s']) else r['s']} - {''}:
         p = plainly(n)
         if group(r['k']) == 2 and len(p) >= 4: groups[('house', p)].append(r)
         if r['k'] == 'bank' and w: groups[('bank', bank(r['n']), w)].append(r)
@@ -145,6 +147,7 @@ out = [r for r in out if id(r) not in double]
 print('one business at two places:', len(double), file=sys.stderr)
 for r in out:
     for k in ('_k', '_ks', '_o', '_b', 'spots'): r.pop(k)
+    hand.board(r)
     if r['s'] and re.sub(r'\W', '', r['s'].lower()) == re.sub(r'\W', '', r['n'].lower()): r['s'] = ''
 json.dump(out, open(S + 'merged.json', 'w'), ensure_ascii=False)
 print(len(A), '->', len(out), 'twice', twice)

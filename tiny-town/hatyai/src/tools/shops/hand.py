@@ -190,6 +190,8 @@ PSU Town
 สิริสิน บางใหญ่
 ล้านจิ๋ม
 Hop chafe'
+หน่ำ หาดใหญ่ โจ้
+Omoda & Jaecoo ป้ายแดง
 '''.replace('\n', '|').split('|')) - {''}
 FIX = {}
 for l in '''
@@ -978,6 +980,66 @@ HOP Chafe’ => Hop Chafé [cafe]
 บูตะซัง => บูตะซัง / Butasan [japan]
 มาจิเมะ まじめ => มาจิเมะ / Majime [japan]
 บ้านเพลงไพร บ่าว฿ ดีเจ โอปอ => บ้านเพลงไพร [food]
+สมัครเน็ต 3BB => 3BB [phone]
+3BB by yui สมัครอินเตอร์เนต ติดตั้งnet => 3BB [phone]
+Texas Chicken PTT Station หาดใหญ่ใน (ขาออก) => Texas Chicken [fried]
+นมสดริมทาง => นมสดริมทาง [juice]
+Etc หัวรั้ว นวลแก้ว => ETC. [cafe]
+ณัฐวัฒน์ แอร์ ต.ทุ่งตำเสา บ้านหูแร่ => ณัฐวัฒน์ แอร์ [aircon]
+บังดลคาร์เซ็นเตอร์ รถบ้าน => บังดลคาร์เซ็นเตอร์ / รถบ้าน [cars]
+ราษฎร์ยินดี ขายจักรยาน => ร้านจักรยานราษฎร์ยินดี [cycle]
+สยามยานยนต์ สอนขับรถยนต์ => สยามยานยนต์ / สอนขับรถยนต์ [tutor]
+Cha Chok-Dee ชาโชคดี ดื่มแล้วสดชื่นมีความสุข => ชาโชคดี / Cha Chok-Dee [tea]
+Icebox Café ヅ Icecream . Coffee . Dessert => Icebox Café / Ice cream · Coffee [ice]
+The V-Sage clinic Hatyai เดอะวีสาจคลินิกหาดใหญ่ => เดอะวีสาจคลินิก / The V-Sage Clinic [clinic]
+SPEED FOOD ราชินีปูไข่ Rachinee Pookai => ราชินีปูไข่ / Rachinee Pookai [seafood]
+Kurage Izakaya Thai Fusion Food Hatyai Oden => Kurage Izakaya / Oden · Thai Fusion [japan]
+Protein Huun Dee healthy cafe hatyai CoachTaew => Protein Huun Dee / healthy café [cafe]
+Sp ศิริภัณฑ์เทเลคอม มือถือ อุปกรณ์ เคส ค้าส่ง => SP ศิริภัณฑ์เทเลคอม / มือถือ อุปกรณ์ เคส [phone]
+U-Store at Prince of Songkla University => U-Store [phone]
+National Telecom Public Company Limited => NT / โทรคมนาคมแห่งชาติ [phone]
+Japanhouse Karē Hatyai บ้านแกงกะหรี่ญี่ปุ่น => Japanhouse Karē / บ้านแกงกะหรี่ญี่ปุ่น [japan]
+Ford Options Service อัพระบบรถยนต์ford => Ford Options Service / อัพระบบรถยนต์ [repair]
+SPEED FOOD ราชินีปูไข่ => ราชินีปูไข่ [seafood]
+Seoul Say Club โซลเซ คลับ 서울 세이 클럽 => Seoul Say Club / โซลเซ คลับ [karaoke]
+จิ๊กโก๋พ่นไฟjijabubbleteaชาชีสพ่นไฟ => จิ๊กโก๋พ่นไฟ / ชาชีสพ่นไฟ [tea]
+กล่องไปรษณีย์หาดใหญ่ Mr.Box มิสเตอร์บ๊อก => Mr.Box มิสเตอร์บ๊อก / กล่องไปรษณีย์ [courier]
+จันทร์หอมCoffee&Tea&เฉาก๊วยเต็งหนึ่ง => จันทร์หอม / เฉาก๊วยเต็งหนึ่ง Coffee & Tea [dessert]
+บังขายคอม-Thenine Tech => บังขายคอม / Thenine Tech [computer]
+ร้าน homusushi&ทัองปลาแซลมอนย่างเนย => Homu Sushi / ท้องปลาแซลมอนย่างเนย [japan]
+ร้าน We mart เบียร์วุ้น => We Mart / เบียร์วุ้น [bar]
+ร้าน Wonderlandyummy => Wonderland Yummy [shop]
+ว้ายชา WhyCha’ Cafe ''와우 차'' => ว้ายชา / WhyCha’ Café [cafe]
+บ้านเกาหลี 한국집 HangukJib => บ้านเกาหลี / Hanguk Jib [korea]
+มังกรชา Dragon Tea ドラゴン => มังกรชา / Dragon Tea [tea]
+ศูนย์ Uce โรงเรียนหาดใหญ่วิทยาลัย => UCE / กวดวิชา [tutor]
+Scottish fold ร้านทำเล็บ Nana nails => Nana Nails / ทำเล็บ [nail]
+ร้านตัดผม Happy cut บ้านสวนบาร์เบอร์ ท่าข้าม => Happy Cut / บ้านสวนบาร์เบอร์ [barber]
+ร้านตัดผมชายperfect Baber Shop หัวรั้ว => Perfect Barber Shop / ตัดผมชาย [barber]
+ร้านตัดผมชาย M&M Barber => M&M Barber / ตัดผมชาย [barber]
+ร้านทำเล็บ NC nail => NC Nail / ทำเล็บ [nail]
+ร้านบีฟอร์ยำBeforeYum => ร้านบีฟอร์ยำ / Before Yum [isan]
+ร้านเสริมสวย B&O beauty salon => B&O Beauty Salon / เสริมสวย [beauty]
+ร้านเสริมสวย DAYLAILAR => DAYLAILAR / เสริมสวย [beauty]
+ร้านเสริมสวยLittle Cut => Little Cut / เสริมสวย [beauty]
+ร้านเครื่องสำอาง Build U Up => Build U Up / เครื่องสำอาง [cosmetic]
+ร้านแว่นตา N.T. Focus => N.T. Focus / แว่นตา [optic]
+อายตานิค Eitanic Beautycare => อายตานิค / Eitanic Beautycare [beauty]
+อีกา barber ร้านตัดผมชายวินเทจ => อีกา Barber / ตัดผมชายวินเทจ [barber]
+อู่รถBmw หาดใหญ่ Bm ทีมเซอร์วิส => BM ทีมเซอร์วิส / อู่รถ BMW [repair]
+เฝออินเตอร์ เฝอหม้อไฟstyleชาบู => เฝออินเตอร์ / เฝอหม้อไฟ [noodle]
+โกเกียรติ Toyota พิธานพาณิชย์ => โตโยต้า พิธานพาณิชย์ / Toyota [cars]
+โคจิเมด Kojimed Clinic => โคจิเมด / Kojimed Clinic [clinic]
+ไอศกรีมเกล็ดหิมะ PenguinKnight => Penguin Knight / ไอศกรีมเกล็ดหิมะ [ice]
+ไอติมไทย-ไท with Nong Ohm => ไอติมไทย-ไท [ice]
+หมูทอดBunBun => หมูทอด BunBun [fried]
+หลากาแฟ LHA Coffee => หลากาแฟ / LHA Coffee [cafe]
+หมีพ่นไฟ The Fire Bear ม.อ.หาดใหญ่ -ประตู109 => หมีพ่นไฟ / The Fire Bear [tea]
+ถิงถิง Ting Ting บิงซูน้ำขิง => ถิงถิง / บิงซูน้ำขิง [ice]
+ชาบัง ชาบัง Cha-Bang => ชาบัง ชาบัง / Cha-Bang [tea]
+ร้าน BB Cream บีบีครีม => BB Cream / บีบีครีม [cosmetic]
+ร้าน Daily Cha เดรี่ ชา => Daily Cha / เดลี่ ชา [tea]
+SPX Express จุดรับพัสดุ => SPX Express / จุดรับพัสดุ [courier]
 '''.strip().split('\n'):
     a, b = l.split(' => ')
     m = re.match(r'^(.*?)(?: / (.*?))? \[(\w+)\]$', b)
@@ -986,6 +1048,17 @@ used = set()
 # what a shop does is the small line of its board; the large one is its name
 DOES = re.compile('^(?:ร้าน|ศูนย์|บริการ|ช่าง)?\\s*(?:ต่อขนตา|สักคิ้ว|สักลาย|เล็บ ?เจล|ทำเล็บ(?: ?เจล)?|เพ้นท์เล็บ|ทำผม|เสริมสวย|รถเช่า(?:ที่)?|เช่ารถ|เช่าชุด|แต่งหน้า|โรงพิมพ์|รถมือสอง|หอพัก|ป้าย|แต่งรถ|ตัดผม(?: ?ชาย)?(?:[- ]?หญิง)?|ซ่อมมือถือ|ถ่ายเอกสาร|นวดเพื่อสุขภาพ|นวดแผนไทย|นวดแผนโบราณ|เครื่องเสียง|จุดรับพัสดุ|ห้องพัก(?:รายวัน|ราคาถูก)?|ที่พัก(?:หาดใหญ่)?|สอนทำขนม|ซ่อมคอม|ซ่อมรถ|กรอบพระ|ดอกไม้สด|ชานม|ชานมไข่มุก|ก๋วยเตี๋ยว|ก๋วยเตี๋ยวต้มยำ|อาหารตามสั่ง|ร้านอาหาร|อาหาร|คาเฟ่|กาแฟสด|กาแฟ|คลินิก|คลีนิก|สำนักงานกฎหมาย|สำนักงานบัญชี|สำนักงานทนายความ|ห้องซ้อมดนตรี|เครื่องดื่ม|เบเกอรี่|ขายของชำ|ของชำ|เสื้อผ้า|ขายเสื้อผ้า|กระเป๋า|รองเท้า|ขายยา|ยา|ทันตกรรม|สปา|นวด|นวดไทย|โรงเรียนดนตรี|ล้างรถ|คาร์แคร์|ล้างแอร์|แอร์|มือถือ|ขายมือถือ|สะดวกซัก|ซักรีด|ซักอบรีด|ปริ้นงาน|สติ๊กเกอร์|สกรีนเสื้อ|ปิ้งย่าง|หมูกระทะ|ชาบู|ติ่มซำ|แต่เตี้ยม|สเต็ก|พิซซ่า|ไอศครีม|ไอติม|ขนม|ขนมหวาน|ผลไม้|อู่ซ่อมรถ|อู่|ประดับยนต์|อะไหล่ยนต์|ฟิตเนส|ตัดสูท|สูท|ทอง|แว่นตา|แว่น|นาฬิกา|เฟอร์นิเจอร์|เครื่องสำอาง|สัก|บาร์เบอร์|อาบน้ำตัดขน|เพ็ทช็อป|สัตว์เลี้ยง|ท่องเที่ยว|ทัวร์|รถตู้|มอเตอร์ไซค์เช่า|มอเตอร์ไซค์มือสอง|จัดดอกไม้|ดอกไม้|ต้นไม้|ตุ๊กตา|ของเล่น|ของฝาก|เค้ก|ซูชิ|อาหารญี่ปุ่น|อาหารเกาหลี|อาหารทะเล|อาหารมุสลิม|ข้าวต้ม|ข้าวแกง)(?: ?หาดใหญ่)?$')
 PLAIN = {'tattoo', 'barber', 'eyelash', 'pharmacy', 'flowers', 'mookata', 'hatyai van service', 'massage', 'coffee', 'cafe', 'restaurant'}
+# what a shop offers, standing behind its name ("ครัวแม่อารีย์ ข้าวแกง ตามสั่ง"): the small line of its board
+OFFER = re.compile('(?:รวม)?(?:อาหาร|ก๋วย|เกาเหลา|กาแฟ|น้ำชา|ชานม|ชาชัก|ขนม|เครื่อง|เบเกอ|สูตร|ต้นตำรับ|ตำรับ|เจ้าเก่า|เจ้าแรก|จัดฟัน|ทำฟัน|รากเทียม|ถ่ายเอกสาร|ปริ้น|พิมพ์|มือถือ|โทรศัพท์|อุปกรณ์|ปลีก|ส่ง|ขาย|ค้า|จำหน่าย|เสื้อผ้า|ชุด|รองเท้า|กระเป๋า|ศูนย์|บริการ|รับ(?!เบอร์)|ซ่อม|ติดตั้ง|เช่า|ให้เช่า|ทำเล็บ|เล็บ|ต่อขนตา|ต่อผม|สัก(?!ดิ์)|นวด|สปา|อาบน้ำ|ฝากเลี้ยง|การ์ด|ของ(?:ชำ|ฝาก|เล่น|ขวัญ|รับ)|ยืด|ทำผม|ทำสี|ตัดผม|เสริมสวย|แต่งหน้า|สุขภาพ|สูติ|กระดูก|โรค|ผิวหนัง|เลนส์|แว่น|บุฟเฟ่|หมูกระทะ|ชาบู|ปิ้งย่าง|ทะเล|กระทะร้อน|ส้มตำ|ลาบ|ไก่|ข้าว|โจ๊ก|สเต็ก|พิซซ่า|ไอติม|ไอศ|น้ำปั่น|สมูท|โรตี|เช็ค|เคส|ตำ |โรงแรม(?:แมว|สัตว์)|ร้าน(?:เช่า|เครื่อง)|หัวฉีด|แบต|แม็ก|ยาง|ล้อ|ฟิล์ม|ประดับยนต์|เคลือบ|ล้าง|ซัก(?!แมว)|วัสดุ|ก่อสร้าง|เหล็ก|กระจก|อลูมิ|ม่าน|มู่ลี่|วอลเปเปอร์|ที่นอน|สติ๊กเกอร์|ป้าย|สกรีน|ปัก|อะไหล่|ดอกไม้|พวงหรีด|รถ|ตั๋ว|ทำบัญชี|บัญชี|ภาษี|กฎหมาย|ที่ปรึกษา|สอน|ติว|กวดวิชา|เรียน|ห้องพัก|ที่พัก|รายวัน|ราย|น้ำเต้าหู้|น้ำผลไม้|ผลไม้|ต้ม|ผัด|ยำ|หมู|เนื้อ|ปลา|กุ้ง|ติ่มซำ|แต่เตี้ยม|บะกุ|เย็น|ร้อน|แอร์|กล้อง|คอม|อินเตอร์เน|ดื่ม|แซ่บ|อร่อย|ราคา|คุณภาพ|ครบวงจร|ทุก|แบบ|ออกแบบ|ตกแต่ง|ผลิต|งาน|แปรรูป|สมุนไพร|ยา|คลินิก|กายภาพ|ตรวจ|เจาะ|ฝังเข็ม|ศัลย|เสริม|ความงาม|ดูแล|สำหรับ|เพื่อ|พร้อม|ฮาลาล|มุสลิม|เปิด)')
+ONLY = re.compile('^(?:ร้าน|ศูนย์|บริการ|ช่าง)?\\s*(?:คลองแห|ท่าเคียน|ราษฎร์ยินดี|ทุ่งเสา|คลองเรียน|คอหงส์|หาดใหญ่|เขต ?8|ปาท่องโก๋|น้ำเต้าหู้|หมูปิ้ง|ส้มตำ|ไอติมทอด|โจ๊กหมู|อาหารเช้า.*|เป็ดย่าง|เนื้อ|ต้มเลือดหมู|จิ้มจุ่มชาบู|สติ๊?กเกอร์.*|ค้าส่งขนม|น้ำยาซักผ้า.*|มอเตอร์ไซค์(?:มือ ?2|มือสอง|เช่า)|ปริ้นท์งาน|ออกแบบ.*|บะหมี่กวางตุ้ง.*|บะหมี่|เช่าชุดไทย.*|แต่งหน้าทำผมเจ้าสาว|สินค้าน่ารักๆ|คลินิกทันตกรรม|คลินิก|สมุนไพรไทย|หอยทอด.*|ซักหมา|แม่โจ้-ชุมพร|ต้มผัดแกงทอด.*|กากหมู)$')
+def halves(n):
+    if len(n) < 20 or re.search('^(?:บจก|บริษัท|หจก|บมจ|ธนาคาร|โรงเรียน|ศูนย์|สำนักงาน|มหาวิ|วิทยา|คณะ)', n): return n, ''
+    for m in re.finditer(r'\s+', n):
+        a, b = re.sub(r'\s+(?:ร้าน|ณ|และ|at|by)$', '', n[:m.start()].strip(' -,/&·'), flags=re.I), re.sub(r'\s+(?:ณ|และ|at|by)$', '', n[m.end():].strip(' -,/&·'), flags=re.I)
+        if len(a) < 5 or len(b) < 5 or b == 'คลินิก' or not OFFER.match(b) or not re.search('[ก-๙A-Za-z]{3}', a): continue
+        if re.search(r'\s(?:และ|กับ|ณ|ใน|ของ|&|แอนด์|and|x|at|by)$', a, re.I): continue
+        return a, b
+    return n, ''
 RUDE = re.compile('ปากหมา|แดก|เหี้ย|สัตว์นรก|ควย|เย็ด|หี(?![บด])|sex|xxx|nude|porn(?! ?bar)|fuck|shit|adult', re.I)
 def mend(r):
     n = r['n']
@@ -1000,4 +1073,15 @@ def mend(r):
     if not r.get('fixed') and not r.get('osm') and DOES.match(r['n']) and len(re.sub('[^A-Za-z]', '', r.get('s') or '')) >= 4 and r['s'].lower() not in PLAIN: r['n'], r['s'] = r['s'], re.sub(' ?หาดใหญ่$', '', r['n'])
     # a sign with next to nothing on it
     if len(re.sub('^(ร้าน|บจก\\.?|หจก\\.?|บริษัท)\\s*', '', r['n'])) < 2: return None
+    return r
+
+# what a second line says about the trade, not about the name ("อาหารตามสั่ง"), is no sign of two entries being one shop
+def offers(t): return bool(t) and bool(OFFER.match(t) or DOES.match(t))
+# how the name is set on the board: the name large, what the shop does small
+def board(r):
+    if not r.get('fixed') and not r.get('osm'):
+        a, b = halves(r['n']); s = r.get('s') or ''
+        if b and ONLY.match(a) or b and DOES.match(a):
+            if len(re.sub('[^A-Za-z]', '', s)) >= 4 and s.lower() not in PLAIN: r['n'], r['s'] = s, a + ' ' + b
+        elif b: r['n'], r['s'] = a, s if re.search('[A-Za-z]{3}|[\u4e00-\u9fff]{2}', s) else (b + ' ' + s).strip()
     return r
