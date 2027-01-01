@@ -7,7 +7,7 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import split
 
 M, FLOOR = 41.667, 3.4
-HOTEL, STORE, MARKET = 2, 10, 13
+HOTEL, STORE = 2, 10
 P = json.load(open(sys.argv[1])); B = P['buildings']
 
 def outline(b):
@@ -41,7 +41,6 @@ for x, z, floors, style, what in (
     (-45.30, 34.32, 4, 1, 'Hoshi, 23 ถนนประชารมย์ (2025)'),
     (-8.3, 57.0, 2.6, STORE, 'g gather beside Greenway (2026)'),
     (-7.61, 52.59, 2.6, STORE, 'Indigo Center, 442 ถนนศรีภูวนารถ'),
-    (-59.17, 16.75, 4, MARKET, 'ตลาดพลาซ่า 2: three floors and a roof deck (2026)'),
 ):
     i = at(x, z); b = B[i]; was = b[:2]; b[0], b[1] = style, round(floors * FLOOR * 10) + 6
     print(f'house {i}: style {was[0]} {was[1] / 10} m -> style {b[0]} {b[1] / 10} m  {what}')
@@ -56,8 +55,16 @@ B[i] = row(HOTEL, 5 * FLOOR + 0.6, list(parts[0].exterior.coords)[:-1])
 B.append(row(1, low, list(parts[1].exterior.coords)[:-1]))
 print(f'house {i}: {old.area * M * M:.0f} m2 at {low} m -> {parts[0].area * M * M:.0f} m2 at {B[i][1] / 10} m, the rest is house {len(B) - 1}')
 
-# ---- Oakwood in the forecourt of Central: a slab beside the road (in the plans of the mall; it opens early in 2027)
-cx, cz, ux, uz, half, deep = -16.256, 71.41, 0.474, -0.881, 21.5 / M, 7.9 / M
+# ---- ตลาดพลาซ่า 2, built anew on the whole plot: the picture from space of 30 November 2025 shows its roof. Three floors; what
+# was left of the old market and stands inside is gone. So are two houses of the foundation ท่งเซียเซี่ยงตึ๊ง, which are open
+# ground, a hall and a shrine (today.js puts them up)
+i = at(-59.17, 16.75); gone = [at(*p) for p in ((-58.3, 16.05), (-57.5, 17.2), (-57.5, 16.8), (-57.5, 16.3), (-58.2, 17.51), (-38.4, 22.6), (-37.3, 23.7))]
+B[i] = row(STORE, 15.2, [(-59.04 + x / M, 16.705 + z / M) for x, z in ((-63, -29), (63, -29), (63, 29), (-63, 29))])
+P['gone'] = sorted(set(P.get('gone', [])) | set(gone)); print(f'house {i}: ตลาดพลาซ่า 2, 126 x 58 m; gone: {gone}')
+
+# ---- Oakwood at the north-eastern corner of Central: a slab along the road there. (Its place from the picture from space, in
+# which it was 40 m high already; its height from the drawing of the company. It opens early in 2027)
+cx, cz, ux, uz, half, deep = -17.342, 68.541, -0.880, -0.475, 22.2 / M, 8.1 / M
 vx, vz = -uz, ux # (towards the road)
 B.append(row(HOTEL, 57.2, [(cx + ux * half * a + vx * deep * b, cz + uz * half * a + vz * deep * b) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]))
 o = Polygon(outline(B[-1])); near = [(i, round(o.distance(Polygon(outline(b)).buffer(0)) * M, 1)) for i, b in enumerate(B[:-1]) if abs(b[2] / 100 - cx) < 12 and abs(b[3] / 100 - cz) < 12 and o.distance(Polygon(outline(b)).buffer(0)) * M < 12]

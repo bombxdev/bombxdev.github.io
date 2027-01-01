@@ -113,8 +113,18 @@ for l in P['landmarks']:
     if l['name'] in table.CAPTIONS: l['caption'] = table.CAPTIONS[l['name']]
 have = {l['name'] for l in P['landmarks']}
 P['landmarks'] += [l for l in table.LANDMARKS if l['name'] not in have]
+P['signs'] = [s for s in P['signs'] if not any(s['kind'] == k and math.hypot(s['at'][0] - x, s['at'][1] - z) < 0.05 for k, x, z in table.OLD_SIGNS)]
 known = {(s['kind'], *s['at']) for s in P['signs']}
 P['signs'] += [s for s in table.NEW_SIGNS if (s['kind'], *s['at']) not in known]
+def within(points, x, z):
+    odd = False
+    for (ax, az), (bx, bz) in zip(points, points[-1:] + points[:-1]):
+        if (az > z) != (bz > z) and x < (bx - ax) * (z - az) / (bz - az) + ax: odd = not odd
+    return odd
+for x, z, kind in table.GROUNDS:
+    for g in P['grounds']:
+        if within(g['points'], x, z): said.append(f"ground: {g['kind']} → {kind}"); g['kind'] = kind
+P['grounds'] = [g for g in P['grounds'] if g.get('of') != 'now'] + table.NEW_GROUNDS
 have = {s['name'] for s in P['starts']}
 P['starts'] += [s for s in table.STARTS if s['name'] not in have]
 assert len(P['landmarks']) <= 30, len(P['landmarks'])

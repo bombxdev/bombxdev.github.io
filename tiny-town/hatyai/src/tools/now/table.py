@@ -233,12 +233,45 @@ CAPTIONS = {
 }
 LANDMARKS = [
     {'kind': 'chinagate', 'name': 'ซุ้มประตูไชน่าทาวน์', 'caption': 'ซุ้ม 中國城 คร่อมถนนศุภสารรังสรรค์ ขับรถลอดได้ ข้างสวนหย่อมศุภสารรังสรรค์', 'at': [-31.95, 23.751], 'high': 14, 'clear': 0.01},
-    {'kind': 'dragonpillar', 'name': 'เสามังกร ท่งเซียเซี่ยงตึ๊ง', 'caption': 'เสาหินแกรนิตแกะสลักมังกรพัน สูงราว 24 เมตร หน้ามูลนิธิมิตรภาพสามัคคี สมโภชกุมภาพันธ์ 2026', 'at': [-38.05, 23.35], 'high': 26, 'clear': 0.01},
+    {'kind': 'dragonpillar', 'name': 'เสามังกร ท่งเซียเซี่ยงตึ๊ง', 'caption': 'เสาหินแกรนิตแกะสลักมังกรพัน สูงราว 24 เมตร หน้ามูลนิธิมิตรภาพสามัคคี สมโภชกุมภาพันธ์ 2026', 'at': [-37.7275, 22.745], 'high': 26, 'clear': 0.01},
 ]
 NEW_SIGNS = [
     {'kind': 'chinagate', 'at': [-31.95, 23.751], 'a': -1.5261, 'half': 7.55, 'couplet': '合順向善縱橫萬里錦繡中泰創未來'},
-    {'kind': 'dragonpillar', 'at': [-38.05, 23.35], 'a': 0.0887},
+    {'kind': 'dragonpillar', 'at': [-37.7275, 22.745], 'a': 0.0887},
+    # the rest of the foundation ท่งเซียเซี่ยงตึ๊ง as the picture from space shows it: shrine, arched hall, pavilions, gate, terrace
+    {'kind': 'tongsia', 'at': [-38.03, 23.245], 'a': 1.6461, 'y': 0},
+    {'kind': 'barrel', 'at': [-38.03, 22.415], 'a': 1.6461, 'wide': 32.5, 'deep': 30.5, 'high': 12.6, 'y': 0},
+    {'kind': 'tilepavilion', 'at': [-37.66, 22.85], 'a': 1.6461, 'wide': 5.4, 'deep': 8.2, 'high': 5.6, 'y': 0},
+    {'kind': 'tilepavilion', 'at': [-37.66, 23.69], 'a': 1.6461, 'wide': 3.2, 'deep': 3.2, 'high': 4.4, 'y': 0},
+    {'kind': 'tilepavilion', 'at': [-37.65, 23.89], 'a': 1.6461, 'wide': 3.2, 'deep': 3.2, 'high': 4.4, 'y': 0},
+    {'kind': 'tonggate', 'at': [-37.815, 23.975], 'a': 0.0836, 'half': 5.5, 'y': 0},
+    {'kind': 'tongterrace', 'at': [-37.34, 23.72], 'a': 0, 'y': 0, 'shrine': [3.6, -0.8], 'small': [-3.8, 6.2],
+     'pts': [[-2.9, -10.6], [-9.3, -5.6], [-7.9, 9], [-4.6, 10.6], [5.8, 9.8], [7.8, 5], [7.8, -7], [4.6, -10.6]]},
+    {'kind': 'rescue', 'at': [-37.4425, 22.387], 'a': 0.088, 'on': 13.5, 'wide': 13.5},
     {'kind': 'marquee', 'at': [-54.5, 16.81], 'a': 1.5539, 'wide': 38, 'deep': 8, 'y': 0},
+    # Oakwood Central Hat Yai, a skin round the new house that houses.py puts up
+    {'kind': 'oakwood', 'at': [-17.342, 68.541], 'a': 2.6469, 'wide': 44.4, 'deep': 16.2, 'high': 57.2},
+    # the new building of ตลาดพลาซ่า 2, all round its house
+    {'kind': 'plaza2', 'at': [-59.04, 16.705], 'a': 0, 'wide': 126, 'deep': 58, 'high': 15.2, 'text': ['ตลาดพลาซ่า 2', 'PLAZA MARKET 2']},
+    # จี แกเธอร์: its front on ถนนกาญจนวณิชย์, and the sides towards the night market
+    {'kind': 'ggather', 'at': [-8.168, 56.981], 'a': 1.2201, 'on': 36.4, 'wide': 36.4, 'high': 9.4},
+    {'kind': 'ggather', 'at': [-9.021, 56.888], 'a': 2.881, 'on': 38.8, 'wide': 38.8, 'high': 9.4, 'market': 1},
+    {'kind': 'ggather', 'at': [-8.467, 56.724], 'a': -1.9238, 'on': 25.3, 'wide': 25.3, 'high': 9.4, 'market': 1},
+    {'kind': 'mall', 'at': [-7.605, 51.797], 'a': 3.1108, 'on': 27.1, 'high': 9.4, 'text': ['INDIGO CENTER', 'อินดิโก้ เซ็นเตอร์'], 'paint': [0x2b2f6b, 0xffffff]},
+    # ท็อปส์ in Robinson after the works of 2026
+    {'kind': 'tops', 'at': [-57.882, 38.064], 'a': -1.4298, 'on': 15, 'wide': 15},
+    # the steam engine before the station, the quail of the floating market
+    {'kind': 'engine32', 'at': [-60.28, 36.86], 'a': 1.691},
+    {'kind': 'quail', 'at': [-43.9, -75.2], 'a': 3.1416},
+]
+# signs of before that the new ones take the place of: kind, x, z
+OLD_SIGNS = [('arch', -60.731, 16.904), ('shrine', -37.954, 22.402)]
+# open ground that is laid otherwise today: a point in it, what it is now. (The square of the clock tower: bricks since 2025)
+GROUNDS = [(-54.4, 16.9, 'brick')]
+# ground that is new: the yards of the foundation ท่งเซียเซี่ยงตึ๊ง and of the hotel beside Central
+NEW_GROUNDS = [
+    {'kind': 'yard', 'of': 'now', 'points': [[-37.79, 22.7], [-37.24, 22.66], [-37.12, 23.88], [-37.2, 23.96], [-37.68, 23.98]]},
+    {'kind': 'yard', 'of': 'now', 'points': [[-18.1, 67.96], [-16.72, 68.705], [-16.95, 69.13], [-18.33, 68.385]]},
 ]
 STARTS = [
     {'name': 'ซุ้มไชน่าทาวน์', 'of': 'ซุ้มประตูไชน่าทาวน์', 'from': [-34.2, 24.0, -0.083], 'see': [-31.95, 23.75]},
