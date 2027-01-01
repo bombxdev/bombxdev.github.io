@@ -5,7 +5,7 @@ from clean import norm, script, letters, title, cut, split, short, TH, EN
 S = os.environ['HATYAI_WORK'].rstrip('/') + '/'
 Q = json.load(open(S + 'clean.json'))
 plan = json.load(open(S + 'plan-houses.json'))
-CHAIN = {'seven': 1.5, 'mini': 1.0, 'bank': 0.8}
+CHAIN = {'seven': 1.5, 'mini': 1.0, 'bank': 0.8, 'post': 1.3}
 # the boards of the last version: OpenStreetMap knows where these are to the metre
 OLDK = {'food': 'food', 'cafe': 'cafe', 'hotel': 'hotel', 'gold': 'gold', 'seven': 'seven', 'bank': 'bank', 'mini': 'mini', 'store': 'grocery', 'drug': 'drug', 'clinic': 'clinic', 'tour': 'tour', 'motor': 'repair', 'phone': 'phone', 'beauty': 'beauty', 'home': 'hardware', 'post': 'post', 'shop': 'shop'}
 from kinds import BY_NAME
