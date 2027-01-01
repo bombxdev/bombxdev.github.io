@@ -216,9 +216,10 @@ const smoke = (() => {
       for (const u of vehicles) pipe(u, dt, u.brake ? 0.6 : 1.2)
       for (const f of fumes) {
         const d = hypot(f.x - x, f.z - z)
-        if (d > 3) continue
+        // (before the shops there are many of them: less of it, and only close by)
+        if (d > (f.much ? 1.5 : 3)) continue
         const [often, make] = BURNS[f.what]
-        if (Math.random() < dt * often * (d < 2 ? 1 : 0.5)) make(f)
+        if (Math.random() < dt * often * (d < 2 ? 1 : 0.5) * (f.much || 1)) make(f)
       }
     },
     step(dt, eye) {

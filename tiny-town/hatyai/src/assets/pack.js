@@ -806,6 +806,7 @@ function packCity() {
   const hAt = byCell(rest, hPos, hIdx, 0, 0, true),
     gateAt = byCell(gates, hPos, hIdx, rest.length)
   yards.start(src.geometry, garages.all())
+  goods.start()
   packed.push(src)
   const houses = stretches(geometry(src.geometry.attributes, hIdx), material({ side: T.DoubleSide }, 'houses', src.material.onBeforeCompile, false), 0)
   houses.castShadow = true
@@ -940,6 +941,7 @@ function packCity() {
     }
     greens.look(cam, fine)
     yards.look(cam, fine)
+    goods.look(cam)
     ridge.visible = ridge.view.n > 0
     parts.visible = parts.view.n > 0
     lines.visible = lines.view.n > 0

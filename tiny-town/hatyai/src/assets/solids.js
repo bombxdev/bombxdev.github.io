@@ -268,13 +268,14 @@ const solids = (() => {
     return best
   }
   // what stands in the way of something round between two heights: false, or true with `hit`
-  function bars(x, z, lo, hi, r) {
+  // (all: also what gives way, pots and leaves)
+  function bars(x, z, lo, hi, r, all = false) {
     hit.deep = 1e-6
     hit.by = null
     for (let i = row(x, r, -1); i <= row(x, r, 1); i++)
       for (let j = row(z, r, -1); j <= row(z, r, 1); j++) {
         const list = cells.get(cellKey(i, j))
-        if (list) for (const q of list) if (!q.soft) meet(q, x, z, lo, hi, r)
+        if (list) for (const q of list) if (all || !q.soft) meet(q, x, z, lo, hi, r)
       }
     return !!hit.by
   }

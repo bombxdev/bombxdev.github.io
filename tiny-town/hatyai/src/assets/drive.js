@@ -3718,9 +3718,9 @@ scene.add(skyDome)
     if (now - swing.t < 0.25) return
     Object.assign(swing, { t: now, size: min(1, size), x, z })
   }
-  // pots and jars before the houses do not stop a vehicle, they go to pieces under it (yards.js)
+  // pots before the houses and the carts of the shops do not stop a vehicle, they go to pieces under it (yards.js, goods.js)
   function smash(b) {
-    const hard = b.unit.visible && !b.sea && !b.unit.kind.boat ? yards.crush(b) : 0
+    const hard = b.unit.visible && !b.sea && !b.unit.kind.boat ? max(yards.crush(b), goods.crush(b)) : 0
     if (!hard) return
     const near = clamp(1.6 - hypot(b.x - focus[0], b.z - focus[1]), 0, 1)
     puff('highpass', 2400, near * min(0.16, 0.05 + hard * 0.2), 0.11)

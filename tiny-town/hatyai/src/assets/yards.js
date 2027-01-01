@@ -324,6 +324,7 @@ const yards = (() => {
   // ---- which wall has what
   const tint = new T.Color()
   function furnish(c) {
+    goods.lay(c) // (what the shops have outside comes first)
     const { pos, wl, wt } = src,
       list = Object.fromEntries(names.map((n) => [n, []])),
       solid_ = [],
@@ -380,7 +381,7 @@ const yards = (() => {
         // (not on the pavement, where people walk)
         if (onRoad(X, Z) || onRoad(X + nx * r, Z + nz * r) || buildingAt(X, Z) || buildingAt(X + nx * r, Z + nz * r) || deckAt(X, Z) || noGround(X, Z, 0.02) || parkedOn(X, Z, r)) return
         const y = floorAt(X, Z)
-        if (Math.abs(y - y0) > 0.02 || openWater(X, Z) || solids.bars(X, Z, y + 0.004, y + 0.04, r) || stakeNear(X, Z, r + 0.003) || bySign(X, Z, r, { before: true })) return
+        if (Math.abs(y - y0) > 0.02 || openWater(X, Z) || solids.bars(X, Z, y + 0.004, y + 0.04, r, true) || stakeNear(X, Z, r + 0.003) || bySign(X, Z, r, { before: true })) return
         put(kind, X, y, Z, h + die * 6.28, size, (die * 113) % 1)
       }
       const hang = (k, s, m, up, die) => {
@@ -458,6 +459,7 @@ const yards = (() => {
     }
   }
   const giveWay = (q) => {
+    goods.giveWay(q)
     for (const cell of cells.values()) clear_(q, cell)
   }
   function gone(cell, a, i) {
