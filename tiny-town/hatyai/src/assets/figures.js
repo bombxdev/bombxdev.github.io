@@ -1,6 +1,6 @@
 // ---- how the people are drawn ----
-// All men are one figure and all women are one, each in four versions from close by to far off: eight draw calls for
-// everybody in the street. What a person looks like (figures.dress) and how they stand (a line of the picture of
+// All men are one figure and all women are one, each in five versions from close by to far off: ten draw calls for
+// everybody in the street at the most. What a person looks like (figures.dress) and how they stand (a line of the picture of
 // postures, see folk.js) goes along as twenty numbers each.
 const figures = (() => {
   const { M, raw, N, WIDE, LINE, bodies, clips, sample, lay, write, posture } = folk,
@@ -288,9 +288,31 @@ const figures = (() => {
   }
   shadow.customProgramCacheKey = () => 'people-shadow'
 
-  // ---- the figures themselves: the corners are shared by the four versions, each has its own list of triangles
-  const MOST = [14, 60, 130, 260],
-    lists = []
+  // ---- the figures themselves: the corners are shared by the five versions, each has its own list of triangles
+  const MOST = [14, 60, 90, 150, 260],
+    lists = [],
+    throwers = []
+  // people of one sex, in one of the versions: a list of who is there
+  function people(own, index, most) {
+    const g = new T.InstancedBufferGeometry(),
+      words = new Uint32Array(most * WORDS),
+      data = new T.InstancedInterleavedBuffer(words, WORDS).setUsage(T.DynamicDrawUsage)
+    g.setIndex(index)
+    for (const k in own) g.setAttribute(k, own[k])
+    ;['iA', 'iB', 'iC', 'iD', 'iE'].forEach((k, i) => g.setAttribute(k, new T.InterleavedBufferAttribute(data, 4, i * 4)))
+    g.instanceCount = 0
+    g.boundingSphere = new T.Sphere()
+    const m = new T.Mesh(g, material)
+    m.customDepthMaterial = shadow
+    m.castShadow = false
+    m.receiveShadow = true
+    m.frustumCulled = false
+    m.matrixAutoUpdate = false
+    m.userData.moves = true
+    m.visible = false
+    m.name = 'people'
+    return { m, g, most, n: 0, close: 0, words, reals: new Float32Array(words.buffer), data, triangles: index.count / 3 }
+  }
   M.sex.forEach((s, sex) => {
     const at = (i) => M.where[s.first + i],
       n = s.n,
@@ -305,51 +327,25 @@ const figures = (() => {
       }
     let first = at(7)
     s.idx.forEach((count, level) => {
-      const g = new T.InstancedBufferGeometry(),
-        most = MOST[level],
-        words = new Uint32Array(most * WORDS),
-        data = new T.InstancedInterleavedBuffer(words, WORDS).setUsage(T.DynamicDrawUsage)
-      g.setIndex(new T.BufferAttribute(new Uint16Array(raw, first, count), 1))
+      const index = new T.BufferAttribute(new Uint16Array(raw, first, count), 1)
       first += count * 2
-      for (const k in own) g.setAttribute(k, own[k])
-      ;['iA', 'iB', 'iC', 'iD', 'iE'].forEach((k, i) => g.setAttribute(k, new T.InterleavedBufferAttribute(data, 4, i * 4)))
-      g.instanceCount = 0
-      g.boundingSphere = new T.Sphere()
-      const m = new T.Mesh(g, material)
-      m.customDepthMaterial = shadow
-      m.castShadow = false
-      m.receiveShadow = true
-      m.frustumCulled = false
-      m.matrixAutoUpdate = false
-      m.userData.moves = true
-      m.visible = false
-      ;(lists[level] ||= [])[sex] = { m, g, most, n: 0, close: 0, words, reals: new Float32Array(words.buffer), data, triangles: count / 3 }
+      ;(lists[level] ||= [])[sex] = people(own, index, MOST[level])
     })
+    // What throws their shadows (shades.js) is in lists of its own, as somebody beside the picture may still throw one into it,
+    // and as a shadow needs far fewer corners: on the sharp map where you are, those you see well are of the middle version
+    // (fine), and everybody else, there and on the map of the street, is of the plainest (plain)
+    throwers[sex] = { fine: people(own, lists[2][sex].g.index, 40), plain: people(own, lists.at(-1)[sex].g.index, 260) }
   })
-  // What throws their shadows (shades.js): on the sharp map where you are everybody is a little coarser than what you see,
-  // and only those near it do throw one there; on the map of the street everybody is shaped like those far off
-  lists.forEach((both, level) =>
-    both.forEach((l, sex) => {
-      const like = (k) => {
-        const g = new T.InstancedBufferGeometry()
-        g.setIndex(lists[k][sex].g.index)
-        for (const key in l.g.attributes) g.setAttribute(key, l.g.attributes[key])
-        g.boundingSphere = new T.Sphere()
-        return g
-      }
-      l.forms = [level < 2 ? like(level + 1) : null, level < 3 ? like(3) : null]
-    }),
-  )
   CASTS.push((pass) => {
-    for (const both of lists)
-      for (const l of both) {
-        const form = pass < 0 ? null : l.forms[pass],
-          n = pass ? l.n : l.close
-        l.m.castShadow = !!form && n > 0
-        l.m.geometry = form || l.g
-        if (form) form.instanceCount = n
-      }
+    for (const { fine, plain } of throwers) {
+      show_(fine, pass ? 0 : fine.n)
+      show_(plain, pass < 0 ? 0 : pass ? plain.n : plain.close)
+    }
   })
+  function show_(l, n) {
+    l.g.instanceCount = n
+    l.m.visible = l.m.castShadow = n > 0
+  }
 
   // ---- who looks how
   const pack = (hex, more = 0) => (((hex >> 16) & 255) | (hex & 0xff00) | ((hex & 255) << 16) | (more << 24)) >>> 0
@@ -366,14 +362,27 @@ const figures = (() => {
     return out
   }
 
+  // ---- how fine ----
+  // Somebody so far off is drawn in this version (the distances are for a picture of 1080 lines: 200 dots tall, 86, 50, 23).
+  // A small picture needs the finer ones less; and a crowd has to share what there is: where too many of them stand close by,
+  // all the distances shrink, slowly, until everybody together costs no more than `budget` triangles
+  const CUTS = [0.3, 0.7, 1.2, 2.6]
+  let sharp = 1,
+    reach = 1,
+    thrift = 1,
+    budget = 8e4
+  function level(away) {
+    let l = 0
+    while (l < 4 && away >= CUTS[l] * reach) l++
+    return l
+  }
   // one person, this frame: where (x, y, z), how large a metre is, how turned (a quaternion), two lines and what lies between
-  // (by: near enough to throw a shadow into the sharp map: these stand first in their list)
-  function draw(level, sex, x, y, z, size, q, a, b, f, look, by) {
-    const l = lists[level][sex],
-      r = l.reals
+  function set(l, close, x, y, z, size, q, a, b, f, look) {
     if (l.n >= l.most) return false
+    const r = l.reals
     let o = l.n++ * WORDS
-    if (by) {
+    // (near enough to throw a shadow into the sharp map: these stand first in their list)
+    if (close) {
       const p = l.close++ * WORDS
       if (p < o) l.words.copyWithin(o, p, p + WORDS)
       o = p
@@ -393,16 +402,48 @@ const figures = (() => {
     l.words.set(look, o + 12)
     return true
   }
-  const begin = () => {
-    for (const level of lists) for (const l of level) l.n = l.close = 0
+  // best: in the finest version whatever it costs; seen: in the picture, and not only its shadow. False: there are too many
+  function draw(away, best, seen, sex, x, y, z, size, q, a, b, f, look) {
+    let v = best ? 0 : level(away)
+    const fine = v < 2 && seen
+    if (seen) {
+      while (v < 5 && !set(lists[v][sex], false, x, y, z, size, q, a, b, f, look)) v++
+      if (v > 4) return false
+    }
+    const tall = size * 1.8,
+      near = shades.on(0, x, y, z, tall * 0.5, tall),
+      to = throwers[sex]
+    if (near && fine && set(to.fine, false, x, y, z, size, q, a, b, f, look)) {
+      if (shades.on(1, x, y, z, tall * 0.5, tall)) set(to.plain, false, x, y, z, size, q, a, b, f, look)
+    } else if (near || shades.on(1, x, y, z, tall * 0.5, tall)) set(to.plain, near, x, y, z, size, q, a, b, f, look)
+    return true
+  }
+  const both_ = (list) => list.forEach((l) => (l.n = l.close = 0))
+  // (tall: of the picture, in dots)
+  function begin(tall) {
+    lists.forEach(both_)
+    for (const { fine, plain } of throwers) fine.n = fine.close = plain.n = plain.close = 0
+    budget = 8e4 * pacer.fine ** 2
+    sharp = clamp(tall / 1080, 0.42, 1.25)
+    reach = sharp * thrift
   }
   function end() {
+    let n = 0
     for (const level of lists)
       for (const l of level) {
         l.g.instanceCount = l.n
         l.m.visible = l.n > 0
+        n += l.n * l.triangles
         if (l.n) upload(l.data, l.n * WORDS)
       }
+    for (const { fine, plain } of throwers) {
+      if (fine.n) upload(fine.data, fine.n * WORDS)
+      if (plain.n) upload(plain.data, plain.n * WORDS)
+    }
+    if (n > budget) thrift = max(0.3, thrift * max(0.96, Math.sqrt(budget / n)))
+    else if (n < budget * 0.8) thrift = min(1, thrift * 1.006)
   }
-  return { ON, BODY, HAIRS, LIVE, MOST_LIVE, EVERYBODY, rows, live, lists, material, shadow, uniforms, worn, prepare, write: write_, draw, begin, end, pack }
+  // all there is of them, for the scene and for what has to be ready before the first picture
+  const all = [...lists.flat(), ...throwers.flatMap((t) => [t.fine, t.plain])]
+  return { ON, BODY, HAIRS, LIVE, MOST_LIVE, EVERYBODY, rows, live, lists, throwers, all, level, get sharp() { return sharp }, material, shadow, uniforms, worn, prepare, write: write_, draw, begin, end, pack }
 })()

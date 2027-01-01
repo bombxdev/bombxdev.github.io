@@ -43,7 +43,7 @@ def blob(parts):
 (out, sk, atlas, img, tone_) = pickle.load(open(OUT + '/baked.pickle', 'rb')); parts, meta = [], dict(ext=EXT, out=FAR_OUT, bones=BONES, par=PAR, parts=PARTS, sex=[])
 for (V, I), (p, z, o, hip) in zip(out, sk):
     I = [cache_order(i) for i in I]; n = len(V['P']); new = np.full(n, -1); c = 0; marks = []
-    for l in (3, 2, 1, 0):
+    for l in range(len(I))[::-1]:
         for v in I[l].ravel():
             if new[v] < 0: new[v] = c; c += 1
         marks.append(c)

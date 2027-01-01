@@ -17,7 +17,7 @@ for f in figs:
     out.append(bake(f))
     V, I = out[-1]
     print('corners', len(V['P']), 'triangles', [len(i)//3 for i in I])
-    for l in range(4):
+    for l in range(VERSIONS):
         c = np.bincount(V['part'][I[l][::3]], minlength=len(PARTS)); print('  L%d' % l, {PARTS[i]: int(n) for i, n in enumerate(c) if n}, 'corners used', len(np.unique(I[l])))
 pickle.dump((out, [(f.k.p, f.k.z, f.k.o, f.k.hip) for f in figs], atlas, img, t), open(OUT + '/baked.pickle', 'wb'))
 Image.fromarray((atlas*255).clip(0,255).astype(np.uint8)).save(OUT + '/atlas.png')

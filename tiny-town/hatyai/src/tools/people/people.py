@@ -376,8 +376,9 @@ def band(piece, path, width, part, out=0.004, side=None):
 def body_normals(fig):
     b = mh.base(); ids = [i for i, g in enumerate(b.g) if g == 'body']; F = fans([b.f[i] for i in ids], [b.ft[i] for i in ids]); return normals(fig.k.place(fig.v), F[:, :3])
 
-QUOTA = dict(head=(800, 240, 50, 30), eyes=(56, 8, 0, 0), hand=(216, 52, 8, 4), arms=(216, 92, 32, 20), shin=(150, 64, 24, 12), foot=(150, 36, 8, 4), shirt=(470, 200, 70, 38), trousers=(470, 220, 66, 40), shoe=(136, 40, 8, 4),
-             skirt=(300, 130, 48, 28), hair=(260, 110, 36, 28), tail=(60, 30, 10, 6), scarf=(420, 170, 54, 28), cap=(110, 50, 20, 14), helmet=(190, 80, 28, 18), cone=(56, 56, 14, 14), bag=(90, 40, 12, 6), pack=(150, 60, 14, 8), strap=(60, 28, 0, 0), carry=(60, 24, 10, 6), sandal=(56, 20, 6, 0))
+# how many triangles a piece has in each of the five versions: three with the pictures on them, two for afar
+QUOTA = dict(head=(800, 240, 112, 50, 12), eyes=(56, 8, 0, 0, 0), hand=(216, 52, 20, 8, 2), arms=(216, 92, 50, 32, 12), shin=(150, 64, 36, 24, 8), foot=(150, 36, 14, 8, 2), shirt=(470, 200, 104, 66, 20), trousers=(470, 220, 110, 62, 20), shoe=(136, 40, 16, 8, 4),
+             skirt=(300, 130, 70, 44, 14), hair=(260, 110, 56, 32, 9), tail=(60, 30, 16, 10, 4), scarf=(420, 170, 84, 48, 14), cap=(110, 50, 26, 18, 6), helmet=(190, 80, 44, 26, 10), cone=(56, 56, 14, 14, 8), bag=(90, 40, 20, 12, 4), pack=(150, 60, 26, 14, 4), strap=(60, 28, 14, 0, 0), carry=(60, 24, 14, 8, 4), sandal=(56, 20, 10, 6, 0))
 
 def build(fig, body, suit, shoes, hairs, img, t):
     g = fig.g; k = fig.k; gone = np.zeros(len(mh.base().v), bool); hidden = {}
@@ -488,7 +489,7 @@ def build(fig, body, suit, shoes, hairs, img, t):
     for o, dn in ((0, 0), (0.035, 0.005), (0.074, 0.017)):
         a = np.linspace(0.365, 0.635, 9); t = np.array([0.43 - 0.07 * np.cos((q - 0.5) * 2 * np.pi) for q in a]); r = R0[(t * n).astype(int), (a * n).astype(int)] + 0.016; P = dome.at(a, t, r); f = np.cos((a - 0.5) / 0.135 * np.pi / 2)[:, None] ** 0.6
         rows.append(P + np.array([1, 0, 0]) * o * f - np.array([0, 1, 0]) * (dn + 0.10 * o * np.abs(a - 0.5)[:, None] / 0.135) * f)
-    V, T3 = sheet(rows); fig.add(plain(V, T3, on('head'), 'cap'), (32, 14, 6, 4))
+    V, T3 = sheet(rows); fig.add(plain(V, T3, on('head'), 'cap'), (32, 14, 8, 6, 2))
     crown('helmet', lambda u, t: 0.040 + 0.006 * np.cos((u - 0.5) * 2 * np.pi), lambda f: 0.64 - 0.21 * soft_step(0.05, 0.62, f), QUOTA['helmet'], 20, 8)
     a = np.linspace(0, 2 * np.pi, 15)[:-1]; ring = lambda r, y: [c + np.array([r * np.cos(q) - 0.012, y, r * np.sin(q)]) for q in a]
     V, T3 = sheet([ring(0.004, 0.205), ring(0.10, 0.15), ring(0.225, 0.055)], True); fig.add(plain(V, T3, on('head'), 'cone', outward=c - [0, 0.3, 0]), QUOTA['cone'])
@@ -515,11 +516,11 @@ def build(fig, body, suit, shoes, hairs, img, t):
     def loop(o, e1, e2, angles):
         d = np.cos(angles)[:, None] * e1 + np.sin(angles)[:, None] * e2; r = farthest(shirt.P, shirt.T, np.repeat(o[None], len(d), 0), d); i = np.arange(len(r)); ok = r > 0; r = np.interp(i, i[ok], r[ok]); return o + d * r[:, None], d
     hip = k.p['pelvis'][1]; sho = k.p['armR']; a0 = np.array([k.p['chest'][0], sho[1] + 0.03, 0.055]); b0 = np.array([k.p['chest'][0], hip + 0.10, -0.165]); o = (a0 + b0) / 2; e2 = (a0 - b0) / np.linalg.norm(a0 - b0); e1 = np.array([1.0, 0, 0])
-    P, d = loop(o, e1, e2, np.linspace(-np.pi / 2, 1.5 * np.pi, 17)); fig.add(band(shirt, (P, d), 0.03, 'bag'), (64, 32, 0, 0))
+    P, d = loop(o, e1, e2, np.linspace(-np.pi / 2, 1.5 * np.pi, 17)); fig.add(band(shirt, (P, d), 0.03, 'bag'), (64, 32, 16, 0, 0))
     V, T3 = rounded([0.0, hip + 0.015, -0.205], [0.27, 0.21, 0.075], 0.35, 8, 5); fig.add(plain(V, T3, on('pelvis'), 'bag', outward=V.mean(0)), QUOTA['bag'])
     back = shirt.P[(np.abs(shirt.P[:, 2]) < 0.05) & (np.abs(shirt.P[:, 1] - k.p['neck'][1] + 0.2) < 0.06)][:, 0].min(); top = k.p['neck'][1] - 0.02
     V, T3 = rounded([back - 0.062, top - 0.215, 0], [0.155, 0.43, 0.285], 0.42, 10, 7, lambda q: np.array([q[0] * (1 - 0.25 * max(0, q[1] / 0.215)), q[1], q[2] * (1 - 0.18 * max(0, q[1] / 0.215))])); fig.add(plain(V, T3, on('chest'), 'pack', outward=V.mean(0)), QUOTA['pack'])
-    V, T3 = rounded([back - 0.145, top - 0.30, 0], [0.055, 0.19, 0.21], 0.4, 8, 5); fig.add(plain(V, T3, on('chest'), 'pack', outward=V.mean(0)), (56, 24, 0, 0))
+    V, T3 = rounded([back - 0.145, top - 0.30, 0], [0.055, 0.19, 0.21], 0.4, 8, 5); fig.add(plain(V, T3, on('chest'), 'pack', outward=V.mean(0)), (56, 24, 12, 0, 0))
     for q in (-1, 1):
         o = np.array([k.p['chest'][0], top - 0.15, q * 0.09]); an = np.linspace(np.pi * 0.80, -np.pi * 0.86, 13); d = np.stack([np.cos(an), np.sin(an) * np.where(an < 0, 0.75, 1), q * 1.0 * soft_step(0.05, -1.2, an) * soft_step(-3.3, -2.2, an)], 1); d /= np.linalg.norm(d, axis=1, keepdims=True)
         body_ = shirt.T[(shirt.W[:, [ID[b + e] for b in ('arm', 'fore') for e in SIDES]].sum(1)[shirt.T] < 0.45).all(1)]; r = farthest(shirt.P, body_, np.repeat(o[None], len(d), 0), d); i = np.arange(len(r)); ok = r > 0; r = np.interp(i, i[ok], r[ok]); fig.add(band(shirt, (o + d * r[:, None], d), 0.045, 'strap'), QUOTA['strap'])
@@ -541,7 +542,7 @@ def build(fig, body, suit, shoes, hairs, img, t):
         for z1 in (-1, 1):
             way = np.array([[fx[0] + 0.045, fx[2] - e * 0.012], [fx[0] + 0.012, fx[2] - e * 0.008 + z1 * 0.020], [fx[0] - 0.035, fx[2] + z1 * 0.036], [fx[0] - 0.06, fx[2] + z1 * 0.043]]); o = np.stack([way[:, 0], np.zeros(4), way[:, 1]], 1)
             r = farthest(full.P, F3, o, np.repeat([[0, 1.0, 0]], 4, 0)); r = np.where(r > 0, r, 0.02); P = o + np.stack([np.zeros(4), np.where(r > [0.03, 0.045, 0.062, 0.05], [0.022, 0.03, 0.028, 0.02], r), np.zeros(4)], 1); P[-1, 1] = 0.018
-            V, T3 = sheet([[a + np.array([0.006, 0.004, 0.004 * z1]), a + np.array([-0.008, 0.005, -0.004 * z1])] for a in P]); W = np.repeat(on('foot' + q)[None], len(V), 0); W[:2] = on('toes' + q) * 0.5 + on('foot' + q) * 0.5; fig.add(plain(V, T3, W, 'sandal'), (6, 6, 0, 0))
+            V, T3 = sheet([[a + np.array([0.006, 0.004, 0.004 * z1]), a + np.array([-0.008, 0.005, -0.004 * z1])] for a in P]); W = np.repeat(on('foot' + q)[None], len(V), 0); W[:2] = on('toes' + q) * 0.5 + on('foot' + q) * 0.5; fig.add(plain(V, T3, W, 'sandal'), (6, 6, 6, 0, 0))
     return shirt
 
 # ---------------------------------------------------------------- how much sky each corner sees
@@ -569,8 +570,9 @@ def shade(fig, rays=48, seed=3):
             for _ in range(3): n = np.bincount(E[:, 0], minlength=len(a)); m = np.bincount(E[:, 0], a[E[:, 1]], minlength=len(a)) / np.maximum(n, 1); a = np.where(n > 0, 0.4 * a + 0.6 * m, a)
         p.ao = a
 
+NEARER, VERSIONS = 3, 5
 def lighter(fig):
-    # the two heavier versions keep the pictures; the two for afar are of plain colours (their own corners), so they can be much lighter
+    # the three heavier versions keep the pictures; the two for afar are of plain colours (their own corners), so they can be much lighter
     fig.light = []; alpha = atlas[..., 3]
     for p, q in zip(fig.pieces, fig.quota):
         poses = [p.P] + [fig.k.skin(p.P, p.W, o) for o in POSES]; L = []
@@ -580,8 +582,8 @@ def lighter(fig):
                 c = p.U[UT].mean(1) * SIZE; seen = alpha[c[:, 1].astype(int).clip(0, SIZE - 1), c[:, 0].astype(int).clip(0, SIZE - 1)] > 0.5; T, UT, part = T[seen], UT[seen], part[seen]
                 ids, first = weld(p.P, T, 4); T = first[ids[T]]; ok = (T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2]); T, part = T[ok], part[ok]; UT = np.full_like(T, -1)
             for t, u, a in zip(T, UT, part): W.append([key.setdefault((int(v), int(w), int(a)), len(key)) for v, w in zip(t, u)])
-            K = [(a, b, c) for a, b, c in key]; n2 = q[2:] if far else q[:2]
-            if not len(T) or not any(n2): L += [dict(W=[], T=[], part=[], K=K)] * 2; continue
+            K = [(a, b, c) for a, b, c in key]; n2 = q[NEARER:] if far else q[:NEARER]
+            if not len(T) or not any(n2): L += [dict(W=[], T=[], part=[], K=K)] * len(n2); continue
             th = Thin(poses, T, W, p.care, border=8.0 if far else 30.0, keys=K); th.free = far
             for n in n2:
                 r = th.down(n, (1.0, 1.0, 0.5, 0.25) if far else (1.0, 1.0)) if n else []; L.append(dict(W=r, T=[[K[i][0] for i in t] for t in r], part=[K[t[0]][2] for t in r], K=K)); th.free = True
@@ -589,10 +591,10 @@ def lighter(fig):
 
 WHITE = np.array([(RECT[('white',)][0] + 8) / SIZE, (RECT[('white',)][1] + 8) / SIZE])
 def bake(fig):
-    # one list of corners (those of the heaviest version), and the triangles of the four versions
-    V = {k: [] for k in ('P', 'N', 'U', 'D', 'W', 'part', 'ao', 'loose')}; I = [[], [], [], []]; no = {}
+    # one list of corners (those of the heaviest version), and the triangles of all the versions
+    V = {k: [] for k in ('P', 'N', 'U', 'D', 'W', 'part', 'ao', 'loose')}; I = [[] for _ in range(VERSIONS)]; no = {}
     for n, (p, L) in enumerate(zip(fig.pieces, fig.light)):
-        for l in range(4):
+        for l in range(VERSIONS):
             for t in L[l]['W']:
                 for w in t:
                     w = L[l]['K'][w]

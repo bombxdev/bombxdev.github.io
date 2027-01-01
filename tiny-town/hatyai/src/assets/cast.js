@@ -260,16 +260,14 @@ const cast = (() => {
   // ---- drawing one of them, this frame
   let frame = 0,
     last = 0,
-    dt = 0,
-    fine = 1
+    dt = 0
   // (tall: of the picture, in pixels: on a small screen the lighter versions do sooner)
   function begin(now, tall) {
     prepare()
     frame++
     dt = clamp(now - last, 0, 0.1)
     last = now
-    fine = clamp(tall / 1080, 0.42, 1.25)
-    figures.begin()
+    figures.begin(tall)
     ;[near_, now_] = [now_, near_]
     now_.length = 0
   }
@@ -387,8 +385,8 @@ const cast = (() => {
     u.from = u.now
     u.since = last
   }
-  // away: how far from the camera
-  function show(u, away) {
+  // away: how far from the camera; seen: in the picture (or only the shadow may be)
+  function show(u, away, seen) {
     const sig = u.paint.r * 7.3 + u.paint.g * 131.7 + u.paint.b * 1777.1 + u.trim * 0.013 + u.wear * 0.137 + (u.seed || 0) * 3.7
     if (u.sig !== sig || !u.look) {
       look(u)
@@ -424,9 +422,7 @@ const cast = (() => {
         }
       }
     }
-    let level = u.best ? 0 : away < 0.45 * fine ? 0 : away < 1.2 * fine ? 1 : away < 4.6 * fine ? 2 : 3
-    const by = away < 2 && shades.by(x, z, 0.09)
-    while (level < 4 && !figures.draw(level, u.sex, x, p.y, z, size, q, l.a, l.b, l.f, u.look, by)) level++
+    figures.draw(away, u.best, seen || u.best, u.sex, x, p.y, z, size, q, l.a, l.b, l.f, u.look)
   }
   return { prepare, begin, show, look, gaits: () => gaits, handsAt, sat, both, near, him, grip2, clock: () => [last, dt, frame] }
 })()

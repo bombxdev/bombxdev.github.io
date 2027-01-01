@@ -60,6 +60,13 @@ const shades = (() => {
     maps: [near, mid],
     // could what stands at (x, z) throw one into the sharp map? (more: how far it reaches itself)
     by: (x, z, more) => hypot(x - near.x, z - near.z) < near.half * 1.5 + more,
+    // does the shadow of a thing at (x, y, z), r wide to every side and so tall, fall into this one (0 near, 1 the street)?
+    on(i, x, y, z, r, tall) {
+      const s = i ? mid : near
+      if (Math.abs(x * U.x + z * U.z - s.u) > s.ru + r) return false
+      const v = x * V.x + y * V.y + z * V.z - s.v
+      return v - r < s.rv && v + tall * V.y + r > -s.rv
+    },
     // could a thing with these ends (x0, x1, y0, y1, z0, z1 from `o` on) throw a shadow into the map?
     holds(s, a, o) {
       const u0 = (U.x > 0 ? a[o] : a[o + 1]) * U.x + (U.z > 0 ? a[o + 4] : a[o + 5]) * U.z,

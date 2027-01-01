@@ -714,7 +714,14 @@ const MAKERS = (() => {
     },
   }
   // ---- the motorcycle that Thailand rides: a step-through of 110 cc, its engine lying below, plastic shields before the legs
+  // (who rides it is drawn by riders.js; the few boxes here are for when there are too many of them)
+  const somebody = (s) =>
+    s.as(PART.rider, STEER_HEAD, () => {
+      s.box(-0.14, 1.1, 0, 0.3, 0.64, 0.42, 0xffffff, TRIM).box(0.02, 0.62, 0, 0.42, 0.4, 0.46, 0x2b3a55)
+      s.ball(-0.05, 1.6, 0, 0.16, 0.18, 0.15, 0xffffff, PAINT, 6, 4)
+    })
   function scooter(level, { basket = false } = {}) {
+    if (level > 1) return afar(basket)
     const s = sculpt(),
       r = 0.29,
       fine = !level,
@@ -910,11 +917,114 @@ const MAKERS = (() => {
       s.bar([-0.36, 0.34, -0.22], [-0.36, 0.34, 0.22], 0.014, 0.014, 0x1d1f22, 0, fine ? 7 : 4)
     })
     if (!basket) s.as(PART.stand, [0, 0, 0], () => s.bar([-0.04, 0.27, -0.12], [-0.12, 0.055, -0.31], 0.012, 0.014, 0x2b2d31, 0, fine ? 7 : 4))
-    aboard(s)
-    return s
+    return somebody(s)
+  }
+  // the same from some way off, where all of it is as long as your thumb: a quarter of the faces
+  function afar(basket) {
+    const s = sculpt(),
+      r = 0.29,
+      INK = [0xffffff, PAINT],
+      SOOT = [0x1a1b1e, 0],
+      // (both sides of a thin thing)
+      leaf_ = (p, color, mask = 0) => s.face(p, color, mask).face([...p].reverse(), color, mask),
+      wheel = (x, w, part) =>
+        s.as(part, [x, r, 0], () => {
+          const n = 9,
+            at = (i, k, z) => [x + r * k * cos((i / n) * 2 * PI), r + r * k * sin((i / n) * 2 * PI), z]
+          for (let i = 0; i < n; i++) {
+            s.of(MATTER.rubber, () => s.face([at(i, 1, -w * 0.4), at(i + 1, 1, -w * 0.4), at(i + 1, 1, w * 0.4), at(i, 1, w * 0.4)], 0x131416))
+            both((d) => {
+              const ring = [at(i, 1, d * w * 0.4), at(i + 1, 1, d * w * 0.4), at(i + 1, 0.76, d * w * 0.42), at(i, 0.76, d * w * 0.42)]
+              s.of(MATTER.rubber, () => s.face(d > 0 ? ring : ring.reverse(), 0x131416))
+            })
+          }
+          // the spokes, a star of three bands
+          s.of(MATTER.alloy, () => {
+            for (let i = 0; i < 3; i++) {
+              const a = (i / 3) * PI, c = cos(a) * r * 0.78, q = sin(a) * r * 0.78, u = -sin(a) * 0.022, v = cos(a) * 0.022
+              leaf_([[x + c + u, r + q + v, 0], [x - c + u, r - q + v, 0], [x - c - u, r - q - v, 0], [x + c - u, r + q - v, 0]], 0xa9afb5)
+            }
+          })
+        })
+    wheel(-0.62, 0.1, PART.hind)
+    wheel(0.62, 0.085, PART.forked)
+    // the body from the tail to the head, and the seat on it
+    s.of(METAL, () =>
+      s.loft(
+        [
+          { x: -0.9, p: [[0.735, 0.02], [0.775, 0.07], [0.82, 0.035], [0.822, 0]] },
+          { x: -0.5, p: [[0.55, 0.05], [0.66, 0.148], [0.752, 0.06], [0.755, 0]] },
+          { x: -0.12, p: [[0.41, 0.05], [0.54, 0.124], [0.665, 0.055], [0.67, 0]] },
+          { x: 0.1, p: [[0.4, 0.045], [0.515, 0.098], [0.63, 0.043], [0.635, 0]] },
+          { x: 0.42, p: [[0.64, 0.04], [0.8, 0.072], [0.93, 0.03], [0.935, 0]] },
+        ],
+        (i, j) => (j > 1 && i >= 2 ? SOOT : INK),
+      ),
+    )
+    s.of(MATTER.rubber, () =>
+      s.loft(
+        [
+          { x: -0.84, p: [[0.805, 0.05], [0.84, 0.045], [0.848, 0]] },
+          { x: -0.54, p: [[0.745, 0.118], [0.825, 0.118], [0.852, 0]] },
+          { x: -0.3, p: [[0.69, 0.128], [0.765, 0.126], [0.8, 0]] },
+          { x: 0.03, p: [[0.6, 0.05], [0.64, 0.055], [0.66, 0]] },
+        ],
+        () => [0x17181b, 0],
+      ),
+    )
+    // the shields before the legs, painted before and black behind
+    both((d) => {
+      const P = [[0.9, 0.462, 0.03, 0.43, 0.095], [0.68, 0.456, 0.04, 0.35, 0.222], [0.31, 0.25, 0.055, 0.135, 0.19]]
+      for (let i = 0; i < 2; i++) {
+        const [a, b] = [P[i], P[i + 1]],
+          q = [[a[1], a[0], d * a[2]], [a[3], a[0], d * a[4]], [b[3], b[0], d * b[4]], [b[1], b[0], d * b[2]]]
+        s.of(METAL, () => s.face(d > 0 ? q.slice().reverse() : q, ...INK))
+        const back = q.map(([x, y, z]) => [x - 0.014, y, z])
+        s.face(d > 0 ? back : back.reverse(), ...SOOT)
+      }
+    })
+    s.as(PART.bars, STEER_HEAD, () => {
+      // the guard over the front wheel, the cowl, the handlebar with its mirrors, the fork
+      const on = (f, z, k = 0.345) => [0.62 + k * cos(PI * f), r + k * sin(PI * f), z]
+      for (let i = 0; i < 3; i++) {
+        const [a, b] = [0.1 + i * 0.246, 0.1 + (i + 1) * 0.246]
+        s.of(METAL, () => {
+          s.face([on(a, 0.055), on(b, 0.055), on(b, -0.055), on(a, -0.055)], ...INK)
+          both((d) => leaf_([on(a, d * 0.055), on(b, d * 0.055), on(b, d * 0.062, 0.298), on(a, d * 0.062, 0.298)], ...INK))
+        })
+      }
+      s.of(METAL, () => s.ball(0.385, 1.0, 0, 0.125, 0.08, 0.145, ...INK, 6, 4))
+      both((d) => {
+        s.bar([0.38, 1.0, d * 0.1], [0.302, 1.032, d * 0.335], 0.036, 0.02, ...SOOT, 4)
+        s.bar([0.62, r, d * 0.068], [0.45, 0.86, d * 0.06], 0.027, 0.02, 0x9aa0a6, 0, 4, false)
+        s.bar([0.335, 1.05, d * 0.195], [0.37, 1.19, d * 0.272], 0.009, 0.009, 0x1d1f22, 0, 3, false)
+        leaf_([[0.372, 1.185, d * 0.225], [0.372, 1.185, d * 0.36], [0.372, 1.285, d * 0.35], [0.372, 1.285, d * 0.235]], 0x141518)
+      })
+      if (basket) s.box(0.66, 0.96, 0, 0.24, 0.2, 0.3, 0x8b9197, 0, [1.15, 1.15, 0.02])
+    })
+    s.as(PART.head, STEER_HEAD, () => s.of(LENS, () => s.ball(0.452, 0.985, 0, 0.066, 0.058, 0.094, 0xe9eef2, 0, 6, 3)))
+    // the engine and what carries the back wheel, the silencer on the right
+    s.of(MATTER.alloy, () => {
+      s.box(-0.01, 0.36, 0, 0.24, 0.18, 0.2, 0x676c72)
+      s.bar([0.1, 0.38, 0], [0.27, 0.41, 0], 0.056, 0.056, 0x5b6066, 0, 5)
+      both((d) => s.bar([-0.62, r, d * 0.082], [-0.17, 0.375, d * 0.075], 0.02, 0.026, 0x3a3d42, 0, 3, false))
+    })
+    s.of(BRIGHT, () => {
+      s.bar([0.26, 0.34, 0.04], [-0.05, 0.2, 0.14], 0.018, 0.018, 0x9a8f80, 0, 3, false)
+      s.bar([-0.05, 0.2, 0.14], [-0.34, 0.275, 0.165], 0.018, 0.046, 0xa9a59c, 0, 4, false)
+      s.bar([-0.34, 0.275, 0.165], [-0.84, 0.375, 0.178], 0.046, 0.05, 0xb9bec3, 0, 6)
+      both((d) => s.bar([-0.58, 0.33, d * 0.102], [-0.43, 0.66, d * 0.118], 0.024, 0.024, 0xb9bec3, 0, 3, false))
+    })
+    // the guard over the back wheel with the number plate, the lamps, the pegs
+    leaf_([[-0.84, 0.73, -0.055], [-0.84, 0.73, 0.055], [-0.99, 0.49, 0.055], [-0.99, 0.49, -0.055]], ...SOOT)
+    s.of(PLATE, () => s.face([[-0.958, 0.665, -0.1], [-0.958, 0.665, 0.1], [-0.99, 0.525, 0.1], [-0.99, 0.525, -0.1]].reverse(), 0xf4f3ec))
+    both((d) => s.as(d < 0 ? PART.tailL : PART.tailR, [0, 0, 0], () => s.of(RED, () => s.box(-0.885, 0.785, d * 0.036, 0.07, 0.064, 0.07, 0xa31510))))
+    s.bar([0.06, 0.27, -0.27], [0.06, 0.27, 0.27], 0.017, 0.017, 0x1d1f22, 0, 3)
+    if (!basket) s.as(PART.stand, [0, 0, 0], () => s.bar([-0.04, 0.27, -0.12], [-0.12, 0.055, -0.31], 0.014, 0.014, 0x2b2d31, 0, 3, false))
+    return somebody(s)
   }
   const own = Object.fromEntries(Object.entries(SPEC).map(([name, spec]) => [name, (level) => coach(spec, level).geometry()]))
-  own.bike = (level) => (level > 1 ? FAR.bike() : scooter(level).geometry())
-  own.saleng = (level) => (level > 1 ? FAR.saleng() : saleng(scooter(level, { basket: true })).shift(0, 0, SALENG_SIDE).geometry())
+  own.bike = (level) => scooter(level).geometry()
+  own.saleng = (level) => saleng(scooter(level, { basket: true })).shift(0, 0, SALENG_SIDE).geometry()
   return own
 })()

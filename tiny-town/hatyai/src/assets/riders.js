@@ -407,11 +407,10 @@ const riders = (() => {
     } else pick2(first + Math.round(t) * S, S, s, false)
   }
   // everybody aboard. False: they are too far off for it, or there are too many (then the vehicle's own model has them)
-  function show(u, away) {
+  function show(u, away, seen) {
     const { kind: k } = u
     if ((!k.thin && !k.boat) || away > FAR * fine || (k.thin && !u.rider)) return false
-    const mine = drive.mode === 'car' && u === drive.body.unit,
-      first = away < 0.5 * fine ? 0 : away < 1.8 * fine ? 1 : away < 4.6 * fine ? 2 : 3
+    const mine = drive.mode === 'car' && u === drive.body.unit
     for (const c of aboard(u)) {
       // (you have a posture of your own, and are drawn with the others on foot: cast.js)
       if (c.own && (mine || !u.rider)) continue
@@ -420,10 +419,7 @@ const riders = (() => {
       stand(u, c.at, turned, spot_)
       if (c.turn) turned.multiply(about)
       posture_(c, u)
-      let level = first
-      const by = away < 2 && shades.by(spot_.x, spot_.z, 0.09)
-      while (level < 4 && !figures.draw(level, sex, spot_.x, spot_.y, spot_.z, MAN * SIZE[sex], turned, line[0], line[1], line[2], who.look, by)) level++
-      if (level > 3) return false
+      if (!figures.draw(away, false, seen, sex, spot_.x, spot_.y, spot_.z, MAN * SIZE[sex], turned, line[0], line[1], line[2], who.look)) return false
     }
     if (k.paddle && !u.vendor && (u.rider || mine)) paddle(u)
     return true

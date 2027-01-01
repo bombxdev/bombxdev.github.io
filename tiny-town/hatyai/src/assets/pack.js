@@ -28,22 +28,29 @@ function takeDown() {
   tipping.clear()
 }
 // ---- and everything that moves ----
-// Close to you every car and person is its detailed model, further off the plain one; and only what is in view is
+// Close to you every car and person is its detailed model, further off a plainer one; and only what is in view is
 // written down. One draw call per kind and distance, for as many of them as there are
 {
-  const CLOSE = 2.7,
-    PRIME = 10, // so many of a kind have their best model, and so near they have to be
-    NEXT = 1.05,
+  const CLOSE = 2.7, // (nobody further away has the good model)
+    PRIME = 6, // so many of a kind have their best one
     FAR_OFF = 3.4 // from here on a car is a dozen dots wide, and a few boxes will do
   let built = false
-  // One list of a kind, for one of its models. near, far: the shapes that throw its shadow, on the sharp map where you are
-  // and on that of the street (shades.js): they may have far fewer corners. null: none does
-  function row(k, geo, most, near, far) {
-    const p = pool(geo, most, true),
+  // One list of a kind, for one of its models
+  function row(k, geo, most) {
+    const p = Object.assign(pool(geo, most, true), { close: 0 })
+    p.m.castShadow = false
+    p.m.receiveShadow = true
+    k.shown.push(p)
+    return p
+  }
+  // What throws their shadows is in lists of its own (shades.js): what stands beside the picture may still throw one into it, and
+  // a shadow needs far fewer corners than what throws it. near, far: the shape on the sharp map where you are and on that of
+  // the street. (null: it is not in there)
+  function thrower(k, near, far, most) {
+    const p = Object.assign(pool(near, most, true), { close: 0 }),
       { iA, iB } = p.m.geometry.attributes,
       form = (shape) => {
-        if (!shape) return null
-        if (shape === geo) return p.m.geometry
+        if (!shape || shape === near) return shape && p.m.geometry
         const g = new T.BufferGeometry()
         g.setIndex(shape.index)
         for (const key of ['position', 'normal', 'aCol', 'aHub']) g.setAttribute(key, shape.attributes[key])
@@ -52,41 +59,44 @@ function takeDown() {
         g.boundingSphere = new T.Sphere()
         return g
       }
-    Object.assign(p, { own: p.m.geometry, forms: [form(near), form(far)], close: 0 })
-    p.m.receiveShadow = true
-    k.shown.push(p)
+    p.forms = [p.m.geometry, form(far)]
+    p.m.visible = p.m.castShadow = false
+    k.throwers.push(p)
     return p
   }
   function build() {
     built = true
     for (const k of kinds) {
       k.shown = []
+      k.throwers = []
+      k.share = 1
       // (people are drawn by cast.js)
       if (k.legs) continue
       // (cars and what is like them have three models, see coach.js, and the one of the map; the others two)
       const own = MAKERS[k.name]
       if (own) {
         const [best, good, fair] = [0, 1, 2].map(own)
-        k.prime = row(k, best, PRIME, good, fair)
-        k.fine = row(k, good, k.close, good, fair)
-        k.rough = row(k, fair, k.away, null, fair)
-        // (these throw none: what is dark under them is enough, contact.js)
-        if (fair !== k.plain) k.speck = row(k, k.plain, k.away, null, null)
+        k.prime = row(k, best, PRIME + 1)
+        k.fine = row(k, good, k.close)
+        k.rough = row(k, fair, k.away)
+        k.speck = row(k, k.plain, k.away)
+        k.sharp = thrower(k, good, null, PRIME + 1)
+        k.dull = thrower(k, fair, k.thin ? k.plain : fair, k.away)
       } else {
-        if (k.near && k.close) {
-          const good = k.near()
-          k.fine = row(k, good, k.close, good, good)
-        }
-        if (k.away) k.rough = row(k, k.plain, k.away, null, k.plain)
+        const good = k.near && k.close ? k.near() : null
+        if (good) k.fine = row(k, good, k.close)
+        if (k.away) k.rough = row(k, k.plain, k.away)
+        if (k.shown.length) k.dull = thrower(k, good || k.plain, k.plain, (k.away || 0) + (good ? k.close : 0))
       }
     }
     riders.build()
     CASTS.push((pass) => {
       for (const k of kinds)
-        for (const p of k.shown) {
-          const form = pass < 0 ? p.own : p.forms[pass]
-          p.m.count = pass ? p.n : p.close
-          p.m.castShadow = !!form && p.m.count > 0
+        for (const p of k.throwers) {
+          const form = pass < 0 ? null : p.forms[pass],
+            n = !form ? 0 : pass || p === k.sharp ? p.n : p.close
+          p.m.visible = p.m.castShadow = n > 0
+          p.m.count = n
           if (form) p.m.geometry = form
         }
     })
@@ -150,7 +160,7 @@ function takeDown() {
     // every list drawn once with nothing in it, so that the card has it ready before the first of its kind turns up
     warm() {
       for (const k of kinds)
-        for (const p of k.shown) {
+        for (const p of [...k.shown, ...k.throwers]) {
           const { m, at } = p
           if (!p.n) at.fill(0, 0, JOINED)
           m.count = p.n = max(1, p.n)
@@ -164,7 +174,7 @@ function takeDown() {
       for (const m of pack.still.children) m.visible = true
       contact.warm()
       smoke.warm()
-      for (const l of figures.lists.flat()) {
+      for (const l of figures.all) {
         if (!l.n) l.words.fill(0, 0, 20)
         l.g.instanceCount = l.n = max(1, l.n)
         l.close = max(1, l.close)
@@ -176,12 +186,12 @@ function takeDown() {
       for (const k of kinds) {
         k.around = null
         on ? scene.remove(k.map.m) : scene.add(k.map.m)
-        for (const { m } of k.shown) on ? scene.add(m) : scene.remove(m)
+        for (const { m } of [...k.shown, ...k.throwers]) on ? scene.add(m) : scene.remove(m)
       }
       const { m } = riders.paddles.p
       on ? scene.add(m, contact.mesh, contact.beams, contact.glints) : scene.remove(m, contact.mesh, contact.beams, contact.glints)
       if (on) cast.prepare()
-      for (const { m } of figures.lists.flat()) on ? scene.add(m) : scene.remove(m)
+      for (const { m } of figures.all) on ? scene.add(m) : scene.remove(m)
     },
     flush() {
       const [x, z, r] = focus,
@@ -193,33 +203,45 @@ function takeDown() {
         cx = e[12],
         cz = e[14],
         slope = Math.tan((chase.fov * PI) / 360) * chase.aspect * 1.08,
+        flank = Math.sqrt(1 + slope * slope), // (so much further out is what is a unit away from its side)
         blink = time % 0.7 < 0.38,
         back = hypot(x - cx, z - cz), // from the camera to you
         mine = drive.body.unit
       crowd.count = crowd.close.length = 0
+      sightline.look(chase)
       cast.begin(time, lens.high)
       riders.begin(time, lens.high)
       contact.begin()
       for (const k of kinds) {
         const reach = min(r, k.reach || r),
           { prime, fine, rough, speck } = k,
+          sharp = figures.sharp * pacer.fine,
           far_ = FAR_OFF * pacer.fine,
-          room = max(0.4, k.long + 0.15) // (a coach is long)
+          room = max(0.4, k.long + 0.15), // (a coach is long)
+          tall = k.legs ? 0.055 : (k.high || 4) * LEN,
+          own = k.legs ? 0.03 : k.long ? hypot(k.long, k.wide) + 0.01 : 0.35, // (how far it reaches from its middle)
+          cast_ = own + tall * 1.05, // (and its shadow)
+          // how far off the best model, the good one and the fair one are worth what they cost: that depends on how large it is
+          first = min(1.05, 12.2 * k.long) * sharp * k.share,
+          second = min(CLOSE, 30 * k.long) * sharp,
+          third = clamp(42 * k.long, 2.7, FAR_OFF) * pacer.fine
+        let wish = 0
         for (const p of k.shown) p.n = p.close = 0
+        for (const p of k.throwers) p.n = p.close = 0
         for (const u of around(k, x, z, reach)) {
           const o = u.o,
             p = o.position
           if (!u.visible || Math.abs(p.x - x) > reach || Math.abs(p.z - z) > reach) continue
-          // (the parked ones are many: the detailed model only for those a few steps away)
-          const close = (u.still ? 1.5 : CLOSE) * pacer.fine,
-            by = Math.abs(p.x - x) < close && Math.abs(p.z - z) < close,
-            dx = p.x - cx,
+          const dx = p.x - cx,
             dz = p.z - cz,
+            by = !u.still && Math.abs(p.x - x) < CLOSE * pacer.fine && Math.abs(p.z - z) < CLOSE * pacer.fine,
             along = dx * ux + dz * uz,
             across = Math.abs(dx * uz - dz * ux)
-          if ((!by || u.still) && (along < -room || across > along * slope + room)) continue
+          if (!by && (along < -room || across > along * slope + room)) continue
           // a car waiting right behind you stands where the camera is, and would fill the whole picture: left out
           if (k.car && u !== mine && along > -0.1 && along < back - 0.1 && across < 0.08 && Math.abs(p.y - e[13]) < 0.2) continue
+          const seen = u === mine || (along > -own && across < along * slope + own * flank),
+            away = hypot(dx, dz, p.y - e[13])
           if (k.legs) {
             // (fell into the canal, and is still on the way back)
             if (u.swam) {
@@ -228,28 +250,50 @@ function takeDown() {
             }
             // (somebody whose head is right where the camera is: it would show them from inside)
             if (along < 0.0085 && hypot(dx, dz, p.y + 0.047 - e[13]) < 0.0085) continue
+            // (beside the picture, and so is the shadow; or behind the houses. But not in the middle of a fight)
+            if (!u.knock && !u.act && !u.best && ((!seen && (along < -cast_ || across > along * slope + cast_ * flank)) || sightline.hides(p.x, p.z, 0.02, p.y, tall))) continue
             if (u.knock && !brawl.fell(u)) knockPose(u)
             crowd.count++
-            const away = hypot(dx, dz, p.y - e[13])
-            cast.show(u, away)
-            if (away < 2.4 && !u.act) contact.foot(p.x, p.y, p.z, away)
+            cast.show(u, away, seen)
+            if (seen && away < 2.4 && !u.act) contact.foot(p.x, p.y, p.z, away)
             continue
           }
-          const away = hypot(dx, dz, p.y - e[13]),
-            p_ = prime && away < NEXT * pacer.fine && prime.n < PRIME ? prime : by && fine && fine.n < fine.most ? fine : speck && away > far_ ? speck : rough
-          if (!p_ || p_.n >= p_.most) continue
+          if (away < 2.6 && k.car && !u.still && !u.dead && u !== mine) crowd.close.push(u)
+          const lit = dusk && !u.still && !u.dead && !k.boat && along > -1
+          // (behind the houses, or beside the picture with its shadow: only the light of its lamps may reach into it)
+          if (u !== mine && ((!seen && (along < -cast_ || across > along * slope + cast_ * flank)) || sightline.hides(p.x, p.z, k.long, p.y, tall))) {
+            if (lit && away < 4) contact.beam(u, away)
+            continue
+          }
           if (u.knock) knockPose(u)
           if (!u.still) o.updateMatrix()
           crowd.count++
-          u.crewed = (k.thin || k.boat) && riders.show(u, away)
-          put(p_, u, blink, away < 2 && shades.by(p.x, p.z, k.long + 0.1))
-          if (away < 2.6 && k.car && !u.still && !u.dead && u !== mine) crowd.close.push(u)
-          if (away < 9) contact.under(u, away, u === mine ? max(0, drive.body.y - drive.body.g) : 0)
-          if (dusk && !u.still && !u.dead && !k.boat && along > -1 && (u !== mine || u.driver || u.rider)) {
+          u.crewed = (k.thin || k.boat) && riders.show(u, away, seen)
+          let p_ = null
+          if (seen) {
+            const best = prime && away < first
+            if (best) wish++
+            p_ = prime && (u === mine || (best && prime.n < PRIME)) ? prime : fine && away < (u.still ? min(second, 1.5 * sharp) : second) && fine.n < fine.most ? fine : speck && away > third ? speck : rough
+            if (!p_ || p_.n >= p_.most) continue
+            put(p_, u, blink)
+            if (away < 9) contact.under(u, away, u === mine ? max(0, drive.body.y - drive.body.g) : 0)
+          }
+          // (those far off throw none: what is dark under them is enough, contact.js)
+          if (k.dull && away < far_) {
+            const close = shades.on(0, p.x, p.y, p.z, own, tall),
+              street = shades.on(1, p.x, p.y, p.z, own, tall),
+              first_ = close && p_ && p_ === prime
+            if (first_) put(k.sharp, u, blink)
+            if ((street || (close && !first_)) && k.dull.n < k.dull.most) put(k.dull, u, blink, close && !first_)
+          }
+          if (lit && (u !== mine || u.driver || u.rider)) {
             if (u !== mine) contact.beam(u, away)
-            contact.glint(u, dx, dz, away)
+            if (seen) contact.glint(u, dx, dz, away)
           }
         }
+        // (more of them close by than may have the best model: it is for those closer still)
+        if (wish > PRIME) k.share = max(0.3, k.share * 0.97)
+        else if (wish < PRIME - 1) k.share = min(1, k.share * 1.01)
         for (const p of k.shown) {
           const n = p.n
           p.m.count = n
@@ -257,6 +301,7 @@ function takeDown() {
           if (!n) continue
           upload(p.data, n * JOINED)
         }
+        for (const p of k.throwers) if (p.n) upload(p.data, p.n * JOINED)
       }
       {
         const { p } = riders.paddles, n = (p.m.count = p.n)

@@ -10,7 +10,7 @@ export PYTHONHASHSEED=0 # (the same figures every time)
 export PEOPLE_SOURCES="$(realpath "${1:?folder with the sources}")"
 cd "$(dirname "$0")"
 OUT="$(mktemp -d)"
-"${PYTHON:-python3}" main.py "$OUT" | grep -v " L[0-3]\| skin"
+"${PYTHON:-python3}" main.py "$OUT" | grep -v " L[0-9]\| skin"
 "${PYTHON:-python3}" pack.py "$OUT"
 cp "$OUT"/people.{bin,json,webp} ../../assets/people/
 rm -r "$OUT"
