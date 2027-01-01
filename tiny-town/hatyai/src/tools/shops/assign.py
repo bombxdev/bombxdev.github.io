@@ -45,7 +45,9 @@ for i, b in enumerate(B):
     if b[6] == 2: continue           # nothing in front of it: the back of a row
     grid[(math.floor(b[0] / CELL), math.floor(b[1] / CELL))].append(i)
 def rate(r):
-    q = min(r['c'], 1.2) + 0.22 * min(r.get('m', 1) - 1, 2) + (0.2 if r['sure'] else 0) + (0.1 if r['s'] else 0)
+    # (life: how likely it is still there, now/shops.py)
+    q = 1.2 * r['life'] if 'life' in r else min(r['c'], 1.2)
+    q += 0.22 * min(r.get('m', 1) - 1, 2) + (0.2 if r['sure'] else 0) + (0.1 if r['s'] else 0)
     if r['k'] in ('shop', 'office', 'tutor', 'law', 'farm'): q -= 0.3
     if r.get('hand'): q += 2
     return q

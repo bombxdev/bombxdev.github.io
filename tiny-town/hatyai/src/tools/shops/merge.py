@@ -105,6 +105,7 @@ for r in A:
         q['ph'] = list(set(q['ph']) | set(r['ph']))
         if q.get('mall') is None: q['mall'] = r.get('mall')
         q['m'] = q.get('m', 1) + 1
+        q['c2'] = max(q.get('c2', 0), r['c']) # (how sure the other source is of it: now/shops.py)
         continue
     out.append(r); cell[(i, j)].append(r)
 # One business with two pins far apart: a hotel has one house, and whoever gives the same address twice stands there only once.
