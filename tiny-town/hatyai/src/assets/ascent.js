@@ -50,7 +50,8 @@ const ascents = (() => {
   function clearAt(x, z, g) {
     return !outside(x, z) && !onRoad(x, z) && !buildingAt(x, z) && !near(x, z, tracks, 0.03) && !noGround(x, z) && shoreAt(x, z) > 0.012 && !inPool(x, z, 0.01) && Math.abs(max(0, meshAt(x, z)) - g) < 0.012 &&
       // (nor before the name of the house)
-      !stakeNear(x, z, 0.008) && !bySign(x, z, 0.032) && !garages.room(x, z, 0.2) && !solids.stuck(x, z, g + 0.006, g + 9, 0.004) && solids.ceiling(x, z, g + 0.006) === Infinity
+      // (nor where somebody has parked)
+      !stakeNear(x, z, 0.008) && !bySign(x, z, 0.032) && !parkedOn(x, z, 0.012) && !garages.room(x, z, 0.2) && !solids.stuck(x, z, g + 0.006, g + 9, 0.004) && solids.ceiling(x, z, g + 0.006) === Infinity
   }
   // how far it is to the nearest street, roughly; and whether the wall itself looks out on one
   function streetFrom(x, z, nx, nz) {
@@ -137,7 +138,9 @@ const ascents = (() => {
       return
     }
     // (X: along the wall to the right of whoever looks at it from outside, Z: out of it)
-    const n = max(2, Math.round(h / STOREY)),
+    // (no step higher than your feet can take, with the next one already before them)
+    const even = max(2, Math.round(h / STOREY)),
+      n = h / even > 0.092 ? even + 1 : even,
       s = h / n,
       r = s / 16,
       a = atan2(nx, nz)
