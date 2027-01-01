@@ -3927,7 +3927,7 @@ scene.add(skyDome)
       pickup: () => pickups.add(0x2b5f8f),
       bike: () => bikes.add(0xc4201a, 0x2f7fb8),
       saleng: () => salengs.add(0xc4201a, 0x2f7fb8),
-      tuktuk: () => tuktuks.add(0x4aa9dc, 0xd9772c),
+      tuktuk: () => tuktuks.add(0x3f9fd8, 0x26282c),
       songthaew: () => songthaews.add(0xf1f1ee, 0x2a5fa8),
       longtail: () => longtails.add(0xc83824, 0xf1f1ee, 0),
       sampan: () => sampans.add(0x2f7f58, 0x3a6ea8, 0),

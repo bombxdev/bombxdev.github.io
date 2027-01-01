@@ -226,7 +226,7 @@ const sedans = vehicle('sedan', 2.24, 0.88, { most: 1100, top: 1.2, pull: 1, axl
 const CARS = [0xf1f1ee, 0xf1f1ee, 0xf1f1ee, 0xe6e4dc, 0xb9bdc1, 0xb9bdc1, 0xa9adb1, 0x7c8186, 0x55595e, 0x17191c, 0x17191c, 0x24272c, 0x8c1f1d, 0xb3261e, 0x1f3f77, 0x2b5f8f, 0x8a7a62, 0x4a3b30],
   // body and canopy of the songthaews and tuk-tuks, cab and box of the lorries
   SONGS = [[0xf1f1ee, 0x2f7f58], [0xf1f1ee, 0x2a5fa8], [0x6b1a1f, 0x1c1d21], [0x6b1a1f, 0x1c1d21], [0x9b1f22, 0x1f2024], [0x24437c, 0x24437c], [0x2f7f58, 0x2f7f58]],
-  TUKS = [[0x4aa9dc, 0xd9772c], [0x4aa9dc, 0xe9e6dc], [0x4aa9dc, 0x2f86c0], [0x3f9fd4, 0x26282c], [0x55b4e2, 0xd9772c], [0xc23a2e, 0x26282c]],
+  TUKS = [[0x3f9fd8, 0x26282c], [0x3a97d4, 0x2b2d31], [0x4aa9dc, 0x26282c], [0x2b6fc4, 0x26282c], [0x2390a8, 0x2b2d31], [0xc22a26, 0x26282c]],
   LORRIES = [[0xf1f1ee, 0xe4e4e0], [0x2b5f9f, 0xe4e4e0], [0xf1f1ee, 0x3a6ea8], [0x3f8f5f, 0xd9d4c4], [0xc9483a, 0xe4e4e0]],
   BIKES = [0xb3261e, 0xb3261e, 0x1f3f77, 0x2b5f8f, 0x17191c, 0x17191c, 0xf1f1ee, 0x55595e, 0xd98a2a, 0x2f7f6a, 0xc86a8f],
   AWNINGS = [0xc83824, 0x2a5fa8, 0x2f7f58, 0xe0a52a, 0x2f86c0]
@@ -414,6 +414,22 @@ function lane(ri, road, side, dir = side, thin = false) {
       b = max(town.roadOneway?.[ri] === 2 && inner < asphalt / 4 - 1e-4 ? inner : right - wide - 0.004, a)
     // third: 1 where it can put two wheels on the kerb if it must, 0 between the walls of a bridge
     return dir > 0 ? [a, b, on ? 0 : 1] : [-b, -a, on ? 0 : 1]
+  }
+  // where stalls stand at the kerb, or tuk-tuks wait there, everybody keeps clear of them (bazaar.js)
+  if (bazaar.tight.has(ri)) {
+    const { home, room } = ln,
+      left = (d) => bazaar.keep(ri, -dir, dir > 0 ? d : L - d),
+      right = (d) => bazaar.keep(ri, dir, dir > 0 ? d : L - d)
+    ln.home = (d, wide = 0.012) => {
+      const [a, b] = [left(d), right(d)],
+        s = home(d, wide)
+      return !a && !b ? s : clamp(s, a ? a - asphalt / 2 + wide + (thin ? 0.006 : ln.edge ? 0.034 : 0.01) : -9, b ? asphalt / 2 - b - wide - 0.01 : 9)
+    }
+    ln.room = (d, wide = 0.034) => {
+      const [lo, hi, free] = room(d, wide),
+        [a, b] = [left(d), right(d)]
+      return a || b ? [lo + a, max(hi - b, lo + a), 0] : [lo, hi, free]
+    }
   }
   for (let i = 0; i < total; i++) {
     const car = thin ? newBike() : newRide()
@@ -739,7 +755,7 @@ function asphaltAt(x, z) {
   if (deck) return deck.up < CLEAR ? 2 : 0
   for (const p of paved.get(cellKey(Math.floor(x), Math.floor(z))) || []) {
     const main = busy(p.ri) ? 2 : 1
-    if (main <= on) continue
+    if (main <= on || bazaar.walk.has(p.ri)) continue
     const dx = x - p.x,
       dz = z - p.z,
       u = clamp(dx * p.c - dz * p.s, 0, p.l)

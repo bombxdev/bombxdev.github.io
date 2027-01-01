@@ -228,6 +228,12 @@ const MAKERS = (() => {
         ring = Array.from({ length: n }, (_, i) => proud(d, u + cos((i / n) * 2 * PI) * r * ku * d, v + sin((i / n) * 2 * PI) * r * kv, off))
       for (const e of [1, -1]) add(ring, look, e)
     }
+    // the same where the nose is blunt and its corners are tight: z metres beside the middle, at(z): its u there
+    tools.spot = (d, z, v, r, off, at, look, n = 12) => {
+      const high = Math.abs(bow(d, at(z), v + 0.05)[1] - bow(d, at(z), v - 0.05)[1]) * 10,
+        ring = Array.from({ length: n }, (_, i) => proud(d, at(z + cos((i / n) * 2 * PI) * r * d), v + (sin((i / n) * 2 * PI) * r) / high, off))
+      for (const e of [1, -1]) add(ring, look, e)
+    }
     // a narrow line down the side along points [x, v]: the gap round a door
     tools.seam = (pts, w = 0.011, off = 0.0025, look = BLACK, sides) => {
       const at2 = ([x, v]) => {
@@ -369,26 +375,25 @@ const MAKERS = (() => {
   }
   // the roof of a tuk-tuk on its posts, with a painted edge, and the benches under it
   function sunroof(s, level) {
-    const post = 0x3a6ea8
+    const dark = 0x1d1f22
     s.of(METAL, () => {
+      // the canvas, in the colour of each: it slopes down to the roof of the cab
+      const arch = (x, y, w = 0.645) => ({ x, p: [[y - 0.1, w], [y - 0.02, w - 0.004], [y + 0.035, w - 0.07], [y + 0.065, w - 0.3], [y + 0.075, 0]] })
+      s.loft([arch(-1.68, 1.6), arch(-1.6, 1.63), arch(-0.6, 1.655), arch(0.18, 1.64), arch(0.44, 1.56, 0.6)], () => [0xffffff, TRIM])
       both((d) => {
-        for (const x of [-1.52, -0.7, 0.16]) s.box(x, 1.24, d * 0.6, 0.042, 0.8, 0.036, post)
-        s.box(-0.68, 1.06, d * 0.62, 1.7, 0.14, 0.026, 0xa8302a)
+        // the frame: a hoop behind the cab, one in the middle, one at the back, leaning a little
+        for (const [x, t] of level > 1 ? [[0.2, 0.06], [-1.56, 0.03]] : [[0.22, 0.07], [-0.14, -0.05], [-1.56, 0.03]]) s.bar([x, 0.86, d * 0.625], [x - t, 1.56, d * 0.612], 0.026, 0.024, dark, 0, level ? 4 : 6)
+        // the plate along its foot with long holes in it, two rails over that
+        s.box(-0.68, 0.945, d * 0.632, 1.8, 0.17, 0.022, dark)
+        if (!level) for (let i = 0; i < 6; i++) s.box(-1.36 + i * 0.25, 0.95, d * 0.645, 0.17, 0.05, 0.006, 0x8a949b)
       })
-      s.loft(
-        [-1.7, -1.62, -0.6, 0.5, 1.2, 1.5].map((x, i) => {
-          const y = i === 5 ? 0.09 : i === 0 ? 0.02 : 0
-          return { x, p: [[1.6 - y, 0.665], [1.68 - y, 0.655], [1.745 - y, 0.56], [1.79 - y, 0.34], [1.81 - y, 0]] }
-        }),
-        (i) => (i >= 4 ? [0x23262b, 0] : [0xffffff, TRIM]),
-      )
     })
     both((d) => {
-      if (level < 2) s.of(BRIGHT, () => s.bar([-1.53, 1.26, d * 0.62], [0.17, 1.26, d * 0.62], 0.014, 0.014, 0xc4c8cc, 0, 6))
-      s.box(-0.68, 0.84, d * 0.45, 1.66, 0.07, 0.3, 0x2b8d94).box(-0.68, 1.02, d * 0.565, 1.66, 0.2, 0.045, 0x2b8d94)
-      s.box(-0.25, 1.655, d * 0.672, 2.86, 0.1, 0.014, 0xf1eee4).box(-0.25, 1.592, d * 0.674, 2.86, 0.026, 0.014, 0xc03522)
-      if (!level) for (let i = 0; i < 12; i++) s.box(-1.58 + i * 0.242, 1.655, d * 0.682, 0.07, 0.05, 0.008, [0xd8a52a, 0x2f7f58, 0xb03a2a][i % 3])
+      if (level < 2) s.of(BRIGHT, () => [1.1, 1.2].forEach((y) => s.bar([-1.56, y, d * 0.625], [-0.12, y, d * 0.625], 0.012, 0.012, 0xc4c8cc, 0, level ? 4 : 6)))
+      s.box(-0.68, 0.84, d * 0.45, 1.66, 0.07, 0.3, 0x24506e).box(-0.68, 1.02, d * 0.565, 1.66, 0.2, 0.045, 0x24506e)
     })
+    // the orange lamps along its front edge
+    if (level < 2) s.of(LENS, () => [-0.44, -0.16, 0.16, 0.44].forEach((z) => s.ball(0.42, 1.645 - Math.abs(z) * 0.05, z, 0.035, 0.022, 0.05, 0xd9742a, 0, level ? 5 : 8, level ? 3 : 4)))
     s.of(MATTER.alloy, () => s.box(-1.72, 0.4, 0, 0.2, 0.045, 1.1, 0xb8bec4))
   }
   // ---- the cars themselves
@@ -601,7 +606,7 @@ const MAKERS = (() => {
         patch(1, line(0, 0.1, 1), 0.65, 0.8, 1, 0.018, SHINY)
       },
     },
-    // Hat Yai's own tuk-tuk: a small snub-nosed Japanese truck, mostly light blue, with benches and a painted roof
+    // Hat Yai's own tuk-tuk: a small snub-nosed Japanese truck, mostly light blue, with benches under a black canopy
     tuktuk: {
       nose: 1.62, tail: -1.62, half: 0.66, axles: [0.98, -0.95], r: 0.27, arch: 0.305, tread: 0.17, seat: 0.78, flare: 0.01,
       sill: [[-1.62, 0.42], [-1.2, 0.36], [-0.6, 0.32], [0.6, 0.32], [1.3, 0.33], [1.62, 0.37]],
@@ -625,21 +630,32 @@ const MAKERS = (() => {
           n = [3, 2, 1][level],
           off = [0.005, 0.008, 0.02][level]
         for (const x of [0.98, -0.95]) both((d) => wheel(x, d * 0.565, x > 0))
-        headlamp(t, 0.55, 0.97, 0.5, 0.87, [[0.7, 0.685]], 0.082)
-        patch(1, line(0, 0.5, level ? 2 : 4), 0.56, 0.8, n, off, TRIMMED)
-        patch(1, line(0, 0.98, level ? 3 : 7), 0.0, 0.2, n, off + 0.012, BLACK)
+        // round lamps in square corners, between them two rows of slots; over them the indicators; a bumper in the same paint
+        // (at: from so many metres beside its middle to the u of a nose as blunt as this)
+        const at = (z) => (2 / PI) * Math.asin(min(z / 0.655, 1) ** 2.3),
+          ring = (r, o, look, n) => t.spot(1, 0.475, 0.64, r, off + o, at, look, n)
+        patch(1, line(0.37, 0.58, level ? 1 : 4).map(at), 0.43, 0.85, level ? 1 : 2, off, level ? [0xd5dade, 0, LENS, PART.head] : [0x22303a, 0, GLOSSY])
+        if (!level) {
+          ring(0.1, 0.003, [0xc9ced2, 0, BRIGHT], 18)
+          ring(0.088, 0.006, [0xe9edef, 0, LENS, PART.head], 18)
+          ring(0.028, 0.008, [0x9fb0bd, 0, BRIGHT, PART.head], 8)
+        }
+        if (level < 2) for (const v of [0.49, 0.67]) for (let i = 0; i < 3; i++) patch(1, [0.04 + i * 0.108, 0.125 + i * 0.108].map(at), v, v + 0.1, 1, off, BLACK)
+        patch(1, line(0.42, 0.645, level ? 1 : 4).map(at), 0.89, 0.985, 1, off + 0.01, [0xc96a24, 0, LENS])
+        patch(1, line(0, 0.98, level ? 3 : 7), 0.06, 0.37, n, off + 0.022, BODY)
+        patch(1, line(0, 0.98, level ? 3 : 7), -0.04, 0.06, 1, off + 0.006, BLACK)
         both((d) => s.of(RED, () => s.as(d < 0 ? PART.tailL : PART.tailR, [0, 0, 0], () => s.box(-1.615, 0.71, d * 0.54, 0.06, 0.13, 0.15, 0xb3160f))))
         sunroof(s, level)
         if (level > 1) return
         both((d) => s.of(RED, () => s.as(PART.back, [0, 0, 0], () => s.box(-1.615, 0.71, d * 0.42, 0.06, 0.09, 0.08, 0xd9dbdc))))
-        plate(s, 1.632, 0.45, 1, level, 0xf0a81c)
+        plate(s, 1.662, 0.46, 1, level, 0xf0a81c)
         plate(s, -1.64, 0.52, -1, level, 0xf0a81c)
         seam([[1.3, 0.62], [1.27, 0.99]])
         seam([[0.37, 0.05], [0.37, 0.99]])
         handle(t, 0.5, 0.84)
         mirror(t, 1.38, 1.08, 0.59, 0.075, 0.09, 0.05)
         if (level) return
-        patch(1, line(0, 0.09, 1), 0.6, 0.76, 1, 0.014, SHINY)
+        s.box(1.63, 0.775, -0.2, 0.014, 0.036, 0.17, 0xb02a22)
         both((d) => s.bar([1.55, 0.9, d * 0.1 + 0.06], [1.48, 1.0, d * 0.32 + 0.06], 0.008, 0.006, 0x101113, 0, 4))
       },
     },

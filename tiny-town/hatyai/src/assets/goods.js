@@ -1,7 +1,8 @@
 // ---- what stands before the shops ----
 // A noodle cart, steamers, a rail of shirts, tyres: what a shop has outside goes with what it sells (`goods` of its trade,
 // trades.js), and the names of the shops are those of the map. For every square of the town near you all of it is put
-// together into one mesh when you come there. Whoever walks bumps into it, a vehicle breaks it to pieces.
+// together into one mesh when you come there. Whoever walks bumps into it, a vehicle breaks it to pieces. So it is with the
+// stalls of the markets, which stand in the street (bazaar.js, stalls.js)
 const goods = (() => {
   const CELL_ = 2,
     COLS = Math.ceil(W / CELL_),
@@ -543,6 +544,53 @@ const goods = (() => {
         byCell.get(c).push([f, q])
       }
   }
+  // ---- the stalls: three things each, the canopy, the name along its edges and the counter; and the lanterns overhead
+  const street_ = new Map() // square -> those things
+  function market_() {
+    street_.clear()
+    const put = (q) => {
+      const c = cellOf(q.x, q.z)
+      byCell.has(c) || byCell.set(c, [])
+      street_.has(c) || street_.set(c, [])
+      street_.get(c).push(q)
+      return q
+    }
+    for (const s of bazaar.stalls) {
+      if (s.gone) continue
+      if (!bazaar.stands(s)) continue
+      const spot = (u, w) => bazaar.spot(s, u, w),
+        { kind, v, h, x, y, z } = s,
+        [cx, cz] = spot(0, 1.07),
+        [nx, nz] = [sin(h), cos(h)],
+        [board] = boardTones(s.shop),
+        fume = FUMES[kind],
+        it = { v, x, y, z, h, cx, cz, solid: null },
+        mates = [put({ ...it, kind: s.roof, w: 2, deep: 1.8, high: 2.8, tint: new T.Color(s.hue) })],
+        faces = [[0.5, 1.424, 1.58, 0.31, 1]]
+      if (s.roof !== 'umbrella') {
+        mates.push(put({ ...it, kind: 'banner', w: 1.7, deep: 1.8, high: 2.3, tint: board }))
+        faces.push([2.13, 1.77, 1.72, 0.34, 1], [2.13, -0.146, 1.72, 0.34, -1])
+      }
+      const [px, pz] = fume ? spot(fume[0], fume[2]) : []
+      put({
+        ...it, kind, w: 1.7, deep: 0.7, high: 1.2, tint: board, mates, stall: s,
+        solid: solids.box(cx, cz, h, 0.84 * SIZE_, 0.34 * SIZE_, y, y + 0.84 * SIZE_, { soft: true, yard: true }),
+        fume: fume && { x: px, y: y + fume[1] * SIZE_, z: pz, a: h, what: fume[3], much: 0.4 },
+        faces: faces.map(([up, w, wide, high, way]) => {
+          const [X, Z] = spot(0, w)
+          return addFace({ x: X, y: y + up * SIZE_, z: Z, nx: nx * way, nz: nz * way, w: wide * SIZE_ * 0.985, h: high * SIZE_ * 0.97, key: s.shop, shop: s.shop, draw: drawBoard, tones: boardTones(s.shop), glow: 0.55 })
+        }),
+      })
+    }
+    for (const r of bazaar.strings) {
+      const { a, b, white } = r,
+        { at, many } = bazaar.rope(r)
+      for (let i = 1; i < many; i++) {
+        const [x, y, z] = at(i / many)
+        put({ kind: 'globe', v: white ? 1 : 0, x, y, z, h: i * 1.7, cx: x, cz: z, w: 0.45, deep: 0.45, high: 0.8, tint: new T.Color(0xffffff), solid: null })
+      }
+    }
+  }
   const cellOf = (x, z) => clamp(Math.floor((z + D / 2) / CELL_), 0, ROWS - 1) * COLS + clamp(Math.floor((x + W / 2) / CELL_), 0, COLS - 1)
   // may something stand here? People walk along the middle of the pavement, and need the width of their shoulders
   function clear_(x, z) {
@@ -557,7 +605,7 @@ const goods = (() => {
   }
   // what the shops of a square have outside: { kind, v, x, y, z, h, tint, solid }
   function furnish(c) {
-    const list = []
+    const list = [...(street_.get(c) || [])]
     for (const [f, { a, b, shop }] of byCell.get(c) || []) {
       const wide = f.l / Math.abs(f.ub - f.ua), // (a bay)
         h = atan2(f.nx, f.nz),
@@ -689,6 +737,7 @@ const goods = (() => {
   // when the town is packed (again): what was solid is gone with it
   function start() {
     if (!byCell) sort_()
+    market_()
     for (const q of cells.values()) if (q.mesh) drop(q)
     cells.clear()
     if (began) return
@@ -785,11 +834,15 @@ const goods = (() => {
       }
     return hard
   }
+  const cellBy = (q) => cells.get(cellOf(q.x, q.z))
   function gone(cell, q) {
     q.gone = true
-    q.solid.lo = q.solid.hi = Infinity
+    if (q.solid) q.solid.lo = q.solid.hi = Infinity
+    if (q.stall) q.stall.gone = true
+    q.faces?.forEach(dropFace)
+    for (const m of q.mates || []) if (!m.gone) gone(cellBy(m), m)
     if (q.fume && fumes.includes(q.fume)) fumes.splice(fumes.indexOf(q.fume), 1)
-    if (!cell.mesh) return
+    if (!cell?.mesh) return
     // its corners fall into one point
     const a = cell.mesh.geometry.attributes.position
     for (let i = q.from; i < q.to; i++) a.array.set([q.x, q.y, q.z], i * 3)
@@ -823,5 +876,5 @@ const goods = (() => {
         if (u > from - r && u < to + r && w > -0.02 && w < out + r) gone(cell, q)
       }
   }
-  return { start, look, crush, lay, giveWay, build, MAKE, ROOM, model, cells }
+  return { start, look, crush, lay, giveWay, build, MAKE, ROOM, FUMES, model, cells, tools: { mixed, legs, table, can, heap, ball, wheel, glassBox } }
 })()

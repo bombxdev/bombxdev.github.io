@@ -141,6 +141,20 @@ export function layout(data) {
     if (!railway.every((s) => rails[s.rail] && s.rows?.length > 1 && rising(s.rows.map((r) => r[0])) && s.rows.every((r) => r.length === 4 && r.every((v) => v >= 0 && v < 400)) && s.bridges.every((b) => rising([b.from, b.to]) && [b.from, b.to].every((n) => s.rows.some((r) => r[0] === n)) && rising([b.from, ...b.piers, b.to]))))
       fail('railway must be [{ rail, rows: [[n, height, left, right], ...], bridges: [{ from, to, look, piers }] }], a bridge from row to row')
     if (!gone.every((k) => B[k])) fail('gone must be the numbers of buildings')
+    // what goes on in the street round the markets: { walk: numbers of the lanes where nobody drives; rows of stalls:
+    // [{ sort, line: [x0, z0, x1, z1] as those see it who buy } or { sort, road, side: -1 | 1, from, to }]; ranks of tuk-tuks:
+    // [{ road, side, from, to } or { spots: [[x, z, heading], ...] }]; racks of motorcycles: [[x0, z0, x1, z1], ...]; lanterns:
+    // [[x0, z0, x1, z1, height in metres, 1: yellow ones], ...] }
+    const bazaar = input.bazaar ?? {},
+      onRoad = (r) => roads[r.road] && Math.abs(r.side) === 1 && r.from >= 0 && r.to > r.from,
+      four = (q) => Array.isArray(q) && q.length >= 4 && q.every(Number.isFinite) && inside(q.slice(0, 2)) && inside(q.slice(2, 4))
+    if (
+      !(bazaar.walk ?? []).every((ri) => roads[ri]) ||
+      !(bazaar.rows ?? []).every((r) => typeof r.sort === 'string' && (r.road === undefined ? four(r.line) : onRoad(r))) ||
+      !(bazaar.ranks ?? []).every((r) => (r.road === undefined ? r.spots?.every((q) => q.length === 3 && inside(q.slice(0, 2))) : onRoad(r))) ||
+      ![...(bazaar.racks ?? []), ...(bazaar.lanterns ?? [])].every(four)
+    )
+      fail('bazaar must be { walk, rows, ranks, racks, lanterns } (see layout.mjs)')
     // the cable car: from and to, its stations: { at, deck: how high the platform is over the ground, in metres, or the kind
     // of a landmark whose terrace it is level with }; pylons: where they stand between the two, from 0 to 1 (sights.js)
     const cable = input.cable
@@ -152,7 +166,7 @@ export function layout(data) {
     if (input.buildingHeightScale !== undefined && !(input.buildingHeightScale > 0 && input.buildingHeightScale <= 5))
       fail('buildingHeightScale must be 0-5')
     Object.assign(real, {
-      realScale: true, buildings: B, buildingStyles: styles, placeCategories: cats, places, signals, grounds, boards, signs, stations, traffic, underpasses, railway, gone, cable,
+      realScale: true, buildings: B, buildingStyles: styles, placeCategories: cats, places, signals, grounds, boards, signs, stations, traffic, underpasses, railway, gone, cable, bazaar,
       buildingHeightScale: input.buildingHeightScale,
     })
   }

@@ -1155,7 +1155,7 @@ const surfaceOf = roads.map((road, ri) => {
   const [, asphalt] = roadW(ri),
     minor = (town.roadClass?.[ri] || 'major') === 'minor',
     way = town.roadOneway?.[ri],
-    kind = minor ? ((ri * 7919) % 100 < 62 ? KIND.soi : KIND.tar) : way === 2 ? KIND.divided : way ? KIND.oneway : KIND.street,
+    kind = minor ? ((ri * 7919) % 100 < 62 || town.bazaar?.walk?.includes(ri) ? KIND.soi : KIND.tar) : way === 2 ? KIND.divided : way ? KIND.oneway : KIND.street,
     stops = [],
     list = mouths[ri],
     // (m[2]: zebra stripes on both sides of it, or -1: only before it, 1: only behind it)
@@ -2326,6 +2326,11 @@ if (REAL && town.buildings?.length) {
   const { vertices, triangles } = raise(blds, styles, HS)
   dressPlaces(1 / MPU)
   raiseSigns(1 / MPU)
+  // (no trees where the stalls of the markets stand, and the vehicles that wait there)
+  const { rows = [], ranks = [], racks = [] } = town.bazaar || {}
+  for (const [x0, z0, x1, z1] of [...rows.flatMap((r) => (r.line ? [r.line] : [])), ...racks])
+    for (let i = 0, n = Math.ceil(hypot(x1 - x0, z1 - z0) / 0.05); i <= n; i++) lots.push([mix(x0, x1, i / n), mix(z0, z1, i / n), 0.07])
+  for (const r of ranks) for (const [x, z] of r.spots || []) lots.push([x, z, 0.07])
   drawCityMap()
   window.tinyTownBuildings = { count: town.buildings.length, pieces: blds.length, trimmed, dropped, vertices, triangles }
 }

@@ -953,8 +953,8 @@ const PLACES = {
     block(g, -7.6, 7.6, 5.7, 7.45, 4.62, 4.72, 0x2c2f33)
     big.caps('heavy', 'ASEAN NIGHT BAZAAR', 0, 6.35, 4.72, 0.86, 0xf08a1c, { narrow: 0.86, deep: 0.12, wide: 13.6 })
     ink.words('bold', 'อาเซียน ไนท์ บาซาร์', 3.4, 5.9, 4.72, 0.26, 0xe8c63a, { deep: 0.05 })
-    // clothes on rails, tables, lamps: an open front all along
-    block(g, L, R, 0, 6.4, -0.2, 0.05, 0x2b2927)
+    // clothes on rails, tables, lamps: an open front all along (the stalls inside are those of the hall's own walls)
+    block(g, L, R, 3.35, 6.4, -0.1, 0.06, 0x54595b)
     for (let i = 0; i < Math.floor(W / 2.5); i++) {
       const x = L + 1.3 + i * 2.5,
         d = dice(i, 3, 91)

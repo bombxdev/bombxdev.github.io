@@ -77,6 +77,11 @@ const CLOTHS = ['#1f6b50', '#2a5f9f', '#8e2a22', '#b5672a', '#4a5a5f', '#7a7f7c'
 dressing.push(() => {
   hung.start()
   for (const key of Object.keys(wires)) wires[key] = []
+  // the lines the lanterns hang from (goods.js hangs them up)
+  for (const r of bazaar.strings) {
+    const { ends, sag } = bazaar.rope(r)
+    wire(...ends[0], ...ends[1], sag, 0.0007, 8)
+  }
   // a wall in its own measures: s bays along (as they are counted on the wall), y storeys up, o units out of it
   const at = (f, s, y, o) => {
     const u = (f.l * (s - f.ua)) / (f.ub - f.ua)

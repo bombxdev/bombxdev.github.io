@@ -1270,6 +1270,7 @@ const DRESS = (() => {
     all('bands', 'bands', 'side'),
     all('lobby', 'bands'),
     [['foyer', 'condo'], ['hall', 'condo'], ['bands', 'condo'], ['side', 'condo']], // condominiums
+    [['market', 'shed'], ['market', 'shed'], ['market', 'shed'], ['shed', 'shed']], // market halls
   ].map((w) => w.map(([a, b]) => [rangeId(a), rangeId(b)]))
 })()
 // the same throw of the dice here and on the graphics card: a number from 0 to 1 for three whole numbers
@@ -1477,7 +1478,15 @@ function wallMaterial(o = {}) {
         vec3 vx = dFdx(-vViewPosition), vy = dFdy(-vViewPosition), wallUp = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, wallOut = normalize(cross(vx, vy)), wallRight = normalize(cross(wallUp, wallOut));
         vec4 cloudy = texture2D(uGrain, vSpot.xz * 0.61 + vSpot.y * 0.37), plaster = vec4(0.5);
         if (kind == ${PLAIN}) {
-          if (vFront.y > 0.5) {
+          if (vFront.y > 1.5) {
+            // sheet metal: ribs down the slope, a lap every few metres, and no sheet quite like the next; rust where the rain stands
+            float rib = vAt.x * 15.0, fine = 1.0 - smoothstep(0.25, 0.6, fwidth(rib)), at_ = fract(rib), lap = fract(vAt.y * 0.8);
+            float rust = smoothstep(0.58, 0.82, cloudy.b * 0.7 + cloudy.a * 0.4), other = dice(int(floor(vAt.x * 1.25)), int(floor(vAt.y * 0.8)), 6);
+            paint *= (0.84 + 0.24 * cloudy.g) * (0.9 + 0.2 * other) * (1.0 - 0.3 * smoothstep(0.66, 0.9, at_) * fine) * (1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.03 + fwidth(vAt.y), lap)));
+            paint = mix(paint, vec3(0.2, 0.09, 0.045), 0.45 * rust);
+            bump = (wallRight * mat3(viewMatrix)) * 0.5 * (step(0.66, at_) - step(0.9, at_) * 2.0) * fine;
+            gloss = 0.3 * (1.0 - rust);
+          } else if (vFront.y > 0.5) {
             // tiles: each row lies over the next one, and not all of them are as old
             float row = vSpot.y * 190.0, rows = 1.0 - smoothstep(0.25, 0.6, fwidth(row)), at_ = fract(row);
             vec2 id = vec2(floor(row), floor(dot(vSpot.xz, normalize(wallRight * mat3(viewMatrix)).xz) * 110.0));
@@ -1499,7 +1508,8 @@ function wallMaterial(o = {}) {
         if (kind == ${PLAIN}) {
           // a roof: rows of tiles or sheet metal on a slope, weathered concrete on a flat one
           float row = vSpot.y * 190.0, rows = 1.0 - smoothstep(0.25, 0.6, fwidth(row));
-          paint *= vFront.y > 0.5 ? 1.0 - 0.3 * smoothstep(0.55, 1.0, fract(row)) * rows : 1.0;
+          if (vFront.y > 1.5) paint *= 1.0 - 0.3 * smoothstep(0.6, 0.9, fract(vAt.x * 15.0)) * (1.0 - smoothstep(0.25, 0.6, fwidth(vAt.x * 15.0)));
+          else paint *= vFront.y > 0.5 ? 1.0 - 0.3 * smoothstep(0.55, 1.0, fract(row)) * rows : 1.0;
           if (vFront.y < 0.5 && !isOrthographic) {
             // (cast in fields of four metres: vAt counts them)
             float px = max(length(dFdx(vSpot.xz)), length(dFdy(vSpot.xz)));
@@ -1760,6 +1770,7 @@ function raise(blds, styles, HS) {
     ni = 0
   for (const { b, pts } of blds) {
     const tiled = styles[b[0]]?.hip
+    if (styles[b[0]]?.gables) [nv, ni] = [nv + 900, ni + 1500]
     nv += (tiled ? 7 : 5) * pts.length + 2 + (b[1] > HIGH_RISE ? 20 : 0)
     ni += (tiled ? 15 : 9) * pts.length + 12 + (b[1] > HIGH_RISE ? 30 : 0)
   }
@@ -2045,6 +2056,64 @@ function raise(blds, styles, HS) {
       const tx = cx + ((hash * 13) % 1 - 0.5) * (x1 - x0) * 0.4,
         tz = cz + ((hash * 29) % 1 - 0.5) * (z1 - z0) * 0.4
       frame(tx, tz, 0, top, 1)(0, 0.024, 0, 0.03, 0.036, 0.03, hash > 0.62 ? 0x2f6fa8 : 0xc9cdd1, disc)
+    }
+    if (st.gables) {
+      // a market hall: gables side by side over all its depth, of sheet metal, their ridges along its longest wall
+      const run = side.reduce((a, b) => (b.l > a.l ? b : a)),
+        over = (x, z) => (x - run.x) * run.uz - (z - run.z) * run.ux, // across the ridges
+        far = (x, z) => (x - run.x) * run.ux + (z - run.z) * run.uz, // along them
+        w0 = min(...pts.map(([x, z]) => over(x, z))),
+        deep = max(...pts.map(([x, z]) => over(x, z))) - w0,
+        start = min(...pts.map(([x, z]) => far(x, z))) - 0.05,
+        many = clamp(Math.round((deep * MPU) / st.gables), 1, 8),
+        half = deep / many / 2,
+        high = (w) => {
+          const k = (w - w0) / half
+          return half * 0.27 * (k < 0 ? k : k > 2 * many ? 2 * many - k : 1 - Math.abs((k % 2) - 1))
+        }
+      // the walls go up under the gables
+      for (const s of side) {
+        const [a, b_] = [over(s.x, s.z), over(s.X, s.Z)],
+          cuts = [0, 1]
+        for (let k = 0; k <= 2 * many; k++) {
+          const t = (w0 + k * half - a) / (b_ - a || 1e-9)
+          if (t > 0.001 && t < 0.999) cuts.push(t)
+        }
+        cuts.sort((p, q) => p - q)
+        for (let i = 1; i < cuts.length; i++) {
+          const [p, q] = [cuts[i - 1], cuts[i]],
+            [hp, hq] = [p, q].map((t) => max(0, high(mix(a, b_, t))))
+          if (max(hp, hq) < 0.002) continue
+          const [up] = [(DRESS[b[0]] || DRESS[1])[2][1]],
+            corner = (t, y) => put(mix(s.x, s.X, t), y, mix(s.z, s.Z, t), wall, (t * s.l) / BAY, floors + (y - top) / STOREY, up, up, own, floors + 1),
+            e = corner(p, top)
+          corner(q, top)
+          corner(q, top + hq)
+          corner(p, top + hp)
+          tri(e, e + 1, e + 2)
+          tri(e, e + 2, e + 3)
+        }
+      }
+      // the slopes, a little wider than the walls, cut at every ridge and every gutter
+      const f0 = f,
+        wide = inwards(side, out, side.map(() => -0.015)),
+        below = (list, at, sign) =>
+          list.flatMap((p, i) => {
+            const q = list[(i + 1) % list.length],
+              [a, b_] = [(over(...p) - at) * sign, (over(...q) - at) * sign],
+              t = a / (a - b_)
+            return [...(a <= 0 ? [p] : []), ...(a < 0 !== b_ < 0 && a !== 0 && b_ !== 0 ? [[mix(p[0], q[0], t), mix(p[1], q[1], t)]] : [])]
+          })
+      for (let k = 0; k < 2 * many; k++) {
+        let piece = wide
+        if (k) piece = below(piece, w0 + k * half, -1)
+        if (k < 2 * many - 1) piece = below(piece, w0 + (k + 1) * half, 1)
+        if (piece.length < 3) continue
+        const e = piece.map(([x, z]) => put(x, top + high(over(x, z)) + 0.003, z, roofC, (far(x, z) - start) / BAY, (over(x, z) - w0 + 0.05) / BAY, PLAIN, 2, own, 0))
+        for (const [a, b_, c] of T.ShapeUtils.triangulateShape(piece.map(([x, z]) => new T.Vector2(x, z)), [])) tri(e[a], e[b_], e[c])
+      }
+      pts.tiles = [f0, f]
+      continue
     }
     const f0 = f
     if (hip) {

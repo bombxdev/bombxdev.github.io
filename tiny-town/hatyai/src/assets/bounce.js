@@ -195,6 +195,9 @@ const bounce = (() => {
       }
       if (!f.shops.length && f.kind < 2) shine_(0.1, 0.9, (f.kind ? 0.1 : 0.16) + 0.14 * dice(f.own, 3, 1), dice(f.own, 3, 2) < 0.7 ? 2 : 3)
     }
+    // the bulbs of the stalls, and the lanterns in a row over the street
+    for (const q of bazaar.stalls) if (q.open && !q.gone && near(q.x, q.z)) put(q.x + sin(q.h) * 0.03, q.z + cos(q.h) * 0.03, q.x + sin(q.h) * 0.03, q.z + cos(q.h) * 0.03, q.y + 0.058, 0.36, q.y, q.i % 3 ? 0 : 1, 0.7)
+    for (const { a, b, high } of bazaar.strings) if (near((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) put(...a, ...b, hillAt(...a) + high - 0.02, 0.5, hillAt(...a), 1, 0.3)
     list.needsUpdate = true
     lamps.setDrawRange(0, lit * 6)
   }

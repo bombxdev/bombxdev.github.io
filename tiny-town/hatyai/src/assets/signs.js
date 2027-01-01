@@ -227,6 +227,12 @@ function addFace(f) {
   f.d = 0
   return f
 }
+// it is gone, with what it was painted on
+function dropFace(f) {
+  const list = faceCells.get(cellKey(Math.floor(f.x / FACE_CELL), Math.floor(f.z / FACE_CELL))),
+    i = list ? list.indexOf(f) : -1
+  if (i >= 0) list.splice(i, 1)
+}
 const signMat = new T.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
 signMat.uniforms = { uText: { value: null }, uTiny: { value: null } }
 signMat.onBeforeCompile = (sh) => {
