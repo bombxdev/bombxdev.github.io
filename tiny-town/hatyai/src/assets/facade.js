@@ -1484,8 +1484,10 @@ function wallMaterial(o = {}) {
         #ifdef STREET
         // the wall's own directions as the camera has them: up, out of the wall, to the right for whoever stands before it
         vec3 vx = dFdx(-vViewPosition), vy = dFdy(-vViewPosition), wallUp = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, wallOut = normalize(cross(vx, vy)), wallRight = normalize(cross(wallUp, wallOut));
-        vec4 cloudy = texture2D(uGrain, vSpot.xz * 0.61 + vSpot.y * 0.37), plaster = vec4(0.5);
+        vec2 cu = vSpot.xz * 0.61 + vSpot.y * 0.37, cx = dFdx(cu), cy = dFdy(cu);
+        vec4 cloudy = vec4(0.5);
         if (kind == ${PLAIN}) {
+          cloudy = textureGrad(uGrain, cu, cx, cy);
           if (vFront.y > 1.5) {
             // sheet metal: ribs down the slope, a lap every few metres, and no sheet quite like the next; rust where the rain stands
             float rib = vAt.x * 15.0, fine = 1.0 - smoothstep(0.25, 0.6, fwidth(rib)), at_ = fract(rib), lap = fract(vAt.y * 0.8);
@@ -1563,8 +1565,9 @@ function wallMaterial(o = {}) {
           }
           vec4 f = textureGrad(uFronts, vec3(at, layer), gx, gy);
           const vec2 PER = vec2(${(1 / (FRONT.bay * 0.024)).toFixed(2)}, ${(1 / (FRONT.storey * 0.024)).toFixed(2)});
-          const float RECESS = 0.0034;
-          bool sunk_ = !loose && wide < 0.12 && f.a < 0.2;
+          // (far down the street that is less than a dot)
+          float RECESS = 0.0034 * (1.0 - smoothstep(0.05, 0.08, wide));
+          bool sunk_ = !loose && wide < 0.08 && f.a < 0.2;
           if (sunk_) {
             // Whatever is not wall, windows, doors, shutters, lies a hand's breadth deeper: from the side one sees past the edge
             // of the opening, or what thickness the wall has; and the sun does not reach into its corner
@@ -1582,13 +1585,18 @@ function wallMaterial(o = {}) {
             }
             if (so > 0.04) veil = 1.0 - smoothstep(0.1, 0.3, textureGrad(uFronts, vec3(at + vec2(dot(sun, wallRight) * turned, dot(sun, wallUp)) / so * RECESS * PER, layer), gx, gy).a);
           }
-          vec4 mark = textureGrad(uMarks, vec3(at, layer), gx, gy);
-          if (!loose) {
+          // (where a wall is nothing but paint there is no glass, no lamp and no hole, and where it is not painted no plaster
+          // is to be seen: of the two looks into the drawers each dot takes only the one that tells it something)
+          vec4 mark = loose || f.a < 0.45 || wide > 0.02 ? textureGrad(uMarks, vec3(at, layer), gx, gy) : vec4(0.0);
+          if (!loose && f.a > 0.04) {
+            cloudy = textureGrad(uGrain, cu, cx, cy);
             // plaster with pores, washed out and streaked by the rain, the older the worse; here and there a net of cracks
             float years = dice(3, int(vFront.z + 0.5), 91), up = vFront.w - vAt.y;
             vec2 uv = vAt * vec2(${(FRONT.bay / 2.4).toFixed(4)}, ${(FRONT.storey / 2.4).toFixed(4)}) + vFront.z * 0.37;
-            plaster = texture(uStuff, vec3(uv, ${STUFF.concrete}.0));
-            float streak = texture2D(uGrain, vec2(vSpot.x + vSpot.z, vSpot.y * 0.09) * 2.7).g, torn = 0.5 * smoothstep(0.55, 1.0, years) * smoothstep(0.5, 0.64, cloudy.a);
+            float fine = 1.0 - smoothstep(0.02, 0.035, wide);
+            vec4 plaster = vec4(0.5);
+            if (fine > 0.0) plaster = mix(plaster, textureGrad(uStuff, vec3(uv, ${STUFF.concrete}.0), gx * vec2(${(FRONT.bay / 2.4).toFixed(4)}, ${(FRONT.storey / 2.4).toFixed(4)}), gy * vec2(${(FRONT.bay / 2.4).toFixed(4)}, ${(FRONT.storey / 2.4).toFixed(4)})), fine);
+            float streak = texture2D(uGrain, vec2(vSpot.x + vSpot.z, vSpot.y * 0.09) * 2.7).g, torn = fine * 0.5 * smoothstep(0.55, 1.0, years) * smoothstep(0.5, 0.64, cloudy.a);
             vec4 net = vec4(0.5);
             if (torn > 0.004) net = textureGrad(uStuff, vec3(uv * 0.31, ${STUFF.cracks}.0), gx * vec2(${((FRONT.bay / 2.4) * 0.31).toFixed(4)}, ${((FRONT.storey / 2.4) * 0.31).toFixed(4)}), gy * vec2(${((FRONT.bay / 2.4) * 0.31).toFixed(4)}, ${((FRONT.storey / 2.4) * 0.31).toFixed(4)}));
             float grime = smoothstep(0.42, 0.75, streak) * (0.16 + 0.5 * exp(-up * 1.7)) * (0.25 + years) + 0.22 * years * (1.0 - smoothstep(0.0, 0.35 + 0.3 * cloudy.b, vAt.y));
