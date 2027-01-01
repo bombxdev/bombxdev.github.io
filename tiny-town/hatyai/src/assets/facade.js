@@ -27,7 +27,7 @@ const FRONT_LAYERS = {
   metal: ['sheet', 'sheet2', 'sheetDoor'],
   temple: ['wat', 'watDoor'],
   shrine: ['moon', 'lattice'],
-  mall: ['panel', 'panel2', 'mallGlass'],
+  mall: ['panel', 'panel2', 'mallGlass', 'foyer'],
   market: ['stall', 'stall2'],
   stripe: ['stripe'],
   // boards as one sees them from afar, and the cloth of awnings: three to a layer, one above the other
@@ -58,7 +58,8 @@ const LAYERS = Object.keys(LAYER).length
 const ROOMS = (() => {
   const shop = [0.16, 3.84, 0, 2.95],
     table = (x0, x1, z0, z1, c = '#d9dcdc') => [x0, x1, 0, 0.95, z0, z1, c, 'legs'],
-    stools = (x0, x1, z, c, n) => [x0, x1, 0, 0.56, z, z + 0.36, c, n]
+    stools = (x0, x1, z, c, n) => [x0, x1, 0, 0.56, z, z + 0.36, c, n],
+    mall = (skin, things, floor = '#d8d5cc', top = '#f2f2ee') => ({ at: [-4, 8, 0, 2.75], deep: 8, back: skin, side: skin, lamp: 0.9, floor, top, things })
   return {
     goods: { at: shop, deep: 5.2, back: 'wGoods', side: 'wGoods', lamp: 0.45, floor: '#9b9486', top: '#cbc6b8', things: [[2.35, 3.8, 0, 1.3, 0.5, 1.15, 'wCase'], [0.95, 1.95, 0, 1.9, 1.7, 4.4, 'wGoods']] },
     boxes: { at: shop, deep: 5.6, back: 'wCarton', side: 'wPlain', lamp: 0.25, floor: '#8f897d', top: '#bdb7a9', things: [[0.18, 1.35, 0, 1.75, 0.3, 1.5, 'wCarton'], [2.7, 3.82, 0, 0.95, 0.35, 1.7, '#ded6c1'], [2.3, 3.8, 0, 2.2, 2.6, 4.2, 'wCarton']] },
@@ -72,7 +73,22 @@ const ROOMS = (() => {
     bank: { at: [0.16, 2.95, 0, 2.95], deep: 5.4, back: 'wOffice', side: 'wOffice', lamp: 0.8, floor: '#c9c8c2', top: '#e8e8e4', things: [[0.16, 2.95, 0, 1.4, 3.6, 4.1, 'wWood'], stools(0.4, 2.7, 1.7, '#2f4f7a', 4)] },
     stall: { at: [0.14, 4, 0, 2.9], deep: 6, back: 'wGoods', side: 'wGoods', lamp: 0.6, floor: '#8a8780', top: '#8f8b80', things: [[0.25, 1.75, 0, 1.45, 0.12, 1.2, 'wFruit'], [2.35, 3.9, 0, 1.45, 0.12, 1.2, 'wFruit'], [0.25, 3.9, 0, 1.45, 2.8, 3.8, 'wFruit']] },
     stall2: { at: [0.14, 4, 0, 2.9], deep: 6, back: 'wGoods', side: 'wPlain', lamp: 0.6, floor: '#8a8780', top: '#8f8b80', things: [[0.25, 2.2, 0, 1.2, 0.12, 1.1, 'wCase'], [2.6, 3.9, 0, 2.3, 0.4, 1.6, 'wGoods'], [0.25, 2.4, 0, 1.45, 2.7, 3.6, 'wFruit']] },
-    mallGlass: { at: [0, 4, 0, 2.75], deep: 8, back: 'wOffice', side: 'wOffice', lamp: 0.9, floor: '#dedcd4', top: '#f0f0ec', things: [[0.5, 1.7, 0, 1.3, 2.6, 3.4, '#d9c39a'], [2.7, 3.2, 0, 2.75, 3.0, 3.5, '#e4e3dd'], stools(2.0, 3.8, 5.0, '#a8553c', 3)] },
+    // Behind the glass of a mall or a tower. They are wider than a bay, so that one sees along inside; and the ones of each
+    // kind stand here in a row: the first is the one its layer names, and which of them it is, is thrown every three bays (INSIDE)
+    mallGlass: { at: [-4, 8, 0, 2.75], deep: 9, back: 'wOffice', side: 'wOffice', lamp: 0.9, floor: '#dedcd4', top: '#f0f0ec', things: [[0.4, 1.9, 0, 1.15, 3.4, 4.2, '#d9c39a'], [2.7, 3.2, 0, 2.75, 3.0, 3.5, '#e4e3dd'], [-1.3, -0.8, 0, 2.75, 3.0, 3.5, '#e4e3dd'], [5.2, 7.0, 0, 1.0, 5.5, 6.3, 'wCase']] },
+    mall1: mall('wClothes', [[0.4, 1.0, 0, 1.6, 1.4, 4.4, 'wClothes'], [2.2, 3.5, 0, 0.95, 1.5, 2.6, 'wClothes'], [5.0, 5.6, 0, 1.6, 1.4, 4.4, 'wClothes'], [2.3, 3.3, 0, 1.6, 4.4, 5.0, 'wClothes']]),
+    mall2: mall('wShoes', [[0.5, 1.5, 0, 1.0, 1.6, 3.6, 'wShoes'], [2.6, 3.6, 0, 1.35, 2.4, 4.6, 'wShoes'], [5.2, 6.2, 0, 1.0, 1.6, 3.6, 'wShoes'], [-2.0, -1.2, 0, 1.35, 2.4, 4.6, 'wShoes']]),
+    mall3: mall('wPills', [[0.3, 2.3, 0, 1.15, 1.5, 2.2, 'wPills'], [3.0, 3.5, 0, 2.75, 2.6, 3.1, '#f4f2ee'], [4.4, 6.4, 0, 1.15, 1.5, 2.2, 'wPills'], [0.3, 2.3, 0, 1.15, 4.0, 4.7, 'wPills']]),
+    mall4: mall('wCafe', [[1.4, 3.8, 0, 1.3, 3.6, 4.3, 'wCake'], [0.4, 1.3, 0, 0.95, 1.2, 2.0, '#b98d60', 'legs'], [2.4, 3.3, 0, 0.95, 1.2, 2.0, '#b98d60', 'legs'], [5.0, 5.9, 0, 0.95, 1.2, 2.0, '#b98d60', 'legs']], '#a88a68', '#e9dfce'),
+    mall5: mall('wPhones', [[0.3, 1.5, 0, 1.05, 1.4, 2.0, 'wPhones'], [2.4, 3.6, 0, 1.05, 1.4, 2.0, 'wPhones'], [1.2, 2.8, 0, 1.05, 3.8, 4.5, 'wPhones'], [5.0, 6.2, 0, 1.05, 1.4, 2.0, 'wPhones']]),
+    mall6: mall('wGoods', [[0.3, 1.0, 0, 1.75, 1.2, 5.6, 'wGoods'], [2.4, 3.1, 0, 1.75, 1.2, 5.6, 'wGoods'], [4.5, 5.2, 0, 1.75, 1.2, 5.6, 'wGoods'], [-1.8, -1.1, 0, 1.75, 1.2, 5.6, 'wGoods']]),
+    mall7: mall('wToys', [[0.4, 1.7, 0, 1.0, 1.3, 2.3, 'wToys'], [2.5, 3.7, 0, 1.0, 1.3, 2.3, 'wToys'], [1.0, 3.0, 0, 1.55, 4.2, 4.9, 'wToys']]),
+    foyer: { at: [-3, 7, 0.16, 2.78], deep: 6.5, back: 'wLobby', side: 'wWood', lamp: 0.75, floor: '#c9bda6', top: '#efe8d8', things: [[1.0, 3.4, 0, 1.15, 4.4, 5.0, 'wWood'], [0.3, 1.0, 0, 0.75, 1.4, 3.2, 'wSofa'], [5.0, 5.7, 0, 0.75, 1.4, 3.2, 'wSofa'], [1.5, 2.3, 0, 0.5, 1.9, 2.7, '#5d4230']] },
+    foyer1: { at: [-3, 7, 0.16, 2.78], deep: 5.5, back: 'wHall', side: 'wPlain', lamp: 0.55, floor: '#b9b2a4', top: '#e6e1d4', things: [[0.5, 2.4, 0, 0.75, 3.4, 4.2, 'wSofa'], [3.0, 3.4, 0, 1.5, 1.0, 1.4, '#3f6b35'], [1.0, 1.9, 0, 0.5, 2.2, 2.8, '#5d4230'], [5.2, 6.6, 0, 0.75, 3.4, 4.2, 'wSofa']] },
+    // (the curtain is drawn)
+    foyer2: { at: [-3, 7, 0.16, 2.78], deep: 0.55, back: 'wDrape', side: 'wPlain', lamp: 0.1, floor: '#8f887b', top: '#bdb7a9', things: [] },
+    // (the dining room)
+    foyer3: { at: [-3, 7, 0.16, 2.78], deep: 7, back: 'wWood', side: 'wPlain', lamp: 0.65, floor: '#9a7a5a', top: '#e9dfcb', things: [[0.5, 1.5, 0, 0.95, 1.2, 2.2, '#f3efe6'], [2.5, 3.5, 0, 0.95, 1.8, 2.8, '#f3efe6'], [1.2, 2.2, 0, 0.95, 3.8, 4.8, '#f3efe6'], [4.6, 5.6, 0, 0.95, 1.2, 2.2, '#f3efe6']] },
     // behind a folding gate that is shut: nobody is at home
     hGate: { at: [0.28, 3.72, 0, 2.75], deep: 6.6, back: 'wPlain', side: 'wPlain', lamp: 0, floor: '#a39c8f', top: '#b9b3a6', things: [[0.35, 1.1, 0, 1.7, 5.2, 6.4, 'wWood'], [2.6, 3.65, 0, 0.88, 5.2, 6.4, 'wCarton']] },
     hSlide: { at: [0.5, 3.5, 0.1, 2.55], deep: 4.6, back: 'wHome', side: 'wPlain', lamp: 0.2, floor: '#b8a78c', top: '#d6d1c4', things: [[0.7, 2.3, 0, 0.62, 2.4, 3.3, 'wSofa'], [2.7, 3.5, 0, 1.9, 3.7, 4.4, 'wWood']] },
@@ -870,6 +886,17 @@ function paintFronts(size = FRONT.size) {
       r(1.995, 0.06, 0.015, 2.64, '#9fa6a8')
       r(0, 2.75, 4, 0.65, '#f3f3ef')
     },
+    foyer() {
+      // hotels and condominiums: glass between pillars, a stone kerb below, a band of dark metal above
+      wall(1)
+      r(0.3, 0, 3.4, 0.16, '#6f6a62')
+      r(0.3, 0.16, 3.4, 2.62, '#3c3a37')
+      for (let i = 0; i < 3; i++) glass(0.36 + i * 1.12, 0.2, 1.04, 2.5)
+      for (let i = 0; i < 3; i++) r(0.36 + i * 1.12, 2.12, 1.04, 0.04, '#3c3a37')
+      r(0.3, 2.78, 3.4, 0.14, '#2c2b29')
+      for (const x of [0, 3.7]) for (let i = 0; i < 3; i++) shade(x, 0.72 + i * 0.72, 0.3, 0.015, 0.25)
+      shade(0.3, 2.66, 3.4, 0.12, 0.3)
+    },
     stall() {
       // an open market hall under bare bulbs
       wall(0.9)
@@ -1200,6 +1227,7 @@ const RANGE = {
   houseFront: [LAYER.hDoor, 4],
   houseSide: [LAYER.hWindow, 2],
   lobby: [LAYER.mallGlass, 1],
+  foyer: [LAYER.foyer, 1],
   hall: [LAYER.glass, 1],
   shed: [LAYER.sheet, 2],
   gate: [LAYER.sheetDoor, 1],
@@ -1224,7 +1252,7 @@ const DRESS = (() => {
   return [
     houses,
     shops,
-    [['lobby', 'tower'], ['hall', 'tower'], ['bands', 'tower'], ['side', 'side']],
+    [['foyer', 'tower'], ['hall', 'tower'], ['bands', 'tower'], ['side', 'side']],
     all('gallery', 'office', 'side'), // schools
     [['watDoor', 'wat'], ['wat', 'wat'], ['wat', 'wat'], ['wat', 'wat']].map((w) => w.map((k) => (k === 'watDoor' || k === 'wat' ? 'temple' : k))),
     all('prayer', 'prayer', 'side'),
@@ -1241,7 +1269,7 @@ const DRESS = (() => {
     all('market', 'bands'),
     all('bands', 'bands', 'side'),
     all('lobby', 'bands'),
-    [['lobby', 'condo'], ['hall', 'condo'], ['bands', 'condo'], ['side', 'condo']], // condominiums
+    [['foyer', 'condo'], ['hall', 'condo'], ['bands', 'condo'], ['side', 'condo']], // condominiums
   ].map((w) => w.map(([a, b]) => [rangeId(a), rangeId(b)]))
 })()
 // the same throw of the dice here and on the graphics card: a number from 0 to 1 for three whole numbers
@@ -1583,6 +1611,10 @@ function wallMaterial(o = {}) {
             // through a hole into the room behind it. (Far off, where a bay is only a dozen dots wide: the colour of its back
             // wall, as light as it is in there)
             int room = known ? int(vFront.z + 0.5) : int(mark.a * 255.0 + 0.5);
+            if (!known && (room == ${roomId('mallGlass')} || room == ${roomId('foyer')})) {
+              int o = int(vFront.z + 0.5);
+              room += int(dice((int(max(floor(vAt.x), 0.0)) + int(dice(0, o, 93) * 3.0)) / 3, o, 97) * (room == ${roomId('foyer')} ? 4.0 : 8.0));
+            }
             float near = 1.0 - smoothstep(0.07, 0.1, wide);
             vec4 seen = vec4(0.0);
             if (near < 1.0) {

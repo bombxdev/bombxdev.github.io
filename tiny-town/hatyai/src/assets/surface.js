@@ -391,7 +391,8 @@ function groundMaterial(o = {}) {
           #ifdef STREET
           // Lawn and weeds, trodden earth, old concrete: which of them wins is a matter of how high its grains stand there
           float built = texture2D(uCity, P * uBoard + 0.5).r + (g1.b - 0.5) * 0.3 + (g2.a - 0.5) * 0.22;
-          float bare = smoothstep(0.5, 0.75, g1.a * 0.6 + g2.b * 0.4), dry = smoothstep(0.45, 0.8, g1.g * 0.6 + g2.r * 0.4);
+          // (in the middle of the town every yard is paved: bare soil only where houses stand further apart)
+          float bare = smoothstep(0.5, 0.75, g1.a * 0.6 + g2.b * 0.4) * (1.0 - smoothstep(0.5, 0.66, texture2D(uCity, P * uBoard + 0.5).r)), dry = smoothstep(0.45, 0.8, g1.g * 0.6 + g2.r * 0.4);
           vec4 soil = flatStuff(P, ${STUFF.earth}.0, 25.0, 0.484), other = built > 0.3 ? flatStuff(P, ${STUFF.concrete}.0, 25.0, 0.5) : vec4(0.0), lawn = built < 0.66 ? flatStuff(P, ${STUFF.grass}.0, 25.0, 0.374) : vec4(0.0);
           float paved = smoothstep(0.42, 0.56, built + (soil.w - 0.35) * 0.12), stony = (1.0 - bare) * smoothstep(0.4, 0.6, built + (soil.w - 0.4) * 0.3);
           // (the bright greens of the map, as grass is)
