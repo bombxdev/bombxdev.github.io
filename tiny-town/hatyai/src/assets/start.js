@@ -27,10 +27,10 @@ function approach(x, z, from = null) {
   for (const [ri, road] of roads.entries()) {
     const b = (road.box ||= boxOf(road)),
       one = town.roadOneway?.[ri]
-    if (road.length < 1 || b[0] - REACH > x || b[1] + REACH < x || b[2] - REACH > z || b[3] + REACH < z) continue
+    if (road.length < 1 || (!from && bazaar.walk.has(ri)) || b[0] - REACH > x || b[1] + REACH < x || b[2] - REACH > z || b[3] + REACH < z) continue
     for (const side of one ? [-1] : [-1, 1])
       for (let n = 0.35; n < road.length - 0.3; n += 0.2) {
-        const [u, w, a] = road.at(n, laneOf[ri](side, n)),
+        const [u, w, a] = road.at(n, bazaar.berth(ri, side, n)),
           h = side < 0 ? a : wrapped(a + PI),
           dx = x - u,
           dz = z - w,

@@ -121,6 +121,12 @@ const bazaar = (() => {
       for (const q of tight.get(ri) || []) if (q.side === side && n > q.a - 0.6 && n < q.b + 0.6) out = max(out, q.out * smoothstep(clamp((min(n - q.a, q.b - n) + 0.14) / 0.44 + 1, 0, 1)))
       return out
     },
+    // how far beside the middle of a street a car is put down on that side of it: in its lane, and clear of the stalls
+    berth(ri, side, n) {
+      const off = laneOf[ri](side, n),
+        half = roadW(ri)[1] / 2 - 0.04
+      return tight.has(ri) ? clamp(off, this.keep(ri, -1, n) - half, half - this.keep(ri, 1, n)) : off
+    },
     // does something at (x, z), r wide, stand where one of the stalls is?
     at(x, z, r) {
       for (const q of stalls) {

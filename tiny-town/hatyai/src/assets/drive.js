@@ -3897,7 +3897,7 @@ scene.add(skyDome)
   function spawnPoint(px, pz, up = 0, keepOff = null) {
     let best = null
     for (const [ri, road] of roads.entries()) {
-      if (road.length < 1) continue
+      if (road.length < 1 || bazaar.walk.has(ri)) continue
       const b = (road.box ||= boxOf(road)),
         extra = busy(ri) ? 0 : 0.2
       if (best && hypot(max(b[0] - px, 0, px - b[1]), max(b[2] - pz, 0, pz - b[3])) + extra > best.d) continue
@@ -3912,7 +3912,7 @@ scene.add(skyDome)
     let first = null
     for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5]) {
       const n = clamp(best.n + k * 0.3, 0.3, road.length - 0.3),
-        [x, z, a] = road.at(n, laneOf[ri](side, n)),
+        [x, z, a] = road.at(n, bazaar.berth(ri, side, n)),
         h = side < 0 ? a : wrapped(a + PI),
         y = roadY(x, z) + lift[ri](n) + 0.15 * LV,
         s = { x, z, h, y, ri }
