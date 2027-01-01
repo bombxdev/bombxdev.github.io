@@ -424,7 +424,7 @@ const cast = (() => {
         }
       }
     }
-    let level = u.best ? 0 : away < 0.5 * fine ? 0 : away < 1.8 * fine ? 1 : away < 4.6 * fine ? 2 : 3
+    let level = u.best ? 0 : away < 0.45 * fine ? 0 : away < 1.2 * fine ? 1 : away < 4.6 * fine ? 2 : 3
     const by = away < 2 && shades.by(x, z, 0.09)
     while (level < 4 && !figures.draw(level, u.sex, x, p.y, z, size, q, l.a, l.b, l.f, u.look, by)) level++
   }

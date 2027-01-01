@@ -693,6 +693,78 @@ function packCity() {
     // (nobody sees a mast from below)
     mast.setIndex([...mast.index.array].slice(0, -18))
   }
+  // a landmark is one piece, but put together from hundreds: every part of it by itself, so that from afar only those are
+  // drawn that are still to be seen. Parts are what hangs together; the letters of a board stay with each other (airy)
+  function split(s, airy) {
+    const n = s.v.length / 3,
+      up = new Uint32Array(n),
+      at = new Map(),
+      dot = max(...s.size) / 130000,
+      lo = [0, 1, 2].map((k) => {
+        let q = Infinity
+        for (let i = k; i < s.v.length; i += 3) q = min(q, s.v[i])
+        return q
+      }),
+      find = (i) => {
+        while (up[i] !== i) i = up[i] = up[up[i]]
+        return i
+      }
+    for (let i = 0; i < n; i++) {
+      const key = (Math.round((s.v[i * 3] - lo[0]) / dot) * 131072 + Math.round((s.v[i * 3 + 1] - lo[1]) / dot)) * 131072 + Math.round((s.v[i * 3 + 2] - lo[2]) / dot),
+        j = at.get(key)
+      up[i] = j ?? i
+      if (j === undefined) at.set(key, i)
+    }
+    for (let t = 0; t < s.i.length; t += 3) {
+      const a = find(s.i[t])
+      up[find(s.i[t + 1])] = a
+      up[find(s.i[t + 2])] = a
+    }
+    // (how high most of the letters are)
+    let high = 0
+    if (airy) {
+      const tall = new Map()
+      for (let i = 0; i < n; i++) {
+        const a = find(i),
+          b = tall.get(a) || [Infinity, -Infinity],
+          y = s.v[i * 3 + 1]
+        tall.set(a, [min(b[0], y), max(b[1], y)])
+      }
+      const all = [...tall.values()].map(([a, b]) => b - a).sort((a, b) => a - b)
+      high = all[Math.floor(all.length * 0.7)]
+    }
+    const parts = new Map()
+    for (let t = 0; t < s.i.length; t += 3) {
+      const a = airy ? 0 : find(s.i[t])
+      let p = parts.get(a)
+      if (!p) parts.set(a, (p = { tris: [], box: [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity] }))
+      for (let q = 0; q < 3; q++) {
+        const i = s.i[t + q]
+        p.tris.push(i)
+        for (let k = 0; k < 3; k++) {
+          p.box[k * 2] = min(p.box[k * 2], s.v[i * 3 + k])
+          p.box[k * 2 + 1] = max(p.box[k * 2 + 1], s.v[i * 3 + k])
+        }
+      }
+    }
+    return [...parts.values()].map(({ tris, box: b }) => {
+      const own = new Map(),
+        part = { v: [], c: [], n: s.n && [], i: [], high, size: [b[1] - b[0], b[3] - b[2], b[5] - b[4]], mid: [(b[0] + b[1]) / 2, (b[2] + b[3]) / 2, (b[4] + b[5]) / 2] }
+      for (const i of tris) {
+        if (!own.has(i)) {
+          own.set(i, own.size)
+          for (let k = i * 3; k < i * 3 + 3; k++) {
+            part.v.push(s.v[k])
+            part.c.push(s.c[k])
+            if (s.n) part.n.push(s.n[k])
+          }
+        }
+        part.i.push(own.get(i))
+      }
+      return part
+    })
+  }
+  const split_ = new Map()
   // which shape stands for it. w, h, d: how wide, high and deep it is
   function shapeFor(m, i, w, h, d) {
     const g = m.geometry,
@@ -704,8 +776,8 @@ function packCity() {
     const c = m.instanceColor.array
     return Math.abs(c[i * 3] - square.r) + Math.abs(c[i * 3 + 2] - square.b) < 0.002 ? g : mast
   }
-  // big and solid; big; smaller; the smallest
-  const CLASSES = 4,
+  // big and solid; big; smaller; small; the smallest
+  const CLASSES = 5,
     things = []
   // (in each cell: first all big things, square by square, then the smaller ones ...)
   const BINS = N * CLASSES * SQUARES,
@@ -718,16 +790,37 @@ function packCity() {
         size = [hypot(a[o], a[o + 1], a[o + 2]), hypot(a[o + 4], a[o + 5], a[o + 6]), hypot(a[o + 8], a[o + 9], a[o + 10])],
         half = (Math.abs(a[o + 1]) + Math.abs(a[o + 5]) + Math.abs(a[o + 9])) / 2
       if (m.isInstancedMesh && a[o + 13] + half < -0.02) continue // the underside of the board
-      const shape = corners(shapeFor(m, i, ...size)),
-        [s0, s1] = size.sort((p, q) => q - p),
+      const geo = shapeFor(m, i, ...size),
+        shape = corners(geo)
+      if (shape.c && shape.i.length > 240) {
+        if (!split_.has(geo)) split_.set(geo, split(shape, geo.userData.airy))
+        // (the piece is as large in every direction)
+        const k = size[0]
+        for (const part of split_.get(geo)) {
+          const [x, y, z] = part.mid,
+            X = a[o] * x + a[o + 4] * y + a[o + 8] * z + a[o + 12],
+            Z = a[o + 2] * x + a[o + 6] * y + a[o + 10] * z + a[o + 14],
+            [s0, s1] = part.size.map((q) => q * k).sort((p, q) => q - p),
+            seen = part.high * k || Math.sqrt(s0 * s1),
+            c = cellAt(X, Z),
+            solid_ = !part.high && min(part.size[0], part.size[2]) * k > 0.07 && part.size[1] * k > 0.05,
+            b = (c * CLASSES + (solid_ ? 0 : seen > 0.05 ? 1 : seen > 0.02 ? 2 : seen > 0.0095 || part.high ? 3 : 4)) * SQUARES + squareAt(c, X, Z) - c * SQUARES
+          vAt[b + 1] += part.v.length / 3
+          iAt[b + 1] += part.i.length
+          things.push([m, i, b, part, null])
+        }
+        things.push([m, i, -1, shape, shape])
+        continue
+      }
+      const [s0, s1] = size.sort((p, q) => q - p),
         seen = Math.sqrt(s0 * s1),
         [bx, by, bz] = shape.size,
         solid_ = !m.geometry.userData.leafy && min(Math.abs(a[o]) * bx + Math.abs(a[o + 4]) * by + Math.abs(a[o + 8]) * bz, Math.abs(a[o + 2]) * bx + Math.abs(a[o + 6]) * by + Math.abs(a[o + 10]) * bz) > 0.07 && Math.abs(a[o + 1]) * bx + Math.abs(a[o + 5]) * by + Math.abs(a[o + 9]) * bz > 0.05,
         c = cellAt(a[o + 12], a[o + 14]),
-        k = (c * CLASSES + (solid_ ? 0 : seen > 0.05 ? 1 : seen > 0.02 ? 2 : 3)) * SQUARES + squareAt(c, a[o + 12], a[o + 14]) - c * SQUARES
+        k = (c * CLASSES + (solid_ ? 0 : seen > 0.05 ? 1 : seen > 0.02 ? 2 : seen > 0.0095 ? 3 : 4)) * SQUARES + squareAt(c, a[o + 12], a[o + 14]) - c * SQUARES
       vAt[k + 1] += shape.v.length / 3
       iAt[k + 1] += shape.i.length
-      things.push([m, i, k, shape])
+      things.push([m, i, k, shape, shape])
     }
   }
   for (let k = 0; k < BINS; k++) {
@@ -765,11 +858,14 @@ function packCity() {
       dCol[at + 1] = Math.round((nz * 0.5 + 0.5) * 255)
       dCol[at + 2] = shade
     }
-  for (const [m, i, k, shape] of things) {
+  // (whole: what is solid of it, once for all its parts)
+  for (const [m, i, k, shape, whole] of things) {
     const a = m.instanceMatrix.array,
       c = m.instanceColor.array,
-      o = i * 16,
-      cell = Math.floor(k / (CLASSES * SQUARES)),
+      o = i * 16
+    if (whole) solids.thing(m.geometry, a, o, whole)
+    if (k < 0) continue
+    const cell = Math.floor(k / (CLASSES * SQUARES)),
       square = cell * SQUARES + (k % SQUARES),
       v = vNext[k],
       n = shape.v.length / 3,
@@ -808,7 +904,6 @@ function packCity() {
       grow(cell, X, Y, Z)
       swell(square, X, Y, Z)
     }
-    solids.thing(m.geometry, a, o, shape)
     vNext[k] += n
     const at = iNext[k]
     for (let q = 0; q < shape.i.length; q++) dIdx[at + q] = v + shape.i[q]
@@ -932,12 +1027,12 @@ function packCity() {
               P = partAt.squares
             push(houses.cast[1], H[s], H[s + 1])
             push(parts.cast[1], P[s], P[s + 1])
-            // (nothing smaller than a metre, but where the map is sharp)
+            // (nothing smaller than a metre, but where the map is sharp; the smallest only right where you are)
             small_(details.cast[1], c, q, 3)
             if (!close) continue
             push(houses.cast[0], H[s], H[s + 1])
             push(parts.cast[0], P[s], P[s + 1])
-            small_(details.cast[0], c, q, 4)
+            small_(details.cast[0], c, q, hypot(max(part[s * 6] - x, 0, x - part[s * 6 + 1]), max(part[s * 6 + 4] - z, 0, z - part[s * 6 + 5])) < 0.7 ? 5 : 4)
           }
           for (let k = by ? 0 : 1; k < 2; k++) {
             if (d > 7) push(houses.cast[k], gateAt[c], gateAt[c + 1])
@@ -974,7 +1069,8 @@ function packCity() {
           if (part[o] > part[o + 1] || outside(part, o)) continue
           push(houses.view, hAt.squares[s], hAt.squares[s + 1])
           push(parts.view, partAt.squares[s], partAt.squares[s + 1])
-          small_(details.view, c, q, hypot(max(part[o] - x, 0, x - part[o + 1]), max(part[o + 4] - z, 0, z - part[o + 5])) < 6 * fine ? 4 : 3)
+          const near = hypot(max(part[o] - x, 0, x - part[o + 1]), max(part[o + 4] - z, 0, z - part[o + 5]))
+          small_(details.view, c, q, near < 3.5 * fine ? 5 : near < 6 * fine ? 4 : 3)
         }
       } else {
         push(houses.view, hAt[c], hAt[c + 1])

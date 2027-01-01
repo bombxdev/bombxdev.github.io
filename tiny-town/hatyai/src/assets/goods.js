@@ -508,7 +508,7 @@ const goods = (() => {
     if (m) return m
     if (kind === 'pot') {
       const { position, color, role } = yards.KINDS[PLANTS[v]].make().attributes
-      m = { pos: position.array.slice(), col: color.array, role: role.array }
+      m = bySize({ pos: position.array, col: color.array, role: role.array })
       // (theirs stand round their middle)
       for (let i = 2; i < m.pos.length; i += 3) m.pos[i] += 0.24
       models.set(key, m)
@@ -525,9 +525,75 @@ const goods = (() => {
       for (const q of color.array) col.push(Math.round(Math.sqrt(q) * 255))
       for (let i = 0; i < position.count; i++) role.push(r)
     })
-    m = { pos: Float32Array.from(pos), col: Uint8Array.from(col), role: Uint8Array.from(role) }
+    m = bySize({ pos: Float32Array.from(pos), col: Uint8Array.from(col), role: Uint8Array.from(role) })
     models.set(key, m)
     return m
+  }
+  // What is large comes first, then the smaller things, then the smallest: cut says where each of the three ends in the list of
+  // triangles. From afar, and for the shadows, only the first ones are drawn. Corners in the same place hold a thing together,
+  // and those that have the same colour too are kept only once: every face is lit by its own slope, so they can share them
+  const LARGE = [0.5, 0.17]
+  function bySize({ pos, col, role }) {
+    const n = role.length,
+      up = Uint32Array.from({ length: n }, (_, i) => i),
+      key = (i) => (Math.round(pos[i * 3] * 2000 + 65536) * 131072 + Math.round(pos[i * 3 + 1] * 2000 + 65536)) * 131072 + Math.round(pos[i * 3 + 2] * 2000 + 65536),
+      find = (i) => {
+        while (up[i] !== i) i = up[i] = up[up[i]]
+        return i
+      },
+      first = new Map(),
+      box = new Map()
+    for (let i = 0; i < n; i++) {
+      const k = key(i)
+      if (first.has(k)) up[i] = first.get(k)
+      else first.set(k, i)
+    }
+    for (let i = 0; i < n; i += 3) for (const j of [i + 1, i + 2]) up[find(j)] = find(i)
+    for (let i = 0; i < n; i++) {
+      const a = find(i),
+        b = box.get(a) || [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity]
+      for (let k = 0; k < 3; k++) {
+        b[k * 2] = min(b[k * 2], pos[i * 3 + k])
+        b[k * 2 + 1] = max(b[k * 2 + 1], pos[i * 3 + k])
+      }
+      box.set(a, b)
+    }
+    const seen = new Map(
+      [...box].map(([a, b]) => {
+        const [long, wide] = [b[1] - b[0], b[3] - b[2], b[5] - b[4]].sort((p, q) => q - p)
+        return [a, Math.sqrt(long * max(wide, 0.02))]
+      }),
+    )
+    const P = [],
+      C = [],
+      R = [],
+      those = new Map(),
+      idx = [[], [], []],
+      corner = (i) => {
+        const k = key(i),
+          here = those.get(k) || []
+        for (const j of here) if (C[j * 3] === col[i * 3] && C[j * 3 + 1] === col[i * 3 + 1] && C[j * 3 + 2] === col[i * 3 + 2] && R[j] === role[i]) return j
+        const j = R.length
+        for (let q = 0; q < 3; q++) {
+          P.push(pos[i * 3 + q])
+          C.push(col[i * 3 + q])
+        }
+        R.push(role[i])
+        here.push(j)
+        those.set(k, here)
+        return j
+      }
+    for (let i = 0; i < n; i += 3) {
+      const s = seen.get(find(i))
+      idx[s > LARGE[0] ? 0 : s > LARGE[1] ? 1 : 2].push(corner(i), corner(i + 1), corner(i + 2))
+    }
+    return {
+      pos: Float32Array.from(P),
+      col: Uint8Array.from(C),
+      role: Uint8Array.from(R),
+      idx: Uint16Array.from(idx.flat()),
+      cut: [idx[0].length, idx[0].length + idx[1].length, n],
+    }
   }
   const roomOf = (kind) => ROOM[kind] || [0.52, 0.5, 1.2]
 
@@ -684,54 +750,74 @@ const goods = (() => {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uDusk: windowGlow, uEnd: { value: REACH } })
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 root;\nuniform float uEnd;\nvarying float vShines;')
-      .replace('#include <color_vertex>', 'vColor = color * color;\nvShines = root.w;')
+      .replace('#include <common>', '#include <common>\nattribute vec3 root;\nattribute vec4 tone;\nuniform float uEnd;\nvarying float vShines;')
+      .replace('#include <color_vertex>', 'vColor = tone.rgb * tone.rgb;\nvShines = tone.a;')
       // (it grows out of the ground as you come nearer)
-      .replace('#include <begin_vertex>', 'vec3 transformed = root.xyz + (position - root.xyz) * (1.0 - smoothstep(0.82, 0.99, distance(root.xyz, cameraPosition) / uEnd));')
+      .replace('#include <begin_vertex>', 'vec3 transformed = root + (position - root) * (1.0 - smoothstep(0.82, 0.99, distance(root, cameraPosition) / uEnd));')
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uDusk;\nvarying float vShines;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor * vShines * (0.12 + 0.95 * uDusk);')
   }
   mat.customProgramCacheKey = () => 'goods'
-  function build(list) {
+  // The mesh of a square is put together in steps, one thing at a time, so that no picture has to wait for it (look)
+  function* making(list) {
+    const ends = [0, 0, 0]
     let n = 0
-    for (const q of list) n += model(q.kind, q.v).role.length
+    for (const q of list) {
+      const { role, cut } = model(q.kind, q.v)
+      q.first = n
+      n += q.many = role.length
+      cut.forEach((c, i) => (ends[i] += c))
+    }
     const pos = new Float32Array(n * 3),
-      col = new Uint8Array(n * 3),
-      root = new Float32Array(n * 4)
-    let o = 0
+      root = new Float32Array(n * 3),
+      tone = new Uint8Array(n * 4),
+      idx = new (n > 65535 ? Uint32Array : Uint16Array)(ends[2]),
+      next = [0, ends[0], ends[1]]
     for (const q of list) {
       const m = model(q.kind, q.v),
         c = cos(q.h) * SIZE_,
         s = sin(q.h) * SIZE_,
         t = [q.tint.r, q.tint.g, q.tint.b].map((v) => Math.sqrt(max(v, 0)))
-      q.from = o
-      for (let i = 0; i < m.role.length; i++, o++) {
-        const [x, y, z] = [m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]],
+      for (let i = 0, o = q.first; i < q.many; i++, o++) {
+        const x = m.pos[i * 3],
+          z = m.pos[i * 3 + 2],
           r = m.role[i]
         pos[o * 3] = q.x + c * x + s * z
-        pos[o * 3 + 1] = q.y + y * SIZE_
+        pos[o * 3 + 1] = q.y + m.pos[i * 3 + 1] * SIZE_
         pos[o * 3 + 2] = q.z - s * x + c * z
-        for (let k = 0; k < 3; k++) col[o * 3 + k] = r === TINT ? m.col[i * 3 + k] * t[k] : m.col[i * 3 + k]
-        root[o * 4] = q.x
-        root[o * 4 + 1] = q.y
-        root[o * 4 + 2] = q.z
-        root[o * 4 + 3] = r === GLOW ? 1 : 0
+        root[o * 3] = q.x
+        root[o * 3 + 1] = q.y
+        root[o * 3 + 2] = q.z
+        for (let k = 0; k < 3; k++) tone[o * 4 + k] = r === TINT ? m.col[i * 3 + k] * t[k] : m.col[i * 3 + k]
+        tone[o * 4 + 3] = r === GLOW ? 255 : 0
       }
-      q.to = o
+      for (let k = 0; k < 3; k++) for (let i = k ? m.cut[k - 1] : 0; i < m.cut[k]; i++) idx[next[k]++] = q.first + m.idx[i]
+      yield
     }
     const geo = new T.BufferGeometry()
+    geo.setIndex(new T.BufferAttribute(idx, 1))
     geo.setAttribute('position', new T.BufferAttribute(pos, 3))
-    geo.setAttribute('color', new T.BufferAttribute(col, 3, true))
-    geo.setAttribute('root', new T.BufferAttribute(root, 4))
+    geo.setAttribute('root', new T.BufferAttribute(root, 3))
+    geo.setAttribute('tone', new T.BufferAttribute(tone, 4, true))
     geo.computeBoundingSphere()
     const mesh = new T.Mesh(geo, mat)
     mesh.castShadow = mesh.receiveShadow = true
     mesh.userData.moves = true
+    mesh.userData.ends = ends
     mesh.matrixAutoUpdate = false
     scene.add(mesh)
     return mesh
   }
+  const finish = (steps) => {
+    for (;;) {
+      const { done, value } = steps.next()
+      if (done) return value
+    }
+  }
+  const build = (list) => finish(making(list))
+  // how much of a square is drawn
+  const upTo = (mesh, size) => mesh.geometry.setDrawRange(0, mesh.userData.ends[size] ?? 0)
   const cells = new Map() // square -> { list, mesh }
   let began = false
   // when the town is packed (again): what was solid is gone with it
@@ -740,16 +826,19 @@ const goods = (() => {
     market_()
     for (const q of cells.values()) if (q.mesh) drop(q)
     cells.clear()
+    work = null
     if (began) return
     began = true
     // (one with nothing in it, so that its program is there from the beginning)
     const none = build([])
     none.visible = none.frustumCulled = false
     CASTS.push((pass) => {
-      for (const { mesh } of cells.values()) {
-        if (!mesh) continue
+      for (const { mesh, size } of cells.values()) {
+        if (!mesh?.visible) continue
         const { center, radius } = mesh.geometry.boundingSphere
         mesh.castShadow = pass < 0 || (pass ? true : shades.by(center.x, center.z, radius))
+        // (the shadow of an apple falls on the other apples)
+        upTo(mesh, pass < 0 ? size : pass ? 0 : 1)
       }
     })
   }
@@ -767,37 +856,72 @@ const goods = (() => {
     if (!q) cells.set(c, (q = { list: furnish(c), mesh: null }))
     return q
   }
-  const last = { x: 1e9, z: 0 }
-  // the squares round (x, z): one new one in a picture, all of them when you have just arrived
+  const last = { x: 1e9, z: 0 },
+    // how far it is from there to the next edge of a square
+    away = (c, x, z) => hypot(max(0, Math.abs((c % COLS) * CELL_ + 1 - W / 2 - x) - 1), max(0, Math.abs(Math.floor(c / COLS) * CELL_ + 1 - D / 2 - z) - 1))
+  // The squares round (x, z). All of them are there when you have just arrived; on the way the next one is put together long
+  // before it is seen, a little of it in every picture
+  const AHEAD = REACH + 1.3
+  let work = null
+  const begin = (c) => {
+    const cell = lay(c),
+      list = cell.list.filter((t) => !t.gone)
+    if (list.length) work = { c, cell, list, steps: making(list) }
+    else cell.none = true
+  }
+  const ready_ = (mesh) => {
+    const { cell, list } = work
+    work = null
+    cell.mesh = mesh
+    for (const t of list) t.gone ? flat(cell, t) : t.fume && fumes.push(t.fume)
+  }
   function look(cam) {
     if (!byCell) return
     const [x, z] = [cam.matrixWorld.elements[12], cam.matrixWorld.elements[14]],
-      jump = Math.abs(x - last.x) + Math.abs(z - last.z) > 3,
-      R = REACH + 0.25
-    let made = 0
-    for (let j = Math.floor((z - R + D / 2) / CELL_); j <= Math.floor((z + R + D / 2) / CELL_); j++)
-      for (let i = Math.floor((x - R + W / 2) / CELL_); i <= Math.floor((x + R + W / 2) / CELL_); i++) {
-        const c = j * COLS + i
-        if (i < 0 || j < 0 || i >= COLS || j >= ROWS || !byCell.has(c)) continue
-        const known = cells.get(c)
-        if (known?.mesh || (known && !known.list.some((t) => !t.gone)) || (made && !jump)) continue
-        const q = lay(c),
-          list = q.list.filter((t) => !t.gone)
-        if (list.length) q.mesh = build(list)
-        for (const t of list) if (t.fume) fumes.push(t.fume)
-        made++
+      // the nearest one within r that is still to be made
+      wanted = (r) => {
+        let best = -1
+        for (let j = max(0, Math.floor((z - r + D / 2) / CELL_)); j <= min(ROWS - 1, Math.floor((z + r + D / 2) / CELL_)); j++)
+          for (let i = max(0, Math.floor((x - r + W / 2) / CELL_)); i <= min(COLS - 1, Math.floor((x + r + W / 2) / CELL_)); i++) {
+            const c = j * COLS + i
+            if (!byCell.has(c)) continue
+            const known = cells.get(c)
+            if (known?.mesh || known?.none) continue
+            const d = away(c, x, z)
+            if (d >= r) continue
+            r = d
+            best = c
+          }
+        return best
       }
+    if (Math.abs(x - last.x) + Math.abs(z - last.z) > 3) {
+      if (work) ready_(finish(work.steps))
+      for (let c; (c = wanted(REACH)) >= 0; ) {
+        begin(c)
+        if (work) ready_(finish(work.steps))
+      }
+    } else if (work) {
+      const most = performance.now() + (away(work.c, x, z) < REACH * 0.9 ? 4 : 0.7)
+      do {
+        const { done, value } = work.steps.next()
+        if (done) ready_(value)
+      } while (work && performance.now() < most)
+    } else {
+      const c = wanted(AHEAD)
+      if (c >= 0) begin(c)
+    }
+    for (const [c, q] of cells) {
+      if (!q.mesh) continue
+      const far = away(c, x, z)
+      q.size = far < 1 ? 2 : far < 1.7 ? 1 : 0
+      q.mesh.visible = far < REACH
+      upTo(q.mesh, q.size)
+    }
     if (hypot(x - last.x, z - last.z) < 0.5) return
     last.x = x
     last.z = z
     // what is far behind gives its memory back
-    for (const [c, q] of cells) {
-      if (!q.mesh) continue
-      const dx = max(0, Math.abs((c % COLS) * CELL_ + 1 - W / 2 - x) - 1),
-        dz = max(0, Math.abs(Math.floor(c / COLS) * CELL_ + 1 - D / 2 - z) - 1)
-      if (hypot(dx, dz) < REACH + 2) continue
-      drop(q)
-    }
+    for (const [c, q] of cells) if (q.mesh && away(c, x, z) > AHEAD + 1) drop(q)
   }
   // ---- a vehicle runs into it. Returns how hard that was
   const shard_ = new T.Color()
@@ -842,11 +966,13 @@ const goods = (() => {
     q.faces?.forEach(dropFace)
     for (const m of q.mates || []) if (!m.gone) gone(cellBy(m), m)
     if (q.fume && fumes.includes(q.fume)) fumes.splice(fumes.indexOf(q.fume), 1)
-    if (!cell?.mesh) return
-    // its corners fall into one point
+    if (cell?.mesh) flat(cell, q)
+  }
+  // its corners fall into one point
+  function flat(cell, q) {
     const a = cell.mesh.geometry.attributes.position
-    for (let i = q.from; i < q.to; i++) a.array.set([q.x, q.y, q.z], i * 3)
-    a.addUpdateRange?.(q.from * 3, (q.to - q.from) * 3)
+    for (let i = q.first; i < q.first + q.many; i++) a.array.set([q.x, q.y, q.z], i * 3)
+    a.addUpdateRange?.(q.first * 3, q.many * 3)
     a.needsUpdate = true
   }
   function burst(q, b) {

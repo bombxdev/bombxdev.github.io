@@ -114,9 +114,12 @@ export function layout(data) {
       fail('each place needs a name, an at on the board and a cat from placeCategories')
     const signals = input.signals ?? []
     if (!signals.every(inside)) fail('signals must be [x,z] points on the board')
-    // name boards of real shops: [name, kind, x, z, the number of their house if it is known]
+    // name boards of real shops: [name, kind, x, z, the number of their house, a second line, how many bays wide, the name in
+    // Chinese]; the last four may be left out
     const boards = input.boards ?? []
-    if (!boards.every((b) => typeof b[0] === 'string' && typeof b[1] === 'string' && inside([b[2], b[3]]) && (b.length < 5 || (Number.isInteger(b[4]) && b[4] >= 0 && b[4] < B.length)))) fail('boards must be [name, kind, x, z] and perhaps the number of a building')
+    const text = (v) => v === undefined || typeof v === 'string'
+    if (!boards.every((b) => typeof b[0] === 'string' && typeof b[1] === 'string' && inside([b[2], b[3]]) && (b.length < 5 || (Number.isInteger(b[4]) && b[4] >= 0 && b[4] < B.length)) && text(b[5]) && (b.length < 7 || (Number.isInteger(b[6]) && b[6] > 0)) && text(b[7])))
+      fail('boards must be [name, kind, x, z] and perhaps the number of a building, a second line, how many bays wide, a name in Chinese')
     // the name signs of places, built after the real ones where photographs were found (nameboards.js)
     const signs = input.signs ?? []
     if (!signs.every((q) => typeof q.kind === 'string' && inside(q.at) && Number.isFinite(q.a ?? 0))) fail('signs must be { kind, at: [x, z], a }')
