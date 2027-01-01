@@ -389,6 +389,12 @@ function longRoof(g, x0, x1, y0, y1, half, tiles, board, { z = 0, n = 8, horns =
       if (horns) horn(g, x, y0 + 0.1, z + s * half, 0.75 * horns, 0, s, board)
     }
     if (horns) horn(g, x, y1 + 0.15, z, 1.1 * horns, d, 0, board)
+    // (the ends are closed between the tiles and the boards below)
+    for (const s of [-1, 1]) {
+      const p = [[x, y0 - thick, z + s * half], [x, y1 - thick * 2, z], [x, y1, z], [x, (y0 + y1) / 2 - (y1 - y0) * 0.05, z + (s * half) / 2], [x, y0, z + s * half]]
+      if (s * d > 0) p.reverse()
+      for (let i = 1; i < 4; i++) g.tri(p[0], p[i], p[i + 1], board)
+    }
   }
   block(g, x0, x1, y1 - 0.12, y1 + 0.16, z - 0.14, z + 0.14, board)
 }
@@ -1428,11 +1434,11 @@ const PLACES = {
     for (const x of [3.2, 5, 6.8, 8.6]) g.turned([[0, 0.3], [0.35, 0.5], [0.62, 0.36], [0.72, 0.1]].map(([y, r]) => [y, r, r, x, 0.85]), 0x5a8a3d, 7)
     hold(-5.8, right, -0.3, 0.3, 2)
   },
-  // วัดโคกสมานคุณ: a golden gate, its front edged with flames round a wheel on light blue
+  // วัดโคกสมานคุณ: a golden gate, its front edged with flames round a red disc with the wheel on dark blue
   samankhun(g, ink, b, { left = 14, right = 14 }, { hull, hold }) {
-    const gold = 0xd6a53a,
-      deep = 0xb98526,
-      sky = 0xa9c3dd,
+    const gold = 0xdba032,
+      deep = 0xc47e22,
+      sky = 0x2b3f86,
       X = 3.7
     for (const t of [-1, 1]) {
       block(hull, t * X - 0.75, t * X + 0.75, 0, 0.6, -0.75, 0.75, 0xc9b98a)
@@ -1441,7 +1447,7 @@ const PLACES = {
       for (const w of [-1, 1]) for (let i = 0; i < 5; i++) {
         const y = 1.25 + i * 0.86,
           p = [[-0.34, 0], [0, -0.38], [0.34, 0], [0, 0.38]].map(([u, v]) => [t * X + u * w, y + v])
-        g.skin([[0.55, 0.6]].flatMap(([p0, p1]) => [p0, p1]).map((d) => p.map(([u, v]) => [u, v, w * d])), i % 2 ? 0x39445c : 0xd7dbe0)
+        g.skin([[0.55, 0.6]].flatMap(([p0, p1]) => [p0, p1]).map((d) => p.map(([u, v]) => [u, v, w * d])), i % 2 ? sky : 0xe2b04a)
       }
       g.skin([[5.2, 0.62], [5.5, 0.8], [5.75, 0.72], [6, 0.86]].map(([y, q]) => [[t * X - q, y, q], [t * X + q, y, q], [t * X + q, y, -q], [t * X - q, y, -q]]), deep)
       hold(t * X - 0.75, t * X + 0.75, -0.75, 0.75, 6)
@@ -1455,9 +1461,9 @@ const PLACES = {
     pediment(hull, 0, 4.7, 7.7, 13, 0, 0.7, { field: sky, edge: gold, flame: deep, rim: 0.5, tip: 1.6, size: 0.62, bow: -0.14, n: 9 })
     for (const w of [1, -1]) {
       for (const q of [g, ink, hull]) q.at(0, 0, 0, 1, w > 0 ? 0 : PI)
-      sheet(g, [[-2.75, 6.85], [-2.45, 6.52], [2.45, 6.52], [2.75, 6.85], [2.45, 7.2], [-2.45, 7.2]], 0.55, 0.62, 0xd98a98)
-      ink.words('show', 'วัดโคกสมานคุณ', 0, 6.74, 0.62, 0.27, 0xf0c85a, { deep: 0.05, wide: 4.4, track: 0.12 })
-      hull.plate(0, 9.6, 0.35, 1.35, 0.08, 0xd49aa6, 22)
+      sheet(g, [[-2.75, 6.85], [-2.45, 6.52], [2.45, 6.52], [2.75, 6.85], [2.45, 7.2], [-2.45, 7.2]], 0.55, 0.62, 0xbf322c)
+      ink.words('show', 'วัดโคกสมานคุณ', 0, 6.74, 0.62, 0.27, 0xf4cf6a, { deep: 0.05, wide: 4.4, track: 0.12 })
+      hull.plate(0, 9.6, 0.35, 1.35, 0.08, 0xbf322c, 22)
       wheel(hull, 0, 9.6, 0.46, 1, gold)
       for (const t of [-1, 1]) for (const [u, v, r, c] of [[2.1, 8.5, 0.62, 0.4], [3.3, 8.3, 0.42, 1], [1.75, 10.6, 0.4, 0.2], [0.7, 11.6, 0.36, 0.6]]) scroll(hull, t * u, v, 0.42, r, t, gold, c)
       for (const q of [g, ink, hull]) q.at()

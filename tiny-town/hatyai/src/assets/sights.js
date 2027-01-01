@@ -389,6 +389,290 @@ Object.assign(
         both12((s) => q.box(s * 0.03, 0.465, 0.765, 0.022, 0.035, 0.01, 0x6d332e))
       },
     ]
+    // ---- what Thai temples are made of ----
+    // a square with notched corners, anticlockwise from above
+    const notched = (r, y, x = 0, z = 0, m = 0.68) => {
+      const e = r * m
+      return [[r, -e], [r, e], [e, e], [e, r], [-e, r], [-e, e], [-r, e], [-r, -e], [-e, -e], [-e, -r], [e, -r], [e, -e]].map(([a, b]) => [x + a, y, z - b])
+    }
+    // the tall top over a crossing or a small house for an image: notched storeys with flames along their edges, a bell, rings
+    // and a needle. r: half as wide as its lowest storey, high: from y to the tip; far: what one sees from afar, near: the flames
+    function spire(far, near, x, y, z, r, high, n, color, leaf_, bell = color) {
+      const up = high * 0.35,
+        step = up / n,
+        size = (i) => r * (1 - 0.67 * Math.pow(i / n, 0.86))
+      for (let i = 0; i < n; i++) {
+        const R = size(i),
+          Y = y + i * step,
+          next = size(i + 1)
+        far.skin([[Y, R * 0.88], [Y + step * 0.16, R * 1.03], [Y + step * 0.42, R * 1.05], [Y + step * 0.54, next * 1.0], [Y + step * 1.02, next * 0.9]].map(([h, q]) => notched(q, h, x, z)), i % 2 ? color : bell)
+        if (!near) continue
+        for (let side = 0; side < 4; side++) {
+          const t = (side * PI) / 2,
+            [c, s] = [cos(t), sin(t)],
+            put = (u, b, o) => [x + u * c + o * s, Y + step * 0.4 + b, z + o * c - u * s]
+          for (const u of [-0.34, 0, 0.34]) {
+            const w = R * 0.16,
+              [p, q, e] = [put(u * R - w, 0, R * 1.05), put(u * R + w, 0, R * 1.05), put(u * R, step * 0.62, R * 1.07)]
+            near.tri(p, q, e, leaf_)
+            near.tri(q, p, e, leaf_)
+          }
+          // (at the corners they bend outwards)
+          for (const u of [-0.68, 0.68])
+            near.limb([[...put(u * R, -0.04, R * 0.98), R * 0.1], [...put(u * R * 1.04, step * 0.4, R * 1.1), R * 0.085], [...put(u * R * 1.1, step * 0.95, R * 1.12), 0.012]], leaf_, 4)
+        }
+      }
+      const R = r * 0.3,
+        B = y + up,
+        k = high / 9
+      far.turned([[B - 0.02, R * 1.1], [B + k * 0.14, R * 1.2], [B + k * 0.24, R * 0.9], [B + k * 0.8, R * 0.72], [B + k * 1.15, R * 0.42]].map(([h, q]) => [h, q, q, x, z]), bell, 10)
+      far.turned([[B + k * 1.1, R * 0.44], [B + k * 1.2, R * 0.58], [B + k * 1.3, R * 0.38], [B + k * 1.42, R * 0.46], [B + k * 1.54, R * 0.3], [B + k * 1.68, R * 0.38], [B + k * 1.8, R * 0.22], [B + k * 3.4, R * 0.09], [y + high, 0.012]].map(([h, q]) => [h, q, q, x, z]), color, 7)
+    }
+    // One step of a temple roof: two slopes, each in two lengths with a board between them, from z0 to the gable at z1; half: how
+    // far the eaves reach out, eave and ridge: how high. Flames grow along its edge, the ends curl up, ช่อฟ้า stands on the top.
+    // z points out of the gable. open: it has none (it runs into other roofs). field: what closes it, `back` behind its edge
+    function roofStep(far, near, z0, z1, half, eave, ridge, { tiles, edge, under, eaves = edge, horn_ = edge, field = 0x5d3a2a, back = 0.3, open = false }) {
+      const H = ridge - eave,
+        m = [half * 0.65, eave + H * 0.32],
+        low = [half * 0.62, m[1] - 0.3],
+        rows = max(1, Math.round((z1 - z0) / 0.55)),
+        th = 0.14
+      for (const s of [-1, 1]) {
+        const slope = (a, b, zA, zB, color, drop = 0) => {
+          const p = [[s * a[0], a[1] - drop, zB], [s * a[0], a[1] - drop, zA], [s * b[0], b[1] - drop, zA], [s * b[0], b[1] - drop, zB]]
+          far.quad(...(s > 0 !== drop > 0 ? p : p.reverse()), color)
+        }
+        // (the tiles lie in stripes up the slope)
+        for (let i = 0; i < rows; i++) {
+          const [a, b] = [i, i + 1].map((k) => z0 + ((z1 - z0) * k) / rows)
+          slope(m, [0, ridge], a, b, tiles[i % tiles.length])
+          slope([half, eave], low, a, b, tiles[(i + 1) % tiles.length])
+        }
+        slope(m, [0, ridge], z0, z1, under, th)
+        slope([half, eave], low, z0, z1, under, th)
+        // the boards along the eaves of both lengths
+        for (const [x, y, h] of [[m[0], m[1], 0.28], [half, eave, 0.2]])
+          far.skin([z0, z1].map((z) => [[s * x - 0.05, y - h, z], [s * x + 0.05, y - h, z], [s * x + 0.05, y + 0.04, z], [s * x - 0.05, y + 0.04, z]]), eaves)
+        if (open) continue
+        // the board along the gable
+        for (const [p, q] of [[[half, eave], low], [m, [0, ridge]]]) beam(far, [s * p[0], p[1] - 0.02], [s * q[0], q[1] - 0.02], z1, 0.34, 0.14, edge)
+        if (!near) continue
+        // flames, and the curled ends
+        for (const [p, q, n] of [[[half, eave], low, 3], [m, [0, ridge], 8]]) {
+          const l = hypot(p[0] - q[0], p[1] - q[1]),
+            [dx, dy] = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]
+          for (let i = 0; i < n; i++) {
+            const f = ((i + 0.5) / n) * l,
+              w = (l / n) * 0.5,
+              at = (o, u) => [s * (p[0] + dx * (f + o) + dy * u), p[1] + dy * (f + o) - dx * u, z1],
+              [a, b, c] = [at(-w, 0.12), at(w, 0.12), at(w * 1.2, 0.46)]
+            near.tri(a, b, c, horn_)
+            near.tri(b, a, c, horn_)
+          }
+          near.limb([[s * (p[0] - 0.08), p[1] - 0.05, z1, 0.15], [s * (p[0] + 0.24), p[1] + 0.02, z1, 0.15], [s * (p[0] + 0.44), p[1] + 0.34, z1, 0.11], [s * (p[0] + 0.32), p[1] + 0.72, z1, 0.06], [s * (p[0] + 0.44), p[1] + 1.05, z1, 0.01]], horn_, 5)
+        }
+      }
+      // the ridge, and ช่อฟ้า at its end
+      far.box(0, ridge + 0.05, (z0 + z1) / 2, 0.24, 0.24, z1 - z0, eaves)
+      if (open) return
+      if (near) near.limb([[0, ridge, z1 - 0.7, 0.14], [0, ridge + 0.2, z1 - 0.2, 0.19], [0, ridge + 0.55, z1 + 0.16, 0.13], [0, ridge + 0.85, z1 + 0.4, 0.1], [0, ridge + 1.3, z1 + 0.46, 0.055], [0, ridge + 1.75, z1 + 0.3, 0.01]], horn_, 6)
+      const z = z1 - back,
+        p = [[-half * 0.96, eave - 0.1], [half * 0.96, eave - 0.1], [low[0], low[1] - 0.1], [0, ridge - 0.1], [-low[0], low[1] - 0.1]].map(([x, y]) => [x, y, z])
+      for (let i = 1; i < 4; i++) far.tri(p[0], p[i], p[i + 1], field)
+    }
+    // a garuda who stands with his wings spread and his arms raised, about two metres high
+    function garuda(q, c) {
+      q.limb([[0, 0.6, 0, 0.13], [0, 0.95, 0.06, 0.2], [0, 1.24, 0.03, 0.15], [0, 1.37, 0.03, 0.07]], c, 7)
+      q.turned([[1.34, 0.08], [1.42, 0.13], [1.56, 0.11], [1.62, 0.14], [1.7, 0.06], [1.98, 0.005]].map(([y, r]) => [y, r, r, 0, 0.05]), c, 7)
+      q.limb([[0, 1.47, 0.15, 0.05], [0, 1.43, 0.28, 0.01]], c, 5)
+      q.limb([[0, 0.7, -0.1, 0.12], [0, 0.34, -0.16, 0.16], [0, 0.02, -0.1, 0.03]], c, 5, 0.5)
+      for (const s of [-1, 1]) {
+        q.limb([[s * 0.14, 1.24, 0.03, 0.07], [s * 0.44, 1.2, 0.06, 0.06], [s * 0.54, 1.62, 0.05, 0.045], [s * 0.46, 1.84, 0.05, 0.012]], c, 5)
+        q.limb([[s * 0.08, 0.66, 0.02, 0.11], [s * 0.32, 0.44, 0.14, 0.09], [s * 0.22, 0.06, 0.06, 0.055], [s * 0.28, 0.02, 0.18, 0.03]], c, 5)
+        for (let i = 0; i < 3; i++) q.limb([[s * 0.1, 1.12 - i * 0.12, -0.06, 0.1], [s * (0.46 - i * 0.05), 0.98 - i * 0.17, -0.1, 0.085], [s * (0.64 - i * 0.07), 0.66 - i * 0.19, -0.1, 0.01]], c, 4)
+      }
+    }
+    // small lozenges all over something round (list: [height, half width, half depth] from the bottom up), n in a ring
+    function scales(q, x, z, list, n, size, colors) {
+      const [y0, y1] = [list[0][0], list[list.length - 1][0]],
+        rows = Math.round((y1 - y0) / (size * 0.9)),
+        at = (y) => {
+          let i = 0
+          while (i + 2 < list.length && list[i + 1][0] < y) i++
+          const [p, e] = [list[i], list[i + 1]],
+            f = clamp((y - p[0]) / (e[0] - p[0]), 0, 1)
+          return [mix(p[1], e[1], f) + 0.012, mix(p[2], e[2], f) + 0.012]
+        }
+      for (let j = 0; j < rows; j++) {
+        const y = y0 + ((j + 0.5) / rows) * (y1 - y0),
+          r = at(y),
+          e = (size * 0.46) / ((r[0] + r[1]) / 2)
+        for (let i = 0; i < n; i++) {
+          const t = ((i + (j % 2) / 2) / n) * 2 * PI,
+            p = (a, v) => {
+              const [rx, rz] = at(y + v)
+              return [x + rx * cos(a), y + v, z - rz * sin(a)]
+            }
+          q.quad(p(t - e, 0), p(t, -size * 0.6), p(t + e, 0), p(t, size * 0.6), colors[(i + j * 2) % colors.length])
+        }
+      }
+    }
+    // stout white balusters between posts with buds, from p to e ([x, y, z]); it may climb
+    function balusters(q, p, e, color, { h = 0.95, gap = 0.5, post = 3.4, first = true, last = true } = {}) {
+      const d = [e[0] - p[0], e[1] - p[1], e[2] - p[2]],
+        l = hypot(d[0], d[2]),
+        t = atan2(-d[2], d[0]),
+        n = max(1, Math.round(l / post)),
+        at = (f, up = 0) => [p[0] + d[0] * f, p[1] + d[1] * f + up, p[2] + d[2] * f],
+        [nx, nz] = [-d[2] / l, d[0] / l]
+      for (const [y0, y1, w] of [[0, 0.14, 0.15], [h - 0.15, h, 0.14]])
+        q.skin([0, 1].map((f) => [[-w, y0], [w, y0], [w, y1], [-w, y1]].map(([o, y]) => { const [a, b, c] = at(f, y); return [a - nx * o, b, c - nz * o] })), color)
+      const m = Math.round(l / gap)
+      for (let i = 1; i < m; i++) {
+        if (Math.abs(((i / m) * n) % 1 - 0.5) > 0.5 - (0.24 * n) / l) continue
+        const [x, y, z] = at(i / m)
+        q.turned([[y + 0.13, 0.07], [y + h * 0.36, 0.125], [y + h * 0.62, 0.06], [y + h - 0.14, 0.09]].map(([a, r]) => [a, r, r, x, z]), color, 4)
+      }
+      for (let i = first ? 0 : 1; i <= (last ? n : n - 1); i++) {
+        const [x, y, z] = at(i / n)
+        q.box(x, y + h * 0.5, z, 0.34, h * 1.12 + 0.1, 0.34, color, t)
+        q.turned([[y + h * 1.1, 0.24], [y + h * 1.18, 0.12], [y + h * 1.32, 0.19], [y + h * 1.5, 0.12], [y + h * 1.74, 0.015]].map(([a, r]) => [a, r, r, x, z]), color, 7)
+      }
+    }
+    // The head of an old monk, sculpted: a skull whose surface rises and sinks at brow, eyes, nose, cheeks and mouth. About
+    // half a unit high, its middle at y
+    const MOULD = [
+        // how far from the middle, how high (in half widths and half heights), how wide and how high, how far out
+        [0.38, 0.19, 0.3, 0.08, 0.022], [0, 0.17, 0.14, 0.09, 0.01], [0.41, 0.02, 0.19, 0.11, -0.036], [0, 0, 0.1, 0.16, 0.022],
+        [0, -0.13, 0.11, 0.12, 0.036], [0, -0.26, 0.14, 0.09, 0.058], [0.18, -0.28, 0.09, 0.07, 0.02], [0.62, -0.13, 0.2, 0.12, 0.02],
+        [0.6, -0.46, 0.2, 0.18, -0.026], [0.37, -0.38, 0.06, 0.13, -0.013], [0, -0.46, 0.27, 0.045, 0.018], [0, -0.52, 0.32, 0.03, -0.01],
+        [0, -0.585, 0.21, 0.05, 0.02], [0, -0.69, 0.2, 0.05, -0.01], [0, -0.85, 0.2, 0.1, 0.022],
+      ],
+      UP = [-0.99, -0.96, -0.9, -0.82, -0.74, -0.68, -0.63, -0.585, -0.52, -0.46, -0.4, -0.33, -0.26, -0.18, -0.1, -0.02, 0.06, 0.13, 0.2, 0.28, 0.34, 0.4, 0.46, 0.52, 0.6, 0.72, 0.84, 0.93, 0.985],
+      ROUND = [0, 6, 12, 19, 27, 36, 46, 58, 74, 95, 125, 155]
+    function visage(q, y, color) {
+      const turns = [...ROUND, 180, ...ROUND.slice(1).map((d) => 360 - d).reverse()].map((d) => (d * PI) / 180)
+      q.skin(UP.map((v) => {
+        const r = Math.pow(1 - Math.pow(Math.abs(v), 2.5), 0.46),
+          jaw = 1 - 0.27 * smoothstep(clamp((-0.18 - v) / 0.75, 0, 1)),
+          lines = v > 0.3 && v < 0.55 ? (Math.round((v - 0.34) / 0.06) % 2 ? 0.005 : -0.005) : 0
+        return turns.map((t) => {
+          const u = r * jaw * sin(t),
+            c = cos(t)
+          let z = 0.21 * r * c * (c < 0 ? 1.08 : 1)
+          if (c > 0) for (const [a, h, w, e, out] of MOULD) z += out * Math.exp(-(((Math.abs(u) - a) / w) ** 2) - ((v - h) / e) ** 2) * min(1, c * 3)
+          if (c > 0.3) z += lines
+          return [0.195 * u, y + 0.275 * v, 0.02 + z]
+        })
+      }), color)
+      for (const s of [-1, 1]) {
+        ball(q, s * 0.08, y + 0.006, 0.175, 0.036, 0xf2efe6, 8)
+        ball(q, s * 0.078, y + 0.002, 0.2, 0.016, 0x0b0b0b, 6)
+        // (long ears)
+        q.limb([[s * 0.19, y + 0.07, 0.0, 0.03], [s * 0.222, y + 0.05, -0.03, 0.045], [s * 0.228, y - 0.04, -0.02, 0.05], [s * 0.212, y - 0.13, 0.01, 0.034], [s * 0.196, y - 0.18, 0.02, 0.012]], color, 7)
+      }
+    }
+    // a monk who sits, his hands in his lap: about 1.5 high for k = 1. sash: the cloth over his left shoulder; n: how round
+    function monk(q, x, y, z, k, turn, color, { sash, eye, n = 14 } = {}) {
+      const m = Math.round(n * 0.6)
+      q.at(x, y, z, k, turn)
+      q.turned([[0, 0.86, 0.5], [0.12, 0.9, 0.53], [0.2, 0.78, 0.47]], color, n)
+      for (const s of [-1, 1]) q.limb([[s * 0.12, 0.3, -0.05, 0.2], [s * 0.55, 0.27, 0.08, 0.2], [s * 0.84, 0.21, 0.22, 0.16], [s * 0.5, 0.19, 0.42, 0.14], [-s * 0.12, 0.2, 0.47, 0.1]], color, m)
+      q.turned([[0.16, 0.48, 0.3], [0.38, 0.43, 0.3], [0.6, 0.42, 0.28], [0.75, 0.46, 0.26], [0.85, 0.44, 0.22], [0.92, 0.33, 0.18], [0.98, 0.17, 0.15], [1.03, 0.14, 0.15]], color, n)
+      for (const s of [-1, 1]) q.limb([[s * 0.34, 0.83, 0, 0.11], [s * 0.45, 0.8, 0, 0.14], [s * 0.53, 0.68, 0, 0.14], [s * 0.56, 0.5, 0.05, 0.12], [s * 0.5, 0.4, 0.18, 0.11], [s * 0.34, 0.37, 0.32, 0.09], [s * 0.07, 0.35, 0.43, 0.075]], color, m)
+      q.limb([[-0.17, 0.34, 0.45, 0.05], [0.17, 0.35, 0.46, 0.05]], color, min(6, m))
+      // the head: bald, long ears
+      if (eye) {
+        q.turned([[0.9, 0.17, 0.16], [1, 0.135, 0.145], [1.1, 0.13, 0.14]], color, n)
+        visage(q, 1.3, color)
+        // (the seam of his robe runs across his chest to the right hip)
+        q.limb([[0.24, 0.93, 0.15, 0.018], [0.06, 0.8, 0.26, 0.02], [-0.16, 0.62, 0.285, 0.02], [-0.33, 0.46, 0.25, 0.02], [-0.44, 0.36, 0.14, 0.018]], color, 6)
+      } else q.turned([[0.95, 0.09, 0.11, 0, 0.04], [1.01, 0.14, 0.165, 0, 0.05], [1.1, 0.178, 0.195, 0, 0.045], [1.22, 0.195, 0.215, 0, 0.025], [1.35, 0.192, 0.212, 0, 0.005], [1.45, 0.145, 0.16], [1.515, 0.05, 0.055]], color, n)
+      if (!eye) for (const s of [-1, 1]) {
+        q.limb([[s * 0.19, 1.27, -0.01, 0.035], [s * 0.232, 1.19, -0.01, 0.05], [s * 0.2, 1.07, 0.01, 0.032]], color, min(6, m))
+        q.limb([[s * 0.03, 1.265, 0.235, 0.016], [s * 0.125, 1.275, 0.205, 0.022]], color, 5)
+      }
+      if (!eye) {
+        q.limb([[0, 1.24, 0.228, 0.022], [0, 1.15, 0.262, 0.036]], color, min(6, m))
+        q.limb([[-0.07, 1.073, 0.222, 0.014], [0, 1.08, 0.235, 0.018], [0.07, 1.073, 0.222, 0.014]], color, 5)
+      }
+      // the folded cloth: over the left shoulder, down his chest and down his back
+      if (sash) {
+        q.skin([[0.14, 0.44, 0.905, 0.17], [0.12, 0.47, 0.76, 0.31], [0.03, 0.4, 0.56, 0.35], [-0.01, 0.34, 0.44, 0.4]].map(([a, b, Y, Z]) => [[a, Y, Z - 0.1], [a, Y, Z], [b, Y, Z - 0.03], [b, Y, Z - 0.12]].reverse()), sash)
+        q.skin([[0.14, 0.44, 0.93, -0.12], [0.12, 0.46, 0.7, -0.31], [0.1, 0.42, 0.28, -0.35]].map(([a, b, Y, Z]) => [[a, Y, Z + 0.06], [a, Y, Z - 0.02], [b, Y, Z - 0.02], [b, Y, Z + 0.06]]), sash)
+        q.skin([[0.13, 0.45, 0.9, 0.19], [0.13, 0.45, 0.985, 0.08], [0.13, 0.45, 0.975, -0.06], [0.13, 0.45, 0.93, -0.14]].map(([a, b, Y, Z]) => [[a, Y - 0.07, Z], [a, Y, Z], [b, Y - 0.03, Z], [b, Y - 0.09, Z]].reverse()), sash)
+        q.limb([[-0.16, 0.24, 0.54, 0.03], [0.05, 0.19, 0.58, 0.03], [0.26, 0.24, 0.54, 0.03]], sash, 5)
+      }
+      q.at()
+    }
+    // ท้าวเวสสุวรรณ, the giant who keeps watch: about five metres for k = 1, both hands on his club; with four arms he lifts
+    // a crystal ball and a wheel in the upper two
+    function giant(q, x, y, z, k, turn, { skin: flesh, face = flesh, hands = face, cloth, trim = 0xd9a93a, second = 0xb5322a, arms = 2, mosaic }) {
+      const at = nest(q, x, y, z, k, turn)
+      at()
+      const both2 = (fn) => [-1, 1].forEach(fn)
+      both2((s) => {
+        // shoes with turned-up toes, legs in wide trousers, the bands below the knees
+        q.limb([[s * 0.5, 0.1, -0.16, 0.14], [s * 0.56, 0.11, 0.2, 0.15], [s * 0.62, 0.12, 0.5, 0.1], [s * 0.66, 0.3, 0.62, 0.02]], trim, 7)
+        q.limb([[s * 0.5, 0.12, -0.04, 0.17], [s * 0.5, 0.7, -0.02, 0.21], [s * 0.47, 1.12, 0.04, 0.23]], flesh, 10)
+        for (const h of [0.34, 1.02]) q.turned([[h, 0.235, 0.235, s * 0.5, -0.02], [h + 0.13, 0.25, 0.25, s * 0.495, 0]], trim, 10)
+        q.limb([[s * 0.48, 1.06, 0.03, 0.36], [s * 0.44, 1.4, 0.06, 0.4], [s * 0.28, 1.95, 0.02, 0.4], [s * 0.18, 2.2, 0, 0.36]], cloth, 12)
+        // the wings of cloth at the hips
+        q.skin([[0.34, 2.12, 0.3], [0.9, 1.55, 0.16], [1.12, 1.2, 0.1], [1.34, 1.42, 0.02]].map(([a, b, w]) => [[s * a, b - w, -0.06], [s * a, b - w, 0.1], [s * a, b + w, 0.1], [s * a, b + w, -0.06]].reverse()).map((r) => (s > 0 ? r : r.reverse())), trim)
+      })
+      // the long cloth in front
+      q.skin([[2.2, 0.2, 0.34], [1.5, 0.24, 0.42], [0.8, 0.3, 0.36]].map(([h, w, d]) => [[-w, h, d - 0.05], [-w, h, d + 0.03], [w, h, d + 0.03], [w, h, d - 0.05]].reverse()), second)
+      q.turned([[2.1, 0.5, 0.38], [2.22, 0.55, 0.43], [2.36, 0.5, 0.38]], trim, 14)
+      // the body in its armour
+      q.turned([[2.3, 0.44, 0.33], [2.62, 0.47, 0.35], [2.95, 0.6, 0.4], [3.22, 0.6, 0.36], [3.36, 0.34, 0.26], [3.44, 0.2, 0.2], [3.56, 0.18, 0.19]], cloth, 14)
+      q.turned([[3.24, 0.5, 0.42], [3.34, 0.4, 0.34], [3.42, 0.24, 0.24]], trim, 14)
+      for (const [h, r] of [[2.52, 0.49], [2.84, 0.585]]) q.turned([[h, r, r * 0.74], [h + 0.06, r + 0.01, r * 0.74 + 0.01]], trim, 14)
+      both2((s) => {
+        // the shoulders' points, and the two arms that hold the club
+        q.limb([[s * 0.5, 3.24, 0, 0.2], [s * 0.78, 3.3, 0, 0.13], [s * 0.98, 3.46, 0, 0.015]], trim, 6, 0.6)
+        const free = arms > 2 && s > 0 // (with four arms one of these holds a trident)
+        q.limb([[s * 0.58, 3.14, 0.02, 0.2], [s * (free ? 0.98 : 0.82), 2.86, 0.12, 0.17], [s * (free ? 1.02 : 0.78), 2.56, 0.26, 0.15], ...(free ? [[0.74, 2.42, 0.5, 0.11]] : [[s * 0.42, 2.72, 0.55, 0.12], [s * 0.1, 2.84, 0.66, 0.1]])], flesh, 9)
+        q.turned([[2.84, 0.2, 0.2, s * 0.81, 0.13], [2.96, 0.215, 0.215, s * 0.76, 0.09]], trim, 9)
+        ball(q, free ? 0.7 : s * 0.06, free ? 2.42 : 2.84 + s * 0.1, free ? 0.56 : 0.7, 0.13, hands, 8)
+        if (free) {
+          q.limb([[0.7, 2.1, 0.56, 0.035], [0.72, 3.2, 0.52, 0.03]], 0xd6a63c, 6)
+          for (const [a, r] of [[0, 1], [-0.17, 0.8], [0.17, 0.8]]) q.limb([[0.72 + a * 0.3, 3.16, 0.52, 0.03], [0.72 + a, 3.34, 0.52, 0.035], [0.72 + a * 1.05, 3.34 + 0.62 * r, 0.5, 0.006]], 0xdfe4e6, 5)
+        }
+        if (arms < 4) return
+        q.limb([[s * 0.56, 3.2, -0.05, 0.19], [s * 1.0, 3.28, -0.02, 0.16], [s * 1.22, 3.6, 0.04, 0.13], [s * 1.26, 4.0, 0.1, 0.1]], flesh, 9)
+        q.turned([[3.72, 0.15, 0.15, s * 1.235, 0.06], [3.84, 0.15, 0.15, s * 1.245, 0.08]], trim, 9)
+        ball(q, s * 1.26, 4.08, 0.1, 0.12, flesh, 7)
+      })
+      // (his clothes are set with small pieces of coloured glass)
+      if (mosaic) {
+        both2((s) => scales(q, s * 0.46, 0.05, [[1.1, 0.37, 0.37], [1.4, 0.41, 0.41], [1.9, 0.4, 0.4]], 15, 0.15, mosaic))
+        scales(q, 0, 0, [[2.38, 0.45, 0.34], [2.62, 0.47, 0.35], [2.95, 0.6, 0.4], [3.2, 0.6, 0.36]], 20, 0.15, mosaic)
+      }
+      // the club: from the ground up to his chin
+      q.turned([[0.12, 0.13, 0.13, 0, 0.72], [0.5, 0.12, 0.12, 0, 0.72], [2.0, 0.1, 0.1, 0, 0.72], [2.6, 0.085, 0.085, 0, 0.72], [3.2, 0.1, 0.1, 0, 0.72], [3.42, 0.14, 0.14, 0, 0.72], [3.6, 0.02, 0.02, 0, 0.72]], second, 9)
+      for (const h of [0.5, 0.95, 1.4, 1.85, 3.1]) q.turned([[h, 0.145, 0.145, 0, 0.72], [h + 0.08, 0.145, 0.145, 0, 0.72]], trim, 9)
+      if (arms > 2) {
+        ball(q, -1.26, 4.33, 0.1, 0.16, 0xeef3f6, 10)
+        q.at(x, y, z, k, turn)
+        q.plate(1.26, 4.4, 0.06, 0.27, 0.07, 0xc9ced2, 14)
+        q.plate(1.26, 4.4, 0.05, 0.13, 0.1, trim, 10)
+      }
+      // the face: bulging eyes, a broad nose, teeth and tusks
+      q.turned([[3.5, 0.2, 0.22, 0, 0.03], [3.62, 0.29, 0.31, 0, 0.05], [3.8, 0.32, 0.34, 0, 0.04], [4.0, 0.31, 0.32, 0, 0.02], [4.12, 0.27, 0.28]], face, 14)
+      both2((s) => {
+        ball(q, s * 0.13, 3.92, 0.31, 0.085, 0xf7f4ea, 8)
+        ball(q, s * 0.13, 3.91, 0.375, 0.038, 0x15100c, 6)
+        q.limb([[s * 0.04, 4.0, 0.36, 0.03], [s * 0.15, 4.07, 0.33, 0.04], [s * 0.29, 4.02, 0.2, 0.015]], trim, 5)
+        q.limb([[s * 0.2, 3.66, 0.3, 0.03], [s * 0.22, 3.76, 0.33, 0.008]], 0xf7f4ea, 5)
+        q.skin([[0.29, 3.62, 0.1], [0.42, 3.86, 0.2], [0.4, 4.16, 0.06]].map(([a, b, w]) => [[s * a, b - w, -0.04], [s * a, b - w, 0.06], [s * a, b + w, 0.06], [s * a, b + w, -0.04]].reverse()).map((r) => (s > 0 ? r : r.reverse())), trim)
+      })
+      ball(q, 0, 3.81, 0.38, 0.085, face, 8)
+      q.limb([[-0.17, 3.69, 0.29, 0.03], [0, 3.66, 0.36, 0.045], [0.17, 3.69, 0.29, 0.03]], 0x7a1512, 6)
+      for (let i = -2; i <= 2; i++) q.box(i * 0.05, 3.675, 0.395 - Math.abs(i) * 0.018, 0.035, 0.05, 0.03, 0xf7f4ea)
+      // the crown
+      q.turned([[4.06, 0.33, 0.34], [4.16, 0.35, 0.36], [4.22, 0.29, 0.3], [4.3, 0.31, 0.32], [4.38, 0.24, 0.25], [4.48, 0.26, 0.27], [4.56, 0.17, 0.18], [4.66, 0.19, 0.2], [4.76, 0.1, 0.11], [5.25, 0.012, 0.012]], trim, 12)
+      q.at()
+    }
     return {
       // ---- พระโพธิสัตว์กวนอิมนครหาดใหญ่: an eight-sided hall on a terrace in the slope, a second terrace on its roof, and there,
       // on a drum with rows of small images of her, a pillar with a dragon round it and a lotus, she of white jade: about 20 m ----
@@ -1352,6 +1636,758 @@ Object.assign(
         shut([[-W, -W], [W, -W], [W, W], [-W, W]], F)
         hold(-3, 3, W, foot[0], F)
         hold(-12.4, -6, W + 1, W + 1.6, 2)
+      },
+
+      // ---- พระปรางค์สามยอด of วัดโคกสมานคุณ: a long golden hall on a white platform, a gabled porch and a dark spire at each of
+      // its three crossings, a tall prang behind it; before it the court with its small golden houses, lamps and fence, and at
+      // its west end the red-faced ท้าวเวสสุวรรณ. You can go up the stairs and right through it ----
+      samprang(g, ink, b, s, { place, hull, lit, level, shut, hold, park, spot }) {
+        s.painted = true
+        // (cars of visitors in the forecourt, old trees beside the gate and at the east end)
+        for (let i = 0; i < 11; i++) if (dice(i, 71, 5) < 0.6) park(-13.5 + i * 3, 34.2, dice(i, 71, 6) < 0.6 ? 1 : -1)
+        for (const [u, w, r] of [[-20.4, 41, 5], [-20.2, 47.5, 4.4], [21.8, 2, 4.2], [22, -6.5, 3.6], [-30.5, -3, 3.6]]) tree(spot, u, w, r)
+        const F = 2.3, // the floor
+          P = 11.5, // from one crossing to the next
+          X = 19, // half the platform
+          Z = 7.2,
+          E = P + 4.1, // the walls: half the length of the hall, half its width, the porches' half width and how far they reach out
+          W = 2.3,
+          A = 1.75,
+          O = 3.9,
+          H = F + 4.05, // where the walls end
+          T = 0.3, // how thick they are
+          white = 0xf0efe9,
+          shade = 0xdcdbd4,
+          gold = 0xc99b3f,
+          light = 0xe3bf62,
+          deep = 0x97692a,
+          wall_ = 0xc9a165,
+          blue = 0x3a68b4,
+          pale = 0x86a7d6,
+          red = 0x8e2022,
+          wood = 0x6f5138,
+          tiles = [0x6d3225, 0x7a3b2c, 0x652d20, 0x733829],
+          roof = { tiles, edge: 0x8b5a3c, under: 0x7e1f22, horn_: 0xa98a5c, eaves: 0xbfa193 },
+          all = [g, hull],
+          put = (x = 0, y = 0, z = 0, t = 0) => all.forEach((q) => q.at(x, y, z, 1, t))
+
+        
+        // ---- the platform: white mouldings, a floor of polished slabs with a dark band, balusters round it ----
+        block(hull, -X - 0.3, X + 0.3, -1.2, 0.34, -Z - 0.3, Z + 0.3, shade)
+        block(hull, -X - 0.12, X + 0.12, 0.34, 0.62, -Z - 0.12, Z + 0.12, white)
+        block(hull, -X + 0.14, X - 0.14, 0.6, F - 0.5, -Z + 0.14, Z - 0.14, white)
+        block(hull, -X, X, F - 0.52, F - 0.3, -Z, Z, white)
+        block(hull, -X - 0.2, X + 0.2, F - 0.3, F, -Z - 0.2, Z + 0.2, white)
+        for (const y of [0.98, 1.32]) block(g, -X + 0.06, X - 0.06, y, y + 0.1, -Z + 0.06, Z - 0.06, shade)
+        paving(g, 0.5 - X, X - 0.5, 0.5 - Z, Z - 0.5, 27, 10, F + 0.012, 0xa9a093, 0x8c8376, 0.03)
+        const e = X - 0.05,
+          f = Z - 0.05,
+          half = 1.75,
+          feet = [-P, 0, P].map((c) => down(hull, c - half, c + half, Z + 0.2, F, level, [0x8d8b84, 0x98968f], 0.31, 0.165))
+        for (const t of [-1, 1]) {
+          balusters(g, [t * e, F, -f], [t * e, F, f], white)
+          balusters(g, [t * (P + half + 0.25), F, f], [t * e, F, f], white, { last: false })
+          balusters(g, [t * (half + 0.25), F, f], [t * (P - half - 0.25), F, f], white)
+        }
+        balusters(g, [-e, F, -f], [e, F, -f], white, { first: false, last: false })
+        ;[-P, 0, P].forEach((c, i) => {
+          const [end, low] = feet[i]
+          for (const t of [-1, 1]) {
+            const x = c + t * (half + 0.25)
+            // the wall below the sloping balusters
+            hull.skin([x - 0.2, x + 0.2].map((u) => [[Z + 0.15, F + 0.02], [end + 0.1, low + 0.02], [end + 0.1, low - 1.2], [Z + 0.15, -1.2]].map(([w, y]) => [u, y, w])), white)
+            balusters(g, [x, F, f], [x, low, end + 0.1], white, { gap: 0.4, post: 9, first: false })
+          }
+          hold(c - half - 0.5, c + half + 0.5, Z, end + 0.3, F)
+          // (slabs of dark stone beside the steps)
+          for (const t of [-1, 1]) hull.skin([c + t * (half - 0.14), c + t * half].sort((p, q) => p - q).map((u) => [[Z + 0.18, F + 0.01], [end + 0.05, low + 0.14], [end + 0.05, low - 0.6], [Z + 0.18, F - 0.8]].map(([w, y]) => [u, y + 0.03, w])), 0x23252a)
+        })
+        shut([[-X - 0.3, -Z - 0.3], [X + 0.3, -Z - 0.3], [X + 0.3, Z + 0.3], [-X - 0.3, Z + 0.3]], F)
+
+        
+        // ---- the walls. A stretch runs from p to q, left to right as one sees it from outside; holes: [what, where its middle
+        // is]; rear: nothing but the wall can be seen of it ----
+        const KIND = { door: [1.25, 0, 2.75], window: [0.95, 0.6, 2.4], slim: [0.74, 0.6, 2.4], niche: [1.1, 0.75, 2.5] },
+          faces = (q, x0, x1, y0, y1, holes, z, color, dir = 1) => {
+            // a plane with holes in it
+            const put4 = (a, c, y, v) => a < c - 0.001 && y < v - 0.001 && (dir > 0 ? q.quad([a, y, z], [c, y, z], [c, v, z], [a, v, z], color) : q.quad([c, y, z], [a, y, z], [a, v, z], [c, v, z], color))
+            let x = x0
+            for (const [c, w, lo, hi] of holes) {
+              put4(x, c - w / 2, y0, y1)
+              put4(c - w / 2, c + w / 2, y0, max(y0, lo))
+              put4(c - w / 2, c + w / 2, min(y1, hi), y1)
+              x = c + w / 2
+            }
+            put4(x, x1, y0, y1)
+          },
+          stretch = ([x0, z0], [x1, z1], list = [], { rear = false } = {}) => {
+            const L = hypot(x1 - x0, z1 - z0),
+              t = atan2(-(z1 - z0), x1 - x0),
+              holes = list.map(([what, c = 0]) => [c, KIND[what][0], F + KIND[what][1], F + KIND[what][2], what]),
+              open = holes.filter((h) => h[4] !== 'niche' && !(rear && h[4] === 'door'))
+            put((x0 + x1) / 2, 0, (z0 + z1) / 2, t)
+            // the wall itself: outside, inside, and the sides of its openings
+            const top = H + 1.25
+            faces(hull, -L / 2, L / 2, F, top, open, 0, wall_)
+            faces(g, -L / 2, L / 2, F, top, open, -T, 0xdad6c8, -1)
+            for (const [c, w, lo, hi] of open) {
+              const [a, d] = [c - w / 2, c + w / 2]
+              hull.quad([a, lo, -T], [a, lo, 0], [a, hi, 0], [a, hi, -T], blue)
+              hull.quad([d, lo, 0], [d, lo, -T], [d, hi, -T], [d, hi, 0], blue)
+              hull.quad([a, hi, 0], [d, hi, 0], [d, hi, -T], [a, hi, -T], blue)
+              if (lo > F) hull.quad([a, lo, -T], [d, lo, -T], [d, lo, 0], [a, lo, 0], 0xb9b2a4)
+            }
+            // mouldings at its foot and its head
+            const gaps = holes.filter((h) => h[2] === F)
+            for (const [y0, y1, d, c] of [[F, F + 0.16, 0.2, deep], [F + 0.16, F + 0.3, 0.15, 0x3f6b58], [F + 0.3, F + 0.42, 0.11, gold], [F + 0.42, F + 0.5, 0.07, red]]) {
+              let x = -L / 2
+              for (const h of [...gaps, [L / 2 + 0.3, 0.6]]) {
+                const r = h[0] - h[1] / 2 - 0.3
+                if (r > x + 0.02) block(g, x, min(r, L / 2), y0, y1, 0, d, c)
+                x = h[0] + h[1] / 2 + 0.3
+              }
+            }
+            for (const [y0, y1, d, c] of [[H - 0.5, H - 0.36, 0.06, gold], [H - 0.36, H - 0.24, 0.04, red], [H - 0.24, H - 0.1, 0.09, light], [H - 0.1, H + 0.06, 0.17, gold]]) block(g, -L / 2, L / 2, y0, y1, 0, d, c)
+            // lozenges all over it, in each a small coloured one
+            const frames = holes.map(([c, w, lo, hi]) => [c, w / 2 + 0.34, lo - 0.2, hi + 0.3])
+            const k = rear ? 1.9 : 1 // (behind, where hardly anybody looks, they are large)
+            for (let j = 0, y = F + 0.74; y < H - 0.62; j++, y += 0.27 * k)
+              for (let i = 0, n = Math.round((L - 0.2) / (0.41 * k)); i < n + (j % 2); i++) {
+                const x = (i - (n - 1 + (j % 2)) / 2) * ((L - 0.2) / n)
+                if (Math.abs(x) > L / 2 - 0.05 || frames.some(([c, w, lo, hi]) => (Math.abs(x - c) < w && y > lo && y < hi) || (y >= hi && Math.abs(x - c) < w * (1 - (y - hi) / 1.25)))) continue
+                const mark = (r, q, z, c) => g.quad([x - r, y, z], [x, y - q, z], [x + r, y, z], [x, y + q, z], c)
+                mark(0.182 * k, 0.235 * k, 0.012, (i + j) % 2 ? 0xe2c07a : 0xdab468)
+                if (!rear) mark(0.07, 0.1, 0.02, [red, 0x3f6f5e, 0xf0dca0][(i + (j >> 1)) % 3])
+              }
+            // the frames: golden columns, a pointed gable over them; shutters or door leaves that stand open inwards
+            for (const [c, w, lo, hi, what] of holes) {
+              const a = w / 2,
+                foot = what === 'door' ? F : lo - 0.16,
+                tall = what === 'door' ? 1.35 : 1.15
+              for (const q of [-1, 1]) {
+                const x = c + q * (a + 0.16)
+                block(g, x - 0.1, x + 0.1, foot, hi, 0, 0.13, gold)
+                block(g, x - 0.15, x + 0.15, foot, foot + 0.34, 0, 0.24, deep)
+                block(g, x - 0.13, x + 0.13, foot + 0.34, foot + 0.46, 0, 0.2, light)
+                block(g, x - 0.14, x + 0.14, hi - 0.24, hi, 0, 0.19, light)
+                g.box(c + q * (a + 0.028), (lo + hi) / 2, 0.03, 0.056, hi - lo, 0.05, pale)
+                if (what === 'niche' || (rear && what === 'door')) continue
+                const m = what === 'door' ? 0.62 : 0.44
+                g.box(c + q * (a + 0.02), (lo + hi) / 2, -T - m / 2, 0.05, hi - lo - 0.04, m, red)
+                const leaf_ = [[-T - 0.06, lo + 0.1], [-T - m + 0.06, lo + 0.1], [-T - m + 0.06, hi - 0.14], [-T - 0.06, hi - 0.14]].map(([z, y]) => [c + q * (a - 0.008), y, z])
+                g.quad(...(q > 0 ? leaf_.reverse() : leaf_), 0xc79a3a)
+              }
+              block(g, c - a, c + a, hi, hi + 0.06, 0, 0.05, pale)
+              block(g, c - a - 0.34, c + a + 0.34, hi + 0.04, hi + 0.16, 0, 0.2, gold)
+              block(g, c - a - 0.3, c + a + 0.3, hi + 0.16, hi + 0.26, 0, 0.16, light)
+              if (lo > F) {
+                block(g, c - a - 0.36, c + a + 0.36, lo - 0.16, lo - 0.02, 0, 0.26, light)
+                block(g, c - a - 0.3, c + a + 0.3, F + 0.5, lo - 0.16, 0, 0.12, gold)
+              }
+              pediment(g, c, a + 0.3, hi + 0.26, hi + 0.26 + tall, 0.08, 0.06, { field: 0x9a5a2c, edge: light, flame: gold, n: rear ? 3 : 5, teeth: 1, rim: 0.13, size: 0.22, tip: 0.42, bow: 0.3 })
+              g.turned([[0, 0.16], [0.1, 0.17], [0.16, 0.07], [0.3, 0.1], [0.36, 0.05], [0.44, 0.055], [0.56, 0.005]].map(([y, r]) => [hi + 0.32 + y, r, r * 0.5, c, 0.13]), light, 6)
+              if (what === 'niche') g.quad([c - a, lo, 0.01], [c + a, lo, 0.01], [c + a, hi, 0.01], [c - a, hi, 0.01], 0x7c2321)
+              else if (rear && what === 'door') for (const q of [-1, 1]) block(g, c + q * 0.02, c + q * (a - 0.02), lo, hi, 0, 0.03, red), g.box(c + q * a * 0.5, lo + 1.3, 0.035, 0.32, 1.9, 0.01, 0xc79a3a)
+            }
+            // rows of small images on the inside
+            if (!rear || list.length)
+              for (let j = 0, y = F + 1; y < F + 3.5; j++, y += 0.56)
+                for (let i = 0, n = Math.round((L - 0.5) / 0.52); i < n; i++) {
+                  const x = (i - (n - 1) / 2) * ((L - 0.5) / n),
+                    z = -T - 0.012
+                  if (holes.some(([c, w, lo, hi]) => Math.abs(x - c) < w / 2 + 0.3 && y > lo - 0.2 && y < hi + 0.3)) continue
+                  // (small sitting images: the knees, the body, the head)
+                  g.tri([x + 0.17, y - 0.19, z], [x - 0.17, y - 0.19, z], [x, y - 0.04, z], 0xb98a35)
+                  g.quad([x + 0.07, y - 0.13, z], [x - 0.07, y - 0.13, z], [x - 0.085, y + 0.07, z], [x + 0.085, y + 0.07, z], 0xc79a42)
+                  g.quad([x, y + 0.06, z], [x - 0.045, y + 0.12, z], [x, y + 0.22, z], [x + 0.045, y + 0.12, z], 0xb98a35)
+                  g.quad([x + 0.22, y - 0.25, z + 0.004], [x - 0.22, y - 0.25, z + 0.004], [x - 0.22, y - 0.21, z + 0.004], [x + 0.22, y - 0.21, z + 0.004], 0xa9b3bd)
+                }
+          },
+          front = [[-E, W], ...[-P, 0, P].flatMap((c) => [[c - A, W], [c - A, O], [c + A, O], [c + A, W]]), [E, W]],
+          win = (...c) => c.map((x) => ['window', x]),
+          nic = (...c) => c.map((x) => ['niche', x])
+        for (let i = 0; i + 1 < front.length; i++) {
+          const [p, q] = [front[i], front[i + 1]],
+            step = i % 4,
+            // the long parts between the porches have four windows, the short ones at the ends one; the sides of a porch one each
+            long = q[0] - p[0] > 5,
+            list = step === 2 ? [['door']] : step === 0 ? (long ? win(-3, -1, 1, 3) : win(0)) : [['slim']]
+          stretch(p, q, list)
+          const back = step === 2 ? [['door']] : step === 0 ? (long ? nic(-3, -1, 1, 3) : nic(0)) : []
+          stretch([q[0], -q[1]], [p[0], -p[1]], back, { rear: true })
+        }
+        stretch([E, W], [E, -W], [['door']])
+        stretch([-E, -W], [-E, W], [['door']])
+        
+        // pilasters at all its corners and between the windows: a strip of blue mosaic between golden edges, a lotus on top
+        const pilaster = (x, z, t, w = 0.4) => {
+          put(x, 0, z, t)
+          block(g, -w / 2 - 0.09, w / 2 + 0.09, F, F + 0.4, -0.2, 0.3, deep)
+          block(g, -w / 2 - 0.05, w / 2 + 0.05, F + 0.4, F + 0.62, -0.2, 0.25, light)
+          block(hull, -w / 2, w / 2, F + 0.3, H - 0.1, -0.2, 0.17, gold)
+          for (const q of [-1, 1]) g.quad([q * w * 0.27 - 0.035, F + 0.66, 0.178], [q * w * 0.27 + 0.035, F + 0.66, 0.178], [q * w * 0.27 + 0.035, H - 0.62, 0.178], [q * w * 0.27 - 0.035, H - 0.62, 0.178], light)
+          g.quad([-w * 0.27, F + 0.62, 0.174], [w * 0.27, F + 0.62, 0.174], [w * 0.27, H - 0.6, 0.174], [-w * 0.27, H - 0.6, 0.174], blue)
+          for (let i = 0; i < 8; i++) {
+            const y = F + 0.86 + i * 0.34
+            if (y > H - 0.72) break
+            g.quad([-0.055, y, 0.181], [0, y - 0.11, 0.181], [0.055, y, 0.181], [0, y + 0.11, 0.181], 0xcfe0ef)
+          }
+          g.skin([[H - 0.62, 0], [H - 0.5, 0.05], [H - 0.36, 0.02], [H - 0.1, 0.14], [H + 0.02, 0.16]].map(([y, q]) => [[-w / 2 - q, y, 0.17 + q], [w / 2 + q, y, 0.17 + q], [w / 2 + q, y, -0.2], [-w / 2 - q, y, -0.2]]), light)
+        }
+        for (const [m, t] of [[1, 0], [-1, PI]]) {
+          for (const c of [-P, 0, P]) for (const q of [-1, 1]) pilaster(c + q * (A - 0.06), m * (O - 0.04), t), pilaster(c + q * (A + 0.2), m * W, t, 0.3)
+          for (const x of [-7.75, -5.75, -3.75, 3.75, 5.75, 7.75]) pilaster(x, m * W, t, 0.3)
+          for (const q of [-1, 1]) pilaster(q * (E - 0.16), m * W, t, 0.36)
+        }
+        for (const q of [-1, 1]) for (const w of [-1, 1]) pilaster(q * E, w * (W - 0.14), (q * PI) / 2, 0.36)
+        for (const c of [-P, 0, P]) for (const q of [-1, 1]) for (const w of [-1, 1]) pilaster(c + q * A, w * (O - 0.18), (q * PI) / 2, 0.34)
+        put()
+
+        
+        // ---- inside: a polished floor with dark bands, a red ceiling with golden stars, beams ----
+        const I = F + 0.024,
+          C = F + 3.72,
+          flat = (q, x0, x1, z0, z1, y, c, dn) => (dn ? q.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], c) : q.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], c)),
+          star = (x, z, r, c) => {
+            for (const k of [0, PI / 4]) g.quad(...[0, 1, 2, 3].map((i) => [x + r * cos(k - (i * PI) / 2), C - 0.02 - k * 0.004, z - r * sin(k - (i * PI) / 2)]), c)
+          }
+        flat(g, -E, E, -W, W, I, 0xb4b8b8)
+        for (const c of [-P, 0, P]) for (const q of [-1, 1]) flat(g, c - A, c + A, q > 0 ? W : -O, q > 0 ? O : -W, I, 0xa4a9aa)
+        for (const q of [-1, 1]) flat(g, 0.4 - E, E - 0.4, q * 1.42 - 0.16, q * 1.42 + 0.16, I + 0.006, 0x22262b)
+        for (let i = 0; i < 15; i++) {
+          const w = (2 * E) / 15,
+            x = -E + (i + 0.5) * w
+          flat(hull, x - w / 2, x + w / 2, -W, W, C, 0xa32322, true)
+          block(g, x - w / 2 - 0.1, x - w / 2 + 0.1, C - 0.26, C + 0.02, -W + T, W - T, i % 2 ? 0xcaa85a : 0xdfd9c8)
+          star(x, 0, 0.28, light)
+          for (const [u, v] of [[-0.55, -0.9], [0.55, -0.9], [-0.55, 0.9], [0.55, 0.9], [0, -1.5], [0, 1.5]]) star(x + u, v, 0.14, light)
+          for (const q of [-1, 1]) block(g, x - w / 2, x + w / 2, C - 0.12, C, q * (W - T) - 0.05, q * (W - T) + 0.05, gold)
+        }
+        for (const c of [-P, 0, P])
+          for (const q of [-1, 1]) {
+            flat(hull, c - A, c + A, q > 0 ? W : -O, q > 0 ? O : -W, C, 0xa32322, true)
+            star(c, q * 3.1, 0.24, light)
+          }
+        
+        // in the niches behind the three crossings the golden images, in those of the walls black monks; a house of teak on the right
+        const altar = (c, k) => {
+          for (const [y0, y1, d, w] of [[0, 0.35, 1.25, 1.35], [0.35, 0.62, 1, 1.15], [0.62, 0.9, 0.75, 0.95]]) block(g, c - w, c + w, F + y0, F + y1, -O + T, -O + T + d, y0 ? 0x5a1b1c : 0x1d1a1b)
+          seated(g, c, F + 0.9, -O + 0.95, k, 0, 0xd6a638)
+          for (let i = 0; i < 10; i++) {
+            const u = c + (i - 4.5) * 0.26,
+              y = F + 0.35 + (i % 2) * 0.27
+            g.turned([[y, 0.05], [y + 0.16, 0.07], [y + 0.2, 0.03]].map(([a, r]) => [a, r, r, u, -O + 1.42 - (i % 2) * 0.2]), gold, 5)
+            ball(g, u, y + 0.3, -O + 1.42 - (i % 2) * 0.2, 0.1, [0xe58fb0, 0xf4f0e8, 0xe9b9cf, 0xf2d04a][i % 4], 5)
+          }
+        }
+        altar(-P, 1.15)
+        altar(0, 1.35)
+        altar(P, 1.05)
+        for (const x of [-8.75, -6.75, -4.75, -2.75, 2.75, 4.75, 6.75, 8.75, 14.1, -14.1]) {
+          const z = -W + T
+          block(g, x - 0.62, x + 0.62, F, F + 0.62, z, z + 0.62, 0x8a6a3c)
+          block(g, x - 0.66, x + 0.66, F + 0.62, F + 0.72, z, z + 0.66, red)
+          monk(g, x, F + 0.72, z + 0.34, 0.62, 0, 0x2b2a2c, { n: 8 })
+          for (const q of [-1, 1]) block(g, x + q * 0.6 - 0.06, x + q * 0.6 + 0.06, F + 0.72, F + 2.3, z, z + 0.14, gold)
+          pediment(g, x, 0.68, F + 2.3, F + 3.1, z + 0.07, 0.06, { field: 0x2c5a86, edge: light, flame: gold, n: 4, teeth: 1, rim: 0.1, size: 0.14, tip: 0.3, bow: 0.3 })
+          g.quad([x - 0.54, F + 0.72, z + 0.012], [x + 0.54, F + 0.72, z + 0.012], [x + 0.54, F + 2.3, z + 0.012], [x - 0.54, F + 2.3, z + 0.012], 0x3b6a66)
+        }
+
+        
+        // ---- the roofs: along the hall between the crossings, and at each crossing in four directions one over the other ----
+        const along = (x0, x1, half, eave, ridge) => {
+          put((x0 + x1) / 2, 0, 0, PI / 2)
+          roofStep(hull, null, (x0 - x1) / 2, (x1 - x0) / 2, half, eave, ridge, { ...roof, open: true })
+        }
+        for (const q of [-1, 1]) along(q > 0 ? 2.6 : -P + 1.9, q > 0 ? P - 1.9 : -2.6, 4, 6.3, 11.35)
+        for (const c of [-P, 0, P]) {
+          
+          const up = c ? 0 : 0.85
+          for (const [t, list] of [
+            // to the front and the back: half the width, eaves, ridge, where it ends
+            [0, [[3.35, 7.9 + up, 12.9 + up, 3.3], [3.18, 7.1 + up * 0.8, 12 + up, 4.15], [3, 6.3, 11.2 + up * 0.8, 5]]],
+            [PI, [[3.35, 7.9 + up, 12.9 + up, 3.3], [3.18, 7.1 + up * 0.8, 12 + up, 4.15], [3, 6.3, 11.2 + up * 0.8, 5]]],
+            // and along the hall
+            ...[-1, 1].map((q) => [
+              (q * PI) / 2,
+              !c
+                ? [[4, 8.05 + up, 13.35 + up, 2.65], [3.97, 7.2 + up, 12.3 + up, 3.55], [3.94, 6.35 + up, 11.35 + up, 4.4]]
+                : q * c > 0
+                  ? [[4, 8.05, 13.35, 3.05], [3.97, 7.2, 12.3, 4.25], [3.94, 6.3, 11.35, 5.45]]
+                  : [[4, 8.05, 13.35, 2.2], [3.97, 7.2, 12.3, 3.3]],
+            ]),
+          ]) {
+            
+            put(c, 0, 0, t)
+            let from = 0
+            list.forEach(([half, eave, ridge, to], i) => {
+              const last = i === list.length - 1,
+                porch = t === 0 || t === PI
+              roofStep(hull, g, from, to, half, eave, ridge, { ...roof, field: last ? (porch ? 0xb98a2c : 0x8d6a30) : undefined, back: porch ? (last ? 0.76 : 0.3) : 0.6 })
+              from = to - 0.75
+            })
+            
+            // under the gable's overhang: ribs, and golden rosettes between them
+            if (t === 0) {
+              const [half, eave, ridge] = list[list.length - 1],
+                m = [half * 0.65, eave + (ridge - eave) * 0.32]
+              for (const q of [-1, 1])
+                for (let i = 0; i < 6; i++) {
+                  const f = (i + 0.15) / 6,
+                    [u, v] = [q * m[0] * (1 - f), mix(m[1], ridge, f) - 0.22]
+                  g.box(u, v, 4.62, 0.09, 0.09, 0.72, 0x8b2a2a)
+                  const e = (i + 0.65) / 6,
+                    [x, y] = [q * m[0] * (1 - e), mix(m[1], ridge, e) - 0.17]
+                  for (const w of [4.42, 4.78]) g.quad([x, y - 0.02, w + 0.1], [x - 0.07, y - q * 0.1, w], [x, y - 0.02, w - 0.1], [x + 0.07, y + q * 0.1, w], light)
+                }
+            }
+            // the golden gable: a frieze between two mouldings, scrolls, and พระนารายณ์ on his garuda in the middle
+            if (t === 0 || t === PI) {
+              const z = 4.25,
+                y = H + 0.1
+              for (const [y0, y1, w, d, k] of [[y, y + 0.2, 2.45, 0.22, light], [y + 0.2, y + 0.82, 2.2, 0.08, deep], [y + 0.82, y + 1.02, 2.1, 0.2, light]]) block(g, -w, w, y0, y1, z - 0.2, z + d, k)
+              for (const u of [-1.75, -0.75, 0.75, 1.75]) block(g, u - 0.08, u + 0.08, y + 0.2, y + 0.82, z, z + 0.14, light)
+              const leafy = (u, v, r, lean, c) => g.quad([u, v - r, z + 0.05], [u + r * 0.62 + lean * 0.3, v + lean * 0.1, z + 0.09], [u + lean, v + r * 1.15, z + 0.05], [u - r * 0.62 + lean * 0.3, v - lean * 0.1, z + 0.02], c)
+              for (const u of [-1.28, -0.4, 0.4, 1.28]) for (const [a, d, r] of [[-0.2, 0, 0.17], [0.2, 0, 0.17], [0, 0.08, 0.2], [0, -0.14, 0.14]]) leafy(u + a, y + 0.5 + d, r, a * 0.8, a ? light : 0xf0d584)
+              const top_ = list[list.length - 1][2] - y - 0.5
+              for (let j = 0, v = 1.22; v < top_ - 0.3; j++, v += 0.25) {
+                const wide = Math.min(1.95, ((top_ - v) / (top_ - 1.4)) * 1.9)
+                for (let i = 0, n = Math.round(wide / 0.17); i <= n; i++) {
+                  const u = (i - n / 2) * ((wide * 2) / (n + 1))
+                  if (Math.abs(u) < 0.3 && v < 2.6) continue
+                  leafy(u + (j % 2) * 0.06, y + v, 0.17, u > 0 ? 0.1 : -0.1, [light, gold, 0xf0d584, deep][(i * 3 + j * 5) % 4])
+                }
+              }
+              // (the garuda spreads his wings, the god sits on his shoulders)
+              const m = z + 0.3
+              g.limb([[0, y + 0.55, m, 0.14], [0, y + 1, m + 0.02, 0.2], [0, y + 1.3, m, 0.12], [0, y + 1.5, m, 0.13], [0, y + 1.66, m, 0.03]], 0xb98140, 7)
+              for (const q of [-1, 1]) {
+                g.limb([[q * 0.12, y + 1.16, m, 0.09], [q * 0.5, y + 1.05, m, 0.07], [q * 0.62, y + 1.5, m, 0.05]], 0xd3a747, 5)
+                g.limb([[q * 0.1, y + 0.6, m, 0.1], [q * 0.34, y + 0.34, m + 0.02, 0.09], [q * 0.28, y + 0.02, m, 0.06]], 0xb98140, 5)
+                for (let i = 0; i < 3; i++) g.limb([[q * 0.14, y + 1.0 - i * 0.16, m - 0.08, 0.1], [q * (0.5 - i * 0.05), y + 1.02 - i * 0.2, m - 0.1, 0.12], [q * (0.86 - i * 0.12), y + 0.8 - i * 0.24, m - 0.12, 0.02]], light, 4, 0.5)
+              }
+              g.turned([[1.6, 0.16], [1.72, 0.18], [1.8, 0.1], [2.02, 0.13], [2.08, 0.06], [2.16, 0.07], [2.44, 0.005]].map(([v, r]) => [y + v, r, r * 0.7, 0, m]), light, 7)
+            }
+          }
+          
+          // ---- the crossing: its square neck with golden garudas at the corners, the dark spire ----
+          put(c, 0, 0, 0)
+          const base = c ? 13.35 : 14.15,
+            tip = c ? 22.1 : 24.6
+          hull.skin([[10.5, 1.62], [base - 0.55, 1.62], [base - 0.45, 1.95], [base - 0.2, 2.05], [base, 2.02]].map(([y, r]) => [[-r, y, r], [r, y, r], [r, y, -r], [-r, y, -r]]), wood)
+          for (const t of [PI / 4, (3 * PI) / 4, (5 * PI) / 4, (7 * PI) / 4]) {
+            const at = nest(g, c + 2.5 * sin(t), base - 2.15, 2.5 * cos(t), 1, t)
+            at()
+            garuda(g, 0xd9ad3c)
+          }
+          put(c, 0, 0, 0)
+          spire(hull, g, 0, base, 0, 2.15, tip - base, 6, wood, 0x94713f, 0x7a5c46)
+        }
+        put()
+
+        
+        // ---- the prang behind: on a stepped foot a tall body with seven rings, and the trident on it ----
+        {
+          const z = -10.6,
+            brick = 0x93603a,
+            set = (q, list, c, m) => q.skin(list.map(([y, r]) => notched(r, y, 0, z, m)), c)
+          set(hull, [[-0.8, 2.9], [0.5, 2.9], [0.55, 2.7], [1.3, 2.6], [1.35, 2.85], [1.7, 2.85]], white)
+          set(hull, [[1.7, 2.4], [2.7, 2.3], [2.75, 2.5], [3.1, 2.5], [3.15, 2.1], [4.2, 2], [4.25, 2.2], [4.6, 2.2], [4.65, 1.8]], gold)
+          set(hull, [[4.6, 1.7], [9.2, 1.6], [9.3, 1.9], [9.7, 1.95], [9.8, 1.7]], wall_)
+          for (let side = 0; side < 4; side++) {
+            put(0, 0, z, (side * PI) / 2)
+            pediment(g, 0, 0.95, 7.6, 9.4, 1.72, 0.1, { field: 0x9a5a2c, edge: light, flame: gold, n: 5, teeth: 1, rim: 0.16, size: 0.26, tip: 0.5, bow: 0.3 })
+            block(g, -0.62, 0.62, 4.7, 7.6, 1.5, 1.74, 0x5a3424)
+            figure(g, 0, 4.9, 1.82, 1.25, light)
+            for (const q of [-1, 1]) block(g, q * 0.72 - 0.1, q * 0.72 + 0.1, 4.65, 7.6, 1.5, 1.86, gold)
+          }
+          put()
+          const R = [1.72, 1.7, 1.64, 1.55, 1.43, 1.28, 1.08, 0.8]
+          for (let i = 0; i < 7; i++) {
+            const y = 9.8 + i * 2.02
+            put()
+            set(hull, [[y, R[i] * 0.95], [y + 1.5, R[i] * 0.9], [y + 1.58, R[i] * 1.06], [y + 1.86, R[i] * 1.04], [y + 2.04, R[i + 1] * 0.97]], i % 2 ? 0x8a5734 : brick, 0.8)
+            for (let side = 0; side < 4; side++) {
+              put(0, 0, z, (side * PI) / 2)
+              const q = R[i]
+              g.quad([-q * 0.4, y + 0.15, q * 0.96], [q * 0.4, y + 0.15, q * 0.96], [q * 0.32, y + 1.2, q * 0.94], [-q * 0.32, y + 1.2, q * 0.94], 0xb98a4a)
+              for (const u of [-0.72, -0.3, 0.3, 0.72]) g.tri([(u - 0.13) * q, y + 1.86, q * 1.03], [(u + 0.13) * q, y + 1.86, q * 1.03], [u * q, y + 2.25, q * 1.02], light)
+            }
+          }
+          put()
+          hull.turned([[23.9, 0.78], [24.4, 0.66], [24.9, 0.4], [25.15, 0.12]].map(([y, r]) => [y, r, r, 0, z]), 0x7a5138, 12)
+          g.limb([[0, 25.1, z, 0.05], [0, 26.9, z, 0.012]], 0xc9a84a, 5)
+          for (const [y, r] of [[25.5, 0.34], [25.9, 0.24]]) for (const t of [0, PI / 2]) for (const q of [-1, 1]) g.limb([[0, y, z, 0.03], [q * r * cos(t), y + 0.05, z - q * r * sin(t), 0.028], [q * r * 1.15 * cos(t), y + 0.42, z - q * r * 1.15 * sin(t), 0.008]], 0xc9a84a, 4)
+          shut([[-2.9, z - 2.9], [2.9, z - 2.9], [2.9, z + 2.9], [-2.9, z + 2.9]], 9)
+        }
+
+        
+        // ---- the small golden houses: two with glass round a black monk on the terrace, two open ones in the court ----
+        const mondop = (x, y, z, k, glass) => {
+          const at = nest(g, x, y, z, k)
+          at()
+          for (const [y0, y1, r, c] of [[0, 0.2, 0.98, 0x9b9488], [0.2, 0.42, 0.88, deep], [0.42, 0.62, 0.8, gold], [0.62, 0.78, 0.86, light]]) block(g, -r, r, y0, y1, -r, r, c)
+          for (const u of [-0.66, 0.66]) for (const w of [-0.66, 0.66]) {
+            block(g, u - 0.09, u + 0.09, 0.78, 2.5, w - 0.09, w + 0.09, gold)
+            block(g, u - 0.13, u + 0.13, 2.3, 2.5, w - 0.13, w + 0.13, light)
+          }
+          if (glass) {
+            for (const [u, w, a, d] of [[0, 0.64, 1.14, 0.02], [0, -0.64, 1.14, 0.02], [0.64, 0, 0.02, 1.14], [-0.64, 0, 0.02, 1.14]]) b(x + u * k, y + 1.62 * k, z + w * k, a * k, 1.66 * k, d * k, 'glass')
+          }
+          block(g, -0.86, 0.86, 2.5, 2.68, -0.86, 0.86, light)
+          // four gables, three small storeys, a bell, a needle
+          for (let i = 0; i < 4; i++) {
+            at(0, 0, 0, 1, (i * PI) / 2)
+            pediment(g, 0, 0.84, 2.66, 3.85, 0.74, 0.08, { field: deep, edge: light, flame: gold, n: 4, teeth: 1, rim: 0.12, size: 0.2, tip: 0.5, bow: 0.2 })
+            g.tri([-0.8, 2.66, 0.7], [0, 3.8, 0], [0, 3.8, 0.7], 0xa0602e)
+            g.tri([0.8, 2.66, 0.7], [0, 3.8, 0.7], [0, 3.8, 0], 0xa0602e)
+          }
+          at()
+          spire(g, null, 0, 3.4, 0, 0.6, 3.1, 4, gold, light, light)
+          g.at()
+        }
+        for (const q of [-1, 1]) {
+          mondop(q * 5.6, F, 5.2, 0.95, true)
+          monk(g, q * 5.6, F + 0.76, 5.2, 0.62, 0, 0x2b2a2c, { n: 9 })
+          block(g, q * 5.3 - 1.9, q * 5.3 + 1.9, -0.3, 0.2, 10, 13.8, 0x9b9a94)
+          mondop(q * 5.3, 0.2, 11.9, 1, false)
+          figure(g, q * 5.3, 0.98, 11.9, 0.86, light)
+          hold(q * 5.3 - 1.9, q * 5.3 + 1.9, 10, 13.8, 1)
+        }
+
+        
+        // ---- the court: six-sided pavers, a strip of orange tiles along the platform ----
+        const Y = 0.06,
+          G = 22.7,
+          side = 0.68
+        flat(hull, -25, 16.5, Z + 0.3, G, Y - 0.02, 0x5d4a3a)
+        flat(hull, -25, -X - 0.3, -Z - 0.3, Z + 0.3, Y - 0.02, 0x5d4a3a)
+        for (let j = 0; ; j++) {
+          const w = Z + 1.9 + side * 0.5 + j * side * 0.866
+          if (w > G - 0.3) break
+          for (let i = 0; ; i++) {
+            const u = -24.6 + (i + (j % 2) / 2) * side
+            if (u > 16.1) break
+            // (in panels: reddish ones between brown ones)
+            const c = (Math.floor((u + 30) / 3.3) + Math.floor(w / 3.6)) % 2 ? [0x8c7355, 0x85694c] : [0x7c4a38, 0x744333],
+              h = Array.from({ length: 6 }, (_, k) => [u + side * 0.555 * sin((k * PI) / 3), Y, w - side * 0.555 * cos((k * PI) / 3)]).reverse()
+            g.quad(h[0], h[1], h[2], h[3], c[(i * 7 + j * 3) % 2])
+            g.quad(h[0], h[3], h[4], h[5], c[(i * 7 + j * 3) % 2])
+          }
+        }
+        paving(g, -25, -X - 0.3, -Z - 0.3, Z + 0.3, 6, 16, Y, 0xd08a62, 0xa86a48, 0.03)
+        paving(g, -X - 0.3, X + 0.3, Z + 0.3, Z + 1.8, 40, 2, Y, 0xd08a62, 0xa86a48, 0.03)
+        
+        // silver lamps with four white globes
+        for (const [u, w] of [[-13.8, 15], [-9.2, 15], [-2.3, 16.4], [2.3, 16.4], [9.2, 15], [13.8, 15]]) {
+          const steel_ = 0xc3c9cd,
+            dark = 0x8d9499
+          put(u, 0, w, PI / 4)
+          for (const [y0, y1, r] of [[0, 0.16, 0.42], [0.16, 0.34, 0.3], [0.34, 0.5, 0.36]]) block(g, -r, r, y0, y1, -r, r, 0x6d6b66)
+          for (const [list, c] of [[[[0.5, 0.17], [0.75, 0.12], [0.9, 0.2]], dark], [[[0.9, 0.3], [2.5, 0.1]], steel_], [[[2.5, 0.16], [2.62, 0.2], [2.9, 0.16]], dark], [[[2.9, 0.26], [3.25, 0.4], [3.29, 0.44], [3.6, 0.04]], steel_]])
+            g.skin(list.map(([y, r]) => [[-r, y, r], [r, y, r], [r, y, -r], [-r, y, -r]]), c)
+          put(u, 0, w, 0)
+          for (let i = 0; i < 4; i++) {
+            const t = (i * PI) / 2,
+              [p, q] = [sin(t), cos(t)]
+            g.limb([[0, 2.6, 0, 0.025], [p * 0.3, 3.02, q * 0.3, 0.022], [p * 0.62, 3.0, q * 0.62, 0.022], [p * 0.74, 2.72, q * 0.74, 0.03]], steel_, 5)
+            lit.turned([[2.3, 0.05], [2.36, 0.15], [2.5, 0.2], [2.64, 0.15], [2.72, 0.05]].map(([y, r]) => [y, r, r, u + p * 0.74, w + q * 0.74]), 0xf6f3ea, 9)
+          }
+          hold(u - 0.42, u + 0.42, w - 0.42, w + 0.42, 3)
+        }
+        put()
+        
+        // plants with leaves like swords in dark pots
+        for (const u of [-P - 2.9, -P + 2.9, -2.9, 2.9, P - 2.9, P + 2.9]) {
+          const w = 10.4
+          g.turned([[0.06, 0.2], [0.1, 0.3], [0.42, 0.38], [0.5, 0.4], [0.52, 0.3]].map(([y, r]) => [y, r, r, u, w]), 0x4a2a22, 9)
+          for (let i = 0; i < 13; i++) {
+            const t = i * 2.4,
+              r = 0.18 + (i % 4) * 0.1,
+              h = 1.35 - (i % 4) * 0.16
+            g.skin([[0.5, 0.045, 0.05], [0.5 + h * 0.55, 0.06, r * 0.75], [0.5 + h, 0.004, r * 1.7]].map(([y, q, o]) => [[u + o * cos(t) + q * sin(t), y, w + o * sin(t) - q * cos(t)], [u + (o + 0.02) * cos(t), y - 0.02, w + (o + 0.02) * sin(t)], [u + o * cos(t) - q * sin(t), y, w + o * sin(t) + q * cos(t)], [u + (o - 0.02) * cos(t), y + 0.02, w + (o - 0.02) * sin(t)]]), i % 3 ? 0x5f8f3a : 0x7fae4c)
+          }
+        }
+        
+        // ---- the fence: white posts with a lantern under a pointed hat, iron bars between them, two ways in ----
+        const post = (u, w) => {
+            g.box(u, 0.12, w, 0.46, 0.5, 0.46, shade)
+            g.box(u, 0.9, w, 0.3, 1.2, 0.3, 0xe7edf2)
+            g.box(u, 1.52, w, 0.44, 0.1, 0.44, white)
+            for (const p of [-0.11, 0.11]) for (const q of [-0.11, 0.11]) g.box(u + p, 1.74, w + q, 0.06, 0.36, 0.06, white)
+            lit.box(u, 1.74, w, 0.14, 0.3, 0.14, 0xfff0c8)
+            g.turned([[1.9, 0.27], [1.96, 0.28], [2.02, 0.19], [2.2, 0.1], [2.44, 0.02]].map(([y, r]) => [y, r, r, u, w]), 0xd5dfe8, 8)
+          },
+          iron = ([u0, w0], [u1, w1]) => {
+            const l = hypot(u1 - u0, w1 - w0),
+              t = atan2(-(w1 - w0), u1 - u0),
+              n = Math.round(l / 0.32)
+            g.box((u0 + u1) / 2, 0.12, (w0 + w1) / 2, l, 0.44, 0.3, shade, t)
+            for (const y of [0.46, 1.14, 1.3]) g.box((u0 + u1) / 2, y, (w0 + w1) / 2, l, 0.05, 0.05, 0x8b9094, t)
+            for (let i = 1; i < n; i++) g.skin([0.38, 1.3].map((y) => [0, 1, 2].map((m) => [mix(u0, u1, i / n) + 0.02 * cos(m * 2.1), y, mix(w0, w1, i / n) - 0.02 * sin(m * 2.1)])), 0x9aa0a4, false)
+            shut([[u0 - 0.15, w0 - 0.15], [u1 + 0.15, w0 - 0.15], [u1 + 0.15, w1 + 0.15], [u0 - 0.15, w1 + 0.15]], 1.3)
+          },
+          line = (...list) => list.forEach((p, i) => (post(...p), i && iron(list[i - 1], p)))
+        for (const q of [-1, 1]) {
+          iron([q * 0.95, G], [q * 2.9, G])
+          line([q * 2.9, G], [q * 4.1, G])
+          post(q * 5.9, G)
+          post(q * 4.1, G - 1.4)
+          post(q * 5.9, G - 1.4)
+          iron([q * 5.9, G], [q * 7, G])
+          iron([q * 8.9, G], [q * 11, G])
+        }
+        line([-11, G], [-14.5, G], [-18, G], [-21.5, G], [-25, G], [-25, G - 4.9], [-25, G - 9.8], [-25, G - 14.7], [-25, G - 19.6], [-25, G - 24.9], [-25, G - 30.2])
+        line([11, G], [13.7, G], [16.4, G], [16.4, G - 5], [16.4, G - 10], [16.4, G - 15.1])
+        // the blue board on it
+        g.box(1.95, 0.9, G + 0.2, 1.7, 0.8, 0.05, 0x4a46b0)
+        title(ink, 'book', s.text, 1.95, 0.54, 1.26, G + 0.23, 1.5, 0xf4f4f6, { sizes: [1, 0.72], most: 0.26 })
+        
+        // ---- three slender dark pavilions in it ----
+        for (const [u, w] of [[0, G], [-7.95, G], [7.95, G]]) {
+          const red_ = 0xc8402c,
+            stone = 0x4c3f3a
+          for (const p of [-0.85, 0.85]) for (const q of [-0.85, 0.85]) {
+            block(g, u + p - 0.16, u + p + 0.16, 0, 3.05, w + q - 0.16, w + q + 0.16, stone)
+            block(g, u + p - 0.21, u + p + 0.21, 0, 0.4, w + q - 0.21, w + q + 0.21, stone)
+            g.quad(...[[-1, 0.4], [1, 0.4], [1, 3], [-1, 3]].map(([m, y]) => [u + p - Math.sign(p) * 0.168, y, w + q - Math.sign(p) * m * 0.15]).reverse(), red_)
+          }
+          block(g, u - 1.05, u + 1.05, 2.86, 3.06, w - 1.05, w + 1.05, red_)
+          g.turned([[3.0, 1.9], [3.14, 2.02], [3.3, 1.94], [3.42, 1.62]].map(([y, r]) => [y, r, r, u, w]), stone, 4)
+          // (round storeys with ribs, smaller and smaller)
+          const S = [[3.4, 1.56], [3.66, 1.3], [3.9, 1.06], [4.12, 0.86], [4.34, 0.68], [4.62, 0.48]]
+          for (const [y, r] of S) g.turned([[y, r * 0.92], [y + 0.07, r * 1.05], [y + 0.16, r * 1.05], [y + 0.25, r * 0.84]].map(([h, q]) => [h, q, q, u, w]), 0x5a4b44, 10)
+          g.turned([[4.84, 0.3], [5.0, 0.62], [5.12, 0.66], [5.28, 0.34], [5.5, 0.3], [5.6, 0.42], [5.72, 0.28], [5.95, 0.24], [6.03, 0.34], [6.14, 0.2], [6.45, 0.16], [6.52, 0.24], [6.62, 0.13], [6.95, 0.1], [7.0, 0.16], [7.08, 0.08], [9.5, 0.015]].map(([y, r]) => [y, r, r, u, w]), stone, 9)
+          for (const p of [-1, 1]) for (const q of [-1, 1]) hold(u + p * 0.85 - 0.25, u + p * 0.85 + 0.25, w + q * 0.85 - 0.25, w + q * 0.85 + 0.25, 3)
+        }
+
+        
+        // ---- ท้าวเวสสุวรรณ with the red face at the west end, on two steps, the bowl for the joss sticks before him ----
+        {
+          const u = -22,
+            w = 7.4
+          block(g, u - 1.5, u + 1.5, 0, 0.26, w - 1.2, w + 1.55, 0x5b3026)
+          block(g, u - 1.15, u + 1.15, 0.26, 0.66, w - 1, w + 1.15, 0xb0904e)
+          block(g, u - 1.2, u + 1.2, 0.66, 0.74, w - 1.05, w + 1.2, 0x5b3026)
+          giant(g, u, 0.74, w, 0.96, 0, { skin: 0x46504c, face: 0xc4303a, hands: 0xc4303a, cloth: 0xa38f78, trim: 0xc79a4c, second: 0xb8322e, mosaic: [0x6f7f86, 0xb8463e, 0xd9cda8] })
+          const v = w + 2.5
+          for (let i = 0; i < 4; i++) g.limb([[u + 0.22 * cos(i * 1.57 + 0.78), 0.06, v + 0.22 * sin(i * 1.57 + 0.78), 0.06], [u + 0.25 * cos(i * 1.57 + 0.78), 0.5, v + 0.25 * sin(i * 1.57 + 0.78), 0.07]], 0x2e2624, 5)
+          g.turned([[0.48, 0.34], [0.56, 0.36], [0.6, 0.24], [0.74, 0.3], [1.02, 0.42], [1.14, 0.45], [1.16, 0.38]].map(([y, r]) => [y, r, r, u, v]), 0x9a6a30, 12)
+          g.turned([[1.14, 0.37], [1.17, 0.36]].map(([y, r]) => [y, r, r, u, v]), 0xb9b2a6, 10)
+          joss(place, u, 1.3, v)
+          hold(u - 1.5, u + 1.5, w - 1.2, w + 1.55, 5)
+        }
+      },
+
+      // ---- หลวงปู่ทวด of the same temple, black with a golden cloth over his shoulder, on a golden lotus over a house of glass at
+      // the head of a broad flight of steps to the street; beside him the long turquoise house of the monks, and behind that the
+      // green ท้าวเวสสุวรรณ with four arms on his rock, a tiger and a golden deer at his feet ----
+      thuat(g, ink, b, s, { place, hull, lit, level, shut, hold, park, spot }) {
+        s.painted = true
+        for (let i = 0; i < 7; i++) if (dice(i, 72, 5) < 0.6) park(-8.5 - i * 3, -4, dice(i, 72, 6) < 0.6 ? 1 : -1)
+        for (const [u, w, r] of [[-8, -14, 3.4], [-26, 2, 4.4], [24, -20.5, 3.2]]) tree(spot, u, w, r)
+        
+        const white = 0xe9ebe8,
+          post_ = 0xd3e0ec,
+          iron = 0xb4babf,
+          gold = 0xe0b12f,
+          dark = 0x25272a,
+          stone = [0x807a6e, 0x8b8578],
+          L1 = 2.7, // the landing with the railings
+          L2 = 3.7, // the floor of the house of glass
+          R = 6.35, // its roof
+          W = 4.45
+        block(hull, -W, W, -1, L2, -8.6, -0.9, white)
+        block(hull, -W, W, -1, L1, -0.9, 2.9, white)
+        block(hull, -W - 0.08, W + 0.08, L1 - 0.14, L1 + 0.004, -0.9, 2.98, 0xc9ccc8)
+        paving(g, -W, W, -0.3, 2.95, 8, 3, L1 + 0.016, 0xb1ada2, 0x8f8b81, 0.03)
+        // the steps: a broad flight up to the landing, a narrow one on to the door
+        const foot = down(hull, -3.9, 3.9, 2.95, L1, level, stone, 0.3, 0.17)
+        for (const t of [-1, 1]) hull.skin([t * 3.9, t * 4.15].sort((p, q) => p - q).map((u) => [[2.9, L1], [foot[0], foot[1] + 0.16], [foot[0], foot[1] - 1], [2.9, -1]].map(([w, y]) => [u, y, w])), white)
+        for (let i = 0; i < 6; i++) block(hull, -1.45, 1.45, L1 - 0.1, L2 - (i * (L2 - L1)) / 6, -0.9 + i * 0.3 - (i ? 0.02 : 0.4), -0.6 + i * 0.3, stone[i % 2])
+        hold(-4.3, 4.3, 2.9, foot[0], L1)
+        shut([[-W, -8.6], [W, -8.6], [W, 2.95], [-W, 2.95]], L2)
+        
+        // handrails of steel: at both sides and in the middle
+        const rail = (x, [z0, y0], [z1, y1], n) => {
+          for (const h of [0.5, 0.92]) g.limb([[x, y0 + h, z0, 0.028], [x, y1 + h, z1, 0.028]], iron, 6)
+          for (let i = 0; i <= n; i++) g.limb([[x, mix(y0, y1, i / n) - 0.05, mix(z0, z1, i / n), 0.024], [x, mix(y0, y1, i / n) + 0.92, mix(z0, z1, i / n), 0.024]], iron, 5)
+        }
+        for (const x of [-3.8, -0.14, 0.14, 3.8]) rail(x, [3.05, L1], [foot[0] - 0.1, foot[1] + 0.1], 4)
+        for (const x of [-1.4, 0, 1.4]) rail(x, [-0.75, L2 - 0.05], [0.9, L1 + 0.05], 2)
+        // the railings on the landing: white posts, steel bars with half circles over them
+        const posts_ = [[-4.2, 2.72], [-1.75, 2.72], [1.75, 2.72], [4.2, 2.72], [-4.2, -0.5], [4.2, -0.5], [-4.2, 1.1], [4.2, 1.1]]
+        for (const [u, w] of posts_) {
+          block(g, u - 0.17, u + 0.17, L1, L1 + 1.35, w - 0.17, w + 0.17, post_)
+          block(g, u - 0.24, u + 0.24, L1 + 1.3, L1 + 1.42, w - 0.24, w + 0.24, white)
+        }
+        const bars = ([u0, w0], [u1, w1]) => {
+          const l = hypot(u1 - u0, w1 - w0),
+            at = (f, y) => [mix(u0, u1, f), L1 + y, mix(w0, w1, f)],
+            n = Math.round(l / 0.2),
+            m = Math.round(l / 0.75)
+          for (const y of [0.14, 0.62, 1.02]) g.limb([[...at(0, y), 0.022], [...at(1, y), 0.022]], iron, 5)
+          for (let i = 1; i < n; i++) g.limb([[...at(i / n, 0.14), 0.01], [...at(i / n, 0.62), 0.01]], iron, 3)
+          for (let i = 0; i < m; i++)
+            for (let k = 0; k < 5; k++) {
+              const p = (q) => at((i + 0.5 - 0.5 * cos((q * PI) / 5)) / m, 1.02 + 0.28 * sin((q * PI) / 5))
+              g.limb([[...p(k), 0.014], [...p(k + 1), 0.014]], iron, 4)
+            }
+        }
+        bars([-4, 2.72], [-1.95, 2.72])
+        bars([1.95, 2.72], [4, 2.72])
+        for (const t of [-1, 1]) {
+          bars([t * 4.2, 2.5], [t * 4.2, 1.3])
+          bars([t * 4.2, 0.9], [t * 4.2, -0.3])
+        }
+        // lamps on black poles
+        for (const [u, w, y] of [[-4.3, 3.1, L1], [4.3, 3.1, L1], [-1.9, -0.75, L2], [1.9, -0.75, L2], [-4.2, -7.9, R], [4.2, -7.9, R]]) {
+          g.limb([[u, y - 0.3, w, 0.04], [u, y + 2.5, w, 0.03]], 0x1d2022, 6)
+          lit.turned([[2.46, 0.05], [2.52, 0.14], [2.64, 0.18], [2.77, 0.14], [2.83, 0.05]].map(([h, r]) => [y + h, r, r, u, w]), 0xf6f3ea, 8)
+        }
+        
+        // ---- the house of glass, over its door the black board with the words that one says to him ----
+        for (const u of [-3.35, -1.15, 1.15, 3.35]) block(g, u - 0.15, u + 0.15, L2, R, -2.3, -2, post_)
+        for (const u of [-3.35, 3.35]) for (const w of [-4.9, -8]) block(hull, u - 0.15, u + 0.15, L2, R, w - 0.15, w + 0.15, post_)
+        block(hull, -3.4, 3.4, L2, R, -8.15, -7.95, white)
+        for (const [u, w, x, z] of [[-2.25, -2.12, 1.9, 0.03], [2.25, -2.12, 1.9, 0.03], [-3.38, -3.5, 0.03, 2.6], [3.38, -3.5, 0.03, 2.6], [-3.38, -6.45, 0.03, 2.8], [3.38, -6.45, 0.03, 2.8]]) b(u, L2 + 1.28, w, x, 2.5, z, 'glass')
+        // (its doors stand open)
+        for (const t of [-1, 1]) {
+          b(t * 1.03, L2 + 1.25, -2.65, 0.03, 2.4, 0.9, 'glass')
+          block(g, t * 1.03 - 0.03, t * 1.03 + 0.03, L2 + 0.02, L2 + 2.5, -3.14, -3.08, iron)
+        }
+        block(g, -3.2, 3.2, L2, L2 + 0.02, -7.95, -2.3, 0xc7c9c4)
+        block(g, -1.6, 1.6, L2, L2 + 0.75, -7.6, -6.4, 0x5a2a20)
+        seated(g, 0, L2 + 0.75, -7, 0.85, 0, 0xd6a638)
+        for (const t of [-1, 1]) g.turned([[0, 0.12], [0.1, 0.2], [0.3, 0.24], [0.42, 0.14], [0.5, 0.2], [0.9, 0.3], [1.2, 0.05]].map(([y, r]) => [L2 + y, r, r, t * 2.3, -7]), [0x5f8f3a, 0xc8567a][(t + 1) / 2], 7)
+        block(hull, -3.75, 3.75, R, R + 0.3, -8.4, -1.65, 0xdfe3e2)
+        block(g, -3.45, 3.45, R - 0.16, R + 0.52, -1.66, -1.58, 0xdfe3e2)
+        block(g, -3.36, 3.36, R - 0.08, R + 0.44, -1.6, -1.55, 0x1b1f24)
+        title(ink, 'book', s.text, 0, R - 0.06, R + 0.42, -1.54, 6.3, 0xf0c64a, { most: 0.3 })
+        
+        // ---- the lotus: two rows of golden petals; and he himself ----
+        const Q = R + 0.3,
+          at = [0, -4.9],
+          wide = 2.8,
+          deep = 1.85,
+          ring = (list, c, n, wave) => hull.turned(list.map(([y, r]) => [Q + y, r * wide, r * deep, 0, at[1]]), c, n, wave)
+        ring([[0, 0.98], [0.12, 0.99], [0.16, 0.9], [0.5, 0.92], [0.9, 0.93], [0.94, 0.9]], 0xb98a1e, 30)
+        for (const [n, y0, y1, out, turn] of [[22, 0.42, 0.98, 1.04, 0], [22, 0.46, 0.02, 1.05, 0.5]])
+          for (let i = 0; i < n; i++) {
+            const t = ((i + turn) / n) * 2 * PI,
+              p = (d, f, r) => [wide * r * cos(t + d), Q + mix(y0, y1, f), at[1] - deep * r * sin(t + d)],
+              e = PI / n,
+              top_ = y1 > y0,
+              leaf_ = [p(-e, 0, 0.95), p(e, 0, 0.95), p(e * 1.06, 0.4, out - 0.02), p(e * 0.74, 0.76, out - 0.01), p(0, 1, out - 0.04), p(-e * 0.74, 0.76, out - 0.01), p(-e * 1.06, 0.4, out - 0.02)],
+              belly = p(0, 0.48, out + 0.035)
+            for (let k = 0; k < 7; k++) {
+              const [u, v] = [leaf_[k], leaf_[(k + 1) % 7]]
+              hull.tri(belly, ...(top_ ? [u, v] : [v, u]), k === 3 || k === 4 ? 0xf0cd58 : k ? gold : 0xb98a1e)
+            }
+          }
+        
+        const k = 2.92
+        monk(hull, 0, Q + 0.94, at[1], k, 0, dark, { sash: 0xe6ba36, eye: true, n: 22 })
+        ball(hull, 0.02 * k, Q + 0.94 + 0.53 * k, at[1] + 0.4 * k, 0.17 * k, 0xe9c04a, 16, 0.85)
+        
+        // ---- the monks' house: white below, turquoise boards above, red roofs ----
+        {
+          const [x0, x1, z0, z1] = [7.4, 40.6, -6.6, 7.6],
+            green = 0x62b5a3,
+            line = 0x4c9a8a,
+            roof = [0x9c4a44, 0x92433e],
+            rim = 0x6b3531,
+            H = 7.1
+          block(hull, x0 + 1, x1 - 1, -1, 3.5, z0 + 1, z1 - 1, 0xe3ddcf)
+          block(hull, x0 + 0.7, x1 - 0.7, 3.5, H, z0 + 0.7, z1 - 0.7, green)
+          for (let i = 1; i < 12; i++) {
+            const y = 3.9 + i * 0.27
+            for (const z of [z0 + 0.69, z1 - 0.69]) z > 0 ? g.quad([x0 + 0.7, y, z], [x1 - 0.7, y, z], [x1 - 0.7, y + 0.03, z], [x0 + 0.7, y + 0.03, z], line) : g.quad([x1 - 0.7, y, z], [x0 + 0.7, y, z], [x0 + 0.7, y + 0.03, z], [x1 - 0.7, y + 0.03, z], line)
+            for (const x of [x0 + 0.69, x1 - 0.69]) x < 20 ? g.quad([x, y, z0 + 0.7], [x, y, z1 - 0.7], [x, y + 0.03, z1 - 0.7], [x, y + 0.03, z0 + 0.7], line) : g.quad([x, y, z1 - 0.7], [x, y, z0 + 0.7], [x, y + 0.03, z0 + 0.7], [x, y + 0.03, z1 - 0.7], line)
+          }
+          // the lean-to between the floors, all round
+          for (const [p, q, c, d] of [[[x0 - 0.5, z1 + 0.5], [x1 + 0.5, z1 + 0.5], [x1 - 0.7, z1 - 0.7], [x0 + 0.7, z1 - 0.7]], [[x1 + 0.5, z1 + 0.5], [x1 + 0.5, z0 - 0.5], [x1 - 0.7, z0 + 0.7], [x1 - 0.7, z1 - 0.7]], [[x1 + 0.5, z0 - 0.5], [x0 - 0.5, z0 - 0.5], [x0 + 0.7, z0 + 0.7], [x1 - 0.7, z0 + 0.7]], [[x0 - 0.5, z0 - 0.5], [x0 - 0.5, z1 + 0.5], [x0 + 0.7, z1 - 0.7], [x0 + 0.7, z0 + 0.7]]]) {
+            const y = (v, h) => [v[0], h, v[1]]
+            hull.quad(y(p, 3.15), y(q, 3.15), y(c, 3.95), y(d, 3.95), roof[0])
+            hull.quad(y(q, 3.05), y(p, 3.05), y(d, 3.85), y(c, 3.85), 0x77706a)
+            hull.quad(y(p, 3.03), y(q, 3.03), y(q, 3.17), y(p, 3.17), rim)
+          }
+          for (const z of [z0 + 0.66, z1 - 0.66]) {
+            const t = Math.sign(z)
+            rowOf(8, x0 + 2.6, x1 - 2.6, (x) => {
+              block(g, x - 1.35, x + 1.35, 4.5, 6.2, z - 0.03, z + 0.03, 0xe7e9e6)
+              for (const u of [-0.66, 0.66]) {
+                block(g, x + u - 0.58, x + u + 0.58, 4.6, 6.1, z - t * 0.01, z + t * 0.05, 0xb9c3c8)
+                for (let i = -3; i <= 3; i++) g.box(x + u + i * 0.16, 5.35, z + t * 0.055, 0.05, 1.44, 0.02, 0xdde2e3)
+              }
+            })
+            // (below: dark openings with a grille, white piers between them)
+            rowOf(9, x0 + 2.9, x1 - 2.9, (x) => {
+              block(g, x - 1.4, x + 1.4, 1.1, 2.75, z - t * 0.38, z - t * 0.31, 0x3a332f)
+              for (let i = -6; i <= 6; i++) g.box(x + i * 0.22, 1.92, z - t * 0.28, 0.035, 1.65, 0.035, 0x7b5046)
+              for (const y of [1.16, 1.9, 2.7]) g.box(x, y, z - t * 0.28, 2.8, 0.04, 0.04, 0x7b5046)
+            })
+          }
+          // (the end towards him: a louvre in the gable, a door of red boards)
+          block(g, x0 + 0.62, x0 + 0.7, 7.3, 8.3, -0.1, 1.1, 0x3f7f73)
+          for (let i = 0; i < 6; i++) g.box(x0 + 0.6, 7.38 + i * 0.16, 0.5, 0.05, 0.05, 1.1, 0x7fc4b5)
+          block(g, x0 + 0.92, x0 + 1, 0, 2.5, 1.2, 3.6, 0xb5482e)
+          block(g, x0 + 0.62, x0 + 0.7, 4.6, 6.1, -2.4, -0.2, 0xb9c3c8)
+          block(g, x0 + 0.62, x0 + 0.7, 4.6, 6.1, 1.3, 3.5, 0xb9c3c8)
+          longRoof(hull, x0 - 0.5, x1 + 0.5, H - 0.25, 10.6, (z1 - z0) / 2 + 0.5, roof, rim, { z: (z0 + z1) / 2, n: 16, horns: 0 })
+          for (const x of [x0 + 0.7, x1 - 0.7]) for (const q of [1, -1]) hull.tri([x, H - 0.1, 0.5 - q * 6.4 * (x < 20 ? 1 : -1) * -1], [x, 10.3, 0.5], [x, H - 0.1, 0.5 + q * 6.4 * (x < 20 ? 1 : -1) * -1], green)
+          shut([[x0 + 1, z0 + 1], [x1 - 1, z0 + 1], [x1 - 1, z1 - 1], [x0 + 1, z1 - 1]], 9)
+        }
+        
+        // ---- the green giant behind it looks into the court of the temple ----
+        {
+          const [u, w] = [22, -14.2],
+            y = level(u, w),
+            out = (x, v, z) => [u - x, y + v, w - z] // (he faces the other way)
+          // the wall behind him
+          block(hull, u - 9, u + 9, y - 0.5, y + 1.9, w + 1.9, w + 2.1, 0xded7c6)
+          block(hull, u - 9.05, u + 9.05, y + 1.9, y + 2, w + 1.84, w + 2.16, 0xc9c1ae)
+          // his rock of field stones, blue tiles round its top
+          hull.turned([[-0.4, 2.3, 1.75], [0.5, 2.15, 1.6], [1.15, 2, 1.45], [1.3, 1.9, 1.4]].map(([h, p, q]) => [y + h, p, q, u, w]), 0x6f665b, 14)
+          for (let i = 0; i < 76; i++) {
+            const t = (i * 2.399963) % (2 * PI),
+              h = ((i * 0.7549) % 1) * 1.12,
+              f = 1 - h * 0.07
+            g.turned([[-0.16, 0.12], [-0.07, 0.21], [0.07, 0.2], [0.17, 0.08]].map(([v, r]) => [y + 0.14 + h + v, r, r, u + 2.16 * f * cos(t), w - 1.6 * f * sin(t)]), [0x8d8376, 0xa39a8b, 0x756b5f, 0xb0a590][i % 4], 6)
+          }
+          block(g, u - 1.85, u + 1.85, y + 1.28, y + 1.42, w - 1.35, w + 1.3, 0xb9b0a2)
+          for (const z of [w - 1.37, w + 1.32]) for (let i = 0; i < 12; i++) g.box(u - 1.7 + i * 0.309, y + 1.35, z, 0.27, 0.13, 0.03, i % 2 ? 0x2f4f9a : 0x27407f)
+          giant(g, u, y + 1.42, w + 0.25, 0.98, PI, { skin: 0x1f7f6b, face: 0x1f8a72, cloth: 0x3f9a8c, trim: 0xd6a63c, second: 0x3a2a2a, arms: 4, mosaic: [0xb9747c, 0xd9cdb0, 0x4a7fb0, 0xa8556a] })
+          // red cloths on the club, flowers, a black board with his prayer
+          for (const [v, c] of [[1.0, 0xc8282c], [1.35, 0xd6454a], [0.75, 0x9c3a5a]]) {
+            const [p, h, q] = out(0, 1.42 + v, 0.48)
+            g.turned([[-0.16, 0.2], [0, 0.24], [0.14, 0.17]].map(([d, r]) => [h + d, r, r, p, q]), c, 7)
+          }
+          for (const t of [-1, 1]) {
+            const [p, , q] = out(t * 0.95, 0, 1.15)
+            g.turned([[1.42, 0.16], [1.7, 0.2], [1.74, 0.14]].map(([h, r]) => [y + h, r, r, p, q]), 0x8a2f4a, 8)
+            for (let i = 0; i < 7; i++) ball(g, p + 0.17 * cos(i * 2.4), y + 1.86 + (i % 3) * 0.09, q + 0.17 * sin(i * 2.4), 0.09, i % 3 ? 0xc22f3a : 0x3f7a35, 5)
+          }
+          g.at(...out(-2.9, 0, 1.3), 1.5, PI + 0.5)
+          YEARS[2](g)
+          g.at(...out(2.75, 0, 1.0), 1, PI - 0.5)
+          four(g, 0xd6a42e, { l: 0.42, r: 0.17, h: 0.82, n: [1.28, 0.5], head: 0.13, long: 0.2, snout: 0.06, thin: 0.7, tail: [[0, 0.9, -0.5, 0.05], [0, 0.8, -0.6, 0.02]] })
+          for (const t of [-1, 1]) {
+            g.limb([[t * 0.06, 1.38, 0.46, 0.025], [t * 0.16, 1.62, 0.4, 0.02], [t * 0.2, 1.84, 0.46, 0.006]], 0xd6a42e, 5)
+            g.limb([[t * 0.14, 1.56, 0.41, 0.018], [t * 0.1, 1.7, 0.54, 0.005]], 0xd6a42e, 4)
+            g.limb([[t * 0.1, 1.34, 0.44, 0.04], [t * 0.22, 1.42, 0.42, 0.012]], 0xd6a42e, 4, 0.5)
+          }
+          g.at()
+          // the table for the offerings, the bowl
+          const [p, , q] = out(0, 0, 2.9)
+          block(g, p - 1, p + 1, y + 0.72, y + 0.8, q - 0.35, q + 0.35, 0x8e9498)
+          for (const t of [-1, 1]) block(g, p + t * 0.9 - 0.04, p + t * 0.9 + 0.04, y, y + 0.72, q - 0.3, q + 0.3, 0x6a7074)
+          censer(g, p - 1.9, y, q - 0.2, 0.85)
+          joss(place, p - 1.9, y + 1.3, q - 0.2)
+          for (let i = 0; i < 9; i++) g.turned([[0.8, 0.045], [1.0, 0.05], [1.04, 0.02]].map(([h, r]) => [y + h, r, r, p - 0.8 + i * 0.2, q + (i % 2) * 0.16 - 0.08]), [0xc8282c, 0xe9b93a, 0xd8567a][i % 3], 5)
+          hold(u - 2.3, u + 2.3, w - 1.7, w + 1.7, 3)
+          hold(u - 9, u + 9, w + 1.85, w + 2.15, 2)
+        }
       },
 
       // ---- a station of the cable car: z runs along the ropes to the other one. deck: how high the platform is ----
