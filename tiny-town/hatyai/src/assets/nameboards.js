@@ -2214,6 +2214,24 @@ const PLACES = {
     block(g, -w / 2, w / 2, y0, y1, 0, 0.2, band)
     title(ink, 'heavy', s.text, 0, y0, y1, 0.23, w - 0.8, face, { most: 1.1 })
   },
+  // the name of a hotel or of flats along the top of its tower, in letters that shine at night: fixed to the wall under the
+  // roof, or standing on the edge of the roof before a rail
+  crown(g, ink, b, { on, high, text: [name], color, stand }, { hull, big, lit }) {
+    const size = min(clamp(1.1 + high * 0.034, 1.6, 4.3), (on * 0.86) / widthOf('bold', name, 1)),
+      w = widthOf('bold', name, size),
+      y = stand ? high + 0.5 : high - 1.5 - size * 1.1,
+      z = stand ? -0.5 : 0.1
+    big.words('bold', name, 0, y, z, size, color, { deep: 0.16 + size * 0.05, coarse: 6 })
+    if (stand) {
+      for (const q of [0.12, 0.8]) block(lit, -w / 2, w / 2, y + size * q, y + size * q + 0.1, z - 0.2, z - 0.08, 0x8b8f92)
+      for (let i = 0, n = max(2, Math.round(w / 3.2)); i <= n; i++) block(hull, w * (i / n - 0.5) - 0.06, w * (i / n - 0.5) + 0.06, high - 0.4, y + size * 0.86, z - 0.3, z - 0.18, 0x6f7376)
+    } else {
+      // (on a panel it can be told from: golden letters on a dark one, all others on a light one)
+      const bright = ((color >> 16) + ((color >> 8) & 255) + (color & 255)) / 765 > 0.42
+      block(hull, -w / 2 - 0.9, w / 2 + 0.9, y - size * 0.32, y + size * 1.22, -0.05, 0.08, bright ? 0x272c31 : 0xf0eee7)
+      block(lit, -w / 2 - 0.9, w / 2 + 0.9, y - size * 0.32 - 0.14, y - size * 0.32, -0.05, 0.16, 0x8b8f92)
+    }
+  },
   // a roof over the way in (the university, the city hall), as the map has it: white posts, the name along its edge on both
   // sides. lanes: where the posts stand
   gateway(g, ink, b, { wide: W, deep: D, lanes, text, tall: T = 6, edge, tiles }, { hull, hold }) {

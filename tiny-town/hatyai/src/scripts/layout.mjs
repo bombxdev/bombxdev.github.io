@@ -1,6 +1,6 @@
 const point = (p) => Array.isArray(p) && p.length >= 2 && p.slice(0, 2).every(Number.isFinite)
 export const KINDS = [
-  'chuechang',
+  'chuechang', 'guanyin', 'brahma',
   'temple', 'market', 'church', 'mall', 'station', 'school', 'police', 'clocktower', 'fountain',
   'reclining', 'airport', 'central', 'university', 'buddha', 'floating', 'stadium', 'hospital', 'bus',
 ]
@@ -141,13 +141,18 @@ export function layout(data) {
     if (!railway.every((s) => rails[s.rail] && s.rows?.length > 1 && rising(s.rows.map((r) => r[0])) && s.rows.every((r) => r.length === 4 && r.every((v) => v >= 0 && v < 400)) && s.bridges.every((b) => rising([b.from, b.to]) && [b.from, b.to].every((n) => s.rows.some((r) => r[0] === n)) && rising([b.from, ...b.piers, b.to]))))
       fail('railway must be [{ rail, rows: [[n, height, left, right], ...], bridges: [{ from, to, look, piers }] }], a bridge from row to row')
     if (!gone.every((k) => B[k])) fail('gone must be the numbers of buildings')
+    // the cable car: from and to, its stations: { at, deck: how high the platform is over the ground, in metres, or the kind
+    // of a landmark whose terrace it is level with }; pylons: where they stand between the two, from 0 to 1 (sights.js)
+    const cable = input.cable
+    if (cable && !([cable.from, cable.to].every((s) => inside(s?.at) && (Number.isFinite(s.deck) || landmarks.some((l) => l.kind === s.deck))) && rising([0, ...(cable.pylons ?? []), 1])))
+      fail('cable must be { from: { at, deck }, to: { at, deck }, pylons: [0-1, ...] }')
     const grounds = input.grounds ?? []
     if (!grounds.every((g) => Array.isArray(g.points) && g.points.length >= 3 && g.points.every(inside)))
       fail('each ground needs 3+ points on the board')
     if (input.buildingHeightScale !== undefined && !(input.buildingHeightScale > 0 && input.buildingHeightScale <= 5))
       fail('buildingHeightScale must be 0-5')
     Object.assign(real, {
-      realScale: true, buildings: B, buildingStyles: styles, placeCategories: cats, places, signals, grounds, boards, signs, stations, traffic, underpasses, railway, gone,
+      realScale: true, buildings: B, buildingStyles: styles, placeCategories: cats, places, signals, grounds, boards, signs, stations, traffic, underpasses, railway, gone, cable,
       buildingHeightScale: input.buildingHeightScale,
     })
   }

@@ -331,6 +331,7 @@ dressing.push(() => {
       if (i % 2) go(0.162, 0.003, 0.03, 0.00025)
     })
   }
+  for (const c of cables) c.hang(wire)
 })
 // would the wires run through a gate or a canopy?
 function throughSign(p, q) {

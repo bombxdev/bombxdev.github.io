@@ -21,7 +21,8 @@ const FRONT_LAYERS = {
   back: ['pipes', 'kitchen', 'bars'],
   house: ['hDoor', 'hSlide', 'hGate', 'hWindow', 'hPlain'],
   houseUp: ['hUp', 'hUp2', 'hWood', 'hWood2'],
-  tower: ['hotel', 'grid', 'pane'],
+  tower: ['hotel', 'grid', 'pane', 'piers'],
+  condo: ['flats', 'flats2'],
   office: ['corridor', 'corridor2', 'ribbon'],
   metal: ['sheet', 'sheet2', 'sheetDoor'],
   temple: ['wat', 'watDoor'],
@@ -85,6 +86,8 @@ const ROOMS = (() => {
     },
     hUp2: { at: [0.3, 3.7, 0.1, 2.6], deep: 1.4, back: 'wDoor', side: 'wPlain', lamp: 0, floor: '#b0987c', top: '#cfc9bb' },
     hotel: { at: [0.25, 3.75, 0.2, 2.85], deep: 1.4, back: 'wDoor', side: 'wPlain', lamp: 0, floor: '#a59d8f', top: '#d2cec2' },
+    flats: { at: [0.16, 2.5, 0.15, 2.9], deep: 1.4, back: 'wDoor', side: 'wPlain', lamp: 0, floor: '#a59d8f', top: '#d2cec2' },
+    flats2: { at: [1.5, 3.84, 0.15, 2.9], deep: 1.4, back: 'wDoor', side: 'wPlain', lamp: 0, floor: '#a59d8f', top: '#d2cec2' },
     corridor: { at: [0.2, 4, 0.1, 2.85], deep: 2.2, back: 'wClass', side: 'wPlain', lamp: 0, floor: '#a59d8f', top: '#c9c3b6' },
     corridor2: { at: [0.2, 4, 0.1, 2.85], deep: 2.2, back: 'wClass', side: 'wPlain', lamp: 0, floor: '#a59d8f', top: '#c9c3b6' },
     // (the front of an air conditioner is as large as a bay: here a metre is a fifth of one)
@@ -703,6 +706,47 @@ function paintFronts(size = FRONT.size) {
         pane(i + 0.03, 0.04, 0.94, 0.82, '#5f7f92', '#46606f')
       }
     },
+    piers() {
+      // ribs from the street to the roof, and narrow windows deep between them: hotels of the eighties
+      wall()
+      for (let i = 0; i < 3; i++) {
+        const x = i * 1.333 + 0.36
+        shade(x - 0.14, 0, 0.9, 3.4, 0.14)
+        sash(x, 0.85, 0.62, 1.75, 1, '#8c9391', { curtain: 0.7, top: '#8197a2', low: '#33434c' })
+        r(x - 0.36, 0, 0.24, 3.4, grey(1.06), PAINT)
+        shade(x - 0.12, 0, 0.06, 3.4, 0.26)
+      }
+      r(0.24, 2.9, 0.8, 0.5, grey(0.86), PAINT)
+      drips(0, 3.4, 4, 5, 0.08)
+    },
+    // ---- condominiums: in every bay a balcony, and a strip of wall with a window and the louvre for the air conditioners
+    flats() {
+      wall()
+      hole(0.16, 0.15, 2.34, 2.75)
+      pane(0.16, 0.2, 2.34, 0.92, '#8fa9b5', '#5d7480')
+      r(0.16, 1.1, 2.34, 0.06, '#d5d8d7')
+      for (const x of [0.94, 1.72]) r(x, 0.2, 0.03, 0.9, '#c3c8c8')
+      r(0, 0, 4, 0.17, grey(1.06), PAINT)
+      shade(0, 0, 4, 0.03, 0.3)
+      r(2.5, 0, 0.16, 3.4, grey(1.05), PAINT)
+      shade(2.66, 0, 0.05, 3.4, 0.22)
+      sash(2.95, 1.15, 0.75, 1.45, 1, '#dfe2e0', { curtain: 0.6, top: '#8ea6b1', low: '#3a4d57' })
+      slats(2.9, 0.28, 0.85, 0.62, '#9aa0a0', 0.09, 0.3)
+    },
+    flats2() {
+      // (a dark strip with a window runs up beside the balconies, whose rail is a wall)
+      wall()
+      r(0, 0, 1.3, 3.4, '#6a645d')
+      shade(1.3, 0, 0.05, 3.4, 0.25)
+      sash(0.22, 0.45, 0.86, 2.35, 1, '#46433f', { curtain: 0.5, top: '#7f96a2', low: '#2c3b44' })
+      r(0.22, 1.25, 0.86, 0.05, '#46433f')
+      hole(1.5, 0.15, 2.34, 2.75)
+      r(1.5, 0.15, 2.34, 0.55, grey(1.0), PAINT)
+      pane(1.5, 0.7, 2.34, 0.42, '#8fa9b5', '#6a818d')
+      r(1.5, 1.1, 2.34, 0.05, '#d5d8d7')
+      r(1.3, 0, 2.7, 0.17, grey(1.06), PAINT)
+      shade(1.3, 0, 2.7, 0.03, 0.3)
+    },
     // ---- schools, offices, hospitals
     corridor() {
       // the open gallery along every floor of a Thai school
@@ -1194,6 +1238,7 @@ const DRESS = (() => {
     all('market', 'bands'),
     all('bands', 'bands', 'side'),
     all('lobby', 'bands'),
+    [['lobby', 'condo'], ['hall', 'condo'], ['bands', 'condo'], ['side', 'condo']], // condominiums
   ].map((w) => w.map(([a, b]) => [rangeId(a), rangeId(b)]))
 })()
 // the same throw of the dice here and on the graphics card: a number from 0 to 1 for three whole numbers
@@ -1669,6 +1714,8 @@ function tiles(side, out) {
   return null
 }
 const SLAB = new T.Color('#a8a298')
+// (from this height on, in decimetres, a house is a tower: it has a parapet, and a house for the lifts on its roof)
+const HIGH_RISE = 250
 // (the corners and triangles of all houses: their roofs carry you, see solids.js)
 let houseMesh = null
 function raise(blds, styles, HS) {
@@ -1678,8 +1725,8 @@ function raise(blds, styles, HS) {
     ni = 0
   for (const { b, pts } of blds) {
     const tiled = styles[b[0]]?.hip
-    nv += (tiled ? 7 : 5) * pts.length + 2
-    ni += (tiled ? 15 : 9) * pts.length + 12
+    nv += (tiled ? 7 : 5) * pts.length + 2 + (b[1] > HIGH_RISE ? 20 : 0)
+    ni += (tiled ? 15 : 9) * pts.length + 12 + (b[1] > HIGH_RISE ? 30 : 0)
   }
   // (a shop of the map cuts its wall into pieces: 20 corners more at the most, and as many for every wall round a bend)
   nv += (town.boards?.length || 0) * 28
@@ -1830,7 +1877,7 @@ function raise(blds, styles, HS) {
     }
     let wall = st.walls[Math.floor(hash * st.walls.length)],
       old = false
-    if (b[0] === 1 && best === 0 && oldRow.length && b[1] < 125 && near(cx, cz, oldRow, 0.32) && dice(k, 9, 1) < 0.62) {
+    if (b[0] === 1 && best === 0 && oldRow.length && b[1] < 80 && near(cx, cz, oldRow, 0.32) && dice(k, 9, 1) < 0.8) {
       old = true
       wall = OLD[Math.floor(dice(k, 9, 2) * OLD.length)]
       h = 8.4 / MPU
@@ -1861,6 +1908,8 @@ function raise(blds, styles, HS) {
       let [a, up] = wear[r.look],
         bays = max(1, Math.round(r.l / BAY)),
         u0 = 0
+      // (what rises over the roofs of its neighbours, or over its own podium, has windows on that side too)
+      if (r.look === 3 && floors > 6.5) up = wear[2][1]
       if (old && r.look < 2) [a, up] = [oldShop, oldUp]
       if (r.l < BAY * 0.55) {
         // too narrow for a front of any kind: a strip from the middle of a plain wall
@@ -1956,7 +2005,7 @@ function raise(blds, styles, HS) {
       }
     }
     const roofC = st.roofs[Math.floor(((hash * 7919) % 1) * st.roofs.length)]
-    if ((b[0] === 1 || b[0] === 2) && !hip && (x1 - x0) * (z1 - z0) > 0.004 && hash > 0.3) {
+    if ((b[0] === 1 || b[0] === 2) && !hip && b[1] <= HIGH_RISE && (x1 - x0) * (z1 - z0) > 0.004 && hash > 0.3) {
       // a water tank
       const tx = cx + ((hash * 13) % 1 - 0.5) * (x1 - x0) * 0.4,
         tz = cz + ((hash * 29) % 1 - 0.5) * (z1 - z0) * 0.4
@@ -1995,8 +2044,9 @@ function raise(blds, styles, HS) {
     } else {
       // an outline with wings, or a large hall: the tiles rise from every edge to a flat middle
       const d = drawnIn,
+        tower = b[1] > HIGH_RISE,
         flat = d ? inwards(side, out, d) : pts,
-        y = (i) => (d ? top + d[i] * 0.68 : top),
+        y = (i) => (d ? top + d[i] * 0.68 : tower ? top - 0.026 : top),
         deck = d && max(...d) > 0.09 ? SLAB : roofC,
         // (the fields of its concrete run along its longest wall)
         run = side.reduce((a, b) => (b.l > a.l ? b : a)),
@@ -2006,6 +2056,33 @@ function raise(blds, styles, HS) {
         w0 = Math.floor(min(...cw)),
         rf = flat.map(([x, z], i) => put(x, y(i), z, deck, cu[i] - u0, cw[i] - w0, PLAIN, 0, own, 0))
       for (const [a, b2, c] of T.ShapeUtils.triangulateShape(flat.map(([x, z]) => new T.Vector2(x, z)), [])) tri(rf[a], rf[b2], rf[c])
+      if (tower) {
+        // the house over the lifts and the stairs, somewhere near the middle, along the longest wall
+        const inside = (x, z) => pts.reduce((on, [X0, Z0], i) => { const [X1, Z1] = pts[(i + 1) % n]; return Z0 > z !== Z1 > z && x < ((X1 - X0) * (z - Z0)) / (Z1 - Z0) + X0 ? !on : on }, false)
+        let spot = null
+        for (const k_ of [1, 0.75, 0.5])
+          for (const [su, sw] of [[0, 0], [-0.25, 0], [0.25, 0], [0, 0.2], [0, -0.2]]) {
+            if (spot) break
+            const wide = max(...cu) - u0 - (min(...cu) - u0), deep = max(...cw) - w0 - (min(...cw) - w0),
+              [u, w, hu, hw] = [((min(...cu) + max(...cu)) / 2 + su * wide) * BAY, ((min(...cw) + max(...cw)) / 2 + sw * deep) * BAY, min(0.15, wide * BAY * 0.22) * k_, min(0.09, deep * BAY * 0.26) * k_],
+              c4 = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => [u + hu * p, w + hw * q]).map(([p, q]) => [run.x + run.ux * p + run.uz * q, run.z + run.uz * p - run.ux * q])
+            if (hw > 0.03 && c4.every(([x, z]) => inside(x, z))) spot = c4
+          }
+        if (spot) {
+          const [y0, y1] = [top - 0.03, top + 0.075], lid = []
+          for (let i = 0; i < 4; i++) {
+            const [[xa, za], [xb, zb]] = [spot[i], spot[(i + 1) % 4]], e = put(xa, y0, za, low, 0.3, 0, blind, blind, own, 1)
+            put(xb, y0, zb, low, 0.7, 0, blind, blind, own, 1)
+            put(xb, y1, zb, wall, 0.7, 1, blind, blind, own, 1)
+            put(xa, y1, za, wall, 0.3, 1, blind, blind, own, 1)
+            tri(e, e + 1, e + 2)
+            tri(e, e + 2, e + 3)
+          }
+          for (const [x, z] of spot) lid.push(put(x, y1, z, deck, 0, 0, PLAIN, 0, own, 0))
+          tri(lid[0], lid[1], lid[2])
+          tri(lid[0], lid[2], lid[3])
+        }
+      }
       if (d) {
         const e = d.map((q) => -min(0.015, q * 0.25)),
           eaves = inwards(side, out, e).map(([x, z], i) => put(x, top + e[i] * 0.68, z, roofC, 0, 0, PLAIN, 1, own, 0)),

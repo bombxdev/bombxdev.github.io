@@ -2334,7 +2334,7 @@ for (const l of town.landmarks)
   if (REAL && !l._model) {
     let top = l._y + 0.12
     for (const [x, z, t] of buildingTops) if (hypot(x - l.at[0], z - l.at[1]) < 0.9) top = max(top, t)
-    l._top = top
+    l._top = l.high ? l._y + l.high / MPU : top
   }
 // sports grounds and parks: flat coloured areas
 const groundShapes = []
@@ -2522,43 +2522,9 @@ for (const f of town.fields || []) {
   for (let u = -fw / 2 + 0.35; u < fw / 2; u += 0.7) b(u, 0.12, 0, 0.42, 0.06, fd - 0.3, pick([0xa8d05a, 0x9cc74f, 0xb7d866]))
   for (const s of [-1, 1]) b(0, 0.13, (s * fd) / 2, fw, 0.08, 0.18, 0x8b6b45)
 }
-// cable car to the hilltop Buddha
+// the cable car from the hill of the Buddha to that of the Brahma (sights.js)
 const cables = []
-for (const l of town.landmarks)
-  if (l.kind === 'buddha' && l.cable) {
-    const a = ((l.yaw || 0) * PI) / 180,
-      [x, z] = l.at
-    const kk = l._k || 1,
-      // (the cars come up from the front, on his right: the station stands beside the terrace)
-      top = [x + (cos(a) * -28 + sin(a) * -2) * kk, z + (-sin(a) * -28 + cos(a) * -2) * kk]
-    const base = l.cable
-    const yb = hillAt(...base),
-      yt = l._y
-    const CH = REAL ? 0.3 : 1.6
-    const c = { from: [base[0], yb + CH, base[1]], to: [top[0], yt + CH, top[1]] }
-    cables.push(c)
-    const bb = frame(base[0], base[1], atan2(base[1] - top[1], top[0] - base[0]), yb, REAL ? 0.15 : max(S, 0.6))
-    bb(0, 0.7, 0, 1.6, 1.4, 1.4, 0xe9eef2)
-    roof(bb, 1.4, 1.8, 1.6, 0.4, 0x2f5d8a)
-    const tb = frame(top[0], top[1], 0, yt, REAL ? 0.15 : max(S, 0.6))
-    tb(0, 0.8, 0, 1.2, 1.6, 1.2, 0xe9eef2)
-    const len = hypot(c.to[0] - c.from[0], c.to[2] - c.from[2]),
-      ang = atan2(c.from[2] - c.to[2], c.to[0] - c.from[0])
-    const rise = atan2(c.to[1] - c.from[1], len)
-    for (const off of [-0.18, 0.18]) {
-      const mid = frame((c.from[0] + c.to[0]) / 2, (c.from[2] + c.to[2]) / 2, ang, (c.from[1] + c.to[1]) / 2 + 0.25 * Q)
-      mid(0, 0, off * (REAL ? 0.2 : 1), hypot(len, c.to[1] - c.from[1]), 0.03 * Q, 0.03 * Q, 0x30343a, cube, 0, 0, rise)
-    }
-    for (let i = 1; i < 3; i++) {
-      const f = i / 3,
-        px = mix(c.from[0], c.to[0], f),
-        pz = mix(c.from[2], c.to[2], f),
-        py = mix(c.from[1], c.to[1], f) + 0.25 * Q,
-        g = hillAt(px, pz)
-      frame(px, pz, ang, g)(0, (py - g) / 2, 0, 0.18 * Q, py - g, 0.18 * Q, 0x9aa0a6)
-      frame(px, pz, ang, g)(0, py - g, 0, 0.12 * Q, 0.08 * Q, 0.8 * Q, 0x9aa0a6)
-    }
-  }
+if (town.cable) cableCar(town.cable, cables)
 function house(b) {
   const wall = pick(town.walls || [0xffefcc, 0xefbc8c, 0x9ed4bc]),
     tile = pick(town.roofs || [0xbc4224, 0xdc6032, 0x35716a])

@@ -291,6 +291,10 @@ function buddha(b, place, deep) {
   }
   round(12.9, 3.25, 4.2)
   round(8.8, 4.92, 1.8)
+  // the edge of the forecourt where the hill falls away: open to the cars' way up (nameboards.js) and to the cable car (sights.js)
+  g.railing([-19.7, 0.1, -15.7], [-19.7, 0.1, 18], marble)
+  g.railing([19.7, 0.1, -15.7], [19.7, 0.1, -5.6], marble)
+  for (const [p, q] of town.cable ? [[-19.7, -8.4], [6.6, 19.7]] : [[-19.7, 19.7]]) g.railing([p, 0.1, -15.7], [q, 0.1, -15.7], marble)
   // the landing in front, stairs going down to both sides, and up to the statue
   g.box(0, 1.6, 15.2, 8.4, 3.2, 4.4, granite)
   g.railing([-4.1, 3.2, 17.2], [4.1, 3.2, 17.2], marble)

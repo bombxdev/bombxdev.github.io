@@ -1111,22 +1111,23 @@ const flares = (() => {
 })()
 glows.frustumCulled = flares.frustumCulled = false
 scene.add(glows, flares)
-// cable car cabins
+// the two cabins of the cable car (sights.js); on the map they are drawn larger than life, as the cars are
 for (const c of cables) {
-  const cabins = [0, 1, 2].map(() =>
-    model([
-      [0, -0.35, 0, 0.55, 0.5, 0.5, 0xe8732a],
-      [0, -0.3, 0, 0.57, 0.2, 0.52, 0x9fd2e8],
-      [0, 0, 0, 0.04, 0.5, 0.04, 0x30343a],
-    ]),
-  )
-  cabins.forEach((cab) => cab.scale.setScalar(REAL ? 0.15 : max(S, 0.6)))
-  movers.push((time) => {
-    cabins.forEach((cab, i) => {
-      const f = (time / 14 + i / 3) % 1,
-        g = f < 0.5 ? f * 2 : 2 - f * 2
-      cab.position.set(mix(c.from[0], c.to[0], g), mix(c.from[1], c.to[1], g) + (0.25 - 0.3 * sin(PI * g)) * Q, mix(c.from[2], c.to[2], g))
+  const geo = cabin8(),
+    cabins = [-1, 1].map((side) => {
+      const cab = new T.Mesh(geo, painted)
+      cab.castShadow = cab.userData.moves = true
+      cab.rotation.y = c.a
+      scene.add(cab)
+      return [cab, side]
     })
+  movers.push((time) => {
+    const f = cabinAt(time)
+    for (const [cab, side] of cabins) {
+      const [x, y, z] = c.rope(side < 0 ? f : 1 - f)
+      cab.position.set(x + cos(c.a) * side * c.side, y, z - sin(c.a) * side * c.side)
+      cab.scale.setScalar((drive ? 1 : 1.7) / MPU)
+    }
   })
 }
 const crowds = {
@@ -1146,16 +1147,18 @@ const crowds = {
   university: { n: 7, c: [1.2, 1.3], r: [2.0, 1.0], v: 0.3 },
   buddha: { n: 8, c: [0, 22], r: [9, 3], v: 0.08 },
   floating: { n: 8, c: [0, 2.0], r: [4.0, 0.35], v: 0.25 },
+  // (in metres, up: how high the floor they walk on is)
+  guanyin: [{ n: 4, c: [0, 14.4], r: [2.7, 1.7], v: 0.12, up: 1.5 }],
+  brahma: [{ n: 4, c: [0, 8.3], r: [3.2, 1.6], v: 0.1, up: 1.9 }, { n: 5, c: [-0.5, 21.6], r: [7.5, 1.7], v: 0.07, up: 1.9 }],
   stadium: { n: 10, c: [0, 0], r: [82, 41], v: 0.05 },
 }
-for (const l of town.landmarks) {
-  const cr = crowds[l.kind]
-  if (!cr || l._market || (REAL && !l._model)) continue
+for (const [l, cr] of town.landmarks.flatMap((l) => [].concat(crowds[l.kind] || []).map((cr) => [l, cr]))) {
+  if (l._market || (REAL && !l._model && !cr.up)) continue
   const a = ((l.yaw || 0) * PI) / 180,
     c = cos(a),
     sn = sin(a),
     [lx, lz] = l.at,
-    k = l._k || 1
+    k = cr.up ? 1 / MPU : l._k || 1
   const place = (u, w) => [lx + (c * u + sn * w) * k, lz + (-sn * u + c * w) * k]
   for (let i = 0; i < cr.n; i++) {
     const bag = random() < 0.5 && l.kind === 'market'
@@ -1176,7 +1179,7 @@ for (const l of town.landmarks) {
     movers.push((time) => {
       const [x, z] = pos(time),
         [x1, z1] = pos(time + 0.05)
-      const y = (l._y || 0) + (l.kind === 'station' ? 0.44 * k : l.kind === 'floating' ? 0.29 * k : l.inset ? 0.06 : REAL ? 0.01 : 0.094)
+      const y = (l._y || 0) + (cr.up ? cr.up * k : l.kind === 'station' ? 0.44 * k : l.kind === 'floating' ? 0.29 * k : l.inset ? 0.06 : REAL ? 0.01 : 0.094)
       // (in the drive you come so close that you see whether their feet are on the floor)
       if (!focus || Math.abs(x - focus[0]) > 4 || Math.abs(z - focus[1]) > 4) obj.floor = null
       else if (obj.floor == null || (drive.frame + i) % 4 === 0) obj.floor = floorFor(x, z, y)
