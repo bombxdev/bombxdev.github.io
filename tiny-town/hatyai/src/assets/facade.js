@@ -864,7 +864,10 @@ function paintFronts(size = FRONT.size) {
     mallGlass() {
       r(0, 0, 4, 3.4, '#d9dcdc')
       for (let i = 0; i < 3; i++) glass(0.06 + i * 1.32, 0.06, 1.24, 2.64)
-      for (const [x, c] of [[0.3, '#d8493a'], [3.0, '#3f7fb0']]) r(x, 1.0, 0.6, 1.1, c)
+      // (a strip on the glass, so that nobody walks into it, and the handles of the door in the middle)
+      for (let i = 0; i < 3; i++) for (let k = 0; k < 12; k++) r(0.1 + i * 1.32 + k * 0.1, 1.22, 0.05, 0.05, '#dfe6e6')
+      for (const x of [1.93, 2.05]) r(x, 0.85, 0.03, 0.75, '#b4babc')
+      r(1.995, 0.06, 0.015, 2.64, '#9fa6a8')
       r(0, 2.75, 4, 0.65, '#f3f3ef')
     },
     stall() {

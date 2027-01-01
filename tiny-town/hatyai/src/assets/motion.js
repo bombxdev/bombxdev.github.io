@@ -1149,6 +1149,8 @@ const crowds = {
   floating: { n: 8, c: [0, 2.0], r: [4.0, 0.35], v: 0.25 },
   // (in metres, up: how high the floor they walk on is)
   guanyin: [{ n: 4, c: [0, 14.4], r: [2.7, 1.7], v: 0.12, up: 1.5 }],
+  steelchedi: [{ n: 5, c: [0, 18.6], r: [4.6, 2.6], v: 0.08, up: 4.7 }, { n: 4, c: [0, 0], r: [7.6, 7.6], v: 0.05, up: 8.8 }],
+  goldchedi: [{ n: 5, c: [0, 0], r: [14.7, 14.7], v: 0.04, up: 0.95 }],
   brahma: [{ n: 4, c: [0, 8.3], r: [3.2, 1.6], v: 0.1, up: 1.9 }, { n: 5, c: [-0.5, 21.6], r: [7.5, 1.7], v: 0.07, up: 1.9 }],
   stadium: { n: 10, c: [0, 0], r: [82, 41], v: 0.05 },
 }

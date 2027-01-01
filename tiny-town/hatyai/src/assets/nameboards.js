@@ -204,7 +204,7 @@ function steps(g, x0, x1, z, top, n, run, color, nose, y = 0) {
 }
 // a flat plate in any outline (corners anticlockwise as seen from the front, bulging outwards everywhere)
 const sheet = (g, pts, z0, z1, color) => g.skin([z0, z1].map((z) => pts.map(([x, y]) => [x, y, z])), color)
-const FLAGS = { thai: [[0xc8242c, 1], [0xf4f5f8, 1], [0x2a2f78, 2], [0xf4f5f8, 1], [0xc8242c, 1]], king: [[0xf2c21a, 6]], faith: [[0xe9b522, 6]] }
+const FLAGS = { thai: [[0xc8242c, 1], [0xf4f5f8, 1], [0x2a2f78, 2], [0xf4f5f8, 1], [0xc8242c, 1]], king: [[0xf2c21a, 6]], faith: [[0xe9b522, 6]], saffron: [[0xe07f1c, 6]] }
 // a pole with a flag, blown to the right (dir -1: to the left)
 function flag(g, kind, x, y, z, high, wide = 1.5, dir = 1) {
   const h = wide / 1.5
@@ -2217,18 +2217,27 @@ const PLACES = {
   // the name of a hotel or of flats along the top of its tower, in letters that shine at night: fixed to the wall under the
   // roof, or standing on the edge of the roof before a rail
   crown(g, ink, b, { on, high, text: [name], color, stand }, { hull, big, lit }) {
-    const size = min(clamp(1.1 + high * 0.034, 1.6, 4.3), (on * 0.86) / widthOf('bold', name, 1)),
-      w = widthOf('bold', name, size),
-      y = stand ? high + 0.5 : high - 1.5 - size * 1.1,
+    const want = clamp(1.1 + high * 0.034, 1.6, 4.3),
+      fits = (list) => min(want, ...list.map((t) => (on * 0.86) / widthOf('bold', t, 1))),
+      // (a long name on a narrow tower stands in two lines)
+      cut = name
+        .split(' ')
+        .flatMap((_, i, all) => (i ? [[all.slice(0, i).join(' '), all.slice(i).join(' ')]] : []))
+        .sort((p, q) => fits(q) - fits(p))[0],
+      lines = !stand && cut && fits([name]) < want * 0.72 && fits(cut) > fits([name]) * 1.25 ? cut : [name],
+      size = fits(lines),
+      w = max(...lines.map((t) => widthOf('bold', t, size))),
+      tall = size * (1.1 + 1.28 * (lines.length - 1)),
+      y = stand ? high + 0.5 : high - 1.5 - tall,
       z = stand ? -0.5 : 0.1
-    big.words('bold', name, 0, y, z, size, color, { deep: 0.16 + size * 0.05, coarse: 6 })
+    lines.forEach((t, i) => big.words('bold', t, 0, y + size * 1.28 * (lines.length - 1 - i), z, size, color, { deep: 0.16 + size * 0.05, coarse: 6 }))
     if (stand) {
       for (const q of [0.12, 0.8]) block(lit, -w / 2, w / 2, y + size * q, y + size * q + 0.1, z - 0.2, z - 0.08, 0x8b8f92)
       for (let i = 0, n = max(2, Math.round(w / 3.2)); i <= n; i++) block(hull, w * (i / n - 0.5) - 0.06, w * (i / n - 0.5) + 0.06, high - 0.4, y + size * 0.86, z - 0.3, z - 0.18, 0x6f7376)
     } else {
       // (on a panel it can be told from: golden letters on a dark one, all others on a light one)
       const bright = ((color >> 16) + ((color >> 8) & 255) + (color & 255)) / 765 > 0.42
-      block(hull, -w / 2 - 0.9, w / 2 + 0.9, y - size * 0.32, y + size * 1.22, -0.05, 0.08, bright ? 0x272c31 : 0xf0eee7)
+      block(hull, -w / 2 - 0.9, w / 2 + 0.9, y - size * 0.32, y + tall + size * 0.12, -0.05, 0.08, bright ? 0x272c31 : 0xf0eee7)
       block(lit, -w / 2 - 0.9, w / 2 + 0.9, y - size * 0.32 - 0.14, y - size * 0.32, -0.05, 0.16, 0x8b8f92)
     }
   },
@@ -2284,7 +2293,7 @@ function sheetAcross(g, pts, y0, y1, color) {
 // is to be seen from anywhere larger
 const INK = 0.7,
   HULL = 2.5,
-  raised = [], // { place, solid, ink, hull, lit, big }: the parts are geometries in metres, or nothing (lit: shines at night)
+  raised = [], // { place, solid, ink, hull, lit, steel, big }: the parts are geometries in metres, or nothing (lit: shines at night; steel: one sees the sky in it)
   carBays = [], // where cars stand in the car parks before them: { x, z, h }
   onMap = [], // their meshes on the map
   // the room they take: { x, z, c, s, x0, x1, z0, z1, y0, y1, ahead, bare }, in units of the town, by cells of four. ahead:
@@ -2360,6 +2369,7 @@ function raiseSigns(metre) {
       far = carving(),
       big = inking(1 / HULL),
       lit = carving(),
+      steel = carving(),
       area = { x, z, c: cos(a), s: sin(a), x0: 0, x1: 0, z0: 0, z1: 0, y0: Infinity, y1: y, ahead: s.on ? 0 : (AHEAD[s.kind] ?? 2) * m },
       parts = { kind: s.kind, place },
       top = s.on ? behindBoard(x, z, a) : 0
@@ -2376,8 +2386,8 @@ function raiseSigns(metre) {
     // a car in a bay, its nose away from the front (out: 1) or towards it (-1)
     const park = (u, w, out) => carBays.push({ x: x + (cos(a) * u + sin(a) * w) * m, z: z + (cos(a) * w - sin(a) * u) * m, h: a - (out * PI) / 2 })
     const bare = (x0, x1, top) => (area.bare = [x0 * m, x1 * m, y + top * m])
-    make(g, ink, frame(...place), s, { place, hull: far, big, lit, hold, shut, round, park, spot, level, bare })
-    for (const [key, geo, size] of [['solid', g.done(), 1], ['hull', far.done(), 1 / HULL], ['lit', lit.done(), 1 / HULL]]) {
+    make(g, ink, frame(...place), s, { place, hull: far, big, lit, steel, hold, shut, round, park, spot, level, bare })
+    for (const [key, geo, size] of [['solid', g.done(), 1], ['hull', far.done(), 1 / HULL], ['lit', lit.done(), 1 / HULL], ['steel', steel.done(), 1 / HULL]]) {
       if (!geo.attributes.position.count) continue
       if (size !== 1) geo.scale(size, size, size)
       geo.userData.firm = true
@@ -2393,12 +2403,13 @@ function raiseSigns(metre) {
     }
     if (!ink.empty()) parts.ink = ink.done()
     if (!big.empty()) parts.big = big.done()
-    // (the letters on a sign with a lamp in it shine with it)
-    if (parts.lit) for (const key of ['lit', 'ink', 'big']) if (parts[key]) parts[key].userData.lit = true
+    // (the letters on a sign with a lamp in it shine with it; painted ones on a wall do not: s.painted)
+    if (parts.lit) for (const key of s.painted ? ['lit'] : ['lit', 'ink', 'big']) if (parts[key]) parts[key].userData.lit = true
+    if (parts.steel) parts.steel.userData.steel = true
     raised.push(parts)
     claim(area)
   }
-  for (const [key, size] of [['solid', 1], ['hull', HULL], ['lit', HULL], ['ink', INK], ['big', HULL]]) {
+  for (const [key, size] of [['solid', 1], ['hull', HULL], ['lit', HULL], ['steel', HULL], ['ink', INK], ['big', HULL]]) {
     const parts = raised.filter((d) => d[key]),
       n = parts.reduce((q, d) => q + d[key].attributes.position.count, 0),
       pos = new Float32Array(n * 3),
@@ -2426,7 +2437,7 @@ function raiseSigns(metre) {
     geo.setIndex(new T.BufferAttribute(Uint32Array.from(idx), 1))
     const mesh = new T.Mesh(geo, painted)
     mesh.userData.mapOnly = true
-    mesh.castShadow = key === 'solid' || key === 'hull' || key === 'lit'
+    mesh.castShadow = key === 'solid' || key === 'hull' || key === 'lit' || key === 'steel'
     mesh.userData.from = { solid: 1.8, ink: 6 }[key] || 0
     onMap.push(mesh)
     mesh.receiveShadow = true
@@ -2437,11 +2448,12 @@ function raiseSigns(metre) {
 const seeSigns = (zoom) => onMap.forEach((m) => (m.visible = zoom > m.userData.from))
 // (called by packCity: signs.js)
 function setSigns() {
-  for (const { place, solid, hull, lit, ink, big } of raised) {
+  for (const { place, solid, hull, lit, steel, ink, big } of raised) {
     const b = frame(...place)
     if (solid) b(0, 0, 0, 1, 1, 1, 0xffffff, solid)
     if (hull) b(0, 0, 0, HULL, HULL, HULL, 0xffffff, hull)
     if (lit) b(0, 0, 0, HULL, HULL, HULL, 0xffffff, lit)
+    if (steel) b(0, 0, 0, HULL, HULL, HULL, 0xffffff, steel)
     if (ink) b(0, 0, 0, INK, INK, INK, 0xffffff, ink)
     if (big) b(0, 0, 0, HULL, HULL, HULL, 0xffffff, big)
   }

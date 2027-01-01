@@ -63,17 +63,75 @@ Object.assign(
         block(q, x - 0.3, x + 0.3, low - 1, low + high + 0.35, end - 0.3, end + 0.3, color)
       }
     }
-    // a stone lion that sits
+    // a lion that guards the stairs: he sits with his chest out, curls all round his face, his mouth a little open
     function lion(q, x, y, z, k, color, dark, turn = 0) {
       const at = nest(q, x, y, z, k, turn)
       at()
-      q.box(0, 0.25, 0, 0.9, 0.5, 1.3, dark)
-      q.turned([[0.5, 0.36, 0.5, 0, -0.1], [0.9, 0.37, 0.42, 0, -0.06], [1.35, 0.27, 0.27, 0, 0.08]], color, 8)
-      for (const s of [-1, 1]) q.limb([[s * 0.2, 1.2, 0.25, 0.13], [s * 0.2, 0.55, 0.42, 0.12]], color, 5)
-      ball(q, 0, 1.5, 0.12, 0.38, dark, 8)
-      ball(q, 0, 1.52, 0.26, 0.29, color, 8)
-      q.box(0, 1.42, 0.55, 0.28, 0.2, 0.2, color)
+      q.box(0, 0.25, 0, 0.96, 0.5, 1.36, dark)
+      q.box(0, 0.47, 0, 1.04, 0.07, 1.44, color)
+      // back and chest, haunches, forelegs, paws
+      q.limb([[0, 0.62, -0.42, 0.2], [0, 0.82, -0.34, 0.33], [0, 1.08, -0.16, 0.34], [0, 1.34, 0.04, 0.33], [0, 1.58, 0.1, 0.24]], color, 11)
+      q.limb([[0, 0.86, 0.1, 0.12], [0, 1.12, 0.26, 0.2], [0, 1.36, 0.26, 0.2]], color, 8)
+      for (const s of [-1, 1]) {
+        q.limb([[s * 0.24, 0.86, -0.34, 0.15], [s * 0.34, 0.74, -0.12, 0.21], [s * 0.35, 0.6, 0.1, 0.12]], color, 8)
+        q.limb([[s * 0.35, 0.57, 0, 0.08], [s * 0.35, 0.56, 0.3, 0.09], [s * 0.35, 0.55, 0.38, 0.05]], color, 7)
+        q.limb([[s * 0.2, 1.3, 0.2, 0.15], [s * 0.21, 0.95, 0.36, 0.105], [s * 0.21, 0.62, 0.42, 0.095]], color, 8)
+        q.limb([[s * 0.21, 0.58, 0.38, 0.1], [s * 0.21, 0.56, 0.56, 0.1], [s * 0.21, 0.55, 0.62, 0.05]], color, 7)
+      }
+      // the mane: curls in two rows round the face, and down the neck
+      ball(q, 0, 1.74, 0.06, 0.37, dark, 10)
+      for (let i = 0; i < 12; i++) {
+        const t = (i / 12) * 2 * PI
+        ball(q, 0.34 * sin(t), 1.76 + 0.34 * cos(t), 0.22, 0.1, dark, 6)
+        ball(q, 0.38 * sin(t + 0.26), 1.74 + 0.38 * cos(t + 0.26), 0.02, 0.11, dark, 6)
+      }
+      for (const s of [-0.18, 0, 0.18]) ball(q, s, 1.36 - Math.abs(s) * 0.3, 0.36, 0.09, dark, 6)
+      // the face
+      ball(q, 0, 1.78, 0.26, 0.27, color, 11)
+      q.limb([[0, 1.74, 0.4, 0.19], [0, 1.71, 0.55, 0.155], [0, 1.7, 0.6, 0.09]], color, 9)
+      q.limb([[0, 1.57, 0.36, 0.14], [0, 1.52, 0.5, 0.1], [0, 1.52, 0.56, 0.05]], color, 8)
+      q.box(0, 1.6, 0.5, 0.2, 0.07, 0.14, 0x8c2b22)
+      for (const s of [-1, 1]) {
+        q.limb([[s * 0.1, 1.6, 0.565, 0.022], [s * 0.1, 1.53, 0.57, 0.005]], 0xf7f4ea, 4)
+        ball(q, s * 0.12, 1.87, 0.47, 0.055, 0xf7f4ea, 7)
+        ball(q, s * 0.122, 1.87, 0.515, 0.026, 0x17120d, 6)
+        q.limb([[s * 0.03, 1.91, 0.52, 0.03], [s * 0.13, 1.965, 0.48, 0.04], [s * 0.24, 1.93, 0.38, 0.02]], dark, 5)
+        q.limb([[s * 0.24, 1.98, 0.16, 0.08], [s * 0.31, 2.14, 0.12, 0.02]], color, 6)
+      }
+      ball(q, 0, 1.79, 0.66, 0.06, dark, 7)
+      // the tail stands up behind him
+      q.limb([[0, 0.66, -0.58, 0.06], [0, 0.98, -0.66, 0.07], [0, 1.28, -0.58, 0.1], [0, 1.6, -0.48, 0.02]], dark, 7)
       q.at()
+    }
+    // a floor of nx by nz slabs with dark joints between them, all of it on one level (wheels would feel the smallest step).
+    // y: how high it lies, or a function of z
+    function paving(q, x0, x1, z0, z1, nx, nz, y, color, joint, gap = 0.06) {
+      const up = typeof y === 'function' ? y : () => y,
+        flat = (a, b, c, d, k) => q.quad([a, up(d), d], [b, up(d), d], [b, up(c), c], [a, up(c), c], k),
+        cuts = (p, e, n) => Array.from({ length: n }, (_, i) => [p + ((e - p) * i) / n + (i ? gap / 2 : 0), p + ((e - p) * (i + 1)) / n - (i < n - 1 ? gap / 2 : 0)]),
+        X = cuts(x0, x1, nx),
+        Z = cuts(z0, z1, nz)
+      Z.forEach(([c, d], j) => {
+        X.forEach(([a, b], i) => {
+          flat(a, b, c, d, color)
+          if (i) flat(X[i - 1][1], a, c, d, joint)
+        })
+        if (j) flat(x0, x1, Z[j - 1][1], c, joint)
+      })
+    }
+    // a tree of the wood round a place, r metres wide to each side. spot: the piece's own places in the town
+    function tree(spot, u, w, size) {
+      const [x, z] = spot(u, w),
+        r = size / MPU,
+        y = hillAt(x, z),
+        a = dice(Math.round(u * 10), Math.round(w * 10), 3),
+        h = r * (1.7 + a * 0.6),
+        b = frame(x, z, 0, y)
+      lots.push([x, z, r * 0.76])
+      stakes.push({ x, z, r: 0.011, y, h: h * 0.9 })
+      b(0, h * 0.48, 0, 0.0225, h, 0.0225, 0x7f6047, trunk)
+      b(0, h, 0, r * 1.94, r * 2.37, r * 1.91, [0x347351, 0x448742, 0x3f7d3c, 0x258064][Math.floor(a * 4)], leaf)
+      b(0.29 * r, h + 0.52 * r, -0.28 * r, r * 1.35, r * 1.55, r * 1.37, [0x6aab43, 0x5c9a3c, 0x8bb840][Math.floor(a * 97) % 3], leaf)
     }
     // ---- she herself, 9.6 m: a long robe in folds, a veil over the high hair, the vase with the dew in her left hand, the
     // right one raised with a twig of willow ----
@@ -188,6 +246,149 @@ Object.assign(
       for (let i = 0; i < 6; i++) q.box(0.3 * cos(i * 1.05), 1.3, 0.3 * sin(i * 1.05), 0.018, 0.36, 0.018, i % 2 ? 0xc0392b : 0xd9a637)
       q.at()
     }
+    // an image of the Buddha who sits, his right hand on his knee
+    function seated(q, x, y, z, k, turn, color) {
+      q.at(x, y, z, k, turn)
+      q.turned([[0, 0.62, 0.45], [0.1, 0.66, 0.48], [0.16, 0.56, 0.4], [0.24, 0.62, 0.44]], color, 14)
+      q.limb([[-0.5, 0.36, 0.08, 0.13], [-0.1, 0.34, 0.32, 0.13], [0.3, 0.35, 0.26, 0.12], [0.5, 0.36, 0.08, 0.13]], color, 7)
+      q.turned([[0.24, 0.5, 0.3], [0.42, 0.34, 0.24], [0.66, 0.24, 0.17], [0.92, 0.31, 0.18], [1.03, 0.2, 0.13], [1.08, 0.08, 0.08], [1.14, 0.08, 0.08]], color, 12)
+      for (const s of [-1, 1]) q.limb([[s * 0.3, 0.95, 0, 0.08], [s * 0.39, 0.66, 0.06, 0.07], ...(s < 0 ? [[-0.36, 0.48, 0.24, 0.06], [-0.34, 0.36, 0.38, 0.03]] : [[0.24, 0.5, 0.24, 0.06], [0, 0.48, 0.3, 0.05]])], color, 6)
+      q.turned([[1.12, 0.06, 0.07], [1.17, 0.12, 0.13], [1.28, 0.14, 0.155], [1.38, 0.13, 0.145], [1.45, 0.08, 0.09], [1.5, 0.05, 0.05], [1.68, 0.01, 0.01]], color, 10)
+      q.at()
+    }
+    // the twelve animals of the years, each about a metre high, looking along z. four(): a body on four legs (l: half its
+    // length, r: how thick, h: how high, n: where the head is: y and z)
+    const both12 = (fn) => [-1, 1].forEach(fn),
+      eyes = (q, x, y, z, r = 0.022) => both12((s) => ball(q, s * x, y, z, r, 0x14110e, 5))
+    function four(q, c, { l = 0.45, r = 0.2, h = 0.44, n = [0.66, 0.56], head = 0.16, long = 0.2, snout = 0.1, thin = 1, tail, tuft = c }) {
+      both12((s) => [-l * 0.72, l * 0.72].forEach((z) => q.limb([[s * r * 0.6, h, z, r * 0.46], [s * r * 0.64, h * 0.5, z + 0.02, r * 0.3 * thin], [s * r * 0.64, 0.01, z + 0.03, r * 0.34 * thin]], c, 6)))
+      q.limb([[0, h + 0.02, -l * 1.1, r * 0.55], [0, h + 0.04, -l * 0.7, r], [0, h, 0, r * 0.95], [0, h + 0.03, l * 0.7, r * 1.05], [0, h + 0.07, l * 1.05, r * 0.65]], c, 9)
+      q.limb([[0, h + 0.08, l * 0.75, r * 0.8], [0, n[0], n[1], head * 0.8]], c, 8)
+      q.limb([[0, n[0] + 0.02, n[1] - head * 0.6, head * 0.75], [0, n[0] + 0.02, n[1] + 0.03, head], [0, n[0] - 0.03, n[1] + long, snout], [0, n[0] - 0.035, n[1] + long + 0.03, snout * 0.75]], c, 8)
+      eyes(q, head * 0.72, n[0] + head * 0.42, n[1] + head * 0.72)
+      if (tail) q.limb(tail, tuft, 5)
+    }
+    const YEARS = [
+      // ชวด: the rat sits up; round ears, a long tail
+      (q) => {
+        const c = 0x8f8c89
+        q.turned([[0, 0.24, 0.3, 0, -0.05], [0.22, 0.29, 0.32, 0, -0.04], [0.52, 0.2, 0.22], [0.68, 0.12, 0.13]], c, 10)
+        q.limb([[0, 0.8, -0.06, 0.13], [0, 0.82, 0.08, 0.17], [0, 0.76, 0.28, 0.07], [0, 0.75, 0.34, 0.025]], c, 8)
+        both12((s) => {
+          q.plate(s * 0.17, 0.98, -0.02, 0.13, 0.04, 0xd8a29c, 10)
+          q.limb([[s * 0.19, 0.52, 0.08, 0.06], [s * 0.14, 0.42, 0.26, 0.05], [s * 0.05, 0.48, 0.32, 0.03]], c, 5)
+          q.limb([[s * 0.2, 0.06, 0, 0.08], [s * 0.2, 0.04, 0.3, 0.05]], 0xd8a29c, 5)
+        })
+        eyes(q, 0.1, 0.87, 0.2)
+        q.limb([[0, 0.07, -0.3, 0.045], [0.26, 0.04, -0.42, 0.035], [0.44, 0.04, -0.16, 0.03], [0.4, 0.04, 0.16, 0.01]], 0xd8a29c, 5)
+      },
+      // ฉลู: the ox
+      (q) => {
+        four(q, 0x5e4334, { l: 0.52, r: 0.27, h: 0.5, n: [0.72, 0.7], head: 0.18, long: 0.24, snout: 0.13, tail: [[0, 0.62, -0.58, 0.035], [0, 0.34, -0.66, 0.03], [0, 0.2, -0.66, 0.055]], tuft: 0x2b201a })
+        both12((s) => {
+          q.limb([[s * 0.1, 0.87, 0.66, 0.05], [s * 0.34, 0.94, 0.64, 0.045], [s * 0.42, 1.16, 0.68, 0.01]], 0xe9e0ca, 6)
+          q.limb([[s * 0.16, 0.8, 0.62, 0.04], [s * 0.34, 0.76, 0.6, 0.05]], 0x5e4334, 5, 0.5)
+        })
+        q.limb([[-0.08, 0.66, 0.97, 0.035], [0.08, 0.66, 0.97, 0.035]], 0x2b201a, 5)
+      },
+      // ขาล: the tiger
+      (q) => {
+        four(q, 0xe28b2a, { l: 0.5, r: 0.22, h: 0.46, n: [0.7, 0.62], head: 0.2, long: 0.17, snout: 0.13, tail: [[0, 0.5, -0.56, 0.05], [0, 0.6, -0.8, 0.045], [0, 0.92, -0.86, 0.035]] })
+        for (const z of [-0.42, -0.24, -0.06, 0.12, 0.3]) q.limb([[-0.215, 0.44, z, 0.02], [-0.15, 0.64, z + 0.02, 0.026], [0.15, 0.64, z + 0.02, 0.026], [0.215, 0.44, z, 0.02]], 0x1c1611, 4)
+        both12((s) => ball(q, s * 0.15, 0.9, 0.56, 0.065, 0xe28b2a, 7))
+        both12((s) => ball(q, s * 0.06, 0.66, 0.8, 0.07, 0xf6f0e2, 7))
+        q.box(0, 0.72, 0.86, 0.07, 0.045, 0.04, 0x1c1611)
+      },
+      // เถาะ: the golden rabbit
+      (q) => {
+        const c = 0xe7b432
+        q.turned([[0, 0.24, 0.32, 0, -0.08], [0.2, 0.28, 0.34, 0, -0.08], [0.45, 0.2, 0.24, 0, -0.02], [0.58, 0.12, 0.13, 0, 0.05]], c, 10)
+        ball(q, 0, 0.72, 0.1, 0.19, c, 10)
+        both12((s) => {
+          q.limb([[s * 0.07, 0.86, 0.06, 0.055], [s * 0.11, 1.08, 0, 0.075], [s * 0.12, 1.3, -0.04, 0.02]], c, 6, 0.6)
+          q.limb([[s * 0.12, 0.34, 0.16, 0.07], [s * 0.1, 0.03, 0.28, 0.06]], c, 6)
+          q.limb([[s * 0.22, 0.12, -0.08, 0.13], [s * 0.22, 0.05, 0.24, 0.06]], c, 6)
+        })
+        ball(q, 0, 0.16, -0.42, 0.09, 0xf6f0e2, 7)
+        eyes(q, 0.12, 0.76, 0.24)
+      },
+      // มะโรง: the great naga, his head up, a crest on it
+      (q) => {
+        const c = 0x2f8f57
+        q.limb(Array.from({ length: 20 }, (_, i) => [0.3 * cos(i * 0.62), 0.11 + i * 0.016, 0.3 * sin(i * 0.62) - 0.06, 0.13]), c, 8)
+        q.limb([[0.1, 0.36, -0.28, 0.13], [0, 0.62, -0.24, 0.13], [0, 0.86, -0.02, 0.12], [0, 0.98, 0.16, 0.14], [0, 0.94, 0.38, 0.1], [0, 0.93, 0.46, 0.05]], c, 9)
+        q.limb([[0, 0.5, -0.02, 0.07], [0, 0.74, 0.1, 0.08], [0, 0.86, 0.3, 0.05]], 0xe7cf8a, 6)
+        q.limb([[0, 1.06, 0.14, 0.05], [0, 1.28, 0.02, 0.06], [0, 1.5, -0.14, 0.01]], 0xe4b13e, 5)
+        both12((s) => q.limb([[s * 0.1, 1.04, 0.08, 0.04], [s * 0.2, 1.22, -0.06, 0.01]], 0xe4b13e, 5))
+        both12((s) => ball(q, s * 0.1, 1.04, 0.26, 0.035, 0xf6f0e2, 6))
+        q.limb([[0, 0.9, 0.44, 0.02], [0, 0.84, 0.58, 0.008]], 0xc8352a, 4)
+      },
+      // มะเส็ง: the small snake
+      (q) => {
+        const c = 0x8a7a2e
+        q.limb(Array.from({ length: 22 }, (_, i) => [(0.34 - i * 0.008) * cos(i * 0.62), 0.09 + i * 0.013, (0.34 - i * 0.008) * sin(i * 0.62), 0.095 - (i < 4 ? (4 - i) * 0.02 : 0)]), c, 7)
+        q.limb([[0.08, 0.36, 0.12, 0.085], [0, 0.55, 0.02, 0.085], [0, 0.72, 0.1, 0.1], [0, 0.72, 0.28, 0.08], [0, 0.7, 0.36, 0.03]], c, 8)
+        q.limb([[0, 0.7, 0.36, 0.012], [0, 0.68, 0.48, 0.005]], 0xc8352a, 4)
+        eyes(q, 0.07, 0.78, 0.24)
+      },
+      // มะเมีย: the horse
+      (q) => {
+        four(q, 0x8a5230, { l: 0.48, r: 0.21, h: 0.62, n: [1.06, 0.66], head: 0.12, long: 0.24, snout: 0.08, thin: 0.75, tail: [[0, 0.72, -0.52, 0.05], [0, 0.6, -0.68, 0.07], [0, 0.26, -0.7, 0.02]], tuft: 0x2a1c14 })
+        q.limb([[0, 1.18, 0.58, 0.05], [0, 1.02, 0.44, 0.07], [0, 0.82, 0.3, 0.05]], 0x2a1c14, 5, 0.5)
+        both12((s) => q.limb([[s * 0.06, 1.16, 0.62, 0.03], [s * 0.07, 1.27, 0.6, 0.008]], 0x8a5230, 5))
+      },
+      // มะแม: the goat
+      (q) => {
+        four(q, 0xf0ece0, { l: 0.42, r: 0.2, h: 0.46, n: [0.8, 0.54], head: 0.12, long: 0.18, snout: 0.07, thin: 0.8, tail: [[0, 0.56, -0.46, 0.05], [0, 0.66, -0.54, 0.02]] })
+        both12((s) => {
+          q.limb([[s * 0.05, 0.92, 0.52, 0.035], [s * 0.1, 1.1, 0.42, 0.03], [s * 0.15, 1.12, 0.26, 0.01]], 0x8f8468, 5)
+          q.limb([[s * 0.1, 0.86, 0.5, 0.03], [s * 0.24, 0.82, 0.48, 0.035]], 0xf0ece0, 5, 0.5)
+        })
+        q.limb([[0, 0.72, 0.7, 0.04], [0, 0.56, 0.7, 0.008]], 0xd9d2bf, 5)
+      },
+      // วอก: the monkey
+      (q) => {
+        const c = 0x7a5434,
+          face = 0xe3bf94
+        q.turned([[0, 0.24, 0.22, 0, -0.04], [0.2, 0.25, 0.23, 0, -0.04], [0.48, 0.19, 0.17], [0.62, 0.1, 0.1]], c, 10)
+        ball(q, 0, 0.78, 0.02, 0.18, c, 10)
+        q.limb([[0, 0.8, 0.14, 0.11], [0, 0.72, 0.19, 0.08]], face, 8)
+        both12((s) => {
+          ball(q, s * 0.19, 0.79, 0, 0.065, face, 7)
+          q.limb([[s * 0.17, 0.52, 0.02, 0.06], [s * 0.3, 0.34, 0.14, 0.055], [s * 0.16, 0.26, 0.3, 0.05]], c, 6)
+          q.limb([[s * 0.15, 0.1, 0.06, 0.09], [s * 0.26, 0.24, 0.26, 0.07], [s * 0.24, 0.03, 0.34, 0.05]], c, 6)
+        })
+        eyes(q, 0.06, 0.83, 0.23)
+        q.limb([[0, 0.08, -0.24, 0.04], [0.18, 0.06, -0.42, 0.035], [0.36, 0.28, -0.36, 0.03], [0.32, 0.44, -0.26, 0.015]], c, 5)
+      },
+      // ระกา: the cock
+      (q) => {
+        const c = 0xb5341f
+        both12((s) => q.limb([[s * 0.09, 0.3, 0, 0.04], [s * 0.09, 0.03, 0.02, 0.03], [s * 0.1, 0.02, 0.14, 0.02]], 0xe4b13e, 5))
+        q.limb([[0, 0.5, -0.3, 0.08], [0, 0.44, -0.12, 0.2], [0, 0.46, 0.08, 0.2], [0, 0.66, 0.2, 0.11], [0, 0.86, 0.22, 0.09], [0, 0.9, 0.24, 0.05]], c, 9)
+        q.limb([[0, 0.62, 0.18, 0.13], [0, 0.8, 0.22, 0.095]], 0xe4b13e, 8)
+        for (let i = 0; i < 5; i++) q.limb([[(i - 2) * 0.03, 0.5, -0.28, 0.05], [(i - 2) * 0.06, 0.86 - Math.abs(i - 2) * 0.06, -0.46, 0.055], [(i - 2) * 0.08, 0.72 - Math.abs(i - 2) * 0.1, -0.7, 0.012]], i % 2 ? 0x1f4a3a : 0x2b6b4f, 5, 0.5)
+        q.limb([[0, 0.94, 0.12, 0.025], [0, 1.03, 0.2, 0.04], [0, 0.97, 0.3, 0.02]], 0xd8281e, 5, 0.6)
+        q.limb([[0, 0.85, 0.3, 0.035], [0, 0.83, 0.42, 0.006]], 0xe4b13e, 5)
+        q.limb([[0, 0.8, 0.3, 0.02], [0, 0.72, 0.3, 0.03]], 0xd8281e, 5)
+        both12((s) => q.limb([[s * 0.17, 0.52, 0.08, 0.08], [s * 0.2, 0.44, -0.14, 0.09], [s * 0.15, 0.4, -0.3, 0.02]], 0x8a2315, 6, 0.5))
+        eyes(q, 0.07, 0.9, 0.26, 0.018)
+      },
+      // จอ: the dog
+      (q) => {
+        four(q, 0xc98f4e, { l: 0.4, r: 0.17, h: 0.44, n: [0.74, 0.5], head: 0.14, long: 0.2, snout: 0.075, thin: 0.9, tail: [[0, 0.52, -0.44, 0.04], [0, 0.72, -0.54, 0.045], [0, 0.84, -0.44, 0.015]] })
+        both12((s) => q.limb([[s * 0.09, 0.84, 0.46, 0.05], [s * 0.12, 0.98, 0.44, 0.012]], 0x8a5a2a, 5))
+        ball(q, 0, 0.715, 0.735, 0.03, 0x1c1611, 6)
+        q.turned([[0.6, 0.115, 0.13, 0, 0.36], [0.64, 0.115, 0.13, 0, 0.38]], 0xc8352a, 9)
+      },
+      // กุน: the pig
+      (q) => {
+        four(q, 0xe7a29a, { l: 0.44, r: 0.26, h: 0.38, n: [0.5, 0.54], head: 0.19, long: 0.16, snout: 0.09, thin: 0.9, tail: [[0, 0.48, -0.5, 0.025], [0.06, 0.54, -0.56, 0.022], [0, 0.6, -0.56, 0.02], [-0.04, 0.54, -0.6, 0.01]] })
+        both12((s) => q.limb([[s * 0.11, 0.66, 0.54, 0.05], [s * 0.17, 0.74, 0.66, 0.015]], 0xd98a82, 5, 0.6))
+        q.plate(0, 0.465, 0.73, 0.085, 0.03, 0xd98a82, 10)
+        both12((s) => q.box(s * 0.03, 0.465, 0.765, 0.022, 0.035, 0.01, 0x6d332e))
+      },
+    ]
     return {
       // ---- พระโพธิสัตว์กวนอิมนครหาดใหญ่: an eight-sided hall on a terrace in the slope, a second terrace on its roof, and there,
       // on a drum with rows of small images of her, a pillar with a dragon round it and a lotus, she of white jade: about 20 m ----
@@ -739,6 +940,418 @@ Object.assign(
         title(ink, 'heavy', s.text, 0, F + 5.98, F + 7.42, R + 0.37, 8.7, 0xffffff, { most: 0.6, sizes: [1, 0.8] })
         shut(Array.from({ length: N }, (_, i) => at(i, 12.5).slice(0, 2)), F)
         shut([[-3.4, z], [3.4, z], [3.4, e[0]], [-3.4, e[0]]], F)
+      },
+
+      // ---- พระมหาธาตุเจดีย์ไตรภพ ไตรมงคล on the top of the hill, 32 m: a round golden house with sixteen round windows, one
+      // round stair on each side of it, a terrace with small chedis on its roof, and on that the great cone, ring upon ring,
+      // all of polished stainless steel. Before it the long court: bells in frames and flags on the left, a hall on the right ----
+      steelchedi(g, ink, b, s, { place, hull, steel, lit, level, shut, hold, spot }) {
+        s.painted = true
+        const F = s.up, // the floor of the court
+          R = 10.2, // the round house
+          P = 13.6, // what it stands on
+          U = F + 4.3, // the terrace on it
+          gold = 0xcda527,
+          ochre = 0x9c7716,
+          bright = 0xe6eaed,
+          mid = 0xaab2b9,
+          dark = 0x3a4147,
+          stone = 0xa7a49b,
+          joint = 0x75726b,
+          white = 0xe9e9e4,
+          at = (t, r, y) => [r * sin(t), y, r * cos(t)],
+          deg = PI / 180,
+          // (the far end of the court rises a little, to the road)
+          floor = (w) => F + clamp((w - 56) / 18, 0, 1) * 0.5,
+          foot = (...list) => min(...list.map(([u, w]) => level(u, w))) - 0.8,
+          // rings one above the other, without lids
+          hoop = (q, list, color, n) =>
+            q.skin(
+              list.map(([y, r]) => around(r, y, n)),
+              color,
+              false,
+            )
+        // ---- the ground it was given ----
+        hull.turned([[foot(...around(P, 0, 12).map(([u, , w]) => [u, w])), P], [F, P]], stone, 32)
+        hull.turned([[F - 0.35, P + 0.14], [F, P + 0.14]], 0xc9c6bb, 32)
+        for (const [z0, z1] of [[10, 24], [24, 40], [40, 56], [56, 75]]) {
+          const low = foot([-7.6, z0], [-7.6, z1], [7.6, z0], [7.6, z1])
+          hull.skin([z0, z1].map((z) => [[-7.7, low, z], [7.7, low, z], [7.7, floor(z) - 0.03, z], [-7.7, floor(z) - 0.03, z]]), stone)
+        }
+        // the way from the road to it
+        g.quad([7.6, floor(61), 61], [7.6, floor(74.5), 74.5], [14.6, level(14.6, 74.5) + 0.03, 74.5], [14.6, level(14.6, 61) + 0.03, 61], stone)
+        for (const [w0, w1] of [[61, 61.3], [74.2, 74.5]]) g.quad([7.6, floor(w0) + 0.01, w0], [7.6, floor(w1) + 0.01, w1], [14.6, level(14.6, w1) + 0.04, w1], [14.6, level(14.6, w0) + 0.04, w0], 0xc9c6bb)
+        paving(hull, -7.7, 7.7, 24, 56, 3, 6, F, stone, joint)
+        paving(hull, -7.7, 7.7, 56.06, 74, 3, 3, floor, stone, joint)
+        paving(g, -6.3, 6.3, 12.4, 23.97, 13, 12, F + 0.012, 0xd3d6d4, 0xa9adab, 0.02)
+        const rail = (q, p, e, o) => q.railing(p, e, bright, { h: 1.05, post: 1.9, bars: 0.34, thick: 0.08, ...o })
+        // (round the edge of the ground, but for where the court comes in)
+        for (let i = 0; i < 28; i++) {
+          const [t0, t1] = [i, i + 1].map((k) => (36 + k * (288 / 28)) * deg)
+          rail(steel, at(t0, P - 0.2, F), at(t1, P - 0.2, F), { post: 3, bars: 0.62 })
+        }
+        // ---- the round house ----
+        hoop(hull, [[F, R], [U - 0.3, R]], gold, 48)
+        hoop(hull, [[F, R + 0.1], [F + 0.34, R + 0.1], [F + 0.38, R]], ochre, 48)
+        hoop(hull, [[U - 0.34, R], [U - 0.26, R + 0.34], [U - 0.05, R + 0.42], [U, R + 0.3], [U, 0.01]], 0xc8a842, 48)
+        // (a row of golden petals along its edge)
+        for (let i = 0; i < 112; i++) {
+          const [p, q, e] = [[i, U - 0.06], [i + 1, U - 0.06], [i + 0.5, U + 0.17]].map(([k, y]) => at((k * 360 * deg) / 112, R + 0.43, y))
+          g.tri(p, q, e, 0xe0b93c)
+          g.tri(q, p, e, 0xb58d22)
+        }
+        for (let i = 0; i < 16; i++) {
+          const t = i * 22.5 * deg
+          steel.at(0, 0, 0, 1, t + 11.25 * deg)
+          for (const u of [-0.13, 0.13]) steel.limb([[u, F + 0.1, R + 0.05, 0.1], [u, U - 0.3, R + 0.05, 0.1]], i % 2 ? bright : mid, 6)
+          // a round window, one of his images in it, and over it a small crown of steel
+          g.at(0, 0, 0, 1, t)
+          g.plate(0, F + 1.5, R - 0.08, 0.98, 0.07, 0x20160f, 24)
+          g.turned([[0.76, 0.4, 0.2], [0.92, 0.4, 0.2], [0.98, 0.25, 0.14], [1.46, 0.19, 0.12], [1.62, 0.07, 0.06], [1.68, 0.11, 0.09], [1.84, 0.1, 0.08], [2.02, 0.01, 0.01]].map(([y, p, q]) => [F + y, p, q, 0, R + 0.03]), 0xe7b93c, 10)
+          g.limb(Array.from({ length: 25 }, (_, k) => [1.02 * sin(k * 15 * deg), F + 1.5 + 1.02 * cos(k * 15 * deg), R + 0.03, 0.06]), 0xe3bb45, 4)
+          g.at()
+          steel.at(0, 0, 0, 1, t)
+          steel.turned(Array.from({ length: 6 }, (_, k) => [[F + 2.66 + k * 0.17, 0.34 - k * 0.055], [F + 2.76 + k * 0.17, 0.3 - k * 0.055]]).flat().concat([[F + 3.86, 0.01]]).map(([y, r]) => [y, r, r * 0.5, 0, R + 0.1]), bright, 8)
+          steel.at()
+        }
+        // ---- the two stairs up its sides, a golden naga down each of them ----
+        const n = 25,
+          turn = 42.6 * deg,
+          t0 = 54 * deg,
+          land = 7 * deg,
+          H = U - F
+        for (const d of [-1, 1]) {
+          const step = (a, e, y, c) => {
+            const q = [at(a, R + 0.05, 0), at(a, R + 1.5, 0), at(e, R + 1.5, 0), at(e, R + 0.05, 0)].map(([x, , z]) => [d * x, z])
+            if (d < 0) q.reverse()
+            hull.skin([F, y].map((h) => q.map(([x, z]) => [x, h, z])), c)
+          }
+          for (let i = 0; i < n; i++) step(t0 + (turn * i) / n, t0 + (turn * (i + 1)) / n, F + ((i + 1) * H) / (n + 1), i % 2 ? 0xd5d2c8 : 0xc6c3b8)
+          step(t0 + turn, t0 + turn + land, U, 0xd5d2c8)
+          const along = (f, up = 0.15) => {
+            const [x, , z] = at(t0 + turn * f, R + 1.42, 0)
+            return [d * x, F + up + H * f * 0.96, z]
+          }
+          for (let i = 0; i < 5; i++) rail(steel, along(i / 5), along((i + 1) / 5), { bars: 0.5, post: 1.8 })
+          const [p, e, q] = [at(t0 + turn, R + 1.42, U), at(t0 + turn + land, R + 1.42, U), at(t0 + turn + land, R + 0.1, U)].map(([x, y, z]) => [d * x, y, z])
+          rail(steel, p, e)
+          rail(steel, e, q)
+          rail(steel, at(d * (t0 + turn + land), R + 0.02, U), at(d * 108 * deg, R + 0.02, U))
+          const body = Array.from({ length: 13 }, (_, i) => [...along(1 - i / 12, 1.42), 0.13 + i * 0.008]),
+            [hx, hy, hz] = along(0, 0),
+            fx = d * -0.35
+          steel.limb([...body, [hx, hy + 1.05, hz + 0.45, 0.24], [hx, hy + 1.1, hz + 0.95, 0.26], [hx, hy + 1.6, hz + 1.2, 0.25], [hx + fx * 0.3, hy + 2.05, hz + 1.3, 0.26], [hx + fx, hy + 2.12, hz + 1.75, 0.19], [hx + fx * 1.4, hy + 2.06, hz + 2.05, 0.08]], 0xdcae30, 9)
+          steel.limb([[hx, hy + 2.25, hz + 1.2, 0.16], [hx, hy + 2.75, hz + 0.95, 0.12], [hx, hy + 3.15, hz + 0.6, 0.02]], 0xe9c253, 6, 0.4)
+          for (const k of [-1, 1]) ball(g, hx + fx * 0.75 + k * 0.17, hy + 2.24, hz + 1.55 - (k * fx) / 3, 0.06, 0x1a130c, 6)
+          g.limb([[hx + fx * 1.2, hy + 1.98, hz + 1.9, 0.04], [hx + fx * 1.6, hy + 1.8, hz + 2.25, 0.015]], 0xb8281d, 4)
+        }
+        // ---- the terrace: a railing with hoops and balls, flags, small chedis, and bowls for the years and the months ----
+        const way = (v) => Math.abs((v <= 180 ? v : 360 - v) - (54 + 42.6 + 3.5)) < 6
+        for (let i = 0; i < 40; i++) {
+          const [a, e] = [i * 9, (i + 1) * 9]
+          if (way((a + e) / 2)) continue
+          rail(steel, at(a * deg, R + 0.02, U), at(e * deg, R + 0.02, U), { h: 1.25, post: 1.6, bars: 0.32 })
+          ball(steel, ...at(a * deg, R + 0.02, U + 1.5), 0.16, bright, 8)
+          if (i % 2) {
+            steel.at(0, 0, 0, 1, (a + 4.5) * deg)
+            steel.limb(Array.from({ length: 17 }, (_, k) => [0.5 * sin(k * 22.5 * deg), U + 0.68 + 0.5 * cos(k * 22.5 * deg), R + 0.12, 0.045]), bright, 4)
+            steel.at()
+          }
+          if (i % 3 === 0) {
+            const [x, y, z] = at((a + 0.8) * deg, R - 0.16, U)
+            flag(g, ['thai', 'king', 'saffron'][(i / 3) % 3], x, y, z, 2.7, 0.85, i % 2 ? 1 : -1)
+          }
+        }
+        const small = (q, x, y, z, k, n = 10) =>
+          [[[[0, 0.5], [0.22, 0.5], [0.24, 0.36]], mid], [[[0.24, 0.24], [0.42, 0.44], [0.8, 0.52], [1.15, 0.36], [1.22, 0.24]], bright], ...Array.from({ length: 5 }, (_, i) => [[[1.2 + i * 0.17, 0.3 - i * 0.045], [1.24 + i * 0.17, 0.42 - i * 0.06], [1.34 + i * 0.17, 0.42 - i * 0.06], [1.38 + i * 0.17, 0.26 - i * 0.045]], i % 2 ? mid : bright]), [[[2.02, 0.1], [2.2, 0.08], [2.24, 0.17], [2.36, 0.05], [2.9, 0.01]], bright]].forEach(([list, c]) => q.turned(list.map(([h, r]) => [y + h * k, r * k, r * k, x, z]), c, n))
+        for (let i = 0; i < 16; i++) {
+          const t = (i + 0.5) * 22.5
+          if (Math.abs((t <= 180 ? t : 360 - t) - 101) < 9) continue
+          const [x, y, z] = at(t * deg, R - 0.9, U)
+          if (i % 2) small(steel, x, y, z, 1.05)
+          else {
+            // (or a dome of steel on a foot)
+            steel.turned([[0, 0.34], [0.1, 0.34], [0.14, 0.09], [0.62, 0.07], [0.7, 0.3], [0.78, 0.62], [0.95, 0.66], [1.2, 0.52], [1.4, 0.24], [1.46, 0.08], [1.75, 0.02]].map(([h, r]) => [y + h, r, r, x, z]), bright, 12)
+          }
+        }
+        // the open round under the cone: columns, a wheel with twelve bowls
+        const C = U + 2.5
+        for (let i = 0; i < 16; i++) steel.limb([[...at((i + 0.5) * 22.5 * deg, 5.45, U), 0.11], [...at((i + 0.5) * 22.5 * deg, 5.45, C + 0.1), 0.11]], i % 2 ? bright : mid, 6)
+        for (let i = 0; i < 24; i++) hull.tri([0, C, 0], at((i + 1) * 15 * deg, 5.6, C), at(i * 15 * deg, 5.6, C), i % 2 ? 0xb98d26 : 0xa77e20)
+        steel.turned([[U, 0.5], [U + 0.25, 0.5], [U + 0.3, 0.16], [C, 0.16]], bright, 12)
+        steel.limb(Array.from({ length: 25 }, (_, k) => [1.9 * sin(k * 15 * deg), U + 0.72, 1.9 * cos(k * 15 * deg), 0.05]), mid, 5)
+        for (let i = 0; i < 12; i++) {
+          const [x, , z] = at(i * 30 * deg, 1.9, 0)
+          steel.limb([[0, U + 1.5, 0, 0.04], [x * 0.55, U + 1.3, z * 0.55, 0.04], [x, U + 0.76, z, 0.04]], bright, 4)
+          steel.turned([[0.78, 0.1], [0.84, 0.24], [1, 0.3], [1.1, 0.25]].map(([y, r]) => [U + y, r, r, x, z]), mid, 9)
+        }
+        // ---- the cone: bright rods round it, one above the other, and between them one looks into its dark inside ----
+        const shape = [[6.75, 5.75], [8, 5.45], [12, 4.55], [16.7, 2.95], [19.5, 1.95], [22.4, 1.02]],
+          wide = (y) => {
+            const i = max(1, shape.findIndex(([h]) => h >= y)),
+              [p, q] = [shape[i - 1], shape[i]]
+            return mix(p[1], q[1], clamp((y - p[0]) / (q[0] - p[0]), 0, 1))
+          },
+          rings = 37,
+          h = (22.4 - 6.75) / rings
+        hoop(steel, [[C - 0.1, 5.3], [C - 0.06, 5.72], [C + 0.14, 5.72], [C + 0.2, 5.5]], bright, 40)
+        for (let i = 0; i < rings; i++) {
+          const y = F + 6.75 + i * h,
+            r = wide(6.75 + (i + 0.5) * h),
+            sides = r > 2.6 ? 40 : 26,
+            deep = min(0.2, r * 0.16)
+          hoop(steel, [[y, r - deep], [y + h * 0.34, r - deep]], dark, sides)
+          hoop(steel, [[y + h * 0.3, r - deep], [y + h * 0.38, r - 0.02], [y + h * 0.56, r], [y + h * 0.7, r - 0.05], [y + h * 0.74, r - deep]], i % 3 ? bright : mid, sides)
+          hoop(steel, [[y + h * 0.72, r - deep], [y + h, r - deep]], i % 2 ? mid : 0x868e95, sides)
+        }
+        // its neck, the bowl, the umbrella, and the long point of small discs
+        for (let i = 0; i < 8; i++) hoop(steel, [[22.4, 0.86], [22.5, 0.98], [22.62, 0.98], [22.72, 0.84], [22.78, 0.84]].map(([y, r]) => [F + y + i * 0.38, r - i * 0.028]), i % 2 ? mid : bright, 14)
+        hoop(steel, [[25.4, 0.66], [25.6, 0.84], [25.9, 0.86], [26.1, 0.66], [26.2, 0.5], [26.4, 0.62], [26.7, 0.6], [26.9, 0.36], [27.3, 0.34]].map(([y, r]) => [F + y, r]), bright, 14)
+        steel.turned([[27.3, 0.4], [27.36, 0.92], [27.58, 0.96], [27.66, 0.5], [27.95, 0.34]].map(([y, r]) => [F + y, r]), mid, 18)
+        for (let i = 0; i < 9; i++) hoop(steel, [[27.95, 0.2], [28, 0.42], [28.1, 0.42], [28.3, 0.16], [28.36, 0.16]].map(([y, r]) => [F + y + i * 0.4, r * (1 - i * 0.085)]), i % 2 ? mid : bright, 10)
+        steel.turned([[31.5, 0.05], [31.8, 0.09], [31.9, 0.03], [32.6, 0.01]].map(([y, r]) => [F + y, r]), bright, 6)
+        // (the cloths wound round it, hanging in folds)
+        const cloth = (y, tall, c, c2) => {
+          hull.turned([[F + y, wide(y) + 0.1], [F + y + tall * 0.5, wide(y + tall * 0.5) + 0.17], [F + y + tall, wide(y + tall) + 0.08]], c, 48, (t) => 1 + 0.01 * sin(t * 24))
+          for (let i = 0; i < 16; i++) g.limb([0, 0.25, 0.5, 0.75, 1].map((k) => [...at((i + k) * 22.5 * deg, wide(y) + 0.15, F + y + 0.08 - 1.5 * k * (1 - k)), 0.05 + 0.3 * k * (1 - k)]), c2, 5)
+        }
+        cloth(10.75, 0.72, 0xe0aa1e, 0xc9920f)
+        cloth(7.05, 0.66, 0xe2902a, 0xd17a14)
+        // ---- before the house: the altar with its yellow cloth, three flags, white urns, the bowl for the joss sticks ----
+        block(g, -2.1, 2.1, F + 0.02, F + 0.3, R + 1.1, R + 2.8, 0xd5a92a)
+        block(g, -1.7, 1.7, F + 0.3, F + 0.95, R + 1.5, R + 2.4, 0xefe9d6)
+        block(g, -1.8, 1.8, F + 0.95, F + 1.03, R + 1.4, R + 2.5, 0xd5a92a)
+        ;['thai', 'saffron', 'king'].forEach((kind, i) => flag(g, kind, i * 0.9 - 0.9, F + 0.3, R + 1.3, 3.6, 1))
+        for (const u of [-1.3, -0.65, 0, 0.65, 1.3]) {
+          g.turned([[1.03, 0.14], [1.12, 0.09], [1.3, 0.18], [1.36, 0.15]].map(([y, r]) => [F + y, r, r, u, R + 2]), 0xe7b93c, 8)
+          ball(g, u, F + 1.46, R + 2, 0.16, [0xf0c93a, 0xf3efe2, 0xd5523c, 0xf3efe2, 0xf0c93a][Math.round(u / 0.65 + 2)], 6)
+        }
+        for (const u of [-3.1, 3.1]) g.turned([[0, 0.28], [0.16, 0.28], [0.3, 0.16], [0.7, 0.34], [1, 0.36], [1.3, 0.16], [1.45, 0.07], [1.75, 0.01]].map(([y, r]) => [F + y, r, r, u, R + 1.9]), 0xf1f0ea, 10)
+        censer(g, 0, F, R + 5.2, 1.15)
+        joss(place, 0, F + 1.75, R + 5.2)
+        for (const t of [-1, 1]) {
+          small(steel, t * 11, F + 0.9, 13.8, 1.9, 16)
+          hull.turned([[foot([t * 11, 13.8]), 1.7], [F + 0.55, 1.7], [F + 0.9, 1.3]].map(([y, r]) => [y, r, r, t * 11, 13.8]), gold, 16)
+        }
+        // (no shoes beyond here)
+        for (const u of [-5.2, -2.6, 2.6, 5.2]) {
+          g.turned([[0, 0.2], [0.05, 0.2], [0.1, 0.1], [0.34, 0.07]].map(([y, r]) => [F + y, r, r, u, 24.2]), 0xb3261c, 8)
+          g.limb([[u, F + 0.3, 24.2, 0.02], [u, F + 1.15, 24.2, 0.02]], 0xd9dcde, 4)
+          g.plate(u, F + 1.32, 24.18, 0.21, 0.02, 0xb3261c, 14)
+          g.plate(u, F + 1.32, 24.2, 0.175, 0.02, 0xf4f4f0, 14)
+        }
+        // ---- on the left: the low golden wall, the bells in their frames, flags ----
+        {
+          const [w0, w1] = [26.6, 71.4],
+            top = (w) => floor(w) + 0.5,
+            PICTURES = [0xa8402c, 0xd9c48a, 0x3d6a94, 0xc98a2c, 0x5d7f49]
+          hull.skin([w0, 56, w1].map((w) => [[-7.85, floor(w) - 0.6, w], [-6.2, floor(w) - 0.6, w], [-6.2, top(w), w], [-7.85, top(w), w]]), gold)
+          hull.skin([w0, 56, w1].map((w) => [[-7.9, top(w), w], [-6.15, top(w), w], [-6.15, top(w) + 0.06, w], [-7.9, top(w) + 0.06, w]]), 0xcfd1cf)
+          // whose bell it is stands on a white plate on a small golden desk before it
+          const desk = (w, y) => {
+            g.skin([w - 0.23, w + 0.23].map((v) => [[-7, y, v], [-6.34, y, v], [-6.34, y + 0.1, v], [-6.74, y + 0.36, v], [-7, y + 0.36, v]]), gold)
+            g.quad([-6.35, y + 0.112, w + 0.19], [-6.35, y + 0.112, w - 0.19], [-6.73, y + 0.362, w - 0.19], [-6.73, y + 0.362, w + 0.19], white)
+            g.skin([w - 0.14, w + 0.14].map((v) => [[-6.99, y + 0.36, v], [-6.82, y + 0.36, v], [-6.82, y + 0.58, v], [-6.9, y + 0.7, v], [-6.99, y + 0.58, v]]), 0xd9b136)
+          }
+          for (let k = 0; k < 5; k++) {
+            const a = 30.2 + k * 8.75,
+              y = top(a + 2.6) + 0.06
+            for (const w of [a, a + 2.7, a + 5.4]) steel.limb([[-7.35, y - 0.05, w, 0.1], [-7.35, y + 2.28, w, 0.1]], bright, 7)
+            steel.limb([[-7.35, y + 2.3, a - 0.34, 0.13], [-7.35, y + 2.3, a + 5.74, 0.13]], bright, 8)
+            for (const w of [a - 0.36, a + 5.76]) ball(steel, -7.35, y + 2.3, w, 0.18, mid, 8)
+            for (const i of [0, 1, 2]) steel.box(-7.35, y + 2.52 + i * 0.16, a + 2.7, 0.26 - i * 0.04, 0.1, 0.8 - i * 0.2, i % 2 ? mid : bright)
+            for (let i = 0; i < 8; i++) {
+              const w = a + 0.42 + i * 0.6 + (i > 3 ? 0.36 : 0)
+              steel.limb([[-7.35, y + 2.2, w, 0.022], [-7.35, y + 1.9, w, 0.022]], mid, 4)
+              g.turned([[1.2, 0.225], [1.25, 0.215], [1.34, 0.19]].map(([v, r]) => [y + v, r, r, -7.35, w]), 0xd2a230, 9)
+              g.turned([[1.34, 0.18], [1.5, 0.165]].map(([v, r]) => [y + v, r, r, -7.35, w]), 0x6f6233, 9)
+              g.turned([[1.5, 0.175], [1.58, 0.165], [1.68, 0.12], [1.72, 0.05], [1.8, 0.085], [1.9, 0.07], [1.96, 0.02]].map(([v, r]) => [y + v, r, r, -7.35, w]), 0xd2a230, 9)
+              // (and a round picture in a frame of steel over it)
+              steel.limb([[-7.42, y + 2.63, w, 0.185], [-7.34, y + 2.63, w, 0.185]], bright, 10)
+              g.limb([[-7.35, y + 2.63, w, 0.14], [-7.33, y + 2.63, w, 0.14]], PICTURES[(i * 3 + k) % 5], 8)
+              desk(w, y)
+            }
+            ;['thai', 'saffron', 'king'].forEach((kind, i) => flag(g, kind, -6.95 - i * 0.12, y, a - 1.1 - i * 0.42, 2.9 + (i % 2) * 0.3, 1.05))
+            for (const w of [a - 0.75, a - 2.6]) desk(w, top(w) + 0.06)
+          }
+          ink.at(-6.19, 0, 63.5, 1, PI / 2)
+          ink.words('book', s.text[4], 0, floor(63.5) + 0.12, 0, 0.27, 0x6b2414, { deep: 0.02 })
+          ink.at(-6.19, 0, 49.5, 1, PI / 2)
+          ink.words('book', s.text[5], 0, floor(49.5) + 0.13, 0, 0.21, 0x6b2414, { deep: 0.02 })
+          ink.at()
+        }
+        // ---- on the right: the red kerb, the steps with the good wishes, the hall under a green roof ----
+        {
+          const [w0, w1] = [26, 53],
+            Y = F + 1.4,
+            low = foot([9.6, w0], [17, w0], [9.6, w1], [17, w1]),
+            wish = (text, w, y, tall, color, u) => {
+              ink.at(u - 0.01, 0, w, 1, -PI / 2)
+              ink.words('book', text, 0, y, 0, tall, color, { deep: 0.02 })
+              ink.at()
+            }
+          block(hull, 9.6, 17.1, low, Y, w0, w1, stone)
+          block(g, 6.9, 7.12, F, F + 0.27, 23.4, 58, 0xa51f2b)
+          block(g, 7.12, 8.7, F, F + 0.25, 23.4, 58, 0xc9a25a)
+          block(hull, 8.7, 9.62, F, F + 0.94, w0, 56, 0x24372f)
+          block(g, 8.66, 8.7, F + 0.36, F + 0.44, w0, 56, 0xd9a032)
+          block(g, 8.66, 9.62, F + 0.94, F + 1, w0, 56, 0xdf9c26)
+          block(hull, 9.56, 9.62, F + 1, Y + 0.02, w0, w1, 0xdf9422)
+          block(hull, 9.62, 17.05, Y, Y + 0.03, w0 + 0.1, w1 - 0.1, 0x8d99a3)
+          for (let i = 0; i < 7; i++) block(g, 7.3 + i * 0.33, 9.62, F, F + 0.2 * (i + 1), 37.2, 40.4, i % 2 ? 0xc9c5b8 : 0xbab6a9)
+          wish(s.text[2], 31.6, F + 1.08, 0.25, 0xa3201a, 9.56)
+          wish(s.text[1], 46.6, F + 1.08, 0.25, 0xa3201a, 9.56)
+          wish(s.text[3], 45.8, F + 0.52, 0.3, 0xe3c04a, 8.7)
+          for (let w = w0 + 0.9; w <= w1; w += 4.22) for (const u of [10.1, 16.6]) {
+            g.turned([[0, 0.24], [0.3, 0.24], [0.36, 0.13], [3.3, 0.11], [3.5, 0.2]].map(([v, r]) => [Y + v, r, r, u, w]), 0xd1a02e, 8)
+            if (u < 11) g.limb([[u, Y + 2.5, w, 0.05], [u - 1, Y + 2.98, w, 0.05]], 0xd1a02e, 4)
+          }
+          const E = Y + 2.95,
+            T_ = Y + 5.4
+          for (const [u0, u1, k] of [[8.7, 13.4, 1], [18, 13.4, -1]]) {
+            const q = [[u0, E, w1 + 0.9], [u0, E, w0 - 0.9], [u1, T_, w0 - 0.9], [u1, T_, w1 + 0.9]]
+            hull.quad(...(k > 0 ? [...q].reverse() : q), 0x3c7f5e)
+            hull.quad(...(k > 0 ? q : [...q].reverse()).map(([u, y, w]) => [u, y - 0.09, w]), 0xb9c1bd)
+            // (corrugated sheet)
+            for (let w = w0 - 0.7; w < w1 + 0.9; w += 0.55) g.limb([[u0, E + 0.015, w, 0.045], [u1, T_ + 0.015, w, 0.045]], 0x347353, 3)
+          }
+          for (const w of [w0 + 0.1, w1 - 0.1]) hull.skin([w - 0.05, w + 0.05].map((z) => [[10.1, E + 0.6, z], [16.6, E + 0.6, z], [13.4, T_ - 0.15, z]]), 0xd9d6c9)
+          g.limb([[13.4, T_ + 0.06, w0 - 0.95, 0.13], [13.4, T_ + 0.06, w1 + 0.95, 0.13]], 0x2c6549, 6)
+          block(g, 8.68, 8.74, E - 0.24, E, w0 - 0.9, w1 + 0.9, 0xdca83a)
+          // the images on their steps, and the great ball of steel
+          block(g, 15, 16.4, Y, Y + 0.6, w0 + 2, w1 - 2, 0x8f2a20)
+          block(g, 15.7, 16.4, Y + 0.6, Y + 1.1, w0 + 2, w1 - 2, 0xc99a2a)
+          for (let i = 0; i < 7; i++) seated(g, 16.05, Y + 1.1, w0 + 4 + i * 3.1, i === 3 ? 1.25 : 0.95, -PI / 2, i % 3 === 1 ? 0xe9ebe6 : 0xe7b432)
+          for (let i = 0; i < 9; i++) g.turned([[0.6, 0.14], [0.68, 0.08], [0.86, 0.17], [0.9, 0.14]].map(([v, r]) => [Y + v, r, r, 15.3, w0 + 4 + i * 2.3]), i % 2 ? 0xe7b93c : 0xdfe4e7, 8)
+          ball(steel, 11.4, Y + 1.15, w0 + 2.6, 0.66, bright, 18)
+          for (const [u, w] of [[0.45, 0.45], [-0.45, 0.45], [0.45, -0.45], [-0.45, -0.45]]) steel.limb([[11.4 + u, Y, w0 + 2.6 + w, 0.04], [11.4 + u * 0.9, Y + 0.72, w0 + 2.6 + w * 0.9, 0.04]], mid, 5)
+          for (let i = 0; i < 6; i++) flag(g, ['king', 'saffron', 'thai'][i % 3], 9.3, F + 1, w0 + 1.4 + i * 4.9, 2.9, 0.8, -1)
+        }
+        // ---- lamps with round glasses ----
+        for (const [u, w] of [[-5.9, 25.4], [-5.9, 45.6], [-5.9, 63.2], [7.9, 31], [7.9, 44], [7.9, 57]]) {
+          const y = floor(w) + (u > 0 ? 0.25 : 0)
+          g.turned([[0, 0.16], [0.3, 0.14], [0.34, 0.06], [3.4, 0.05]].map(([v, r]) => [y + v, r, r, u, w]), 0x2c3236, 8)
+          g.limb([[u - 0.42, y + 3.3, w, 0.035], [u + 0.42, y + 3.3, w, 0.035]], 0x2c3236, 4)
+          for (const d of [-0.42, 0.42]) ball(lit, u + d, y + 3.52, w, 0.21, 0xfbf7ea, 10)
+        }
+        // ---- the twelve animals of the years ----
+        YEARS.forEach((beast, i) => {
+          const w = 12.9 + i * 1.08
+          block(g, -7.45, -6.25, F, F + 0.5, w - 0.5, w + 0.5, i % 2 ? gold : 0xa52c20)
+          g.at(-6.9, F + 0.5, w, 0.86, PI / 2)
+          beast(g)
+          g.at()
+        })
+        // ---- the name, where one turns off the road ----
+        {
+          const [u, w] = [9.4, 79.4],
+            y = level(u, w)
+          hull.at(u, y, w, 1, PI / 2 - 0.1)
+          block(hull, -3.9, 3.9, -0.8, 0.35, -0.4, 0.4, 0xb9b5a8)
+          block(hull, -3.6, 3.6, 0.35, 1.85, -0.22, 0.22, 0x1e4a38)
+          block(hull, -3.75, 3.75, 1.85, 1.98, -0.3, 0.3, gold)
+          hull.at()
+          ink.at(u, y, w, 1, PI / 2 - 0.1)
+          title(ink, 'book', [s.text[0]], 0, 0.5, 1.7, 0.235, 6.9, 0xf0c64a, { most: 0.62 })
+          ink.at()
+        }
+        // ---- the wood it stands in ----
+        for (const [u, w, r] of [[-12, 23, 5.6], [-14.5, 30, 6.6], [-12.2, 37.4, 5.2], [-15, 43.6, 7], [-12, 50, 5.4], [-14.8, 56.6, 6.8], [-12.2, 63.6, 5.4], [-14.6, 70.4, 6.4], [-12, 78, 5], [-18, 15, 6.2], [-17.6, 4, 5.6], [-16.6, -7, 5.4], [-7, -18, 5.8], [4, -18.4, 5.2], [18.4, -6, 4.6], [18.6, 7.4, 5], [18.5, 18, 4.6]]) tree(spot, u, w, r)
+        // what stops wheels: the house and its ground, the walls, the hall (on to the court one can drive)
+        shut(Array.from({ length: 24 }, (_, i) => at(i * 15 * deg, P, 0)).map(([u, , w]) => [u, w]), F)
+        hold(-7.9, -6.1, 12, 72, F + 1)
+        hold(6.9, 17.1, 23.4, 58, F + 1)
+      },
+
+      // ---- the copy of the Shwedagon that the Burmese of the town built beside วัดคลองแห: 20 m wide, 17 m high, all golden ----
+      goldchedi(g, ink, b, s, { place, hull, steel, level, shut, hold }) {
+        const gold = 0xe3a82a,
+          light = 0xf0c04a,
+          deep = 0xb97f17,
+          white = 0xf1eee4,
+          F = 0.95,
+          W = 16,
+          turned = (list, color, n, o) => steel.turned(list.map(([y, r]) => [y, r]), color, n, o)
+        // the terrace
+        block(hull, -W, W, -0.8, F - 0.12, -W, W, 0xcdc7b7)
+        block(hull, -W - 0.2, W + 0.2, F - 0.12, F, -W - 0.2, W + 0.2, white)
+        paving(g, 0.8 - W, W - 0.8, 0.8 - W, W - 0.8, 10, 10, F + 0.012, 0xc4b89f, 0xa3937a, 0.04)
+        const rail = (p, q) => g.railing(p, q, white, { h: 1, post: 2.6, bars: 0.55, thick: 0.17 }),
+          e = W - 0.25
+        rail([-e, F, -e], [e, F, -e])
+        for (const t of [-1, 1]) {
+          rail([t * e, F, -e], [t * e, F, e])
+          rail([t * e, F, e], [t * 2.7, F, e])
+        }
+        const foot = down(g, -2.5, 2.5, W + 0.2, F, level, [0xdcd6c6, 0xcfc8b6])
+        cheeks(g, -2.5, 2.5, W + 0.2, F, foot, white, 0.7)
+        // (and the way to it from the street)
+        block(hull, -2.65, 2.65, -0.5, 0.04, foot[0] - 0.1, 29.6, 0x9c978b)
+        paving(g, -2.6, 2.6, foot[0] - 0.05, 29.55, 2, 5, 0.05, 0xb3aea2, 0x85817a)
+        for (const t of [-1, 1]) lion(g, t * 3.95, 0.05, W + 1.9, 1.6, 0xefe7d0, 0xcf9724)
+        // the square plinth with its corners cut in steps, white below and golden above
+        for (const [y0, y1, a, c] of [[F, F + 0.9, 10, white], [F + 0.9, F + 1.05, 10.15, gold], [F + 1.05, F + 1.75, 9.3, light], [F + 1.75, F + 1.88, 9.45, deep]])
+          for (const [p, q] of [[a, a - 2.2], [a - 1.1, a - 1.1], [a - 2.2, a]]) block(c === white ? hull : steel, -p, p, y0, y1 + (p < a ? 0.004 : 0), -q, q, c)
+        // eight-sided steps
+        for (const [y0, y1, r] of [[2.8, 3.5, 8.3], [3.5, 4.15, 7.4], [4.15, 4.75, 6.6]]) {
+          turned([[y0, r], [y1 - 0.14, r - 0.12]], gold, 8)
+          turned([[y1 - 0.14, r + 0.06], [y1, r + 0.06]], light, 8)
+        }
+        // rings, the bell, rings, the lotus, the bud of the banana, the umbrella
+        turned([[4.75, 5.85], [5.05, 5.85], [5.1, 5.5], [5.35, 5.5], [5.4, 5.2]], light, 40)
+        turned([[5.4, 5.1], [5.7, 4.85], [6.2, 4.2], [6.9, 3.55], [7.5, 3.15]], gold, 40)
+        turned([[7.5, 3.24], [7.75, 3.12]], light, 40)
+        turned([[7.75, 3.02], [8.5, 2.55], [9.1, 2.05], [9.45, 1.75]], gold, 40)
+        for (let i = 0; i < 7; i++) turned([[9.45 + i * 0.28, 1.5 - i * 0.12], [9.52 + i * 0.28, 1.78 - i * 0.125], [9.65 + i * 0.28, 1.78 - i * 0.125], [9.73 + i * 0.28, 1.46 - i * 0.12]], i % 2 ? light : gold, 24)
+        turned([[11.4, 0.85], [11.6, 1.22], [11.75, 1.16], [11.85, 0.8]], light, 24, (t) => 1 + 0.07 * Math.abs(sin(t * 6)))
+        turned([[11.85, 0.78], [12.05, 1.06], [12.2, 1], [12.3, 0.66]], gold, 24, (t) => 1 + 0.07 * Math.abs(cos(t * 6)))
+        turned([[12.3, 0.62], [12.75, 0.78], [13.3, 0.7], [14, 0.42], [14.6, 0.24]], light, 18)
+        for (let i = 0; i < 5; i++) turned([[14.6 + i * 0.3, 0.2], [14.62 + i * 0.3, 0.66 - i * 0.11], [14.74 + i * 0.3, 0.6 - i * 0.11], [14.9 + i * 0.3, 0.14]], i % 2 ? gold : light, 12)
+        turned([[16.1, 0.07], [16.5, 0.05]], deep, 6)
+        ball(steel, 0, 16.75, 0, 0.2, light, 8)
+        g.skin([-0.02, 0.02].map((z) => [[0, 16.28, z], [0.55, 16.34, z], [0.42, 16.44, z], [0.55, 16.56, z], [0, 16.48, z]]), light)
+        // the small ones round it
+        const small = (x, y, z, k) => {
+          const set = (list, c, n = 10) => steel.turned(list.map(([h, r]) => [y + h * k, r * k, r * k, x, z]), c, n)
+          block(g, x - 0.8 * k, x + 0.8 * k, y, y + 0.35 * k, z - 0.8 * k, z + 0.8 * k, white)
+          set([[0.35, 0.78], [0.5, 0.78], [0.52, 0.62], [0.68, 0.62]], light, 8)
+          set([[0.68, 0.56], [0.95, 0.42], [1.3, 0.3], [1.5, 0.2]], gold)
+          set([[1.5, 0.24], [1.6, 0.24], [1.62, 0.16], [1.78, 0.18], [2.2, 0.06]], light)
+          set([[2.2, 0.15], [2.3, 0.11], [2.75, 0.01]], gold, 7)
+        }
+        for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) small(x * 8.05, F + 1.88, z * 8.05, 1.5)
+        for (let q = 0; q < 4; q++)
+          for (const u of [-5.2, -2.9, 2.9, 5.2]) {
+            const [x, z] = [[u, 8.75], [8.75, -u], [-u, -8.75], [-8.75, u]][q]
+            small(x, F + 1.88, z, 0.72)
+          }
+        // a shrine with a white image in it in the middle of each side
+        for (let q = 0; q < 4; q++) {
+          const t = (q * PI) / 2,
+            z = 10.35
+          g.at(0, 0, 0, 1, t)
+          steel.at(0, 0, 0, 1, t)
+          block(g, -1.5, 1.5, F, F + 0.5, z - 0.5, z + 1, white)
+          for (const u of [-1.2, 1.2]) for (const w of [z - 0.2, z + 0.75]) steel.turned([[F + 0.5, 0.13], [F + 2.5, 0.11]].map(([y, r]) => [y, r, r, u, w]), gold, 7)
+          block(steel, -1.45, 1.45, F + 2.5, F + 2.68, z - 0.5, z + 1, light)
+          for (let i = 0; i < 4; i++) block(steel, -1.35 + i * 0.3, 1.35 - i * 0.3, F + 2.68 + i * 0.32, F + 3 + i * 0.32, z - 0.4 + i * 0.12, z + 0.9 - i * 0.12, i % 2 ? light : gold)
+          steel.turned([[F + 3.9, 0.2], [F + 4.3, 0.1], [F + 4.9, 0.01]].map(([y, r]) => [y, r, r, 0, z + 0.25]), light, 7)
+          g.at()
+          steel.at()
+          const [x, w] = [z * sin(t), z * cos(t)]
+          seated(g, x + 0.1 * sin(t), F + 0.5, w + 0.1 * cos(t), 1.05, t, 0xf4f5f0)
+        }
+        // before it: an urn, flags, and the name beside the stairs
+        censer(g, 0, F, 13.3, 1)
+        joss(place, 0, F + 1.5, 13.3)
+        for (const t of [-1, 1]) flag(g, 'faith', t * 15.4, F, 15.4, 5, 1.5, t)
+        block(g, -12.4, -6, 0, 0.3, W + 1, W + 1.6, 0xb9b3a4)
+        block(g, -12.2, -6.2, 0.3, 1.9, W + 1.15, W + 1.45, 0x7b1f18)
+        block(g, -12.35, -6.05, 1.9, 2.02, W + 1.1, W + 1.5, gold)
+        title(ink, 'book', s.text, -9.2, 0.42, 1.82, W + 1.47, 5.5, 0xf5d774, { most: 0.56 })
+        shut([[-W, -W], [W, -W], [W, W], [-W, W]], F)
+        hold(-3, 3, W, foot[0], F)
+        hold(-12.4, -6, W + 1, W + 1.6, 2)
       },
 
       // ---- a station of the cable car: z runs along the ropes to the other one. deck: how high the platform is ----

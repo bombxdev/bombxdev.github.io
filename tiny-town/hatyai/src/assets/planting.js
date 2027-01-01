@@ -9,7 +9,7 @@ const greenInk = { value: null }, // the greens there are
   bool crowny = vColor.a > 0.99 && vColor.a < 0.998;
   #ifdef STREET
   {
-    bool woody = vColor.a > 0.986 && vColor.a < 0.99, round_ = vColor.a > 0.983 && vColor.a < 0.986;
+    bool woody = vColor.a > 0.986 && vColor.a < 0.99, round_ = vColor.a > 0.983 && vColor.a < 0.986, steely = vColor.a > 0.9795 && vColor.a < 0.982;
     vec3 flat_ = cross(dFdx(vViewPosition), dFdy(vViewPosition)) * mat3(viewMatrix), side = abs(flat_);
     vec2 fq = side.y > max(side.x, side.z) ? vDtl.xz : side.x > side.z ? vDtl.zy : vDtl.xy;
     vec4 g0 = texture(uStuff, vec3(fq * 25.0, woody ? ${STUFF.bark}.0 : crowny ? ${STUFF.leaves}.0 : ${STUFF.concrete}.0)), g1 = texture(uStuff, vec3(ASKEW * fq * 6.0, crowny ? ${STUFF.leaves}.0 : ${STUFF.concrete}.0));
@@ -26,6 +26,15 @@ const greenInk = { value: null }, // the greens there are
       diffuseColor.rgb = mix(vec3(0.21, 0.165, 0.12), diffuseColor.rgb, 0.35) * (0.35 + 1.3 * g0.z);
       cave = 0.45 + 0.55 * g0.w;
       tilt *= 0.0;
+    } else if (steely) {
+      // metal: little light goes into it, and what it throws back has its own colour. Steel is brighter than gold leaf, and
+      // both were hammered by hand
+      float leaf_ = smoothstep(0.12, 0.35, diffuseColor.r - diffuseColor.b), worn = g0.z * (0.5 + g1.z);
+      tinge = diffuseColor.rgb;
+      gloss = mix(0.9, 0.74, leaf_);
+      sheen = mix(0.7, 0.55, leaf_) * (0.55 + 0.6 * worn);
+      diffuseColor.rgb *= mix(0.2, 0.62, leaf_) * (0.7 + 0.5 * worn);
+      tilt = (tilt + (g1.xy - 0.5) * 0.6) * 0.1;
     } else if (round_) {
       // (fruit, masts and legs of steel or bamboo)
       diffuseColor.rgb *= 0.87 + 0.25 * g0.z;

@@ -412,8 +412,8 @@ function packCity() {
           .replace('#include <project_vertex>', `#include <project_vertex>
             vDtl = (modelMatrix * vec4(transformed, 1.0)).xyz;
             vCrown = vec3(0.0);
-            // (leaves, and what is round: the number of their colour, and which way the outside of the crown looks)
-            if (color.a > 0.983 && color.a < 0.998 && abs(color.a - 0.9882) > 0.002) {
+            // (leaves, what is round, and metal: the number of their colour, and which way the outside looks)
+            if (color.a > 0.979 && color.a < 0.998 && abs(color.a - 0.9882) > 0.002) {
               vColor.rgb = texelFetch(uGreens, ivec2(int(color.b * 255.0 + 0.5), 0), 0).rgb;
               vColor.rgb *= vColor.rgb;
               vCrown = vec3(color.r * 2.0 - 1.0, 0.0, color.g * 2.0 - 1.0);
@@ -602,6 +602,40 @@ function packCity() {
         for (let i = k; i < v.length; i += 3) (lo = min(lo, v[i])), (hi = max(hi, v[i]))
         return hi - lo
       })
+  // metal: which way it looks at each corner of its triangles, round where it bends by less than seventy degrees
+  function rounded(p, idx) {
+    const at = new Map(),
+      keys = [],
+      face = [],
+      out = new Float32Array(idx.length * 3)
+    for (let t = 0; t < idx.length; t += 3) {
+      const [a, b, c] = [idx[t] * 3, idx[t + 1] * 3, idx[t + 2] * 3],
+        [ux, uy, uz, vx, vy, vz] = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2], p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]],
+        [x, y, z] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx],
+        l = hypot(x, y, z) || 1e-9
+      face.push([x / l, y / l, z / l, l])
+      for (const i of [a, b, c]) {
+        const key = `${Math.round(p[i] * 1e4)},${Math.round(p[i + 1] * 1e4)},${Math.round(p[i + 2] * 1e4)}`
+        keys.push(key)
+        if (at.has(key)) at.get(key).push(t / 3)
+        else at.set(key, [t / 3])
+      }
+    }
+    keys.forEach((key, j) => {
+      const own = face[Math.floor(j / 3)]
+      let [x, y, z] = [0, 0, 0]
+      for (const t of at.get(key)) {
+        const f = face[t]
+        if (f[0] * own[0] + f[1] * own[1] + f[2] * own[2] < 0.33) continue
+        x += f[0] * f[3]
+        y += f[1] * f[3]
+        z += f[2] * f[3]
+      }
+      const l = hypot(x, y, z) || 1
+      out.set([x / l, y / l, z / l], j * 3)
+    })
+    return out
+  }
   // the corners of a shape without the duplicates that carry texture and normals
   function corners(geo) {
     if (shapes.has(geo)) return shapes.get(geo)
@@ -615,23 +649,27 @@ function packCity() {
     const p = geo.attributes.position.array,
       idx = geo.index ? geo.index.array : [...Array(p.length / 3).keys()],
       own = geo.userData.painted && geo.attributes.color.array, // (the landmarks: a colour for every triangle)
+      round = geo.userData.steel && rounded(p, idx),
       seen = new Map(),
       v = [],
       c = [],
+      n = [],
       list = []
-    for (const i of idx) {
-      const at = [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]],
-        key = at.map((q) => Math.round(q * 1e4)).join() + (own ? own.subarray(i * 3, i * 3 + 3).join() : '')
+    for (let j = 0; j < idx.length; j++) {
+      const i = idx[j],
+        at = [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]],
+        key = at.map((q) => Math.round(q * 1e4)).join() + (own ? own.subarray(i * 3, i * 3 + 3).join() : '') + (round ? round.subarray(j * 3, j * 3 + 3).map((q) => Math.round(q * 40)).join() : '')
       if (!seen.has(key)) {
         seen.set(key, v.length / 3)
         v.push(...at)
         if (own) c.push(own[i * 3], own[i * 3 + 1], own[i * 3 + 2])
+        if (round) n.push(...round.subarray(j * 3, j * 3 + 3))
       }
       list.push(seen.get(key))
     }
     const tris = []
     for (let i = 0; i < list.length; i += 3) if (list[i] !== list[i + 1] && list[i + 1] !== list[i + 2] && list[i] !== list[i + 2]) tris.push(list[i], list[i + 1], list[i + 2])
-    const s = { v: Float32Array.from(v), i: (v.length > 196605 ? Uint32Array : Uint16Array).from(tris), c: own && Float32Array.from(c), size: extent(v) }
+    const s = { v: Float32Array.from(v), i: (v.length > 196605 ? Uint32Array : Uint16Array).from(tris), c: own && Float32Array.from(c), n: round && n, size: extent(v) }
     shapes.set(geo, s)
     return s
   }
@@ -700,7 +738,26 @@ function packCity() {
     dIdx = new Uint32Array(iAt[BINS]),
     vNext = vAt.slice(),
     iNext = iAt.slice(),
-    glow = new Map([[lamp, 0], [glass, 110]])
+    glow = new Map([[lamp, 0], [glass, 110]]),
+    // (the number of a colour; more than the list holds: the last one stands for all others)
+    shadeOf = (r, g, b) => {
+      const key = (r << 16) | (g << 8) | b
+      if (!greensOf.has(key)) {
+        greensOf.set(key, min(255, greensOf.size))
+        green.set([r, g, b], greensOf.get(key) * 4)
+      }
+      return greensOf.get(key)
+    },
+    // (which way it looks there, folded into two numbers)
+    fold = (at, nx, ny, nz, shade) => {
+      const l = Math.abs(nx) + Math.abs(ny) + Math.abs(nz) || 1
+      nx /= l
+      nz /= l
+      if (ny < 0) [nx, nz] = [(1 - Math.abs(nz)) * (nx < 0 ? -1 : 1), (1 - Math.abs(nx)) * (nz < 0 ? -1 : 1)]
+      dCol[at] = Math.round((nx * 0.5 + 0.5) * 255)
+      dCol[at + 1] = Math.round((nz * 0.5 + 0.5) * 255)
+      dCol[at + 2] = shade
+    }
   for (const [m, i, k, shape] of things) {
     const a = m.instanceMatrix.array,
       c = m.instanceColor.array,
@@ -713,22 +770,13 @@ function packCity() {
       r = root(c[i * 3] * tint.r),
       g = root(c[i * 3 + 1] * tint.g),
       b = root(c[i * 3 + 2] * tint.b),
-      e = glow.get(m.material) ?? (m.geometry.userData.lit ? 1 : shape === shapes.get(mast) || shape === shapes.get(orb) ? 251 : m.geometry.userData.leafy && c[i * 3 + 1] > c[i * 3] * 1.1 ? (m.geometry === hedge ? 253 : 254) : m.geometry === trunk ? 252 : 255),
+      e = glow.get(m.material) ?? (m.geometry.userData.lit ? 1 : m.geometry.userData.steel ? 250 : shape === shapes.get(mast) || shape === shapes.get(orb) ? 251 : m.geometry.userData.leafy && c[i * 3 + 1] > c[i * 3] * 1.1 ? (m.geometry === hedge ? 253 : 254) : m.geometry === trunk ? 252 : 255),
       leafy = e === 254 || e === 253 || e === 251,
       // (the leaves of leaves.js lie over the crowns: what is under them is a little smaller than the whole)
       core = e === 254 ? 0.88 : 1,
       // (1 over the square of how long, high and wide it is)
       [i0, i1, i2] = [0, 4, 8].map((q) => 1 / (a[o + q] ** 2 + a[o + q + 1] ** 2 + a[o + q + 2] ** 2))
-    let shade = 0
-    if (leafy) {
-      const key = (r << 16) | (g << 8) | b
-      shade = greensOf.get(key)
-      if (shade === undefined) {
-        // (more than the list holds: the last one stands for all others)
-        greensOf.set(key, (shade = min(255, greensOf.size)))
-        green.set([r, g, b], shade * 4)
-      }
-    }
+    const shade = leafy ? shadeOf(r, g, b) : 0
     for (let q = 0; q < n; q++) {
       const x = shape.v[q * 3] * core,
         y = shape.v[q * 3 + 1] * core,
@@ -745,17 +793,10 @@ function packCity() {
       dCol[w * 4 + 2] = shape.c ? root(shape.c[q * 3 + 2]) : b
       dCol[w * 4 + 3] = e
       if (leafy) {
-        // (which way it looks there, folded into two numbers)
-        let nx = a[o] * x * i0 + a[o + 4] * y * i1 + a[o + 8] * z * i2,
-          ny = a[o + 1] * x * i0 + a[o + 5] * y * i1 + a[o + 9] * z * i2,
-          nz = a[o + 2] * x * i0 + a[o + 6] * y * i1 + a[o + 10] * z * i2
-        const l = Math.abs(nx) + Math.abs(ny) + Math.abs(nz) || 1
-        nx /= l
-        nz /= l
-        if (ny < 0) [nx, nz] = [(1 - Math.abs(nz)) * (nx < 0 ? -1 : 1), (1 - Math.abs(nx)) * (nz < 0 ? -1 : 1)]
-        dCol[w * 4] = Math.round((nx * 0.5 + 0.5) * 255)
-        dCol[w * 4 + 1] = Math.round((nz * 0.5 + 0.5) * 255)
-        dCol[w * 4 + 2] = shade
+        fold(w * 4, a[o] * x * i0 + a[o + 4] * y * i1 + a[o + 8] * z * i2, a[o + 1] * x * i0 + a[o + 5] * y * i1 + a[o + 9] * z * i2, a[o + 2] * x * i0 + a[o + 6] * y * i1 + a[o + 10] * z * i2, shade)
+      } else if (shape.n) {
+        const [nx, ny, nz] = [shape.n[q * 3], shape.n[q * 3 + 1], shape.n[q * 3 + 2]]
+        fold(w * 4, a[o] * nx + a[o + 4] * ny + a[o + 8] * nz, a[o + 1] * nx + a[o + 5] * ny + a[o + 9] * nz, a[o + 2] * nx + a[o + 6] * ny + a[o + 10] * nz, shadeOf(dCol[w * 4], dCol[w * 4 + 1], dCol[w * 4 + 2]))
       }
       grow(cell, X, Y, Z)
       swell(square, X, Y, Z)
