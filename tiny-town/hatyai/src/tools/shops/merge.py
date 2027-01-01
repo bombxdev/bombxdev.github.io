@@ -52,11 +52,15 @@ BRAND = re.compile(r'(amazon|อเมซอน)|(starbucks|สตาร์บ�
 def brand(r):
     m = BRAND.search(r['raw'])
     return m.lastindex if m else 0
+# which bank it is, whatever stands before and after
+def bank(n): return re.sub(r'^(ธนาคาร|ธ\.)\s*', '', n)[:6]
 def same(p, q, d):
+    if p.get('osm') and q.get('osm') and d > 0.6: return False # (two on the map are two)
     if p['_b'] and p['_b'] == q['_b'] and d < 1.5: return True
     if p['_b'] != q['_b'] and p['_b'] and q['_b']: return False
     kp, kq = p['_k'], q['_k']
-    if p['k'] == q['k'] and p['k'] in CHAIN and d < CHAIN[p['k']] and (p['k'] != 'bank' or p['n'][:9] == q['n'][:9]): return True
+    if p['k'] == q['k'] == 'bank' and bank(p['n']) != bank(q['n']): return False
+    if p['k'] == q['k'] and p['k'] in CHAIN and d < CHAIN[p['k']]: return True
     if kp and kp == kq and d < (3 if len(kp) > 5 else 1.2): return True
     ks = p['_ks'], q['_ks']
     if ks[0] & ks[1] and d < (2.5 if max(len(t) for t in ks[0] & ks[1]) > 5 else 0.8): return True
@@ -97,6 +101,7 @@ for r in A:
         if not q['a']: q['a'] = r['a']
         if q['k'] in ('shop', 'food', 'grocery', 'gift') and r['sure'] and (not q.get('osm') or (q['k'] == 'food' and r['k'] in FOODS)) and not q.get('fixed'): q['k'], q['sure'] = r['k'], 1
         q['ph'] = list(set(q['ph']) | set(r['ph']))
+        if q.get('mall') is None: q['mall'] = r.get('mall')
         q['m'] = q.get('m', 1) + 1
         continue
     out.append(r); cell[(i, j)].append(r)

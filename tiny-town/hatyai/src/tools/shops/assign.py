@@ -6,7 +6,8 @@ from scipy.sparse.csgraph import min_weight_full_bipartite_matching
 from shapely.geometry import Polygon, Point
 from shapely.strtree import STRtree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from streets import street, plan
+from streets import place as streets_of, away, plan
+import malls
 S = os.environ['HATYAI_WORK'].rstrip('/') + '/'
 SRC = sys.argv[1] if len(sys.argv) > 1 else S + 'merged.json'
 OUT = sys.argv[2] if len(sys.argv) > 2 else S + 'placed.json'
@@ -31,10 +32,15 @@ def inside(x, z):
 # walls that carry shops: rows of shops, high houses, sheds, small houses; the big stores, temples and offices look after themselves
 OPEN = {0: 0.16, 1: 0, 2: 0.05, 8: 0.12, 9: 0.3, 13: 0.3}
 BIG = {10, 14, 15, 13, 12, 16, 18, 7, 3}
+# … but a bank or a 7-Eleven whose place on such a house OpenStreetMap knows to the metre stands there (big stores, hospitals,
+# the houses of the university)
+HOME = {10, 7, 3}
 land = [(l['kind'], l['at'][0], l['at'][1]) for l in plan['landmarks']]
 CELL = 0.4
 grid = collections.defaultdict(list)
+every = collections.defaultdict(list)
 for i, b in enumerate(B):
+    if b[5] in HOME or b[5] in OPEN: every[(math.floor(b[0] / CELL), math.floor(b[1] / CELL))].append(i)
     if b[5] not in OPEN: continue
     if b[6] == 2: continue           # nothing in front of it: the back of a row
     grid[(math.floor(b[0] / CELL), math.floor(b[1] / CELL))].append(i)
@@ -44,20 +50,78 @@ def rate(r):
     if r.get('hand'): q += 2
     return q
 REACH = 1.15
+# the address names a street that has houses a little farther on: pins are often set by eye, a street is known by heart
+FAR = 4.5
+along = collections.defaultdict(list)
+for i, b in enumerate(B):
+    if b[5] in OPEN and b[6] != 2 and b[10] >= 0 and NAMES[b[10]]: along[NAMES[b[10]]].append(i)
+along = {n: (np.array(v), np.array([B[i][:2] for i in v], float)) for n, v in along.items()}
+# a spot known to the metre: any wall close to it will do, also one that looks out on a yard
+def closest(r, h):
+    i, j = math.floor(r['x'] / CELL), math.floor(r['z'] / CELL)
+    out = []
+    for a in range(i - 2, i + 3):
+        for b in range(j - 2, j + 3):
+            for q in every.get((a, b), ()):
+                e = B[q]; d = math.hypot(e[0] - r['x'], e[1] - r['z'])
+                if d < 0.62: out.append((d + 0.05 * e[6] + (0 if e[4] == h else 0.22), q))
+    return sorted(out)[:36]
+# the walls of the shopping centres, for the shops inside them
+centre = []
+for m in malls.MALLS:
+    ids = {inside(*at) for at in m['homes']} - {-1}
+    assert len(ids) == len(m['homes']), m['name']
+    centre.append((ids, [q for q, e in enumerate(B) if e[4] in ids and malls.free(m, e)]))
+around = [[polys[inside(*at)] for at in ([m['at']] if not m['homes'] else m['homes']) if inside(*at) >= 0] for m in malls.MALLS]
+def tenant(r):
+    # the centre a shop is in: as its name or address says; a shop of a chain also if it is only a few steps from one
+    if r.get('mall') is not None: return r['mall']
+    if r.get('osm') or not malls.CHAINS.search(r['raw']): return None
+    p = Point(r['x'], r['z'])
+    return next((i for i, near in enumerate(around) if any(h.distance(p) < malls.MALLS[i].get('near', 0.6) for h in near)), None)
+def add(r, found):
+    i = len(info); info.append(r)
+    for c, q in found[:36]: rows.append(i); cols.append(q); cost.append(c + 0.001)
 rows, cols, cost = [], [], []
 info = []
 lost = collections.Counter()
+# which of them show: one of a trade, the chains first
+shown = set()
+trades = [{r['k'] for r in M if r.get('osm') and inside(r['x'], r['z']) in ids} for ids, _ in centre]
+for r in sorted((r for r in M if not r.get('osm') and tenant(r) is not None), key=lambda r: (not malls.CHAINS.search(r['raw']), -rate(r))):
+    i = tenant(r)
+    if len([1 for a, b in shown if a == i]) >= malls.MALLS[i].get('most', 0) or r['k'] in trades[i] or r['k'] in ('shop', 'office') or malls.UP.search(r['raw'] + ' | ' + r['a']): continue
+    shown.add((i, id(r))); trades[i].add(r['k'])
 for r in M:
     r['w'] = rate(r)
-    r['st'] = street(r['a'])
-    h = r['home'] if r.get('home') is not None else inside(r['x'], r['z'])
+    names, family = streets_of(r['a'])
+    r['st'] = sorted(names)[0] if names else None
+    h = r.get('home')
+    if h is None or polys[h].distance(Point(r['x'], r['z'])) > 0.35: # (the house it stood on may have been divided since)
+        k = inside(r['x'], r['z']); h = k if k >= 0 or h is None else h
     r['h'] = h
+    t = tenant(r)
+    if t is not None and not r.get('osm'):
+        found = [] if (t, id(r)) not in shown else sorted((min(1.1, 0.3 * math.hypot(B[q][0] - r['x'], B[q][1] - r['z'])) + (0.5 if B[q][6] == 2 and 'only' not in malls.MALLS[t] else 0), q) for q in centre[t][1])
+        if found: add(r, found)
+        else: lost['inside a shopping centre'] += 1
+        continue
     if h >= 0 and houses[h][0] in BIG and not r.get('hand'):
-        lost['inside something big'] += 1; continue
-    i = len(info)
+        found = closest(r, h) if r.get('osm') and houses[h][0] in HOME else []
+        if found: add(r, found)
+        else: lost['inside something big'] += 1
+        continue
     ci, cj = math.floor(r['x'] / CELL), math.floor(r['z'] / CELL)
     k = int(REACH / CELL) + 1
     found = []
+    direct = []
+    for n in names:
+        if n not in along: continue
+        ids, at = along[n]; d = np.hypot(at[:, 0] - r['x'], at[:, 1] - r['z'])
+        for q in np.argsort(d)[:30]:
+            if REACH < d[q] < FAR: direct.append((0.5 + 0.12 * float(d[q]) + OPEN[B[ids[q]][5]] + (0.15 if B[ids[q]][11] > 0.5 else 0), int(ids[q])))
+            elif d[q] <= REACH: direct.append(None)
+    if r.get('osm') or None in direct: direct = [] # (a spot known to the metre, or the street is right here)
     for a in range(ci - k, ci + k + 1):
         for b in range(cj - k, cj + k + 1):
             for q in grid.get((a, b), ()):
@@ -66,16 +130,18 @@ for r in M:
                 if d > REACH: continue
                 c = d + OPEN[e[5]]
                 name = NAMES[e[10]] if e[10] >= 0 else None
-                if r['st']: c += 0 if name == r['st'] else 0.4
+                # (a lane without a name may well belong to the street of the address, a lane of another name does not)
+                if names: c += 0 if name in names else 0.4 if not name else 0.25 if name in family else 0.9 if direct else 0.4
+                elif family: c += 0 if not name else 0.1 if name in family else 0.3
                 elif not name: c += 0.1
                 if e[11] > 0.5: c += 0.15
                 if h >= 0: c += 0 if e[4] == h else 0.22
                 if e[6] == 1: c += 0.03
                 found.append((c, q))
+    found += direct
+    if not found and r.get('osm'): found = closest(r, h)
     if not found: lost['no wall near'] += 1; continue
-    found.sort(); info.append(r)
-    for c, q in found[:36]:
-        rows.append(i); cols.append(q); cost.append(c + 0.001)
+    found.sort(); add(r, found)
 n = len(info)
 # not to be placed at all costs as much as the shop is worth
 for i, r in enumerate(info):
@@ -91,7 +157,7 @@ print(len(M), 'placed', len(place), dict(lost))
 near = collections.defaultdict(list)
 where = collections.defaultdict(list)
 for q, b in enumerate(B):
-    if b[5] in OPEN and b[6] != 2: where[(math.floor(b[0] / 0.15), math.floor(b[1] / 0.15))].append(q)
+    if b[5] in OPEN and b[6] != 2 or b[5] in HOME: where[(math.floor(b[0] / 0.15), math.floor(b[1] / 0.15))].append(q)
 def beside(q):
     if q in near: return near[q]
     b = B[q]; i, j = math.floor(b[0] / 0.15), math.floor(b[1] / 0.15)
@@ -125,8 +191,8 @@ for turn in range(4):
                 for p in where.get((a, c), ()):
                     if p in place: continue
                     e = B[p]
-                    if e[10] != b[10]: continue
-                    d = math.hypot(e[0] - r['x'], e[1] - r['z']) + OPEN[e[5]] + 0.6 * (1 - (e[2] * b[2] + e[3] * b[3]))
+                    if e[10] != b[10] or (e[5] in HOME or b[5] in HOME) and e[4] != b[4]: continue
+                    d = math.hypot(e[0] - r['x'], e[1] - r['z']) + OPEN.get(e[5], 0) + 0.6 * (1 - (e[2] * b[2] + e[3] * b[3]))
                     if math.hypot(e[0] - b[0], e[1] - b[1]) > 0.75: continue
                     if (best is None or d < best[0]) and not clash(p, r): best = (d, p)
         if best:

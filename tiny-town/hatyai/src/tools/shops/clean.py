@@ -2,6 +2,8 @@
 import json, os, re, sys, math, unicodedata, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kinds import BY_NAME, BY_CAT, settle
+from streets import place, away
+import malls
 S = os.environ['HATYAI_WORK'].rstrip('/') + '/'
 P = json.load(open(S + 'places.json'))
 TH, EN, ZH = '\u0e00-\u0e7f', 'A-Za-zÀ-ÿ', '\u4e00-\u9fff'
@@ -84,18 +86,38 @@ def kind(name, cat, hier):
     if 'restaurant' in (cat or '') or 'food_and_drink' in hier: return 'food', 0
     if 'shopping' in hier: return 'shop', 0
     return None, 0
+# an address in another district or province: somebody put the pin on the wrong town
+ELSEWHERE = re.compile(r'(?:อ\.|อำเภอ|จ\.|จังหวัด|ต\.|ตำบล)\s*(?:เมือง)?\s*(?:กระบี่|กรุงเทพ|กาญจนบุรี|กาฬสินธุ์|กำแพงเพชร|ขอนแก่น|จันทบุรี|ฉะเชิงเทรา|ชลบุรี|ชัยนาท|ชัยภูมิ|ชุมพร|เชียงราย|เชียงใหม่|ตรัง|ตราด|ตาก|นครนายก|นครปฐม|นครพนม|นครราชสีมา|นครศรีธรรมราช|นครสวรรค์|นนทบุรี|นราธิวาส|น่าน|บึงกาฬ|บุรีรัมย์|ปทุมธานี|ประจวบ|ปราจีนบุรี|ปัตตานี|พระนครศรีอยุธยา|พะเยา|พังงา|พัทลุง|พิจิตร|พิษณุโลก|เพชรบุรี|เพชรบูรณ์|แพร่|ภูเก็ต|มหาสารคาม|มุกดาหาร|แม่ฮ่องสอน|ยะลา|ยโสธร|ร้อยเอ็ด|ระนอง|ระยอง|ราชบุรี|ลพบุรี|ลำปาง|ลำพูน|เลย|ศรีสะเกษ|สกลนคร|สตูล|สมุทร|สระแก้ว|สระบุรี|สิงห์บุรี|สุโขทัย|สุพรรณบุรี|สุราษฎร์|สุรินทร์|หนองคาย|หนองบัว|อ่างทอง|อำนาจเจริญ|อุดรธานี|อุตรดิตถ์|อุทัยธานี|อุบล|สะเดา|รัตภูมิ|สทิงพระ|กระแสสินธุ์|ควนเนียง|คลองหอยโข่ง|นาหม่อม|จะนะ|เทพา|นาทวี|สะบ้าย้อย|ระโนด|สิงหนคร|บ่อยาง|เขารูปช้าง|เบตง|ตะกั่วป่า|หลังสวน|ทุ่งสง|พะวง|เกาะแต้ว|ทุ่งหวัง|สำนักขาม|ท่าชะม่วง|ท่าชะมวง|เชิงแส|บ่อแดง|ทุ่งลาน)|เมืองสงขลา|เมือง(?:ยะลา|พัทลุง|ตรัง|สตูล|ปัตตานี)|พะวง|บางพลี|รังสิต|โรงพยาบาลสตูล|ศาลหลักเมืองสุราษฎร์|chiang ?mai|(?:อ\.|อำเภอ)\s*เมือง(?!.*หาดใหญ่)')
+def spot(p):
+    b = p['bbox']
+    return ((b['xmin'] + b['xmax']) / 2 - 100.4905) * 2651.66, (7.018 - (b['ymin'] + b['ymax']) / 2) * 2653.776
 if __name__ == '__main__':
     out, why = [], collections.Counter()
+    # a pin that several different places share to the centimetre is no place of any of them: it is the middle of the town, of a
+    # street or of a shopping centre, set by a machine from a vague address
+    pins = collections.defaultdict(set)
+    for p in P: pins[tuple(round(v, 3) for v in spot(p))].add(re.sub(r'[\W\d_]+', '', norm((p.get('names') or {}).get('primary')).lower())[:9])
     for p in P:
-        b = p['bbox']; x = ((b['xmin'] + b['xmax']) / 2 - 100.4905) * 2651.66; z = (7.018 - (b['ymin'] + b['ymax']) / 2) * 2653.776
+        x, z = spot(p)
         if not (-105.5 < x < 105.5 and -81.5 < z < 81.5): why['off the board'] += 1; continue
         raw = norm((p.get('names') or {}).get('primary'))
         t = p.get('taxonomy') or {}; cat, hier = t.get('primary'), t.get('hierarchy') or []
         conf = p.get('confidence') or 0
         a = ((p.get('addresses') or [{}])[0] or {}).get('freeform') or ''
         if p.get('operating_status') not in (None, 'open'): why['closed'] += 1; continue
+        if len(pins[(round(x, 3), round(z, 3))]) >= 3: why['a pin that many share'] += 1; continue
+        if ELSEWHERE.search(a): why['in another town'] += 1; continue
         if letters(raw) < 2: why['no letters'] += 1; continue
         k, sure = kind(raw, cat, hier)
+        # what stands in a shopping centre belongs on its walls; and "behind the Big C" is no part of a name
+        inside = malls.mall(raw, norm(a), k, x, z)
+        if inside == -1: why['of a shopping centre that is not here'] += 1; continue
+        if inside is not None and not malls.MALLS[inside]['homes']: why['inside a shopping centre'] += 1; continue
+        full = raw
+        for r in (malls.NOTE, malls.TAIL if inside is not None else None):
+            q = r and tidy(r.sub('', raw))
+            if q and letters(q) >= 2: raw = q
+        if inside is not None and re.search('^(?:ห้าง)?(?:ศูนย์การค้า)?' + malls.ALL, raw, re.I): why['the shopping centre itself'] += 1; continue
         if JUNK.search(raw) and not (sure and k in ('hotel', 'seven', 'bank', 'mini', 'gold', 'dental', 'fuel', 'optic', 'noodle', 'cafe', 'vet', 'law') and not re.search('รับซื้อ|เบอร์|ขาย|รับสมัคร|ออนไลน์|สำนักงาน|มหาวิทยาลัย|คณะ|เทศบาล|กรม|ปาดัง|สะเดา|ปัตตานี|นราธิวาส|สตูล|ตรัง|พัทลุง|ภูเก็ต|กระบี่|สมิหลา', raw)): why['junk'] += 1; continue
         if cat and re.search('cannabis|lingerie|swimwear|adult|smoke|vape|tobacco|hookah', cat): why['left out: ' + cat] += 1; continue
         if re.match('^(?:ร้าน)?ตลาด(?!ทัวร์|เกรียบ)', raw) or re.match(r'^\d+ \d{5}|^คลองเรียน ?\d* ?(?:ซอย ?\d*)?$|^ชุดชั้นใน', raw) or 'ชุดชั้นใน' in raw: why['a market or an address'] += 1; continue
@@ -122,7 +144,19 @@ if __name__ == '__main__':
         if main.lower() in GENERIC: why['only a general word'] += 1; continue
         if re.match(r'^(?:lee ?gardens?(?: street| plaza)?|midnight lee garden|ห้างเซ็นทรัล|central|ลีการ์เด้น\S*|กิมหยง|gim ?yong|kim ?yong|เซ็นทรัล\S*|robinson\S*|โรบินสัน\S*|top supermarket.*)$', main, re.I): why['a place'] += 1; continue
         if len(main) > 46: why['too long'] += 1; continue
-        out.append({'n': main, 's': sub, 'zh': zh[0] if zh else '', 'k': k, 'sure': sure, 'cat': cat, 'c': round(conf, 2), 'x': round(x, 3), 'z': round(z, 3), 'a': norm(a), 'raw': raw, 'ph': [re.sub(r'\D', '', q)[-8:] for q in (p.get('phones') or [])], 'brand': ((p.get('brand') or {}).get('names') or {}).get('primary') if p.get('brand') else None})
+        out.append({'n': main, 's': sub, 'zh': zh[0] if zh else '', 'k': k, 'sure': sure, 'cat': cat, 'c': round(conf, 2), 'x': round(x, 3), 'z': round(z, 3), 'a': norm(a), 'raw': full, 'mall': inside, 'ph': [re.sub(r'\D', '', q)[-8:] for q in (p.get('phones') or [])], 'brand': ((p.get('brand') or {}).get('names') or {}).get('primary') if p.get('brand') else None})
+    # … and a pin far from the street that the address names (300 metres, and not in one of its lanes either) is as good as none;
+    # unless others of that street stand round it: then the town's data do not know how far the street goes
+    same = collections.defaultdict(set)
+    for q in out:
+        names, family = place(q['a'])
+        q['far'] = bool(names and away(names, q['x'], q['z']) > 8 and away(family, q['x'], q['z']) > 3 or not names and family and away(family, q['x'], q['z']) > 8)
+        q['key'] = names or family
+        if q['key']: same[q['key']].add((q['x'], q['z']))
+    for q in out:
+        if q['far']: q['far'] = sum(0.05 < math.hypot(q['x'] - x, q['z'] - z) < 4 for x, z in same[q['key']]) < 2
+    why['far from its street'] = sum(q['far'] for q in out)
+    out = [{k: v for k, v in q.items() if k not in ('far', 'key')} for q in out if not q['far']]
     json.dump(out, open(S + 'clean.json', 'w'), ensure_ascii=False)
     print(len(P), '->', len(out)); print(why.most_common(60))
     print(collections.Counter(q['k'] for q in out).most_common())

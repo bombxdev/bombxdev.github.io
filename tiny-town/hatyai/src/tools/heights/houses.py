@@ -366,6 +366,7 @@ GONE = set(k for s in plan['stations'] for k in s.get('gone', [])) | set(plan.ge
 HAND = {i for i, v in SIGNED.items() if any('*' not in s.split(' ')[0] for s in v)}
 ASIS = {S_STATION, S_CENTRAL, S_LEE, S_BUS, S_POLICE, S_TERMINAL}  # modelled by hand
 WHOLE = {S_IND, S_ROOF, S_MALL, S_MARKET}  # one hall: as high as it is measured, no floors
+ONE = {64}  # โรบินสัน: the higher half behind is the same department store, no hotel
 SACRED = {S_TEMPLE, S_MOSQUE, S_SHRINE}
 all_ = [(SHAPES[i], B[i][0], i) for i in range(N0)]
 for k, (o, src) in enumerate(taken):
@@ -456,7 +457,7 @@ for g, (poly, st, i) in enumerate(all_):
                         rows = []; peak = max(s[1] for s in bits)
                         for q, v, t in sorted(bits, key=lambda s: -s[0].area):
                             ar = q.area * M * M
-                            if st in WHOLE and v < 17: s2, hh = st, whole(v)
+                            if st in WHOLE and (v < 17 or i in ONE): s2, hh = st, whole(v)
                             else: n = FLOORS[i] if i in FLOORS and v == peak else floors(v, st); s2 = flats(S_TALL if st in WHOLE else styled(st, n, ar, d), n, i, q); hh = height(n, s2)
                             r = row(s2, hh, list(q.exterior.coords)[:-1])
                             if r: rows.append(r)

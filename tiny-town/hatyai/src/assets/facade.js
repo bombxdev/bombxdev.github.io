@@ -1939,8 +1939,30 @@ function raise(blds, styles, HS) {
       wall = OLD[Math.floor(dice(k, 9, 2) * OLD.length)]
       h = 8.4 / MPU
     }
+    // On a slope the floor of a shop, or of a house with its front to the street, is as high as the street before it and not as
+    // the lowest corner: what is below that is a plinth
+    const lowest = g0,
+      levels = [],
+      before = (r, u) => {
+        const s = r.sides.find((q) => q.at + q.l >= u) || r.sides.at(-1),
+          d = u - s.at
+        return hillAt(s.x + s.ux * d + s.uz * out * 0.03, s.z + s.uz * d - s.ux * out * 0.03)
+      }
+    for (const r of runs)
+      for (const q of r.shops || []) {
+        const m = (q.a + q.b) / 2 / max(1, Math.round(r.l / BAY))
+        levels.push(before(r, r.l * (out > 0 ? 1 - m : m)))
+      }
+    if (!levels.length && b[0] <= 1 && best < 2) {
+      const r = runs.filter((q) => q.look === best && q.l > BAY * 0.55).sort((p, q) => q.l - p.l)[0]
+      if (r) levels.push(before(r, r.l / 2))
+    }
+    if (levels.length) {
+      const up = min(max(...levels), min(...levels) + 0.5 / MPU)
+      if (up > g0 + 0.3 / MPU) g0 = up
+    }
     const base = g0 - 0.01,
-      top = hillAt(cx, cz) + h,
+      top = max(hillAt(cx, cz) + h, g0 > lowest ? g0 + 3.2 / MPU : 0),
       floors = max(1, Math.round(((top - g0) * MPU - 0.6) / FRONT.storey)),
       rise = (y) => ((y - g0) / (top - g0)) * floors
     // roof height, for the drive camera (it is pulled in front of a building rather than into it)
@@ -2061,6 +2083,16 @@ function raise(blds, styles, HS) {
           shopFronts.push({ x: s.x, z: s.z, ux: s.ux, uz: s.uz, nx: s.uz * out, nz: -s.ux * out, l: s.l, ua, ub, kind: b[0] ? min(a, 2) : 2, own, floors, y: g0, storey: storey_, wall, old, id: k, shops: here, foot, board: signs_, eaves: onEaves ? eaves_ : 0, house: !b[0] })
       }
     }
+    if (g0 > lowest)
+      for (const s of side) {
+        if (min(hillAt(s.x, s.z), hillAt(s.X, s.Z)) > base) continue
+        const e = put(s.x, lowest - 0.01, s.z, low, 0.3, 0, blind, blind, own, 1)
+        put(s.X, lowest - 0.01, s.Z, low, 0.7, 0, blind, blind, own, 1)
+        put(s.X, base, s.Z, low, 0.7, 0.9, blind, blind, own, 1)
+        put(s.x, base, s.z, low, 0.3, 0.9, blind, blind, own, 1)
+        tri(e, e + 1, e + 2)
+        tri(e, e + 2, e + 3)
+      }
     const roofC = st.roofs[Math.floor(((hash * 7919) % 1) * st.roofs.length)]
     if ((b[0] === 1 || b[0] === 2) && !hip && b[1] <= HIGH_RISE && (x1 - x0) * (z1 - z0) > 0.004 && hash > 0.3) {
       // a water tank
