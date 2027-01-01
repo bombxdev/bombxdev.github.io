@@ -443,6 +443,7 @@ function greenery({ crowns, hedges, trunks, flowers }) {
     found = []
   kinds_.forEach((k, i) => {
     Object.assign(k, { x: 1e9, z: 0, yaw: 0, far: -1 })
+    k.mesh.name = 'greens'
     k.mesh.castShadow = k.reach < 8 && k.mesh.geometry !== kinds_[3].mesh.geometry
   })
   // which of them are close to the camera (and not behind it; what stands beside you throws its shadow before you, too)

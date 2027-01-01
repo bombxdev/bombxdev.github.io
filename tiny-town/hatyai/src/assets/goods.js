@@ -511,7 +511,7 @@ const goods = (() => {
       m = bySize({ pos: position.array, col: color.array, role: role.array })
       // (theirs stand round their middle)
       for (let i = 2; i < m.pos.length; i += 3) m.pos[i] += 0.24
-      models.set(key, m)
+      models.set(key, sized_(m))
       return m
     }
     const parts = [carving(), carving(), carving()],
@@ -526,7 +526,27 @@ const goods = (() => {
       for (let i = 0; i < position.count; i++) role.push(r)
     })
     m = bySize({ pos: Float32Array.from(pos), col: Uint8Array.from(col), role: Uint8Array.from(role) })
-    models.set(key, m)
+    models.set(key, sized_(m))
+    return m
+  }
+  // where its middle is, how far it reaches from there (all round, and seen from above), how high it is
+  function sized_(m) {
+    const lo = [Infinity, Infinity, Infinity],
+      hi = [-Infinity, -Infinity, -Infinity],
+      { pos } = m
+    for (let i = 0; i < pos.length; i++) {
+      lo[i % 3] = min(lo[i % 3], pos[i])
+      hi[i % 3] = max(hi[i % 3], pos[i])
+    }
+    m.mid = lo.map((v, k) => (v + hi[k]) / 2)
+    m.top = hi[1]
+    m.ball = m.side = 0
+    for (let i = 0; i < pos.length; i += 3) {
+      const u = pos[i] - m.mid[0],
+        w = pos[i + 2] - m.mid[2]
+      m.side = max(m.side, hypot(u, w))
+      m.ball = max(m.ball, hypot(u, pos[i + 1] - m.mid[1], w))
+    }
     return m
   }
   // What is large comes first, then the smaller things, then the smallest: cut says where each of the three ends in the list of
@@ -759,26 +779,37 @@ const goods = (() => {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor * vShines * (0.12 + 0.95 * uDusk);')
   }
   mat.customProgramCacheKey = () => 'goods'
-  // The mesh of a square is put together in steps, one thing at a time, so that no picture has to wait for it (look)
+  // The mesh of a square is put together in steps, one thing at a time, so that no picture has to wait for it (look). What
+  // belongs to a thing lies together, the large faces of it first: as much of each is drawn as can be made out from where
+  // you are, and nothing of those that are out of sight (pick)
+  const gl = renderer.getContext(),
+    multi = gl.getExtension('WEBGL_multi_draw')
   function* making(list) {
-    const ends = [0, 0, 0]
-    let n = 0
+    let n = 0,
+      end = 0
     for (const q of list) {
       const { role, cut } = model(q.kind, q.v)
       q.first = n
       n += q.many = role.length
-      cut.forEach((c, i) => (ends[i] += c))
+      q.from = end
+      end += cut[2]
+      q.cut = cut
     }
     const pos = new Float32Array(n * 3),
       root = new Float32Array(n * 3),
       tone = new Uint8Array(n * 4),
-      idx = new (n > 65535 ? Uint32Array : Uint16Array)(ends[2]),
-      next = [0, ends[0], ends[1]]
+      idx = new (n > 65535 ? Uint32Array : Uint16Array)(end)
     for (const q of list) {
       const m = model(q.kind, q.v),
         c = cos(q.h) * SIZE_,
         s = sin(q.h) * SIZE_,
         t = [q.tint.r, q.tint.g, q.tint.b].map((v) => Math.sqrt(max(v, 0)))
+      q.at = [q.x + c * m.mid[0] + s * m.mid[2], q.y + m.mid[1] * SIZE_, q.z - s * m.mid[0] + c * m.mid[2]]
+      q.side = m.side * SIZE_
+      q.ball = m.ball * SIZE_
+      // (the ground its shadow falls on, and how high it is above that)
+      q.foot = m.mid[1] < 0 ? floorAt(q.x, q.z) : q.y
+      q.tall = max(0, q.y + m.top * SIZE_ - q.foot)
       for (let i = 0, o = q.first; i < q.many; i++, o++) {
         const x = m.pos[i * 3],
           z = m.pos[i * 3 + 2],
@@ -792,7 +823,7 @@ const goods = (() => {
         for (let k = 0; k < 3; k++) tone[o * 4 + k] = r === TINT ? m.col[i * 3 + k] * t[k] : m.col[i * 3 + k]
         tone[o * 4 + 3] = r === GLOW ? 255 : 0
       }
-      for (let k = 0; k < 3; k++) for (let i = k ? m.cut[k - 1] : 0; i < m.cut[k]; i++) idx[next[k]++] = q.first + m.idx[i]
+      for (let i = 0, o = q.from; i < m.idx.length; i++) idx[o++] = q.first + m.idx[i]
       yield
     }
     const geo = new T.BufferGeometry()
@@ -801,13 +832,38 @@ const goods = (() => {
     geo.setAttribute('root', new T.BufferAttribute(root, 3))
     geo.setAttribute('tone', new T.BufferAttribute(tone, 4, true))
     geo.computeBoundingSphere()
-    const mesh = new T.Mesh(geo, mat)
+    const mesh = new T.Mesh(geo, mat),
+      wide = idx.BYTES_PER_ELEMENT,
+      type = wide > 2 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
+      // stretches of the list of corners: for the picture, for the sharp map of the shadows, for that of the street
+      room = () => ({ n: 0, from: new Int32Array(list.length), count: new Int32Array(list.length) }),
+      first = (r) => geo.setDrawRange(r.n ? r.from[0] / wide : 0, r.n ? r.count[0] : 0),
+      rest = (r) => {
+        if (r.n < 2) return
+        if (multi) multi.multiDrawElementsWEBGL(gl.TRIANGLES, r.count, 1, type, r.from, 1, r.n - 1)
+        else for (let i = 1; i < r.n; i++) gl.drawElements(gl.TRIANGLES, r.count[i], type, r.from[i])
+      }
+    mesh.name = 'goods'
+    mesh.view = room()
+    mesh.cast = [room(), room()]
+    mesh.wide = wide
+    mesh.onBeforeRender = () => first(mesh.view)
+    mesh.onAfterRender = () => rest(mesh.view)
+    mesh.onBeforeShadow = () => first(mesh.cast[min(shades.pass, 1)])
+    mesh.onAfterShadow = () => rest(mesh.cast[min(shades.pass, 1)])
     mesh.castShadow = mesh.receiveShadow = true
+    mesh.visible = false
     mesh.userData.moves = true
-    mesh.userData.ends = ends
     mesh.matrixAutoUpdate = false
     scene.add(mesh)
     return mesh
+  }
+  const add = (r, wide, from, many) => {
+    if (r.n && r.from[r.n - 1] + r.count[r.n - 1] * wide === from * wide) r.count[r.n - 1] += many
+    else {
+      r.from[r.n] = from * wide
+      r.count[r.n++] = many
+    }
   }
   const finish = (steps) => {
     for (;;) {
@@ -816,8 +872,27 @@ const goods = (() => {
     }
   }
   const build = (list) => finish(making(list))
-  // how much of a square is drawn
-  const upTo = (mesh, size) => mesh.geometry.setDrawRange(0, mesh.userData.ends[size] ?? 0)
+  // What is drawn of a square. From here on the smallest faces of a thing are left out, and from there on all but the large ones
+  const FINE = 0.95,
+    FAIR = 1.7
+  function pick({ mesh, list }, x, z) {
+    const { view, cast, wide } = mesh
+    view.n = cast[0].n = cast[1].n = 0
+    for (const q of list) {
+      if (q.gone) continue
+      const { side, ball, tall, foot } = q,
+        [mx, my, mz] = q.at,
+        far = hypot(mx - x, mz - z) - side
+      if (far > REACH) continue
+      const seen = sightline.sees(mx, my, mz, ball)
+      // (what stands beside the picture may still throw a shadow into it)
+      if ((!seen && !sightline.sees(mx, my, mz, ball + hypot(tall, my - foot))) || sightline.hides(mx, mz, side, foot, tall)) continue
+      if (seen) add(view, wide, q.from, q.cut[far < FINE ? 2 : far < FAIR ? 1 : 0])
+      if (shades.on(0, mx, foot, mz, side, tall)) add(cast[0], wide, q.from, q.cut[far < 0.6 ? 1 : 0])
+      if (shades.on(1, mx, foot, mz, side, tall)) add(cast[1], wide, q.from, q.cut[0])
+    }
+    mesh.visible = view.n > 0
+  }
   const cells = new Map() // square -> { list, mesh }
   let began = false
   // when the town is packed (again): what was solid is gone with it
@@ -832,14 +907,9 @@ const goods = (() => {
     // (one with nothing in it, so that its program is there from the beginning)
     const none = build([])
     none.visible = none.frustumCulled = false
+    // (the list of what the camera sees is ready by the time the shadows are drawn: this shows nothing that is not in it)
     CASTS.push((pass) => {
-      for (const { mesh, size } of cells.values()) {
-        if (!mesh?.visible) continue
-        const { center, radius } = mesh.geometry.boundingSphere
-        mesh.castShadow = pass < 0 || (pass ? true : shades.by(center.x, center.z, radius))
-        // (the shadow of an apple falls on the other apples)
-        upTo(mesh, pass < 0 ? size : pass ? 0 : 1)
-      }
+      for (const { mesh } of cells.values()) if (mesh) mesh.visible = (pass < 0 ? mesh.view : mesh.cast[pass]).n > 0
     })
   }
   const drop = (cell) => {
@@ -910,12 +980,11 @@ const goods = (() => {
       const c = wanted(AHEAD)
       if (c >= 0) begin(c)
     }
+    sightline.look(cam)
     for (const [c, q] of cells) {
       if (!q.mesh) continue
-      const far = away(c, x, z)
-      q.size = far < 1 ? 2 : far < 1.7 ? 1 : 0
-      q.mesh.visible = far < REACH
-      upTo(q.mesh, q.size)
+      if (away(c, x, z) < REACH) pick(q, x, z)
+      else q.mesh.visible = (q.mesh.view.n = q.mesh.cast[0].n = q.mesh.cast[1].n = 0) > 0
     }
     if (hypot(x - last.x, z - last.z) < 0.5) return
     last.x = x

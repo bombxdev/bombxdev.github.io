@@ -41,6 +41,12 @@ function takeDown() {
     p.m.castShadow = false
     p.m.receiveShadow = true
     k.shown.push(p)
+    // (how far such a thing reaches from its middle, and how high it is)
+    const at = geo.attributes.position
+    for (let i = 0; i < at.count; i++) {
+      k.girth = max(k.girth || 0, hypot(at.getX(i), at.getZ(i)) * k.scale)
+      k.lofty = max(k.lofty || 0, at.getY(i) * k.scale)
+    }
     return p
   }
   // What throws their shadows is in lists of its own (shades.js): what stands beside the picture may still throw one into it, and
@@ -197,13 +203,10 @@ function takeDown() {
       const [x, z, r] = focus,
         e = chase.matrixWorld.elements,
         l = hypot(e[8], e[10]) || 1,
-        // the view from above: a wedge from the camera
         ux = -e[8] / l,
         uz = -e[10] / l,
         cx = e[12],
         cz = e[14],
-        slope = Math.tan((chase.fov * PI) / 360) * chase.aspect * 1.08,
-        flank = Math.sqrt(1 + slope * slope), // (so much further out is what is a unit away from its side)
         blink = time % 0.7 < 0.38,
         back = hypot(x - cx, z - cz), // from the camera to you
         mine = drive.body.unit
@@ -217,10 +220,10 @@ function takeDown() {
           { prime, fine, rough, speck } = k,
           sharp = figures.sharp * pacer.fine,
           far_ = FAR_OFF * pacer.fine,
-          room = max(0.4, k.long + 0.15), // (a coach is long)
-          tall = k.legs ? 0.055 : (k.high || 4) * LEN,
-          own = k.legs ? 0.03 : k.long ? hypot(k.long, k.wide) + 0.01 : 0.35, // (how far it reaches from its middle)
-          cast_ = own + tall * 1.05, // (and its shadow)
+          tall = k.legs ? 0.055 : k.lofty,
+          own = k.legs ? 0.03 : k.girth + 0.005, // (how far it reaches from its middle)
+          ball = hypot(own, tall * 0.5),
+          cast_ = ball + tall * 1.05, // (and its shadow)
           // how far off the best model, the good one and the fair one are worth what they cost: that depends on how large it is
           first = min(1.05, 12.2 * k.long) * sharp * k.share,
           second = min(CLOSE, 30 * k.long) * sharp,
@@ -236,12 +239,14 @@ function takeDown() {
             dz = p.z - cz,
             by = !u.still && Math.abs(p.x - x) < CLOSE * pacer.fine && Math.abs(p.z - z) < CLOSE * pacer.fine,
             along = dx * ux + dz * uz,
-            across = Math.abs(dx * uz - dz * ux)
-          if (!by && (along < -room || across > along * slope + room)) continue
+            across = Math.abs(dx * uz - dz * ux),
+            seen = u === mine || sightline.sees(p.x, p.y + tall * 0.5, p.z, ball),
+            // (beside the picture, and its shadow as well)
+            off = !seen && !sightline.sees(p.x, p.y + tall * 0.5, p.z, cast_)
+          if (off && !by) continue
           // a car waiting right behind you stands where the camera is, and would fill the whole picture: left out
           if (k.car && u !== mine && along > -0.1 && along < back - 0.1 && across < 0.08 && Math.abs(p.y - e[13]) < 0.2) continue
-          const seen = u === mine || (along > -own && across < along * slope + own * flank),
-            away = hypot(dx, dz, p.y - e[13])
+          const away = hypot(dx, dz, p.y - e[13])
           if (k.legs) {
             // (fell into the canal, and is still on the way back)
             if (u.swam) {
@@ -250,8 +255,8 @@ function takeDown() {
             }
             // (somebody whose head is right where the camera is: it would show them from inside)
             if (along < 0.0085 && hypot(dx, dz, p.y + 0.047 - e[13]) < 0.0085) continue
-            // (beside the picture, and so is the shadow; or behind the houses. But not in the middle of a fight)
-            if (!u.knock && !u.act && !u.best && ((!seen && (along < -cast_ || across > along * slope + cast_ * flank)) || sightline.hides(p.x, p.z, 0.02, p.y, tall))) continue
+            // (out of the picture, or behind the houses. But not in the middle of a fight)
+            if (!u.knock && !u.act && !u.best && (off || sightline.hides(p.x, p.z, 0.02, p.y, tall))) continue
             if (u.knock && !brawl.fell(u)) knockPose(u)
             crowd.count++
             cast.show(u, away, seen)
@@ -261,7 +266,7 @@ function takeDown() {
           if (away < 2.6 && k.car && !u.still && !u.dead && u !== mine) crowd.close.push(u)
           const lit = dusk && !u.still && !u.dead && !k.boat && along > -1
           // (behind the houses, or beside the picture with its shadow: only the light of its lamps may reach into it)
-          if (u !== mine && ((!seen && (along < -cast_ || across > along * slope + cast_ * flank)) || sightline.hides(p.x, p.z, k.long, p.y, tall))) {
+          if (u !== mine && (off || sightline.hides(p.x, p.z, own, p.y, tall))) {
             if (lit && away < 4) contact.beam(u, away)
             continue
           }

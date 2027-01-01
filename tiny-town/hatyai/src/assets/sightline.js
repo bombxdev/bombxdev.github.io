@@ -22,7 +22,8 @@ const sightline = (() => {
     slopes = new Float32Array(RIBS), // and how steeply the roof stands above the camera there
     corners = new Float32Array((TILE + 1) * (TILE + 1)),
     cuts = [],
-    eye = { x: NaN, y: 0, z: 0, ux: 0, uz: 0, wide: 0, open: false },
+    eye = { x: NaN, y: 0, z: 0, ux: 0, uz: 0, dip: 0, wide: 0, open: false },
+    view = new Float64Array(13), // the three ways the camera points: ahead, to the right, up; and how the picture opens
     due = []
   let turn = 0
   // one tile of the field, its first square at (I, J)
@@ -102,9 +103,18 @@ const sightline = (() => {
       z = e[14],
       ux = -e[8] / (l || 1),
       uz = -e[10] / (l || 1),
-      wide = Math.tan((cam.fov * PI) / 360) * cam.aspect * 1.15
-    if (x === eye.x && y === eye.y && z === eye.z && ux === eye.ux && uz === eye.uz && wide === eye.wide) return
-    Object.assign(eye, { x, y, z, ux, uz, wide })
+      high = Math.tan((cam.fov * PI) / 360),
+      wide = high * cam.aspect * 1.15
+    if (x === eye.x && y === eye.y && z === eye.z && ux === eye.ux && uz === eye.uz && e[9] === eye.dip && wide === eye.wide) return
+    Object.assign(eye, { x, y, z, ux, uz, wide, dip: e[9] })
+    for (let i = 0; i < 3; i++) {
+      view[i] = -e[8 + i]
+      view[3 + i] = e[i]
+      view[6 + i] = e[4 + i]
+    }
+    const s = high * cam.aspect * 1.03,
+      t = high * 1.03
+    view.set([s, Math.sqrt(1 + s * s), t, Math.sqrt(1 + t * t)], 9)
     tend(x, z)
     const X = (x + W / 2) / STEP,
       Z = (z + D / 2) / STEP,
@@ -156,10 +166,18 @@ const sightline = (() => {
     for (let k = from; k <= to; k++) if (ends[k] > wall || slopes[k] < rise) return false
     return true
   }
+  // does a ball of this size reach into the picture?
+  function sees(x, y, z, r) {
+    const dx = x - eye.x,
+      dy = y - eye.y,
+      dz = z - eye.z,
+      a = dx * view[0] + dy * view[1] + dz * view[2]
+    return a > -r && Math.abs(dx * view[3] + dy * view[4] + dz * view[5]) < a * view[9] + r * view[10] && Math.abs(dx * view[6] + dy * view[7] + dz * view[8]) < a * view[11] + r * view[12]
+  }
   // (another town, or the same one put together anew)
   function forget() {
     there.fill(-1)
     eye.x = NaN
   }
-  return { look, hides, forget, eye, ends, roofs }
+  return { look, hides, sees, forget, eye, ends, roofs }
 })()

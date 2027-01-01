@@ -158,6 +158,7 @@ const lettering = {
       for (const [key, s] of slots) if (!old || s.used < old[1].used) old = [key, s]
       if (old[1].used >= now) return null // (all in use)
       slots.delete(old[0])
+      old[1].gone = true
       i = old[1].i
     }
     const g = this.pen
@@ -319,14 +320,21 @@ function drawSigns(all = false) {
   const now = ++facesTick
   if (all || now % 5 === 1) pickFaces()
   // Names already written are kept. Of the others one is written now for close by, or a few of the small ones, the nearest
-  // first
+  // first. (Large letters are for boards that are wider in the picture than a name in the second book)
+  const close = min(14, (10 * (lens.high || 1080)) / 1080),
+    kept = (f, k, at) => {
+      const s = f[at]
+      if (!s || s.gone) return (f[at] = lettering.find(k, f.key, now))
+      s.used = now
+      return s
+    }
   let left = all ? 999 : 4,
     n = 0,
     same = true
   for (const f of facesNow) {
-    let s = f.d < 20 ? lettering.find(0, f.key, now) : null
-    if (!s && f.d < 14 && left >= 4 && (s = lettering.write(0, f, now))) left -= 4
-    if (!s) s = lettering.find(1, f.key, now)
+    let s = f.d < 20 ? kept(f, 0, 'large') : null
+    if (!s && f.d < close && left >= 4 && (s = lettering.write(0, f, now))) left -= 4
+    if (!s) s = kept(f, 1, 'small')
     if (!s && left >= 1 && (s = lettering.write(1, f, now))) left--
     if (!s) continue
     const last = (faceShown[n] ||= {})

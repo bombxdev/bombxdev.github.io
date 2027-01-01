@@ -308,6 +308,7 @@ const yards = (() => {
         for (const a of [m.instanceMatrix, m.instanceColor]) a.setUsage(T.DynamicDrawUsage)
         m.frustumCulled = m.visible = false
         m.castShadow = m.receiveShadow = true
+        m.name = 'yards'
         m.userData.moves = true
         scene.add(m)
         geo.computeBoundingSphere()
