@@ -2,6 +2,8 @@ const $ = (selector) => document.querySelector(selector)
 document.title = $('h1').textContent = town.title
 $('small').textContent = town.subtitle
 $('footer').textContent = town.credit
+// (the bar of buttons stays above the credits, however many lines they take: style.css)
+new ResizeObserver(([e]) => document.documentElement.style.setProperty('--foot', Math.ceil(e.target.offsetHeight) + 'px')).observe($('footer'))
 const scene = new T.Scene(),
   camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 500)
 // (on a laptop with two graphics cards, ask for the strong one)

@@ -2105,10 +2105,10 @@ function raise(blds, styles, HS) {
       }
     const roofC = st.roofs[Math.floor(((hash * 7919) % 1) * st.roofs.length)]
     if ((b[0] === 1 || b[0] === 2) && !hip && b[1] <= HIGH_RISE && (x1 - x0) * (z1 - z0) > 0.004 && hash > 0.3) {
-      // a water tank
+      // a water tank, right on the roof
       const tx = cx + ((hash * 13) % 1 - 0.5) * (x1 - x0) * 0.4,
         tz = cz + ((hash * 29) % 1 - 0.5) * (z1 - z0) * 0.4
-      frame(tx, tz, 0, top, 1)(0, 0.024, 0, 0.03, 0.036, 0.03, hash > 0.62 ? 0x2f6fa8 : 0xc9cdd1, disc)
+      frame(tx, tz, 0, top, 1)(0, 0.018, 0, 0.03, 0.036, 0.03, hash > 0.62 ? 0x2f6fa8 : 0xc9cdd1, disc)
     }
     if (st.gables) {
       // a market hall: gables side by side over all its depth, of sheet metal, their ridges along its longest wall

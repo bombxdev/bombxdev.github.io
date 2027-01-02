@@ -179,12 +179,12 @@ Object.assign(PLACES, (() => {
         }
         block(hull, x + 1.6, x + 3.6, 1.9, 2.85, FRONT + 0.05, FRONT + 0.08, 0xb3202a)
       }
-      // the stalls: seven rows, and lanes to walk between them
+      // the stalls: seven rows, lanes to walk between them, and two that lead right through from the openings towards the street
       for (const [r, z] of [-12.4, -8.3, -4, 0, 4, 8.3, 12.4].entries()) {
         const d = Math.abs(z) > 12 || !z ? 1.1 : 1.9
         for (let i = 0; i < n; i++) {
-          if (dice(r, i, 61) < 0.1) continue
-          const [u, v] = [at(i) + 0.5, at(i + 1) - 0.5],
+          if (i === 1 || i === 5 || dice(r, i, 61) < 0.1) continue
+          const [u, v] = [at(i) + 0.6, at(i + 1) - 0.6],
             rail = d > 1.5 && dice(r, i, 81) < 0.5,
             // folded shirts in piles, things in boxes, bags that stand
             sort = Math.floor(dice(r, i, 82) * 3),
@@ -206,7 +206,7 @@ Object.assign(PLACES, (() => {
             }
           if (rail) rack(g, (u + v) / 2, z, v - u - 0.4, r * 20 + i)
         }
-        hold(-X + 0.4, X - 0.4, z - d / 2, z + d / 2, 0.9)
+        for (const [p, q] of [[0, 1], [2, 5], [6, n]]) hold(at(p) + 0.5, at(q) - 0.5, z - d / 2, z + d / 2, 0.9)
       }
       for (const z of [-10.4, -6.1, -2, 2, 6.1, 10.4]) for (let i = 0; i < n; i += 2) block(lit, at(i) + 1.6, at(i) + 3, 3.02, 3.08, z - 0.05, z + 0.05, 0xf4f7ff)
       // square tents before both ends
@@ -721,8 +721,9 @@ Object.assign(PLACES, (() => {
       for (const y of [0.13, 0.26, 0.39]) ring(g, y - 0.008, y + 0.008, 0.006, 0xbdbcb6)
       block(hull, -X + T_, X - T_, -0.5, h - 0.08, -Z + T_, Z - T_, 0x64783f)
       hold(-X, X, -Z, Z, h)
-      const n = Math.round((W - 1.4) / 3.9)
-      rowOf(n, -X + 0.7, X - 0.7, (x, i) => b(x, h + 0.3 + 0.1 * dice(n, i, 151), -D * 0.14, (W - 1.4) / n, 0.9, D * 0.42, [0x4d7d37, 0x5a8a3b, 0x466f35][i % 3], hedge))
+      const n = Math.round((W - 1.4) / 3.9),
+        l = (W - 1.4) / n
+      rowOf(n, -X + 0.7 + l / 2, X - 0.7 - l / 2, (x, i) => b(x, h + 0.3 + 0.1 * dice(n, i, 151), -D * 0.14, l, 0.9, D * 0.42, [0x4d7d37, 0x5a8a3b, 0x466f35][i % 3], hedge))
       g.railing([-X, 0, -Z - 0.5], [X, 0, -Z - 0.5], 0xa5c9ae, { h: 0.95, post: 2.4, bars: 0.6, thick: 0.07 })
       trees.forEach(([x, z, r], i) => grow(b, spot, level, x, z, r, i + W * 10, h - 0.1))
       for (const [x, z, size] of tall) palmSpots.push([...spot(x, z), size])

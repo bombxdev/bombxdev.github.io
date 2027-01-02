@@ -40,7 +40,8 @@ main {
   left: 4%;
   padding: 14px 22px;
   pointer-events: none;
-  max-width: 90vw;
+  /* (the search box has its place beside it) */
+  max-width: calc(92vw - min(320px, 30vw) - 14px);
 }
 small {
   font-size: 10px;
@@ -58,7 +59,8 @@ nav {
   display: flex;
   left: 50%;
   transform: translateX(-50%);
-  bottom: 6%;
+  /* (--foot: how high the lines of the credits are; scene.js) */
+  bottom: max(6%, calc(1% + var(--foot, 0px) + 4px));
   padding: 5px;
   gap: 3px;
 }
@@ -193,6 +195,7 @@ footer {
     top: max(12px, env(safe-area-inset-top));
     left: 12px;
     right: 12px;
+    max-width: 90vw;
     padding: 10px 14px;
   }
   .hint {
@@ -200,19 +203,23 @@ footer {
   }
   #stop {
     top: auto;
-    bottom: calc(env(safe-area-inset-bottom) + 120px);
+    bottom: calc(env(safe-area-inset-bottom) + max(56px, var(--foot, 0px) + 7px) + 64px);
     padding: 9px 14px;
     left: 12px;
     right: 12px;
     max-width: none;
     text-align: center;
   }
-  /* (above the four lines that the credits take on a phone) */
+  /* (above the lines that the credits take on a phone) */
   nav {
-    bottom: calc(env(safe-area-inset-bottom) + 56px);
+    bottom: calc(env(safe-area-inset-bottom) + max(56px, var(--foot, 0px) + 7px));
   }
   button {
     padding: 11px 13px;
+  }
+  /* (all six fit side by side on a narrow phone) */
+  nav button {
+    padding: 11px clamp(5px, 2vw, 13px);
   }
   footer {
     bottom: calc(env(safe-area-inset-bottom) + 4px);
@@ -222,14 +229,6 @@ footer {
   }
   .pin {
     font-size: 11px;
-  }
-}
-@media (max-width: 380px) {
-  #stop {
-    bottom: calc(env(safe-area-inset-bottom) + 133px);
-  }
-  nav {
-    bottom: calc(env(safe-area-inset-bottom) + 69px);
   }
 }
 @media (max-height: 520px) {
@@ -246,7 +245,7 @@ footer {
     display: none;
   }
   nav {
-    bottom: 38px;
+    bottom: max(38px, calc(var(--foot, 0px) + 4px));
     padding: 3px;
   }
   button {

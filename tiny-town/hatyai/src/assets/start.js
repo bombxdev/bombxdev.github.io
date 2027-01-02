@@ -16,7 +16,8 @@ let startEl = null, // the panel, made when it is first asked for,
 function approach(x, z, from = null, see = null) {
   const home = buildingAt(x, z),
     l = town.landmarks.find((l) => l.at[0] === x && l.at[1] === z),
-    size = home ? hypot(home.x1 - home.x0, home.z1 - home.z0) / 2 : l ? (max(...KINDS[l.kind].plaza) * (l._k || 1)) / 2 : 0,
+    // (a sight that the plan alone describes, a gate or a pillar, has no square of its own)
+    size = home ? hypot(home.x1 - home.x0, home.z1 - home.z0) / 2 : (max(...(KINDS[l?.kind]?.plaza || [0])) * (l?._k || 1)) / 2,
     // (what you should see of it: its upper part)
     ground = hillAt(x, z),
     aim = mix(ground, l?._top ?? home?.top ?? ground + (l ? (tall[l.kind] || 5) * (l._k || 1) : 0.2), 0.8),

@@ -132,7 +132,8 @@ Object.assign(PLACES, (() => {
       }
       for (const [x0, x1, z] of [[-13.8, -7.9, 2.9], [7.9, 13.8, 2.9]]) shut([[x0, 0], [x1, 0], [x1, z], [x0, z]], 4.5)
       for (const x of [-8.6, 8.6]) hold(x - 0.2, x + 0.2, 4.9, 5.3, 4.5)
-      // blocks of stone keep the cars off the square
+      // blocks of stone keep the cars off the square, unless the market in its tent stands there (since May 2026; today.js)
+      if (town.signs.some((s) => s.kind === 'marquee')) return
       for (const x of [-20, -15, -9.5, -5, 5, 9.5, 15, 20]) {
         block(g, x - 0.5, x + 0.5, 0, 0.62, 12.6, 13.5, 0xb9b2a4)
         hold(x - 0.5, x + 0.5, 12.6, 13.5, 0.62)

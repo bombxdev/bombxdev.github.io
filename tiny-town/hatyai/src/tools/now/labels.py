@@ -133,6 +133,11 @@ Z['rows'] = [r for r in Z['rows'] if r.get('of') != 'now'] + [{'sort': sort, 'li
 have = {s['name'] for s in P['starts']}
 P['starts'] += [s for s in table.STARTS if s['name'] not in have]
 assert len(P['landmarks']) <= 30, len(P['landmarks'])
+# ---- who took the picture from space that the houses were compared with (now/space.json) ----
+SEEN = 'บ้านและลานเทียบกับภาพดาวเทียมปลายปี 2025: © 2025 Vantor, Open Data Program (CC BY-NC 4.0)'
+if SEEN not in P['credit']:
+    assert P['credit'].count(' · ความสูงภูเขา') == 1
+    P['credit'] = P['credit'].replace(' · ความสูงภูเขา', f' · {SEEN} · ความสูงภูเขา')
 json.dump(P, open(path, 'w'), ensure_ascii=False, separators=(',', ':'))
 print(len(old), '->', len(new), collections.Counter(p['cat'] for p in new), 'food kept', kept)
 print('\n'.join(said))
