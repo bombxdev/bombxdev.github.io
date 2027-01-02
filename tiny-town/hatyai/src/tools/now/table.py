@@ -121,6 +121,22 @@ STANDS = [
     (r'^ฟอร์ด พี', -5.24, -3.5, 1, (-4.83, -2.7), "no. 730, across the street: Ford's own list of dealers of November 2026, and the picture from space"),
     (r'^7-?eleven', -6.18, -3.71, 0.3, (-6.2, -3.96), 'the hall with the blue roof behind the yard: the same photo, and the picture from space'),
     (r'^mattress city', -4.47, -5.16, 1, (-4.4, -3.66), 'the hall on the street beside the petrol station: a photo of December 2026 shows its boards'),
+    # shops of chains whose pin lies some metres beside their house: the house is the one of the picture from space
+    (r'big ?c mini|มินิ ?บิ๊กซี', 16.21, 46.69, 0.5, (16.05, 47.1), 'the white house with the solar panels behind its car park'),
+    (r'^7-?eleven', -98.3, 27.76, 0.3, (-98.36, 27.74), 'the white hall west of the car park'),
+    (r'^7-?eleven', -38.03, -10.85, 0.3, (-37.86, -10.6), 'the long house beside its car park'),
+    (r'^nana ramen', -37.67, -9.73, 0.3, (-37.79, -10.3), 'the same house, its southern half'),
+    (r'^7-?eleven', 8.56, -65.11, 0.3, (8.54, -64.95), 'the house with the dark blue roof'),
+    (r'^7-?eleven', -21.93, 33.52, 0.3, (-21.95, 33.5), 'the corner house'),
+    (r'โคซี่เพลส', -22.23, 33.44, 0.3, (-22.1, 33.48), 'the corner house'),
+    (r'อเมซอน|amazon', -35.36, 28.56, 0.3, (-35.5, 28.76), 'the white corner house on ถนนประชาธิปัตย์'),
+    # Hatyai Village, house by house
+    (r'อเมซอน|amazon', 28.5, -31.5, 1.1, (28.7, -30.78), 'the small house with tables in its garden, where two of the three pins are'),
+    (r'เบอร์เกอร์ ?คิง|burger king', 28.83, -31.7, 0.5, (28.83, -31.72), 'the long house, to the car park'),
+    (r'^starbucks|สตาร์บัคส์', 30.49, -31.9, 0.5, (30.12, -31.5), 'the house with the round corner'),
+    (r'^jetts', 30.27, -30.73, 0.3, (29.78, -30.7), 'the large white hall'),
+    (r'^ais shop hatyai village', 29.44, -31.77, 0.3, (29.35, -31.69), 'the long house'),
+    (r'^บ้านสวนพร้าว 108', 15.99, 47.34, 0.2, (15.94, 47.32), 'the house of the Mini Big C, to the lane of its address'),
 ]
 
 # ---- well-known places to eat that had guests in 2026 ----
@@ -208,14 +224,15 @@ CALLED = [
     (r'^บี-?ควิก เอสโซ่', 'บี-ควิก', 'B-Quik', 'https://www.b-quik.com'),
 ]
 # the same place under a second name: (words, x, z, how far around)
-TWICE = [(r'^icbc$', -4.4, -2.9, 1), (r'^โลตัสเอ็กเพรส', -23.1, 61.3, 1), (r'^the wisdom lounge', -16.9, 70.1, 1)]
+TWICE = [(r'^icbc$', -4.4, -2.9, 1), (r'^eveandboy', 28.39, -31.34, 0.5), (r'uniqlo|ยูนิโค', 29.1, -30.8, 0.8), # (the last two: their names are on the whole house, NEW_SIGNS)
+         (r'^โลตัสเอ็กเพรส', -23.1, 61.3, 1), (r'^the wisdom lounge', -16.9, 70.1, 1)]
 
 # ---- the map: places that are new, or had no name yet ----
 # (the name, its sort, x, z, where from)
 PLACES = [
     ('จี แกเธอร์ (g gather)', 'mall', -8.3, 57.0, 'https://www.greenwaynightmarket.com/shops/g-gather/'),
     ('อินดิโก้ เซ็นเตอร์', 'mall', -43.6, 54.4, 'https://www.openstreetmap.org'),
-    ('โอ๊ควูด เซ็นทรัล หาดใหญ่ (เปิดต้นปี 2027)', 'hotel', -16.26, 71.41, 'https://www.discoverasr.com/en/oakwood/thailand/oakwood-central-hat-yai'),
+    ('โอ๊ควูด เซ็นทรัล หาดใหญ่ (เปิดต้นปี 2027)', 'hotel', -17.342, 68.541, 'https://www.discoverasr.com/en/oakwood/thailand/oakwood-central-hat-yai'),
     ('ตึกศูนย์อุบัติเหตุ รพ.หาดใหญ่', 'hospital', -60.57, 4.53, 'https://www.openstreetmap.org'),
     ('ตลาดฟลอริดา', 'market', -51.2, 54.9, 'https://www.openstreetmap.org'),
 ]
@@ -250,6 +267,14 @@ def grove(x, z, trees, palms=()):
     """trees where the picture from space has them: [x, z, half as wide as the crown], palms: [x, z, size], in metres from a place"""
     return {'kind': 'grove', 'at': [x, z], 'a': 0, 'trees': [list(t) for t in trees], 'tall': [list(t) for t in palms]}
 NEW_SIGNS = [
+    # ดูโฮม: one hall of 190 by 137 metres whose front hangs over the cars, its gate, its roof (the picture from space; 388 ถนนกาญจนวณิชย์:
+    # https://www.dohome.co.th/p/branch-dohome-hat-yai)
+    # Hatyai Village: the yellow house of EVEANDBOY, to the street and to the car park; the white hall of UNIQLO; the tables of the café
+    {'kind': 'store', 'at': [28.108, -32.222], 'a': 3.1416, 'text': ['EVEANDBOY'], 'on': 21.4, 'band': 0xf4cf1c, 'face': 0x16171a, 'ways': [[28.5, -32.32, 0.15], [30.53, -31.36, 0.13]]},
+    {'kind': 'store', 'at': [28.135, -31.5755], 'a': 0.006, 'text': ['EVEANDBOY'], 'on': 20.4, 'band': 0xf4cf1c, 'face': 0x16171a, 'porch': 12},
+    {'kind': 'store', 'at': [29.853, -30.935], 'a': 1.6335, 'text': ['UNIQLO'], 'on': 26.6, 'band': 0xf3f3f1, 'face': 0xd5121b, 'porch': 14},
+    {'kind': 'eat', 'at': [28.69, -30.99], 'a': 0.1, 'across': 3, 'along': 2},
+    {'kind': 'dohome', 'at': [31.624, -53.0215], 'a': 1.2711, 'on': 136.4, 'gate': 49.2, 'hedges': [[47.4, 16.36, -30, 18.85], [-39, 19.14, -70.5, 20.15]], 'roof': [[42.1, -194.1], [-72.5, -190.6]], 'sun': [-62, -16.4, -46, -187], 'ways': [[31.824, -52.093, 0.11], [32.53, -54.5, 0.13]]},
     # โนรา ไนท์มาร์เก็ต, since 4 July 2026 in the park along ถนนธรรมนูญวิถี (https://www.reporternews5.com/archives/74113, and its look since
     # 30 October: https://www.seingmualchon.com/191467/): the beds of the park as the picture from space has them, the kitchen,
     # tables, strings of bulbs, and the trees round it. The stalls: ROWS
@@ -326,13 +351,13 @@ ROWS = [
     ('night', [-30.5, 35.262, -32.02, 35.377]), ('food', [-29.55, 35.284, -30.33, 35.259]),
 ]
 # signs of before that the new ones take the place of: kind, x, z
-OLD_SIGNS = [('arch', -60.731, 16.904), ('shrine', -37.954, 22.402), ('mall', -47.54, 49.06)]
+OLD_SIGNS = [('arch', -60.731, 16.904), ('shrine', -37.954, 22.402), ('mall', -47.54, 49.06), ('store', 30.615, -53.39)]
 # petrol stations that stand elsewhere than they did in the plan (the picture from space; its sign is in a photo of December 2026)
 STATIONS = {'บางจาก ถนนเพชรเกษม':
     {'brand': 'bcp', 'name': 'บางจาก ถนนเพชรเกษม', 'at': [-5.179, -4.035], 'roofs': [{'at': [-5.179, -4.035], 'a': 0.12, 'size': [16.9, 35], 'lanes': 'n', 'islands': [[-4, -10.5], [-4, 0], [-4, 10.5], [4, -10.5], [4, 0], [4, 10.5]]}], 'sign': {'kind': 'totem', 'at': [-4.676, -3.594], 'a': 1.6775}, 'yard': [[-5.687, -3.46], [-5.677, -3.461], [-5.697, -3.359], [-5.378, -3.393], [-5.419, -3.489], [-5.076, -3.526], [-5.095, -3.423], [-4.777, -3.457], [-4.817, -3.554], [-4.748, -3.561], [-4.783, -3.98], [-4.912, -4.247], [-4.975, -4.744], [-5.711, -4.665]], 'gone': [29553, 29552]}}
 # open ground that is laid otherwise today: a point in it, what it is now. (The square of the clock tower: bricks since 2025.
 # The courts of โรงเรียนแสงทองวิทยา under their new roof)
-GROUNDS = [(-54.4, 16.9, 'brick'), (-42.3, 34.2, 'yard'), (-40.8, 34.1, 'park'), (-8.5, 75.5, None)]
+GROUNDS = [(-54.4, 16.9, 'brick'), (-42.3, 34.2, 'yard'), (-40.8, 34.1, 'park'), (-8.5, 75.5, None), (31.37, -53.15, None)]
 def oval(x, z, half, r, turn, n=12):
     """the outline of a running track: two straights, half a circle at each end"""
     c, s = math.cos(turn), math.sin(turn)
@@ -351,6 +376,18 @@ NEW_GROUNDS = [
     {'kind': 'track', 'of': 'now', 'points': oval(-40.765, 34.086, 0.498, 0.51, -0.096)},
     {'kind': 'pitch', 'of': 'now', 'points': oval(-40.765, 34.086, 0.498, 0.406, -0.096)},
     {'kind': 'lot', 'of': 'now', 'first': 0.06, 'cars': 0.3, 'points': [[-9.4, 76.6], [-11.98, 75.74], [-11.46, 73.84], [-8.75, 74.48]]},
+    # Hatyai Village: cars before the long house, on both sides of the way in from the highway; the yard between all its houses
+    {'kind': 'lot', 'of': 'now', 'first': -0.178, 'cars': 0.75, 'points': [[28.63, -31.665], [29.76, -31.665], [29.76, -31.46], [28.63, -31.46]]},
+    {'kind': 'lot', 'of': 'now', 'first': -0.178, 'cars': 0.6, 'points': [[30.56, -31.98], [30.5, -31.5], [30.3, -31.5], [30.36, -31.98]]},
+    {'kind': 'lot', 'of': 'now', 'first': -0.178, 'cars': 0.6, 'points': [[30.345, -31.2], [30.345, -30.5], [30.14, -30.5], [30.14, -31.2]]},
+    {'kind': 'yard', 'of': 'now', 'points': [[27.3, -31.54], [28.4, -31.565], [28.4, -32.19], [28.58, -32.17], [28.625, -31.675], [28.63, -31.46], [29.76, -31.46], [29.76, -31.67], [29.79, -32.2], [29.84, -32.19], [29.86, -31.6], [29.88, -31.49], [29.95, -31.43], [30.2, -31.43], [30.26, -31.49], [30.26, -31.61], [30.2, -31.63], [30.2, -31.91], [30.14, -32.22], [30.36, -32.26], [30.36, -31.98], [30.3, -31.5], [30.5, -31.5], [30.54, -31.45], [30.5, -31.2], [30.345, -31.2], [30.14, -31.2], [30.14, -30.5], [29.89, -30.5], [29.89, -30.62], [29.85, -31.28], [28.85, -31.23], [28.87, -30.83], [28.64, -30.83], [28.57, -30.5], [28.55, -30.42], [28.27, -30.42], [28.275, -31.18], [27.3, -31.18]]},
+    # the car parks of two single 7-Elevens and of a Mini Big C, the yard before a third one
+    {'kind': 'lot', 'of': 'now', 'cars': 0.55, 'points': [[-98.23, 27.95], [-98.44, 27.5], [-98.12, 27.324], [-97.96, 27.324], [-97.91, 27.42], [-97.72, 27.856], [-97.78, 28.02], [-98.1, 28.16]]},
+    {'kind': 'lot', 'of': 'now', 'cars': 0.5, 'points': [[16.34, 47.075], [15.93, 47.075], [15.92, 46.84], [16.35, 46.735]]},
+    {'kind': 'yard', 'of': 'now', 'points': [[8.397, -65.704], [9.016, -65.704], [9.007, -65.139], [8.512, -65.139], [8.504, -64.67], [8.447, -64.798], [8.082, -64.824], [8.189, -65.144]]},
+    {'kind': 'yard', 'of': 'now', 'points': [[-13.76, 13.34], [-13.5, 13.33], [-13.48, 13.89], [-13.74, 13.9]]},
+    # the yard before DoHome
+    {'kind': 'yard', 'of': 'now', 'points': [[31.118, -51.394], [31.567, -51.256], [31.773, -52.008], [31.826, -51.992], [31.876, -52.177], [31.824, -52.194], [32.32, -54.002], [32.37, -54.097], [32.438, -54.227], [32.546, -54.621], [32.061, -54.771], [32.012, -54.612], [32.106, -54.593]]},
     {'kind': 'tar', 'of': 'now', 'points': [[-9.4, 76.6], [-8.75, 74.48], [-6.2, 75.08], [-6.2, 75.6], [-6.9, 76.05], [-7.05, 76.7], [-7.0, 77.36]]},
 ]
 # lanes that run otherwise: the one behind the new tower, and the ends of two across the yard of the petrol station, under its roof

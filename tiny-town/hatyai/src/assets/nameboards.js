@@ -2329,6 +2329,9 @@ function raiseSigns(metre) {
     if (parts.steel) parts.steel.userData.steel = true
     raised.push(parts)
     claim(area)
+    // the ways in and out of its yard: no post, tree or parked car stands there (s.ways: each a point of the plan, and how far
+    // to every side of it)
+    for (const [u, v, r] of s.ways || []) claim({ x: u, z: v, c: 1, s: 0, x0: -r, x1: r, z0: -r, z1: -r, y0: -9, y1: -8.9, ahead: 2 * r })
   }
   for (const [key, size] of [['solid', 1], ['hull', HULL], ['lit', HULL], ['steel', HULL], ['ink', INK], ['big', HULL]]) {
     const parts = raised.filter((d) => d[key]),

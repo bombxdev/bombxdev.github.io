@@ -1,7 +1,7 @@
 // ---- what Hat Yai looks like since the rebuilding of 2024 to 2026: the clock tower in its coat of cut steel, the fountain
 // with pools to sit by, the gate of Chinatown, the houses that are new. After published pictures that were only looked at
 // (README). In metres like all of PLACES: x to the right as you face them, y up, z out to the front ----
-Object.assign(AHEAD, { bed: 0, grove: 0, nora: 0, eat: 0, slab: 0, festoon: 0 })
+Object.assign(AHEAD, { bed: 0, grove: 0, nora: 0, eat: 0, slab: 0, festoon: 0, dohome: 0 })
 Object.assign(PLACES, (() => {
   // a piece of a ring, flat or sloping: from radius r0 (height y0) to r1 (y1), from angle a to b; down to h on both sides
   const arc = (q, r0, r1, y0, y1, a, b, n, color, h = 0, ends = true) => {
@@ -1594,6 +1594,125 @@ Object.assign(PLACES, (() => {
     // of the station's front)
     trainhotel(g, ink, b, { wide: W }, { big }) {
       big.words('bold', 'THE TRAIN HOTEL', 0, 4.36, 0.46, 0.84, 0xe3b04a, { deep: 0.16, wide: W * 0.56, coarse: 3 })
+    },
+    // ดูโฮม on ถนนกาญจนวณิชย์, one hall of 190 by 137 metres. What the picture from space of 30 November 2025 shows of it: a wall of
+    // orange sheet metal that hangs eight metres high over the cars, pale posters in the middle of it, lamps on arms over its
+    // northern end, a grey field with white letters at the southern one; the gate over the lane, a board four storeys high whose
+    // edge comes down to the hedge like a quarter of an arch; the pale roof with its ridges and its fields of solar panels.
+    // (s.roof: the corners of the roof, s.sun: the field of panels, s.hedges: each from, to, all in metres from the middle of the
+    // front. Of the wall below and its doors nothing can be seen from above: they are kept plain)
+    dohome(g, ink, b, s, { hull, big, hold, shut, park }) {
+      const H = s.high,
+        W = s.on / 2,
+        [LOW, TOP, OUT] = [8.2, H + 0.7, 6],
+        ORANGE = 0xe5562d,
+        PALE = 0xf0eeea,
+        GREY = 0x6d6a79
+      // ---- the wall that hangs over the cars, and the ceiling behind it ----
+      block(hull, -W, W, LOW, TOP, OUT - 0.35, OUT, ORANGE)
+      block(hull, -W, W, TOP, TOP + 0.14, OUT - 1.5, OUT + 0.06, PALE)
+      block(hull, -W, W, LOW + 0.02, H + 0.3, 0, OUT - 0.35, 0xd9d8d4)
+      rowOf(24, -W + 3, W - 3, (x) => block(g, x - 0.035, x + 0.035, LOW, TOP, OUT, OUT + 0.03, 0xcb4622))
+      // (posters: a picture over a broad band, without a word)
+      for (const [l, r, paper, picture, band] of [[38.1, 42.4, 0xf6f0ea, 0xcfd6da, 0x3c4b63], [30.6, 37.2, 0xf2b8a8, 0xf6e3da, 0xc23d2b], [23.8, 29.8, 0xf0c5b8, 0xdfe6e2, 0xc23d2b], [17.4, 23, 0xf7e6c9, 0xd8c39a, 0x2f6a4b], [12, 16.6, 0xddcfe2, 0xf3eef5, 0x6a5a9a]]) {
+        const [y0, y1] = [LOW + 0.6, TOP - 0.5]
+        block(hull, l, r, y0, y1, OUT, OUT + 0.06, paper)
+        block(g, l + 0.35, r - 0.35, y0 + 2, y1 - 0.35, OUT + 0.06, OUT + 0.09, picture)
+        block(g, l + 0.35, r - 0.35, y0 + 0.5, y0 + 1.6, OUT + 0.06, OUT + 0.09, band)
+      }
+      block(hull, -W, -W + 15.3, LOW, TOP, OUT, OUT + 0.08, GREY)
+      block(hull, -W + 0.4, -W + 3.6, LOW + 0.6, TOP - 0.5, OUT + 0.08, OUT + 0.13, 0xf3dcd8)
+      big.words('heavy', 'DoHome', -W + 8.9, LOW + 2.3, OUT + 0.09, 2.1, 0xffffff, { deep: 0.1, wide: 9.4 })
+      rowOf(7, W - 15.6, W - 1, (x) => {
+        block(g, x - 0.03, x + 0.03, TOP + 0.3, TOP + 0.36, OUT - 0.5, OUT + 1.3, 0x4a4d52)
+        block(g, x - 0.2, x + 0.2, TOP + 0.2, TOP + 0.34, OUT + 1.1, OUT + 1.45, 0x33363a)
+      })
+      // ---- the wall below ----
+      block(hull, -W, W, 0, LOW, 0, 0.1, 0xe2e1dc)
+      block(hull, -W, W, 0, 0.8, 0.1, 0.14, 0x94918d)
+      for (const x of [-37, -25.5]) {
+        block(hull, x - 3.4, x + 3.4, 0, 5, 0.1, 0.16, 0x9aa0a4)
+        for (let y = 0.5; y < 5; y += 0.5) block(g, x - 3.4, x + 3.4, y, y + 0.05, 0.16, 0.19, 0x7e8488)
+      }
+      const [D0, D1] = [22, 40]
+      block(hull, D0 - 0.5, D1 + 0.5, 4.2, 5.3, 0.1, 0.6, ORANGE)
+      for (const x of [D0 - 0.25, D1 + 0.25]) block(hull, x - 0.25, x + 0.25, 0, 4.2, 0.1, 0.6, ORANGE)
+      b((D0 + D1) / 2, 2.1, 0.14, D1 - D0, 4.2, 0.24, 'glass')
+      rowOf(10, D0 + 0.05, D1 - 0.05, (x) => block(g, x - 0.05, x + 0.05, 0, 4.2, 0.26, 0.36, 0xe4e7e6))
+      for (const q of [D0 - 4.2, D1 + 1.2]) {
+        for (let i = 0; i < 8; i++) {
+          block(g, q + i * 0.34, q + i * 0.34 + 0.84, 0.6, 1.1, 0.7, 1.32, i % 4 === 2 ? ORANGE : 0xb4babd)
+          if (i % 3 === 0) block(g, q + i * 0.34 + 0.06, q + i * 0.34 + 0.78, 0.1, 0.2, 0.75, 1.27, 0x6d7276)
+        }
+      }
+      rowOf(9, -W + 0.5, W - 0.5, (x) => {
+        block(hull, x - 0.24, x + 0.24, 0, LOW + 0.02, 4.1, 4.58, 0xd5d4d0)
+        block(g, x - 0.28, x + 0.28, 0, 1.1, 4.06, 4.62, 0xe0b32e)
+        hold(x - 0.28, x + 0.28, 4.06, 4.62, LOW)
+      })
+      // ---- the gate over the lane ----
+      const X = s.gate,
+        [R, DEEP, T1] = [10.5, 1.4, H + 3.8],
+        curve = Array.from({ length: 15 }, (_, i) => {
+          const t = (i / 14) * (PI / 2)
+          return [OUT + R * sin(t), 3 + (T1 - 3) * cos(t)]
+        }),
+        under = [[OUT, 5.6], [OUT + 7.6, 5.6], [OUT + 8.5, 5.25], [OUT + 9.1, 4.4], [OUT + 9.2, 3.4], [OUT + 9.2, 0]],
+        edge = [...curve, [OUT + R, 0]],
+        m = OUT + R / 2
+      for (const side of [-1, 1]) {
+        // (a face: what lies farther out from the front is on its right as seen from the south, on its left from the north)
+        const face = (list) => list.map(([z, y]) => [-side * (z - m), y])
+        hull.at(X + side * DEEP, 0, m, 1, (side * PI) / 2)
+        cut(hull, face([...edge, ...[...under].reverse()]), [], 0, 0xeeece8)
+        // the orange rim, and the pale blue of its inner half
+        const rim = edge.map(([z, y], i) => {
+          const [p, q] = [edge[max(0, i - 1)], edge[min(edge.length - 1, i + 1)]],
+            l = hypot(q[0] - p[0], q[1] - p[1])
+          return [z + ((q[1] - p[1]) / l) * 0.75, y - ((q[0] - p[0]) / l) * 0.75]
+        })
+        cut(hull, face([...edge, ...rim.reverse()]), [], 0.1, ORANGE)
+        cut(hull, face([[OUT, 6.2], [OUT + 5.4, 6.2], [OUT + 3.4, 8.6], [OUT, 9.6]]), [], 0.05, 0xc9dbe6)
+        big.at(X + side * DEEP, 0, m, 1, (side * PI) / 2)
+        big.words('heavy', 'ดูโฮม', -side * -1.1, 11.1, 0.06, 2.6, ORANGE, { deep: 0.12, wide: 6.8 })
+        big.words('heavy', 'DoHome', -side * -0.5, 7.6, 0.06, 1.9, 0x3a4a63, { deep: 0.12, wide: 7.6 })
+      }
+      hull.at()
+      big.at()
+      const [XL, XR] = [X - DEEP, X + DEEP]
+      for (let i = 0; i + 1 < edge.length; i++) {
+        const [[z, y], [q, v]] = [edge[i], edge[i + 1]]
+        hull.quad([XL, y, z], [XL, v, q], [XR, v, q], [XR, y, z], ORANGE)
+      }
+      for (let i = 0; i + 1 < under.length; i++) {
+        const [[z, y], [q, v]] = [under[i], under[i + 1]]
+        hull.quad([XR, y, z], [XR, v, q], [XL, v, q], [XL, y, z], 0xd8d5d0)
+      }
+      hull.quad([XR, H, OUT], [XL, H, OUT], [XL, T1, OUT], [XR, T1, OUT], 0xd8d5d0)
+      hold(XL, XR, OUT + 9.2, OUT + R, 4)
+      // ---- the roof: its ridges, its fields of solar panels ----
+      const [[x1, z1], [x0, z0]] = s.roof, // (the corners at the back: the northern one, the southern one)
+        y = H + 0.3,
+        north = (z) => mix(W, x1, z / z1),
+        south = (z) => mix(-W, x0, z / z0),
+        flat = (l, r, z, d, h, color) => hull.quad([l, h, z], [r, h, z], [r, h, z - d], [l, h, z - d], color)
+      hull.quad([-W, y, 0], [W, y, 0], [x1, y, z1], [x0, y, z0], 0xdddbd8)
+      for (const [p, q] of [[[W, 0], [x1, z1]], [[x1, z1], [x0, z0]], [[x0, z0], [-W, 0]]]) hull.quad([p[0], H - 0.1, p[1]], [q[0], H - 0.1, q[1]], [q[0], y, q[1]], [p[0], y, p[1]], 0xc9c7c3)
+      for (const z of [-7, -14, -27, -40, -58, -77, -95, -114, -132, -151, -169]) flat(south(z) + 0.4, north(z) - 0.4, z, 0.8, y + 0.1, 0xf4f2ef)
+      const [l, r, z2, z3] = s.sun,
+        n = Math.round((z2 - z3) / 5.42),
+        gap = (l + r) / 2
+      for (let i = 0; i < n; i++) for (const [p, q] of [[l, gap - 1], [gap + 1, r]]) flat(p, q, z2 - (i * (z2 - z3)) / n, 3.9, y + 0.25, 0x262b3d)
+      // ---- cars along the front and along the hedge, and the hedge ----
+      for (const [x, to] of [[61, 0], [12.5, 0], [3.5, 2], [-9.4, 0], [-17.5, 0], [-44.9, 2], [-53.5, 0], [-62.5, 0]]) park(x, 2.15, to)
+      for (const [p, q, c, d] of s.hedges) {
+        const at = (x) => mix(q, d, (x - p) / (c - p)),
+          k = Math.round((p - c) / 6),
+          l = (p - c) / k
+        rowOf(k, p - l / 2, c + l / 2, (x, i) => b(x, 0.55 + 0.06 * dice(i, k, 171), at(x), l + 0.05, 1.1, 1.15, [0x4d7d37, 0x5a8a3b, 0x466f35][i % 3], hedge))
+        shut([[p, q - 0.5], [c, d - 0.5], [c, d + 0.5], [p, q + 0.5]], 1.1)
+        for (const x of [19.6, 10.8, 2, -6.8, -15.6, -24]) if (x < p - 14 && x > c + 2) park(x, at(x) - 2.7, x % 2 ? 0 : 2)
+      }
     },
     // the little tank engine No. 32 in its garden before the station: black tanks along a green boiler, two domes, a chimney
     // like a funnel, a square cab
