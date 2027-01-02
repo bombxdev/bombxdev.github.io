@@ -1867,7 +1867,7 @@ const KINDS = {
   hospital: { draw: hospital, plaza: [9, 7.6, 0.3] },
   bus: { draw: bus, plaza: [11.4, 7.4, 0.2] },
   police: { draw: police, plaza: [8, 6.6, 0.3] },
-  clocktower: { draw: clocktower, plaza: [17, 13, 0] },
+  clocktower: { draw: clocktower, plaza: [7.8, 7.8, 0], bare: true },
   chuechang: { draw: chuechang, plaza: [30, 37, 0], bare: true },
   fountain: { draw: fountain, plaza: [32, 32, 0], bare: true },
   reclining: { draw: reclining, plaza: [49, 27, 2.4] },
@@ -2344,7 +2344,7 @@ for (const l of town.landmarks)
 // sports grounds and parks: flat coloured areas
 const groundShapes = []
 for (const g of town.grounds || []) {
-  const color = { pitch: 0x6fae4f, track: 0xc0583a, park: 0x8cc063, stadium: 0x7fb85a, yard: 0xb4b0a6, brick: 0xa8654f, lot: TONE.asphalt }[g.kind] || 0x8cc063
+  const color = { pitch: 0x6fae4f, track: 0xc0583a, park: 0x8cc063, stadium: 0x7fb85a, yard: 0xb4b0a6, brick: 0xa8654f, lot: TONE.asphalt, tar: TONE.asphalt }[g.kind] || 0x8cc063
   const shape = new T.Shape(g.points.map(([x, z]) => new T.Vector2(x, -z)))
   const geo = new T.ShapeGeometry(shape)
   geo.rotateX(-PI / 2)
@@ -2361,9 +2361,9 @@ for (const g of town.grounds || []) {
   geo.setAttribute('position', new T.Float32BufferAttribute(at, 3))
   geo.setIndex(at.length > 196605 ? new T.Uint32BufferAttribute(list, 1) : list)
   geo.deleteAttribute('uv')
-  // (a yard is laid with slabs of concrete or of red tiles, square to its first side; a car park has its bays along that side, the first
-  // row g.first away from it)
-  if (['yard', 'brick', 'lot'].includes(g.kind)) {
+  // (a yard is laid with slabs of concrete or of red tiles, square to its first side, or is plain tar; a car park has its bays along
+  // that side, the first row g.first away from it)
+  if (['yard', 'brick', 'tar', 'lot'].includes(g.kind)) {
     const [[x0, z0], [x1, z1]] = g.points,
       l = hypot(x1 - x0, z1 - z0),
       lot = g.kind === 'lot',
@@ -2374,6 +2374,7 @@ for (const g of town.grounds || []) {
         far = (dx * (z1 - z0) - dz * (x1 - x0)) / l,
         along = (dx * (x1 - x0) + dz * (z1 - z0)) / l
       if (lot) rd.push(-far - (g.first || 0), along, 99, KIND.tar)
+      else if (g.kind === 'tar') rd.push(far, along, 9, KIND.tar)
       else rd.push(far - 0.15, along, 9, KIND.soi + 0.9)
     }
     geo.setAttribute('rd', new T.Float32BufferAttribute(rd, 4))

@@ -1780,6 +1780,8 @@ function tiles(side, out) {
 const SLAB = new T.Color('#a8a298')
 // (from this height on, in decimetres, a house is a tower: it has a parapet, and a house for the lifts on its roof)
 const HIGH_RISE = 250
+// (but not where a roof made by hand goes on top: a sign that says so, today.js)
+const roofed = (pts) => (town.signs || []).some((s) => s.roof && insidePoly(pts, ...s.at))
 // (the corners and triangles of all houses: their roofs carry you, see solids.js)
 let houseMesh = null
 function raise(blds, styles, HS) {
@@ -2211,7 +2213,7 @@ function raise(blds, styles, HS) {
         w0 = Math.floor(min(...cw)),
         rf = flat.map(([x, z], i) => put(x, y(i), z, deck, cu[i] - u0, cw[i] - w0, PLAIN, 0, own, 0))
       for (const [a, b2, c] of T.ShapeUtils.triangulateShape(flat.map(([x, z]) => new T.Vector2(x, z)), [])) tri(rf[a], rf[b2], rf[c])
-      if (tower) {
+      if (tower && !roofed(pts)) {
         // the house over the lifts and the stairs, somewhere near the middle, along the longest wall
         const inside = (x, z) => pts.reduce((on, [X0, Z0], i) => { const [X1, Z1] = pts[(i + 1) % n]; return Z0 > z !== Z1 > z && x < ((X1 - X0) * (z - Z0)) / (Z1 - Z0) + X0 ? !on : on }, false)
         let spot = null

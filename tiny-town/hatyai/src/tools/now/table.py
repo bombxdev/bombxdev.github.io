@@ -5,6 +5,8 @@
 # ---- the chains ----
 # (the list of All the Places, the kind of the shop, the name on its board, the line under it, what it is called in the other lists,
 #  the name on the map, the sort of the name on the map). A chain in here has exactly the branches of its own list.
+import math
+
 CHAINS = [
     ('seven_eleven_th', 'seven', '7-ELEVEN', '', r'7[- ]?(?:11|eleven)|เซเว่น ?(?:อีเลฟเว่น|-?11)', 'เซเว่น อีเลฟเว่น', 'mini'),
     ('big_c_th/Big C Mini', 'mini', 'มินิบิ๊กซี', '', r'mini ?big ?c|big ?c ?mini|มินิ ?บิ๊กซี|บิ๊กซี ?มินิ', 'มินิบิ๊กซี', 'mini'),
@@ -83,6 +85,7 @@ GONE = [
     (r'black ?canyon|แบล็ค ?แคนยอน', -20, 69, 5, 'left Central', 'https://wanderlog.com/place/details/2680392'),
     (r'black ?canyon|แบล็ค ?แคนยอน', 2.9, 28.7, 4, 'left Lotus\'s', 'https://wanderlog.com/place/details/11586108'),
     (r'สุกี้ ?จินดา|suki ?jinda', -30, 20, 80, 'closed for good on 5 February 2026', 'https://thethaiger.com/th/news/1526525/'),
+    (r'ซิตี้ ?ปาร์ค|city ?park', -9.04, -4.48, 2, 'its plot is the building site of พลัส เพชรเกษม', 'https://sereneproperty.com/2019/phetkasem/'),
 ]
 
 # ---- what is called otherwise today ----
@@ -111,6 +114,13 @@ NEW = [
     ('duck', 'ข้าวมันไก่เบตง', 'Betong Chicken Rice', -47.5, 39.8, 'ถนนกิมประดิษฐ์', 'https://wanderlog.com/place/details/1624246'),
     ('fried', 'ไก่ทอดบังเลาะห์ กิมหยง', "Bang'loh", -53.6, 25.2, 'ถนนแสงอาทิตย์', 'https://wanderlog.com/place/details/11469022'),
     ('west', 'แมคโดนัลด์', "McDonald's", -50.25, 31.95, 'ถนนประชาธิปัตย์', 'https://wanderlog.com/place/details/1624275'),
+]
+
+# shops that stand elsewhere than their entry says: (words, x, z, how far around, where they are, where from)
+STANDS = [
+    (r'^ฟอร์ด พี', -5.24, -3.5, 1, (-4.83, -2.7), "no. 730, across the street: Ford's own list of dealers of November 2026, and the picture from space"),
+    (r'^7-?eleven', -6.18, -3.71, 0.3, (-6.2, -3.96), 'the hall with the blue roof behind the yard: the same photo, and the picture from space'),
+    (r'^mattress city', -4.47, -5.16, 1, (-4.4, -3.66), 'the hall on the street beside the petrol station: a photo of December 2026 shows its boards'),
 ]
 
 # ---- well-known places to eat that had guests in 2026 ----
@@ -248,9 +258,20 @@ NEW_SIGNS = [
     {'kind': 'tongterrace', 'at': [-37.34, 23.72], 'a': 0, 'y': 0, 'shrine': [3.6, -0.8], 'small': [-3.8, 6.2],
      'pts': [[-2.9, -10.6], [-9.3, -5.6], [-7.9, 9], [-4.6, 10.6], [5.8, 9.8], [7.8, 5], [7.8, -7], [4.6, -10.6]]},
     {'kind': 'rescue', 'at': [-37.4425, 22.387], 'a': 0.088, 'on': 13.5, 'wide': 13.5},
-    {'kind': 'marquee', 'at': [-54.5, 16.81], 'a': 1.5539, 'wide': 38, 'deep': 8, 'y': 0},
-    # Oakwood Central Hat Yai, a skin round the new house that houses.py puts up
-    {'kind': 'oakwood', 'at': [-17.342, 68.541], 'a': 2.6469, 'wide': 44.4, 'deep': 16.2, 'high': 57.2},
+    # the tent of the market between the clock tower and the Plaza, as wide as the picture from space has it
+    {'kind': 'marquee', 'at': [-54.39, 16.826], 'a': 1.535, 'wide': 43, 'deep': 27.5, 'y': 0},
+    # Oakwood Central Hat Yai, a skin round the new house that houses.py puts up (roof: nothing else goes on top of it)
+    {'kind': 'oakwood', 'at': [-17.342, 68.541], 'a': 2.6469, 'wide': 44.4, 'deep': 16.2, 'high': 57.2, 'roof': True},
+    # the new parking block of the hospital with a pitch in its roof, and the white roof over the courts of โรงเรียนแสงทองวิทยา
+    {'kind': 'decks', 'at': [-57.423, 2.993], 'a': 0.0982, 'wide': 68, 'deep': 39, 'y': 0, 'roof': True},
+    # the open roofs over Makro's car park, and the one over the way from there to the door
+    {'kind': 'carport', 'at': [-7.68, 75.228], 'a': -0.317, 'wide': 82.8, 'deep': 11.2},
+    {'kind': 'carport', 'at': [-8.008, 75.507], 'a': -0.3065, 'wide': 68.8, 'deep': 11.2},
+    {'kind': 'carport', 'at': [-8.148, 75.895], 'a': -0.312, 'wide': 67.5, 'deep': 11.2},
+    {'kind': 'carport', 'at': [-8.21, 76.315], 'a': -0.3025, 'wide': 68.5, 'deep': 11.2},
+    {'kind': 'carport', 'at': [-8.357, 76.735], 'a': -0.3112, 'wide': 74.6, 'deep': 11.2},
+    {'kind': 'carport', 'at': [-7.22, 76.25], 'a': -0.3148, 'wide': 18.8, 'deep': 5, 'high': 3.6, 'cars': 0},
+    {'kind': 'membrane', 'at': [-42.184, 34.093], 'a': 0.1149, 'wide': 34, 'deep': 62, 'y': 0},
     # the new building of ตลาดพลาซ่า 2, all round its house
     {'kind': 'plaza2', 'at': [-59.04, 16.705], 'a': 0, 'wide': 126, 'deep': 58, 'high': 15.2, 'text': ['ตลาดพลาซ่า 2', 'PLAZA MARKET 2']},
     # จี แกเธอร์: its front on ถนนกาญจนวณิชย์, and the sides towards the night market
@@ -260,19 +281,47 @@ NEW_SIGNS = [
     {'kind': 'mall', 'at': [-7.605, 51.797], 'a': 3.1108, 'on': 27.1, 'high': 9.4, 'text': ['INDIGO CENTER', 'อินดิโก้ เซ็นเตอร์'], 'paint': [0x2b2f6b, 0xffffff]},
     # ท็อปส์ in Robinson after the works of 2026
     {'kind': 'tops', 'at': [-57.882, 38.064], 'a': -1.4298, 'on': 15, 'wide': 15},
+    # พลัส เพชรเกษม, thirty floors beside Big C Extra (the builder's plans and photos: https://sereneproperty.com/2019/phetkasem/), its board
+    {'kind': 'plus', 'at': [-8.822, -4.663], 'a': 0.103, 'y': 0, 'roof': True},
+    {'kind': 'billboard', 'at': [-7.035, -3.91], 'a': 0.0907, 'wide': 17.6, 'high': 10},
     # the steam engine before the station, the quail of the floating market
     {'kind': 'engine32', 'at': [-60.28, 36.86], 'a': 1.691},
     {'kind': 'quail', 'at': [-43.9, -75.2], 'a': 3.1416},
 ]
 # signs of before that the new ones take the place of: kind, x, z
-OLD_SIGNS = [('arch', -60.731, 16.904), ('shrine', -37.954, 22.402)]
-# open ground that is laid otherwise today: a point in it, what it is now. (The square of the clock tower: bricks since 2025)
-GROUNDS = [(-54.4, 16.9, 'brick')]
+OLD_SIGNS = [('arch', -60.731, 16.904), ('shrine', -37.954, 22.402), ('mall', -47.54, 49.06)]
+# petrol stations that stand elsewhere than they did in the plan (the picture from space; its sign is in a photo of December 2026)
+STATIONS = {'บางจาก ถนนเพชรเกษม':
+    {'brand': 'bcp', 'name': 'บางจาก ถนนเพชรเกษม', 'at': [-5.179, -4.035], 'roofs': [{'at': [-5.179, -4.035], 'a': 0.12, 'size': [16.9, 35], 'lanes': 'n', 'islands': [[-4, -10.5], [-4, 0], [-4, 10.5], [4, -10.5], [4, 0], [4, 10.5]]}], 'sign': {'kind': 'totem', 'at': [-4.676, -3.594], 'a': 1.6775}, 'yard': [[-5.687, -3.46], [-5.677, -3.461], [-5.697, -3.359], [-5.378, -3.393], [-5.419, -3.489], [-5.076, -3.526], [-5.095, -3.423], [-4.777, -3.457], [-4.817, -3.554], [-4.748, -3.561], [-4.783, -3.98], [-4.912, -4.247], [-4.975, -4.744], [-5.711, -4.665]], 'gone': [29553, 29552]}}
+# open ground that is laid otherwise today: a point in it, what it is now. (The square of the clock tower: bricks since 2025.
+# The courts of โรงเรียนแสงทองวิทยา under their new roof)
+GROUNDS = [(-54.4, 16.9, 'brick'), (-42.3, 34.2, 'yard'), (-40.8, 34.1, 'park'), (-8.5, 75.5, None)]
+def oval(x, z, half, r, turn, n=12):
+    """the outline of a running track: two straights, half a circle at each end"""
+    c, s = math.cos(turn), math.sin(turn)
+    p = [(side * half + r * math.cos(a), r * math.sin(a)) for side, a0 in ((1, -math.pi / 2), (-1, math.pi / 2)) for a in (a0 + math.pi * i / n for i in range(n + 1))]
+    return [[round(x + c * u - s * v, 3), round(z + s * u + c * v, 3)] for u, v in p]
 # ground that is new: the yards of the foundation ท่งเซียเซี่ยงตึ๊ง and of the hotel beside Central
 NEW_GROUNDS = [
     {'kind': 'yard', 'of': 'now', 'points': [[-37.79, 22.7], [-37.24, 22.66], [-37.12, 23.88], [-37.2, 23.96], [-37.68, 23.98]]},
-    {'kind': 'yard', 'of': 'now', 'points': [[-18.1, 67.96], [-16.72, 68.705], [-16.95, 69.13], [-18.33, 68.385]]},
+    {'kind': 'yard', 'of': 'now', 'points': [[-17.640, 67.780], [-16.542, 68.372], [-16.896, 69.027], [-17.994, 68.435]]},
+    # the plot of พลัส เพชรเกษม, the yard of the shop where a petrol station was before
+    {'kind': 'yard', 'of': 'now', 'points': [[-9.983, -5.05], [-7.728, -5.18], [-7.612, -3.29], [-8.38, -3.209], [-8.607, -4.302], [-9.889, -4.17]]},
+    {'kind': 'yard', 'of': 'now', 'points': [[-6.98, -4.85], [-6.5, -4.9], [-6.42, -3.95], [-6.05, -3.9], [-6.0, -3.42], [-6.9, -3.33]]},
+    # the running track of โรงเรียนแสงทองวิทยา round its pitch; the car park of Makro, and the tar below its roofs
+    {'kind': 'track', 'of': 'now', 'points': oval(-40.765, 34.086, 0.498, 0.51, -0.096)},
+    {'kind': 'pitch', 'of': 'now', 'points': oval(-40.765, 34.086, 0.498, 0.406, -0.096)},
+    {'kind': 'lot', 'of': 'now', 'first': 0.06, 'cars': 0.3, 'points': [[-9.4, 76.6], [-11.98, 75.74], [-11.46, 73.84], [-8.75, 74.48]]},
+    {'kind': 'tar', 'of': 'now', 'points': [[-9.4, 76.6], [-8.75, 74.48], [-6.2, 75.08], [-6.2, 75.6], [-6.9, 76.05], [-7.05, 76.7], [-7.0, 77.36]]},
 ]
+# lanes that run otherwise: the one behind the new tower, and the ends of two across the yard of the petrol station, under its roof
+ROADS = {1372: [[-10.64, -3.97], [-8.565, -4.11], [-8.34, -2.97]],
+    3006: [[-5.189, -4.114], [-5.169, -3.956]], 3007: [[-5.149, -4.118], [-5.129, -3.96]]}
+# a street that is missing, from corner to corner of others: the one along Central to ถนนโชติวิทยะกุล 1
+NEW_ROADS = [{'class': 'minor', 'name': '', 'points': [[-17.67, 66.79], [-18.03, 67.53], [-14.36, 69.36]]}]
+# sights that stand elsewhere than the map has them. (The clock tower: by the street. Streets, houses and pavilions round the
+# square all lie 6 to 8 m west of the picture from space; it is put where it stands among them)
+SIGHTS_AT = {'หอนาฬิกาหาดใหญ่': [-53.865, 16.755]}
 STARTS = [
     {'name': 'ซุ้มไชน่าทาวน์', 'of': 'ซุ้มประตูไชน่าทาวน์', 'from': [-34.2, 24.0, -0.083], 'see': [-31.95, 23.75]},
 ]

@@ -109,34 +109,105 @@ Object.assign(PLACES, (() => {
       hull.turned([[15.1, 0.5], [15.2, 0.46], [15.6, 0.32], [15.95, 0.24], [16.1, 0.05]].map(([y, r]) => [y, r, r]), 0xc79a3a, 10)
       hold(-3, 3, -3, 3, 6)
     },
-    // the white tent along the front of the Plaza, with its rows of red chairs
-    marquee(g, ink, b, { wide: W, deep: D }, { hull, shut }) {
+    // the market tent between the clock tower and the Plaza: two long white vaults side by side over rows of stalls; on the
+    // side of the street a strip of sheet metal and a low cream wall with red benches before it, small tents at both ends
+    marquee(g, ink, b, { wide: W, deep: D }, { hull, lit, hold, shut }) {
       const n = Math.round(W / 4.8),
-        bow = Array.from({ length: 9 }, (_, i) => [(-D / 2) * cos((i / 8) * PI), 3.1 + 1.9 * sin((i / 8) * PI)])
-      for (let i = 0; i < n; i++) {
-        const [x0, x1] = [-W / 2 + (i * W) / n, -W / 2 + ((i + 1) * W) / n]
-        for (let j = 0; j < 8; j++) {
-          const [[z, y], [w, v]] = [bow[j], bow[j + 1]],
-            c = i % 2 ? 0xf6f7f5 : 0xeceeec
-          hull.quad([x0, y, z], [x0, v, w], [x1, v, w], [x1, y, z], c)
-          hull.quad([x0, y - 0.03, z], [x1, y - 0.03, z], [x1, v - 0.03, w], [x0, v - 0.03, w], 0xdfe3e4)
+        [X, Z, half] = [W / 2, D / 2, D / 4],
+        FRONT = Z + 2.3,
+        STEEL = 0xcfd3d4,
+        CREAM = 0xe5d4a8,
+        RED = 0xc8242c,
+        at = (i) => -X + (i * W) / n,
+        post = (x, z, y, r = 0.07) => {
+          hull.box(x, y / 2, z, r * 2, y, r * 2, STEEL)
+          shut([[x - 0.1, z - 0.1], [x + 0.1, z - 0.1], [x + 0.1, z + 0.1], [x - 0.1, z + 0.1]], 3)
         }
+      for (const mid of [-half, half]) {
+        const bow = Array.from({ length: 9 }, (_, i) => [mid - half * cos((i / 8) * PI), 3.3 + 2.7 * sin((i / 8) * PI)])
+        for (let i = 0; i < n; i++)
+          for (let j = 0; j < 8; j++) {
+            const [[z, y], [w, v]] = [bow[j], bow[j + 1]]
+            hull.quad([at(i), y, z], [at(i), v, w], [at(i + 1), v, w], [at(i + 1), y, z], i % 2 ? 0xf6f7f5 : 0xeceeec)
+            hull.quad([at(i), y - 0.03, z], [at(i + 1), y - 0.03, z], [at(i + 1), v - 0.03, w], [at(i), v - 0.03, w], 0xdfe3e4)
+          }
+        for (let i = 0; i <= n; i++) g.limb(bow.map(([z, y]) => [at(i), y - 0.06, z, 0.04]), STEEL, 4)
+        // the canvas over both ends
+        for (const x of [-X, X])
+          for (let j = 1; j < 7; j++) {
+            const [p, q, r] = [[x, bow[0][1], bow[0][0]], [x, bow[j][1], bow[j][0]], [x, bow[j + 1][1], bow[j + 1][0]]]
+            hull.tri(p, q, r, 0xe6e9e9)
+            hull.tri(p, r, q, 0xe6e9e9)
+          }
       }
-      for (let i = 0; i <= n; i++) {
-        const x = -W / 2 + (i * W) / n
-        for (const p of [-1, 1]) {
-          hull.box(x, 1.55, (p * D) / 2, 0.1, 3.1, 0.1, 0xcfd3d4)
-          shut([[x - 0.1, (p * D) / 2 - 0.1], [x + 0.1, (p * D) / 2 - 0.1], [x + 0.1, (p * D) / 2 + 0.1], [x - 0.1, (p * D) / 2 + 0.1]], 3)
-        }
-        g.limb(bow.map(([z, y]) => [x, y - 0.06, z, 0.04]), 0xcfd3d4, 4)
+      for (let i = 0; i <= n; i++) for (const z of [-Z, 0, Z]) post(at(i), z, 3.3)
+      // the strip along the street, and what stands under its edge
+      const m = Math.round(W / 1.2)
+      for (let i = 0; i < m; i++) {
+        const [u, v] = [-X + (i * W) / m, -X + ((i + 1) * W) / m]
+        hull.quad([u, 2.95, FRONT + 0.4], [v, 2.95, FRONT + 0.4], [v, 3.36, Z - 0.1], [u, 3.36, Z - 0.1], i % 2 ? 0xd3d8da : 0xc2c8cb)
+        hull.quad([u, 3.32, Z - 0.1], [v, 3.32, Z - 0.1], [v, 2.91, FRONT + 0.4], [u, 2.91, FRONT + 0.4], 0xa9afb2)
       }
-      for (let x = -W / 2 + 1.4; x < W / 2 - 1; x += 1.15)
-        for (const z of [-2.3, -1.35, 1.35, 2.3]) {
-          if (dice(Math.round(x * 10), Math.round(z * 10), 5) < 0.12) continue
-          g.box(x, 0.45, z, 0.46, 0.05, 0.46, 0xc8242c)
-          g.box(x - 0.21, 0.72, z, 0.05, 0.5, 0.44, 0xc8242c)
-          for (const [p, q] of [[-1, -1], [1, 1], [-1, 1], [1, -1]]) g.box(x + p * 0.19, 0.22, z + q * 0.19, 0.04, 0.44, 0.04, 0xa81d25)
+      rowOf(n + 1, -X, X, (x) => post(x, FRONT, 3, 0.04))
+      for (const [u, v] of [[-X, -16.4], [-12, 3], [7.6, X]]) {
+        block(hull, u, v, 0, 1.1, FRONT - 0.14, FRONT + 0.14, CREAM)
+        block(hull, u, v, 1.1, 1.16, FRONT - 0.18, FRONT + 0.18, 0xf0e5c6)
+        hold(u, v, FRONT - 0.2, FRONT + 0.2, 1.1)
+      }
+      // benches with three red boards at their backs, and banners over them
+      for (const x of [-18.8, -7.6, -1.2, 11.4, 17.6]) {
+        g.box(x, 0.44, FRONT + 0.62, 2.7, 0.05, 0.42, RED)
+        for (const p of [-1.25, -0.42, 0.42, 1.25]) g.box(x + p, 0.22, FRONT + 0.62, 0.05, 0.44, 0.36, 0x8d1a20)
+        for (const p of [-0.88, 0, 0.88]) {
+          g.box(x + p, 0.86, FRONT + 0.4, 0.84, 0.56, 0.04, RED)
+          g.box(x + p, 0.94, FRONT + 0.425, 0.2, 0.2, 0.01, 0xf4f1ea)
+          g.box(x + p, 0.72, FRONT + 0.425, 0.6, 0.07, 0.01, 0xf4f1ea)
         }
+        block(hull, x + 1.6, x + 3.6, 1.9, 2.85, FRONT + 0.05, FRONT + 0.08, 0xb3202a)
+      }
+      // the stalls: seven rows, and lanes to walk between them
+      for (const [r, z] of [-12.4, -8.3, -4, 0, 4, 8.3, 12.4].entries()) {
+        const d = Math.abs(z) > 12 || !z ? 1.1 : 1.9
+        for (let i = 0; i < n; i++) {
+          if (dice(r, i, 61) < 0.1) continue
+          const [u, v] = [at(i) + 0.5, at(i + 1) - 0.5],
+            rail = d > 1.5 && dice(r, i, 81) < 0.5,
+            // folded shirts in piles, things in boxes, bags that stand
+            sort = Math.floor(dice(r, i, 82) * 3),
+            [m, high, tones] = [
+              [7, [0.06, 0.24], CLOTHES],
+              [9, [0.05, 0.1], GOODS],
+              [6, [0.2, 0.34], CLOTHES],
+            ][sort],
+            w = (v - u) / m
+          block(g, u, v, 0, 0.74, z - d / 2 + 0.04, z + d / 2 - 0.04, [0x3b5f86, 0x8a2f35, 0x5d6468, 0x2f6b57, 0xd8d2c2][Math.floor(dice(r, i, 62) * 5)])
+          block(g, u - 0.04, v + 0.04, 0.74, 0.78, z - d / 2, z + d / 2, 0xe4dfd2)
+          for (const e of d > 1.5 ? [-1, 1] : [0])
+            for (let k = 0; k < m; k++) {
+              const q = k + (e + 1) * 20,
+                h = mix(...high, dice(r * 9 + i, q, 63)),
+                c = z + (e * d) / 4,
+                half = (sort === 2 ? 0.1 : 0.17) * (d > 1.5 ? 1 : 1.5)
+              if (dice(r * 9 + i, q, 65) > 0.06) block(g, u + k * w + w * 0.08, u + (k + 1) * w - w * 0.08, 0.78, 0.78 + h, c - half, c + half, tones[Math.floor(dice(r * 9 + i, q, 64) * tones.length)])
+            }
+          if (rail) rack(g, (u + v) / 2, z, v - u - 0.4, r * 20 + i)
+        }
+        hold(-X + 0.4, X - 0.4, z - d / 2, z + d / 2, 0.9)
+      }
+      for (const z of [-10.4, -6.1, -2, 2, 6.1, 10.4]) for (let i = 0; i < n; i += 2) block(lit, at(i) + 1.6, at(i) + 3, 3.02, 3.08, z - 0.05, z + 0.05, 0xf4f7ff)
+      // square tents before both ends
+      const tent = (x, z, w, d) => {
+        const c = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([p, q]) => [x + (p * w) / 2, z + (q * d) / 2])
+        c.forEach(([u, v], i) => {
+          const [p, q] = c[(i + 1) % 4]
+          hull.tri([u, 2.5, v], [p, 2.5, q], [x, 3.9, z], i % 2 ? 0xf3f4f2 : 0xe7eaea)
+          hull.tri([p, 2.48, q], [u, 2.48, v], [x, 3.88, z], 0xd9dddd)
+          hull.quad([u, 2.25, v], [p, 2.25, q], [p, 2.5, q], [u, 2.5, v], 0xf6f7f5)
+          post(u, v, 2.5, 0.04)
+        })
+      }
+      for (const z of [-4.8, 0, 4.8]) tent(X + 2.7, z, 4, 4.6)
+      for (const z of [-2.5, 2.5]) tent(-X - 2.9, z, 4.6, 4.8)
     },
     // วงเวียนน้ำพุ since 2025: paved in rings, six curved pools of dark blue tiles to sit by, a round one within, and the old
     // scalloped basin in the middle
@@ -461,10 +532,12 @@ Object.assign(PLACES, (() => {
       block(hull, -13.6, -L - 0.5, 0, 6.6, -22, -0.6, 0xe8e2d4)
       block(hull, -13.2, -L - 0.9, 2.1, 5, -0.6, -0.32, 0xb8862f)
       block(hull, -12.95, -L - 1.15, 2.3, 4.8, -0.34, -0.24, 0x565d60)
-      for (let i = 0; i < 30; i++) {
-        const [x, y, r] = [mix(-12.6, -L - 1.5, dice(i, 1, 77)), 2.6 + 1.9 * dice(i, 2, 77), 0.14 + 0.2 * dice(i, 3, 77)]
-        g.plate(x, y, -0.25, r, 0.07, [0x6d7578, 0x7d8588, 0x4a5053][i % 3], 7)
-      }
+      // (a dragon among clouds, over two rows of waves)
+      g.limb(Array.from({ length: 19 }, (_, i) => [-12.5 + i * 0.175, 3.6 + 0.6 * sin(i * 0.78) * (1 - i * 0.012), -0.23, 0.05 + 0.1 * sin(min(1, 0.12 + i / 20) * PI)]), 0x939b9e, 5)
+      g.limb([[-9.35, 4.07, -0.22, 0.1], [-9.05, 4.18, -0.2, 0.18], [-8.72, 4.02, -0.21, 0.09]], 0x9da5a8, 6)
+      for (const e of [0, 1]) g.limb([[-9.1, 4.3, -0.2, 0.05], [-9.45 - e * 0.15, 4.5 + e * 0.1, -0.2, 0.015]], 0x9da5a8, 4)
+      for (const [x, y, r, d] of [[-11.9, 4.45, 0.2, 1], [-10.7, 4.5, 0.24, -1], [-10.1, 2.95, 0.2, 1], [-11.5, 2.95, 0.17, -1]]) scroll(g, x, y, -0.2, r, d, 0x7d8588)
+      for (const [y, c] of [[2.66, 0x747c7f], [2.45, 0x868e91]]) g.limb(Array.from({ length: 27 }, (_, i) => [-12.8 + i * 0.163, y + 0.1 * Math.abs(sin(i * 0.9 + y)), -0.23, 0.045]), c, 4)
       for (const [y0, y1, z] of [[5.1, 6.3, 1.4], [1.15, 2, 0.9]]) {
         for (let i = 0; i < 8; i++) {
           const [a, c] = [-13.9 + i * 0.82, -13.9 + (i + 1) * 0.82]
@@ -472,7 +545,11 @@ Object.assign(PLACES, (() => {
         }
         block(hull, -13.9, -7.34, y0 - 0.16, y0, z - 0.12, z + 0.02, RIM)
       }
-      hull.limb([[-13.6, 6.5, -0.2, 0.2], [-12.4, 7, -0.2, 0.24], [-11.5, 7.1, -0.2, 0.22], [-10.9, 8.1, -0.2, 0.3], [-10.3, 7.1, -0.2, 0.22], [-9.4, 7, -0.2, 0.24], [-8.2, 6.5, -0.2, 0.2]], 0x8fb0b8, 6)
+      const hump = [[-9.9, 6.55], [-10.2, 7.5], [-10.6, 8.2], [-10.9, 8.35], [-11.2, 8.2], [-11.6, 7.5], [-11.9, 6.55]]
+      sheet(hull, [hump[6], ...hump.slice(0, 6)], -0.55, -0.15, 0xe8e2d4)
+      sheet(hull, [[-13.7, 7.35], [-13.6, 6.55], [-11.7, 6.55], [-11.7, 7.2]], -0.5, -0.2, 0xe8e2d4)
+      sheet(hull, [[-10.1, 7.2], [-10.1, 6.55], [-8.2, 6.55], [-8.1, 7.35]], -0.5, -0.2, 0xe8e2d4)
+      hull.limb([[-8.1, 7.38], [-10.15, 7.22], ...hump.slice(1, 6), [-11.65, 7.22], [-13.7, 7.38]].map(([x, y]) => [x, y, -0.3, 0.1]), 0x3a7f74, 5)
       for (const e of [-1, 1]) scroll(g, -10.9 + e * 1.5, 6.85, 0.02, 0.42, e, GOLD, 0.6)
     },
     // the hall beside it: an arch of silver sheet on thin columns, open to the east, the cars of the rescue team in it.
@@ -511,16 +588,16 @@ Object.assign(PLACES, (() => {
     // a small open pavilion with two roofs of yellow tiles, one over the other, dragons on top
     tilepavilion(g, ink, b, { wide: W, deep: D, high: H = 5.6 }, { hull, hold }) {
       const TILES = [0xf0a51f, 0xe39112],
-        o = { tiles: TILES, rim: 0x2f7a5a, under: 0x8f2f22, out: 0.3, horn: 0.12 }
+        o = { tiles: TILES, rim: 0x2f7a5a, under: 0x8f2f22, out: 0.3, horn: 0.07 }
       block(hull, -W / 2, W / 2, 0, 0.3, -D / 2, D / 2, 0xc9c3b6)
       for (const x of [-1, 1]) for (const z of [-1, 1]) {
         hull.turned([[0.3, 0.32], [0.6, 0.32], [0.64, 0.2], [H - 2.1, 0.18]].map(([y, r]) => [y, r, r, x * (W / 2 - 0.8), z * (D / 2 - 0.7)]), 0xa8281f, 8)
         hold(x * (W / 2 - 0.8) - 0.3, x * (W / 2 - 0.8) + 0.3, z * (D / 2 - 0.7) - 0.3, z * (D / 2 - 0.7) + 0.3, 3)
       }
       block(hull, -W / 2 + 0.5, W / 2 - 0.5, H - 2.3, H - 1.9, -D / 2 + 0.4, D / 2 - 0.4, 0x2f6f9a)
-      hull.eave(H - 1.95, W + 0.6, D + 0.6, W * 0.62, D * 0.5, 0.85, 0.5, o)
+      hull.eave(H - 1.95, W + 0.6, D + 0.6, W * 0.62, D * 0.5, 0.85, 0.35, o)
       block(hull, -W * 0.3, W * 0.3, H - 1.15, H - 0.6, -D * 0.22, D * 0.22, 0xa8281f)
-      hull.eave(H - 0.65, W * 0.78, D * 0.72, W * 0.5, 0.2, 0.9, 0.45, o)
+      hull.eave(H - 0.65, W * 0.78, D * 0.72, W * 0.5, 0.2, 0.9, 0.32, o)
       block(hull, -W * 0.26, W * 0.26, H + 0.2, H + 0.45, -0.12, 0.12, 0x3a7f74)
       for (const d of [-1, 1]) hull.limb(Array.from({ length: 8 }, (_, i) => [d * W * (0.24 - i * 0.026), H + 0.62 + 0.16 * sin(i * 1.3) + i * 0.03, 0, 0.1]), d > 0 ? 0x3f8f62 : 0xd8452c, 5)
       g.turned([[H + 0.45, 0.06], [H + 0.65, 0.18], [H + 0.85, 0.16], [H + 1, 0.02]], 0xe0481f, 7)
@@ -536,7 +613,7 @@ Object.assign(PLACES, (() => {
       }
       block(hull, -X - 0.5, X + 0.5, 4.75, 5.05, -0.26, 0.26, 0x2f6f9a)
       block(hull, -X - 0.5, X + 0.5, 5.05, 5.75, -0.18, 0.18, 0xe6dcc6)
-      hull.eave(5.8, 2 * X + 1.3, 2.8, 2 * X - 0.2, 0.3, 1.15, 0.5, { tiles: [0xf0a51f, 0xe39112], rim: 0x2f7a5a, under: 0x8f2f22, out: 0.35, horn: 0.16 })
+      hull.eave(5.8, 2 * X + 1.3, 2.8, 2 * X - 0.2, 0.3, 1.15, 0.5, { tiles: [0xf0a51f, 0xe39112], rim: 0x2f7a5a, under: 0x8f2f22, out: 0.35, horn: 0.1 })
       block(hull, -X, X, 6.9, 7.2, -0.14, 0.14, 0x3a7f74)
       for (const t of [0, PI]) {
         for (const q of [g, lit, ink]) q.at(0, 0, 0, 1, t)
@@ -610,6 +687,257 @@ Object.assign(PLACES, (() => {
       ink.words('loop', 'หน่วยกู้ภัยมูลนิธิมิตรภาพสามัคคี (ท่งเซียเซี่ยงตึ๊ง)', 0, H - 1.15, 0.17, 0.42, 0xffffff, { deep: 0.02, wide: w - 0.8 })
       for (const [i, c] of ['同', '聲', '善', '堂', '救', '護', '隊'].entries()) ink.words('brush', c, -w / 2 + 1 + i * 0.66, H - 2.25, 0.17, 0.56, 0x16324f, { deep: 0.02 })
       ink.words('heavy', 'RESCUE DIVISION', w / 2 - 2.9, H - 2.2, 0.17, 0.42, 0x16324f, { deep: 0.02, wide: 4.6 })
+    },
+    // พลัส เพชรเกษม beside Big C Extra, the tallest house of this end of the town: thirty storeys in two wings at a right
+    // angle, 75 and 49 m long, white, greys and brown in steps; cars behind upright slats in the five lowest, rooms of glass,
+    // a pool and a garden at the top. After the plans of its floors and the pictures its builder took of it in December 2026.
+    // (The middle is that of the long wing: x runs along it to the east, z to the street)
+    plus(g, ink, b, s, { hull, big, lit, hold }) {
+      const PAINT = { w: 0xe8e6e1, g: 0x8c8f94, d: 0x595c62, n: 0x7b6050, t: 0xb18860 },
+        PALE = 0xefede8,
+        DARK = 0x33373c,
+        TEAL = 0x3f7f8c,
+        [W0, W1, N, S] = [-37.5, 37.9, -7, 6.9], // the long wing
+        [X0, Z1] = [23.9, 41.9], // the short one: its wall to the west, its end at the street
+        F = 16,
+        up = (j) => F + j * 2.95, // the floor of the flats of storey j + 6
+        both = (x, z, turn) => [g, hull, lit].forEach((q) => q.at(x, 0, z, 1, turn)),
+        flat = (l, r, y0, y1, z, color, q = hull) => q.quad([l, y0, z], [r, y0, z], [r, y1, z], [l, y1, z], color)
+      // A wall n storeys high that looks the way of `turn`; its left end is at x, z. Every piece of it: from, to, what it is and
+      // how it is painted. w: a window in each storey, b: a balcony, s: the small window of a passage; the paint from the top
+      // down, so many storeys of each colour. Without any: fields with slanting edges, [colour, where it ends at the left, at
+      // the right], of the height one
+      const wall = (x, z, turn, n, pieces, top = up(n)) => {
+        both(x, z, turn)
+        for (const [l, r, what, paint] of pieces) {
+          if (!what) {
+            let [p, q] = [top, top]
+            for (const [c, a, e] of paint) {
+              const [u, v] = [mix(F, top, a), mix(F, top, e)]
+              hull.quad([l, u, 0.12], [r, v, 0.12], [r, q, 0.12], [l, p, 0.12], PAINT[c])
+              ;[p, q] = [u, v]
+            }
+            continue
+          }
+          if (what === 'b') {
+            flat(l, r, F, top, 0.05, DARK)
+            for (let j = 0; j < n; j++) {
+              flat(l, r, up(j) - 0.26, up(j) + 0.06, 0.3, PALE)
+              flat(l, r, up(j) + 0.06, up(j) + 1, 0.26, dice(j, l, 3) < 0.5 ? 0x8193a0 : 0x74869a)
+              if (dice(j, l, 7) < 0.5) flat(mix(l, r, 0.12), mix(l, r, 0.6), up(j) + 1, up(j) + 2.2, 0.08, 0x5d6c79, g)
+            }
+            for (const u of [l, r]) block(hull, u - 0.09, u + 0.09, F, top, 0, 0.42, PALE)
+            continue
+          }
+          let j = n
+          for (const [, c, k] of paint.matchAll(/([a-z])(\d+)/g)) {
+            const from = max(0, j - k)
+            flat(l, r, up(from), j === n ? top : up(j), 0.12, PAINT[c])
+            j = from
+          }
+          const [m, w] = [(l + r) / 2, what === 'w' ? 0.78 : 0.42]
+          for (let i = 0; i < n; i++) {
+            flat(m - w, m + w, up(i) + 0.9, up(i) + 2.25, 0.17, dice(i, l, 5) < 0.3 ? 0x6c7f8f : 0x47545f)
+            flat(m - w - 0.07, m + w + 0.07, up(i) + 0.8, up(i) + 0.9, 0.2, PALE, g)
+            if (what === 'w') flat(m + w * 0.3, m + w * 0.3 + 0.06, up(i) + 0.9, up(i) + 2.25, 0.19, 0xdfe0de, g)
+          }
+        }
+      }
+      // flats side by side from x on, each with its window and its balcony; of every two the balconies lie together
+      const flats = (x, list, first = 0) =>
+        list.flatMap((paint, i) => {
+          const l = x + i * 5.25
+          return (i + first) % 2 ? [[l, l + 2.5, 'b'], [l + 2.5, l + 5.25, 'w', paint]] : [[l, l + 2.75, 'w', paint], [l + 2.75, l + 5.25, 'b']]
+        })
+      // ---- the long wing: to the street, its end, to the back ----
+      wall(W0, S, 0, 24, [
+        ...flats(0.3, ['d5g9w6g4', 'g3w12g9'], 1),
+        [10.8, 14, 's', 'g6w18'],
+        ...flats(14, ['w9g7w8', 'd7w9g8', 'g11w8d5', 'w6g10w8', 'd8w10g6', 'g5w11g8', 'w10d6g8'], 1),
+        [50.75, 54.4, 'w', 'g8w16'],
+        [54.4, 58, 'w', 'w12g12'],
+        [58, 61.4, 's', 'n24'],
+      ])
+      wall(W0, N, -PI / 2, 24, [
+        [0, 5.5, '', [['d', 0.84, 0.9], ['g', 0.66, 0.72], ['w', 0.16, 0.22], ['d', 0, 0]]],
+        [5.5, 7.3, 's', 'd24'],
+        [7.3, 9.3, '', [['d', 0.78, 0.82], ['n', 0.66, 0.68], ['w', 0.3, 0.35], ['n', 0.06, 0.1], ['g', 0, 0]]],
+        [9.3, 13.9, '', [['d', 0.88, 1], ['w', 0.36, 0.46], ['n', 0.12, 0.22], ['t', 0.04, 0.1], ['g', 0, 0]]],
+      ])
+      for (const j of [22, 23]) block(hull, 0, 13.9, up(j) - 0.25, up(j) + 0.15, 0.1, 0.5, PALE)
+      const LIFTS = F + 77.6 // (so high are the walls round the lifts)
+      wall(W1, N, PI, 24, [[12.4, 12.7, '', [['w', 0, 0]]], ...flats(12.7, ['w8g9w7', 'd6w11g7', 'g9w7d8', 'w12g6w6', 'g5d7w12', 'w7g12w5', 'd9w8g7', 'g8w9g7', 'w10g5d9', 'g7w13g4', 'w6d8w10', 'g10w8g6'], 1)])
+      wall(W1, N, PI, 24, [
+        [0, 1.8, 's', 'w24'],
+        [1.8, 7.2, '', [['d', 0.86, 0.82], ['g', 0.66, 0.6], ['w', 0.34, 0.3], ['n', 0.12, 0.06], ['g', 0, 0]]],
+        [7.2, 12.4, '', [['g', 0.8, 0.76], ['w', 0.52, 0.44], ['t', 0.4, 0.34], ['w', 0, 0]]],
+      ], LIFTS)
+      // ---- the short wing: to the long one's street side, its end, to the east ----
+      wall(X0, S, -PI / 2, 22, [
+        [0, 1.5, 's', 'n22'],
+        [1.5, 4.3, 'w', 'w15g7'],
+        [4.3, 6.9, 'b'],
+        [6.9, 9.8, 'w', 'g6w10g6'],
+        [9.8, 13.3, 'b'],
+        [13.3, 15.8, 'b'],
+        [15.8, 18.6, 'w', 'g11w11'],
+        [18.6, 20.3, 's', 'd6g5w6n5'],
+        [20.3, 22.5, '', [['d', 0.9, 0.97], ['w', 0.6, 0.67], ['n', 0.32, 0.4], ['g', 0.12, 0.17], ['n', 0, 0]]],
+        ...flats(22.5, ['d7g8w7', 'w7d5g7w3'], 1),
+        [33, 35, 's', 'g22'],
+      ])
+      wall(X0, Z1, 0, 22, [
+        [0, 5.3, '', [['g', 0.7, 0.76], ['w', 0.46, 0.52], ['n', 0.3, 0.36], ['w', 0.1, 0.14], ['g', 0, 0]]],
+        [5.3, 7.3, 's', 'd22'],
+        [7.3, 14, '', [['w', 0.84, 0.76], ['d', 0.62, 0.54], ['g', 0.42, 0.34], ['w', 0.2, 0.12], ['n', 0, 0]]],
+      ])
+      wall(W1, Z1, PI / 2, 22, [
+        ...flats(0, ['w7g4d11', 'g6w10d6', 'd6g9w7', 'd4w9g9', 'w11g8w3', 'g9d6w7', 'g9w8g5', 'w11g4d7']),
+      ])
+      wall(W1, Z1, PI / 2, 24, [
+        [42, 47.1, '', [['d', 0.78, 0.8], ['g', 0.6, 0.63], ['w', 0.24, 0.27], ['n', 0, 0]]],
+        [47.1, 48.9, 's', 'w24'],
+      ], LIFTS)
+      // ---- the top of the short wing: three storeys of glass between white slabs that swing in and out, a terrace with the pool ----
+      const TOP = up(22), // (here the flats end)
+        LONG = up(24)
+      for (const [x, z, turn, l, r, n, out] of [
+        [X0, S, -PI / 2, 1.5, 18.6, 12, (t, k) => 0.55 + 1.15 * (0.5 + 0.5 * sin(2 * PI * t * 1.25 + k * 1.9))],
+        [W1, Z1, PI / 2, 31.5, 42, 1, () => 0.35],
+      ]) {
+        both(x, z, turn)
+        for (let k = 0; k < 4; k++) {
+          const y = TOP + k * 2.95,
+            [y0, y1] = [y - 0.2, y + (k ? 0.5 : 0.25)]
+          for (let i = 0; i < n; i++) {
+            const [p, q] = [i / n, (i + 1) / n],
+              [u, v, a, e] = [mix(l, r, p), mix(l, r, q), out(p, k), out(q, k)]
+            hull.quad([u, y0, a], [v, y0, e], [v, y1, e], [u, y1, a], PALE)
+            hull.quad([u, y0, -0.1], [v, y0, -0.1], [v, y0, e], [u, y0, a], 0xd3d1cb)
+            hull.quad([u, y1, a], [v, y1, e], [v, y1, -0.1], [u, y1, -0.1], PALE)
+          }
+          if (k === 3) continue
+          flat(l, r, y1, y + 2.75, 0.2, k ? TEAL : 0x6a9aa0)
+          flat(l, r, y + 2.55, y + 2.72, 0.22, 0xffe2b0, lit)
+          for (let i = 0; i <= 11; i++) flat(mix(l, r, i / 11) - 0.05, mix(l, r, i / 11) + 0.05, y1, y + 2.75, 0.24, 0xc9d3d6, g)
+        }
+      }
+      both(0, 0, 0)
+      const DECK = TOP + 2.9
+      block(hull, X0, W1, DECK - 0.2, DECK, S - 0.5, Z1, 0xcbc6bb)
+      // (round the terrace a white wall one storey high, and glass on it)
+      for (const [x0, x1, z0, z1] of [[W1 - 0.3, W1 + 0.4, 11, Z1 + 0.4], [X0 - 0.4, W1 + 0.4, Z1 - 0.3, Z1 + 0.4], [X0 - 0.4, X0 + 0.3, S + 22.5, Z1 + 0.4]]) {
+        block(hull, x0, x1, TOP, DECK + 0.9, z0, z1, PALE)
+        if (x1 - x0 > z1 - z0) for (const e of [1, -1]) flat(e > 0 ? x0 : x1, e > 0 ? x1 : x0, DECK + 0.9, DECK + 1.9, e > 0 ? z1 - 0.1 : z1 - 0.14, 0xa6bcc4)
+      }
+      sheetAcross(hull, [[22, 32.6], [22.4, 36], [24, 39.4], [27.5, 41.6], [31.5, 43.1], [35, 43]].map(([x, z]) => [x, z]), DECK + 0.35, DECK + 0.95, PALE)
+      for (const [x0, x1, z0, z1] of [[31.8, 37.2, 12, 41], [24.8, 31.8, 33, 39]]) hull.quad([x0, DECK + 0.05, z1], [x1, DECK + 0.05, z1], [x1, DECK + 0.05, z0], [x0, DECK + 0.05, z0], 0x4fb3cd)
+      // the gymnasium behind it, the stairs, and a deck that hangs out from them
+      block(hull, X0 + 0.2, 31.4, DECK, TOP + 8.7, S - 2, 25.4, TEAL)
+      block(hull, X0 - 0.5, 32.5, TOP + 8.85, TOP + 9.6, S - 3, 26.2, PALE)
+      rowOf(8, S, 25, (z) => block(g, 31.38, 31.5, DECK, TOP + 8.8, z - 0.05, z + 0.05, 0xc9d3d6))
+      block(hull, X0 - 0.15, 30, TOP, TOP + 13, S + 18.6, S + 22.5, PAINT.d)
+      block(hull, X0 - 0.2, 30.1, TOP + 13, TOP + 13.4, S + 18.5, S + 22.6, PALE)
+      block(hull, 24.6, 30.4, TOP + 8.9, TOP + 9.6, S + 22.5, S + 28.6, 0x3a3e43)
+      for (const [x0, x1, z0, z1] of [[24.6, 30.4, S + 28.5, S + 28.58], [24.6, 24.7, S + 22.5, S + 28.6], [30.3, 30.4, S + 22.5, S + 28.6]]) block(hull, x0, x1, TOP + 9.6, TOP + 10.6, z0, z1, 0x9fb6bf)
+      // ---- round the lifts, and the long drum on top ----
+      block(hull, 25.5, W1 - 0.05, LONG, LIFTS, N + 0.05, 1.5, PAINT.d)
+      const ring = (k) => {
+        const [c, z] = [(25.5 + W1) / 2, 7.5],
+          r = (W1 - 25.5) / 2 + k
+        return [[c + r, N - k], [c - r, N - k], ...Array.from({ length: 9 }, (_, i) => [c - r * cos((i / 8) * PI), z + r * sin((i / 8) * PI)])]
+      }
+      for (const [k, y0, y1, color] of [[0.35, LIFTS - 0.4, LIFTS + 0.3, PALE], [0, LIFTS + 0.3, LIFTS + 6, 0x74777d], [0.3, LIFTS + 6, LIFTS + 6.5, PALE]]) hull.skin([y0, y1].map((y) => ring(k).map(([x, z]) => [x, y, z])), color)
+      for (const [x, z] of [...ring(0.12).slice(2, 11), [W1 + 0.1, 2], [W1 + 0.1, -3], [25.4, 2], [25.4, -3], [29.6, N - 0.1], [33.8, N - 0.1]]) hull.box(x, LIFTS + 3.1, z, 0.4, 5.9, 0.4, PALE)
+      for (const [x, z] of [[26.4, 4], [26.9, 9.5], [31.7, 12.6], [36.5, 9.5], [37, 4]]) block(hull, x - 0.35, x + 0.35, LONG, LIFTS, z - 0.35, z + 0.35, PALE)
+      // ---- the garden on the long wing: lawn, a path, trees, a round room with a terrace on it, and a white frame along the street side ----
+      hull.quad([W0, LONG, S], [25.6, LONG, S], [25.6, LONG, N], [W0, LONG, N], 0x6f9a4f)
+      for (const [x0, x1, z0, z1] of [[W0, 25.5, S - 0.1, S + 0.4], [W0, 25.5, N - 0.4, N + 0.1], [W0 - 0.4, W0 + 0.1, N - 0.4, S + 0.4]]) block(hull, x0, x1, LONG - 0.3, LONG + 1, z0, z1, PALE)
+      for (const [x0, x1, z] of [[-33, 21, -3.6], [-14, 21, 2.6]]) hull.quad([x0, LONG + 0.04, z + 0.9], [x1, LONG + 0.04, z + 0.9], [x1, LONG + 0.04, z - 0.9], [x0, LONG + 0.04, z - 0.9], 0xd9d4c8)
+      for (let i = 0; i < 9; i++) {
+        const [x, z, k] = [-31 + i * 6.1 + 2 * dice(i, 3, 1), (i % 2 ? -5.2 : 0.2) + 1.2 * dice(i, 3, 2), 0.8 + 0.5 * dice(i, 3, 3)]
+        block(hull, x - 0.1, x + 0.1, LONG, LONG + 2 * k, z - 0.1, z + 0.1, 0x6a5238)
+        hull.turned([[LONG + 1.5 * k, 0.5 * k, 0.5 * k, x, z], [LONG + 2.5 * k, 1.6 * k, 1.5 * k, x, z], [LONG + 3.6 * k, 1.1 * k, 1.2 * k, x, z], [LONG + 4.2 * k, 0.2, 0.2, x, z]], i % 3 ? 0x4f7d3a : 0x62903f, 6)
+      }
+      hull.turned([[LONG, 6.1, 3.5, -22, 3.2], [LONG + 3.5, 6.3, 3.7, -22, 3.2]], 0x666a70, 12)
+      hull.turned([[LONG + 3.5, 6.7, 4, -22, 3.2], [LONG + 4.1, 6.7, 4, -22, 3.2]], PALE, 12)
+      for (let i = 0; i < 7; i++) block(hull, -17.9 + i * 5.3, -17.3 + i * 5.3, LONG, LONG + 4.7, S - 0.2, S + 0.35, PALE)
+      block(hull, -17.9, 14.6, LONG + 4.5, LONG + 5.2, S - 0.25, S + 0.4, PALE)
+      // ---- the five lowest storeys: a dark hall for cars that stands out a little, upright slats before it; a garden on the part
+      // that fills the corner between the wings ----
+      const [P0, P1, PN, PS, Q0, QZ, QS] = [-38.4, 39.3, -7.9, 7.8, 22.7, 42.3, 20.5]
+      for (const [x0, x1, z0, z1] of [[P0, P1, PN, PS], [Q0, P1, PS - 0.1, QZ], [13.6, Q0 + 0.1, PS - 0.1, QS]]) {
+        block(hull, x0, x1, 4.9, F, z0, z1, DARK)
+        block(hull, x0 - 0.15, x1 + 0.15, F - 0.1, F + 0.35, z0 - 0.15, z1 + 0.15, PALE)
+        hold(x0, x1, z0, z1, F)
+      }
+      hull.quad([14, F + 0.4, QS - 0.4], [Q0 + 1, F + 0.4, QS - 0.4], [Q0 + 1, F + 0.4, PS], [14, F + 0.4, PS], 0x6f9a4f)
+      for (const [x, z] of [[15.5, 18.6], [18.8, 19], [22, 18.4]]) {
+        block(hull, x - 0.1, x + 0.1, F, F + 2, z - 0.1, z + 0.1, 0x6a5238)
+        hull.turned([[F + 1.4, 0.5, 0.5, x, z], [F + 2.4, 1.5, 1.4, x, z], [F + 3.6, 1, 1, x, z], [F + 4.1, 0.2, 0.2, x, z]], 0x4f7d3a, 6)
+      }
+      for (const [x, z, turn, long, color] of [
+        [P0, PS, 0, 52, (i) => (i % 9 < 7 ? 0x8b7262 : 0xbfb6aa)],
+        [P0, PN, -PI / 2, 15.7, (i) => (i % 5 < 3 ? 0xd9d6cf : 0x8b7262)],
+        [P1, PN, PI, 77.7, (i) => (i % 13 < 9 ? 0xd9d6cf : 0x8b7262)],
+        [P1, QZ, PI / 2, 50.2, (i) => (i % 11 < 6 ? 0x8b7262 : 0xd9d6cf)],
+        [Q0, QZ, 0, 16.6, () => 0x8b7262],
+        [Q0, QS, -PI / 2, 21.8, (i) => (i < 7 ? 0xd9d6cf : 0x8b7262)],
+        [13.6, PS, -PI / 2, 12.7, () => 0xdcdad4],
+        [13.6, QS, 0, 9.1, () => 0xdcdad4],
+      ]) {
+        both(x, z, turn)
+        const n = Math.floor(long / 1.15)
+        for (let i = 0; i < n; i++) {
+          const l = ((i + 0.16) * long) / n,
+            r = ((i + 0.84) * long) / n,
+            cut = 6.6 + 7 * dice(i, long * 10, 2)
+          flat(l, r, 5, cut, 0.14, color(i))
+          flat(l, r, cut + 0.9, F - 0.1, 0.14, color(i))
+        }
+      }
+      both(0, 0, 0)
+      // on the ground: cars stand between thick piers; the hall at the street is of glass
+      block(hull, W0 - 0.05, X0, 0, 4.95, N - 0.05, S + 0.05, 0x45484b)
+      block(hull, 14.4, X0, 0, 4.95, S, QS - 0.8, 0x45484b)
+      for (let i = 0; i < 10; i++) for (const [z, d] of [[PS - 0.55, 1], [PN + 0.55, 1]]) if (z < 0 || i < 7) block(hull, P0 + 0.3 + i * 8.05, P0 + 1.5 + i * 8.05, 0, 4.95, z - d / 2, z + d / 2, 0xc9c8c4)
+      for (const z of [PS + 2, QS - 1.2]) block(hull, 13.7, 14.9, 0, 4.95, z - 0.5, z + 0.5, 0xc9c8c4)
+      block(hull, X0 - 0.06, W1 + 0.06, 0, 4.95, S, Z1 + 0.06, TEAL)
+      for (const [x, z, turn, long] of [[X0 - 0.06, Z1 + 0.06, 0, 14.1], [W1 + 0.06, Z1 + 0.06, PI / 2, 35], [X0 - 0.06, QS, -PI / 2, 21.4]]) {
+        both(x, z, turn)
+        flat(0, long, 4.2, 4.6, 0.05, 0xffe2b0, lit)
+        flat(0, long, 0, 0.35, 0.04, 0x2f3337)
+        rowOf(Math.round(long / 1.75), 0, long, (x) => flat(x - 0.05, x + 0.05, 0.3, 4.9, 0.07, 0xd6dcdd, g))
+      }
+      both(0, 0, 0)
+      // the name over the hall
+      block(hull, 26.6, 35.4, 10.6, 14.9, QZ, QZ + 0.35, 0xf4f3ef)
+      big.words('bold', 'พลัส', 31, 12.55, QZ + 0.36, 1.25, 0x152642, { deep: 0.1, coarse: 2 })
+      for (let i = 0; i < 8; i++) hull.quad([27.6 + i * 0.85, 12.1 + 0.16 * sin(i), QZ + 0.38], [28.45 + i * 0.85, 12.1 + 0.16 * sin(i + 1), QZ + 0.38], [28.45 + i * 0.85, 12.26 + 0.16 * sin(i + 1), QZ + 0.38], [27.6 + i * 0.85, 12.26 + 0.16 * sin(i), QZ + 0.38], 0x19a7b0)
+      big.words('bold', 'เพชรเกษม', 31, 11.1, QZ + 0.36, 0.62, 0xef8a22, { deep: 0.08, coarse: 2 })
+    },
+    // the large board on a steel frame beside its plot: a picture of the tower and its name
+    billboard(g, ink, b, { wide: W, high: H }, { hull, big, hold }) {
+      const X = W / 2,
+        y = 2.6,
+        at = (u) => -X + W * u,
+        up = (v) => y + H * v
+      hoarding(g, -X, X, y, y + H, 0, 0x1f63b5)
+      for (const [v0, v1, c] of [[0, 0.3, 0x7fb0da], [0.3, 0.6, 0x3f7fc4], [0.6, 1, 0x1f63b5]]) hull.quad([-X, up(v0), 0.05], [X, up(v0), 0.05], [X, up(v1), 0.05], [-X, up(v1), 0.05], c)
+      hull.quad([X, y, -0.13], [-X, y, -0.13], [-X, y + H, -0.13], [X, y + H, -0.13], 0x5d6266)
+      // (its two wings, lighter and darker bays by turns)
+      for (const [u0, u1, n, f] of [[0.22, 0.44, 6, (t) => 0.72 + 0.24 * sin(min(1, t * 1.9) * 1.57) - 0.06 * t], [0.46, 0.74, 7, (t) => 0.58 + 0.16 * t]])
+        for (let i = 0; i < n; i++) {
+          const [l, r] = [mix(u0, u1, i / n), mix(u0, u1, (i + 0.92) / n)]
+          hull.quad([at(l), up(0.02), 0.07], [at(r), up(0.02), 0.07], [at(r), up(f((i + 1) / n)), 0.07], [at(l), up(f(i / n)), 0.07], i % 2 ? 0xa9cbe2 : 0x5f93bd)
+        }
+      big.words('bold', 'พลัส', at(0.87), up(0.78), 0.08, H * 0.1, 0xffffff, { deep: 0.05, coarse: 2 })
+      hull.quad([at(0.79), up(0.735), 0.07], [at(0.95), up(0.735), 0.07], [at(0.95), up(0.75), 0.07], [at(0.79), up(0.75), 0.07], 0x35c0c8)
+      big.words('bold', 'เพชรเกษม', at(0.87), up(0.66), 0.08, H * 0.05, 0xf0803a, { deep: 0.05, coarse: 2 })
+      for (const x of [-X * 0.8, 0, X * 0.8]) {
+        block(hull, x - 0.18, x + 0.18, 0, y + H * 0.8, -0.9, -0.55, 0x6d7276)
+        hold(x - 0.3, x + 0.3, -1, 0.2, 3)
+      }
     },
     // โอ๊ควูด เซ็นทรัล หาดใหญ่, which opens at the beginning of 2027: a slim slab beside Central, black between pale fins, a wall
     // of cream panels to the south-east, copper at its foot and on its roof
@@ -718,6 +1046,181 @@ Object.assign(PLACES, (() => {
       // the name once more, standing on the ground at the corner
       block(hull, -W / 2 - 0.6, -W / 2 + 6.4, 0, 0.45, D / 2 + 2.6, D / 2 + 3.3, 0x3a3029)
       ink.words('hand', 'Oakwood', -W / 2 + 2.9, 0.55, D / 2 + 3, 1.15, 0xf6f2e8, { deep: 0.16 })
+    },
+    // the new parking block of the hospital, as the picture from space of 30 November 2025 shows it: decks behind white
+    // parapets, two yellow sails in front, purple glass under a yellow roof that is vaulted like a wave, and in the roof an
+    // open pitch. What the walls look like near the ground is not known. (at: the middle of the house; the front: south)
+    decks(g, ink, b, { wide: W, deep: D }, { hull }) {
+      const YELLOW = [0xdfae55, 0xd8a64c],
+        PURPLE = 0x5a4a9c,
+        WHITE = 0xe6e6e2,
+        DARK = 0x3c444c,
+        L = W / 2,
+        Z = D / 2,
+        vault = (x) => {
+          const q = (t) => Math.sqrt(max(0, 1 - t * t))
+          return x < -26 ? 27 + 9 * q((x + 26) / (L + 1.6 - 26)) : x < 7 ? 36 : x < 20 ? 36 + 5 * q((x - 20) / 13) : 25.5 + 15.5 * q((x - 20) / (L + 1.6 - 20))
+        },
+        edges = [...Array.from({ length: 7 }, (_, i) => -L - 1.6 + (L + 1.6 - 26) * (1 - cos((i / 6) * (PI / 2)))), -24, -3, 7, ...Array.from({ length: 6 }, (_, i) => 20 - 13 * cos(((i + 1) / 6) * (PI / 2))), ...Array.from({ length: 9 }, (_, i) => 20 + (L + 1.6 - 20) * sin(((i + 1) / 9) * (PI / 2)))],
+        [p0, p1] = [-12.5, 12.5] // (the pitch lies between x -24 and -3)
+      for (let i = 0; i + 1 < edges.length; i++) {
+        const [u, v] = [edges[i], edges[i + 1]],
+          [y0, y1] = [vault(u), vault(v)],
+          c = YELLOW[i % 2],
+          strip = (z0, z1) => {
+            hull.quad([u, y0, z1], [v, y1, z1], [v, y1, z0], [u, y0, z0], c)
+            hull.quad([u, y0 - 0.6, z0], [v, y1 - 0.6, z0], [v, y1 - 0.6, z1], [u, y0 - 0.6, z1], 0xb9b3a4)
+          }
+        if (u === -24) {
+          strip(-Z - 1.2, p0)
+          strip(p1, Z + 1.2)
+        } else strip(-Z - 1.2, Z + 1.2)
+        for (const s of [-1, 1]) {
+          const z = s * (Z + 1.2),
+            f = [[u, y0 - 0.6, z], [v, y1 - 0.6, z], [v, y1, z], [u, y0, z]]
+          hull.quad(...(s > 0 ? f : [f[1], f[0], f[3], f[2]]), 0xe8c176)
+          // the glass below it
+          const w = s * (Z + 0.5),
+            d = [[u, 22.6, w], [v, 22.6, w], [v, max(22.7, y1 - 0.6), w], [u, max(22.7, y0 - 0.6), w]]
+          hull.quad(...(s > 0 ? d : [d[1], d[0], d[3], d[2]]), i % 3 === 1 ? 0x7d78b0 : PURPLE)
+        }
+      }
+      // the pitch, a low wall and a fence round it
+      const flat = (x0, x1, z0, z1, y, c) => hull.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], c)
+      flat(-24, -3, p0, p1, 34.6, 0x2c6650)
+      flat(-24, -18.6, p0, p1, 34.64, 0x9a3c3a)
+      for (const [x0, x1, z0, z1] of [[-18.5, -18.3, p0, p1], [-3.5, -3.3, p0, p1], [-18.4, -3.4, -0.1, 0.1], [-18.4, -3.4, p0 + 0.3, p0 + 0.5], [-18.4, -3.4, p1 - 0.5, p1 - 0.3]]) flat(x0, x1, z0, z1, 34.68, 0xe9ece6)
+      for (let i = 0; i < 20; i++) {
+        const [a, c] = [(i / 20) * 2 * PI, ((i + 1) / 20) * 2 * PI],
+          at = (t, r) => [-10.9 + r * cos(t), 34.68, r * sin(t)]
+        hull.quad(at(c, 2.9), at(c, 3.1), at(a, 3.1), at(a, 2.9), 0xe9ece6)
+      }
+      for (const [x0, x1, z0, z1] of [[-24.3, -24, p0, p1], [-3, -2.7, p0, p1], [-24.3, -2.7, p0 - 0.3, p0], [-24.3, -2.7, p1, p1 + 0.3]]) block(hull, x0, x1, 34.5, 37.2, z0, z1, WHITE)
+      rowOf(11, p0, p1, (z) => block(hull, -24.5, -24.2, 37.2, 39, z - 0.1, z + 0.1, WHITE))
+      // the decks: nine white parapets, dark between them
+      for (let k = 0; k < 4; k++) {
+        const [l, z] = k % 2 ? [Z, L] : [L, Z]
+        hull.at(0, 0, 0, 1, (k * PI) / 2)
+        g.at(0, 0, 0, 1, (k * PI) / 2)
+        hull.quad([-l, 0, z + 0.06], [l, 0, z + 0.06], [l, 25.4, z + 0.06], [-l, 25.4, z + 0.06], DARK)
+        for (let i = 0; i < (k % 2 ? 10 : 9); i++) block(hull, -l - 0.3, l + 0.3, 2.9 + i * 2.35, 4.05 + i * 2.35, z, z + 0.5, WHITE)
+        rowOf(Math.round(l / 4) + 1, -l, l, (x) => block(hull, x - 0.35, x + 0.35, 0, 24, z, z + 0.35, 0xcfd0cc))
+        rowOf(Math.round(l / 2) + 1, -l + 1, l - 1, (x) => block(g, x - 0.05, x + 0.05, 0, 2.9, z + 0.06, z + 0.2, 0x8b9297))
+        if (k === 1) block(hull, -3.2, 3, 4, 25.4, z + 0.4, z + 0.8, PURPLE)
+        if (k) continue
+        // the sails
+        for (const x of [-15.5, 16.8]) {
+          const right = Array.from({ length: 9 }, (_, i) => [x + 3.4 + 2.6 * (1 - i / 8) ** 2, 1 + (i / 8) * 21.8])
+          sheet(hull, [...right, [x - 4.2, 22.8], [x - 4.2, 1]], z + 0.5, z + 0.8, YELLOW[0])
+          hull.limb(right.map(([u, v]) => [u, v, z + 0.66, 0.24]), PURPLE, 5)
+        }
+      }
+      for (const q of [g, hull]) q.at()
+      // two towers of stairs on the eastern side
+      for (const [x, z, w, d] of [[L + 4, -2.3, 8, 8], [L + 3.2, 16, 6.6, 6.4]]) {
+        block(hull, x - w / 2, x + w / 2, 0, 9.6, z - d / 2, z + d / 2, WHITE)
+        block(hull, x - w / 2 - 0.5, x + w / 2 + 0.5, 9.6, 10.1, z - d / 2 - 0.5, z + d / 2 + 0.5, YELLOW[0])
+        for (const y of [1, 4, 7]) block(hull, x - w / 2 + 0.8, x + w / 2 - 0.8, y, y + 1.7, z + d / 2, z + d / 2 + 0.06, DARK)
+      }
+    },
+    // a roof of sheet metal on posts over the bays of a car park, its ridge along x. (cars: how many of the bays are taken)
+    // It follows the ground
+    carport(g, ink, b, { wide: W, deep: D, high: H = 3, cars = 0.5 }, { place, hull, hold, park, level }) {
+      const BAY = 3.75,
+        n = max(1, Math.round(W / (BAY * 2))),
+        [X, Z, TOP] = [W / 2, D / 2, H + 0.7],
+        own = Math.floor(Math.abs(place[0] * 37 + place[1] * 59)),
+        at = (i) => -X + (i * W) / n,
+        lie = Array.from({ length: n + 1 }, (_, i) => level(at(i), 0))
+      for (const s of [-1, 1]) {
+        for (let i = 0; i < n; i++) {
+          const [u, v] = [at(i), at(i + 1)],
+            [p, q] = [lie[i], lie[i + 1]],
+            face = (y) => [[u, H + p + y, s * Z], [v, H + q + y, s * Z], [v, TOP + q + y, 0], [u, TOP + p + y, 0]]
+          hull.quad(...(s > 0 ? face(0) : face(0).reverse()), i % 2 ? 0xc3c9cc : 0xb7bec2)
+          hull.quad(...(s > 0 ? face(-0.07).reverse() : face(-0.07)), 0x9ba2a6)
+          for (const e of [0, 1]) hull.quad(...[[u, H + p - 0.17, s * Z], [v, H + q - 0.17, s * Z], [v, H + q + 0.02, s * Z], [u, H + p + 0.02, s * Z]].map(([x, y, z]) => [x, y, z + s * (e ? -0.05 : 0.05)])[s > 0 === !e ? 'slice' : 'reverse'](), 0x5b7f97)
+        }
+        for (let i = 0; i <= n; i++) {
+          const [x, z] = [at(i) + (i ? (i < n ? 0 : -0.1) : 0.1), s * (Z - 0.4)],
+            foot = level(x, z) - 0.15
+          hull.box(x, (foot + H + lie[i]) / 2, z, 0.17, H + lie[i] - foot, 0.17, 0x8d959a)
+          hold(x - 0.14, x + 0.14, z - 0.14, z + 0.14, H + lie[i])
+          g.limb([[x, H + lie[i] - 0.1, s * Z, 0.06], [x, TOP + lie[i] - 0.13, 0, 0.06]], 0x7d858a, 4)
+        }
+      }
+      if (!cars) return
+      const m = Math.floor(W / BAY),
+        x0 = (-m * BAY) / 2
+      for (let k = 0; k <= m; k++) g.quad(...[[-0.07, 3.4], [0.07, 3.4], [0.07, -3.4], [-0.07, -3.4]].map(([q, z]) => [x0 + k * BAY + q, level(x0 + k * BAY + q, z) + 0.04, z]), 0xe4e5e0)
+      for (let k = 0; k < m; k++) if (dice(own, k, 91) < cars) park(x0 + BAY * (k + 0.5), 0, dice(own, k, 92) < 0.6 ? 1 : -1)
+    },
+    // the white roof over the courts of โรงเรียนแสงทองวิทยา: canvas over nine arches from side to side, drawn down between
+    // them, and a pointed gable at the northern end (after the picture from space; what its masts are like is not known)
+    membrane(g, ink, b, { wide: W, deep: D }, { hull, round, shut }) {
+      const [X, Z] = [W / 2, D / 2],
+        FIRST = -Z + 8,
+        n = 8,
+        m = 10,
+        step = (Z - FIRST) / n,
+        WHITE = [0xf7f6f2, 0xeeede9],
+        UNDER = 0xeeeeea,
+        STEEL = 0xe3e5e4,
+        // across (-1 … 1) and how far from one arch to the next (0 … 1)
+        at = (i, u, f) => {
+          const s = sin(PI * f),
+            q = 1 - u * u
+          return [u * X * (1 - 0.05 * s), mix(5.6 + 5.4 * q, 4.5 + 3.8 * q, s), FIRST + (i + f) * step]
+        },
+        both = (p, q, r, t, c) => {
+          const low = ([x, y, z]) => [x, y - 0.05, z]
+          hull.quad(p, q, r, t, c)
+          hull.quad(low(p), low(t), low(r), low(q), UNDER)
+        }
+      for (let i = 0; i < n; i++)
+        for (let k = 0; k < 4; k++)
+          for (let j = 0; j < m; j++) {
+            const [u, v] = [(j / m) * 2 - 1, ((j + 1) / m) * 2 - 1]
+            both(at(i, u, (k + 1) / 4), at(i, v, (k + 1) / 4), at(i, v, k / 4), at(i, u, k / 4), WHITE[k % 2])
+          }
+      // the gable
+      const edge = (u) => [u * X, 5.2 + 6.4 * (1 - Math.abs(u)), -Z + 5.5 * Math.abs(u)]
+      for (let j = 0; j < m; j++) {
+        const [u, v] = [(j / m) * 2 - 1, ((j + 1) / m) * 2 - 1]
+        both(at(0, u, 0), at(0, v, 0), edge(v), edge(u), WHITE[j % 2])
+      }
+      hull.limb([-1, 0, 1].map((u) => [...edge(u), 0.1]), STEEL, 5)
+      for (let i = 0; i <= n; i++) {
+        hull.limb(Array.from({ length: m + 1 }, (_, j) => at(i, (j / m) * 2 - 1, 0)).map(([x, y, z]) => [x, y - 0.2, z, 0.12]), STEEL, 4)
+        for (const p of [-1, 1]) {
+          const z = FIRST + i * step
+          hull.limb([[p * (X + 0.9), 0, z, 0.17], [p * X, 5.5, z, 0.13]], STEEL, 6)
+          g.limb([[p * (X + 2.6), 0, z, 0.03], [p * X, 5.5, z, 0.03]], 0x9aa0a3, 3)
+          shut([[-0.25, -0.25], [0.25, -0.25], [0.25, 0.25], [-0.25, 0.25]].map(([u, w]) => [p * (X + 0.8) + u, z + w]), 5)
+        }
+      }
+      // three courts across, and the painted end that lies in the open
+      const flat = (q, x0, x1, z0, z1, y, c) => q.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], c),
+        F = X - 2,
+        C = [-Z + 7, -Z + 25.5, -Z + 44, Z + 0.5]
+      for (let k = 0; k < 3; k++) {
+        const [z0, z1] = [C[k] + 1.4, C[k + 1] - 1.4],
+          [x0, x1] = [-F + 1.6, F - 1.6],
+          zm = (z0 + z1) / 2
+        for (const [a0, a1, b0, b1] of [[-F, F, C[k], z0], [-F, F, z1, C[k + 1]], [-F, x0, z0, z1], [x1, F, z0, z1]]) flat(hull, a0, a1, b0, b1, 0.05, 0x4c8a6b)
+        flat(hull, x0, x1, z0, z1, 0.05, 0x3f66ab)
+        for (const [a0, a1, b0, b1] of [[x0, x1, z0, z0 + 0.1], [x0, x1, z1 - 0.1, z1], [x0, x0 + 0.1, z0, z1], [x1 - 0.1, x1, z0, z1], [-0.05, 0.05, z0, z1]]) flat(g, a0, a1, b0, b1, 0.1, 0xf1f3f0)
+        for (const p of [-1, 1]) {
+          flat(g, p < 0 ? x0 : x1 - 5.8, p < 0 ? x0 + 5.8 : x1, zm - 2.45, zm + 2.45, 0.08, 0xb0483f)
+          // the baskets
+          g.box(p * (x1 + 0.6), 1.9, zm, 0.16, 3.8, 0.16, 0x8f9699)
+          beam(g, [p * (x1 + 0.6), 3.5], [p * (x1 - 0.5), 3.5], zm, 0.12, 0.12, 0x8f9699)
+          g.box(p * (x1 - 0.6), 3.5, zm, 0.05, 1.05, 1.8, 0xf4f4f0)
+          g.box(p * (x1 - 0.64), 3.3, zm, 0.02, 0.45, 0.6, 0xc8402f)
+          g.plate(p * (x1 - 0.9), 3.05, zm, 0.23, 0.03, 0xe0622b, 12)
+        }
+      }
+      for (const [i, c] of [0x6aa55c, 0x4a6fb5, 0x8f86c4, 0xc98a9a].entries()) flat(hull, -F + (i * F) / 2, -F + ((i + 1) * F) / 2, Z + 0.5, Z + 9, 0.05, c)
     },
     // ตลาดพลาซ่า 2, built anew from 2024 to 2026 between ถนนมนตรี 1 and 2 (not open yet at the end of 2026): a white block of three
     // floors behind upright fins, and over it a roof whose edge runs in waves, with a garden on it: round terraces, oval canopies,

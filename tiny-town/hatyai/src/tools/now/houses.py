@@ -1,10 +1,12 @@
 # houses.py: the houses as they are in 2026. Heights were measured from space in 2023 (heights/), so whatever was built, raised
 # or rebuilt since then stands there with its old height or not at all. Number of floors and year: the hotels' own pages on
 # Trip.com, the plans of the malls, the news (table.py and README name the sources). New houses go to the end of the list, for
-# everything else counts houses by their number. Usage: python3 houses.py PLAN OUT
-import json, math, sys
+# everything else counts houses by their number. What the picture from space of 30 November 2025 shows and the map does not know,
+# houses pulled down and houses built, is listed in space.json. Usage: python3 houses.py PLAN OUT
+import json, math, os, sys
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import split
+import table
 
 M, FLOOR = 41.667, 3.4
 HOTEL, STORE = 2, 10
@@ -71,5 +73,29 @@ o = Polygon(outline(B[-1])); near = [(i, round(o.distance(Polygon(outline(b)).bu
 roads = [(i, round(o.distance(LineString(r)) * M, 1)) for i, r in enumerate(P['roads']) if o.distance(LineString(r)) * M < 20]
 print(f'house {len(B) - 1}: Oakwood, metres to its neighbours {near}, to the middle of the streets {roads}')
 assert all(d > 1.5 for _, d in near)
+
+# ---- what the picture from space shows
+SKY = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'space.json')))
+for i, (style, high, what, ring) in SKY['changed'].items():
+    i = int(i); was = B[i][:2]; B[i] = row(style, high, ring) if ring else [style, round(high * 10)] + B[i][2:]
+    print(f'house {i}: style {was[0]} {was[1] / 10} m -> style {style} {high} m  {what}')
+first = len(B); B += [row(style, high, ring) for style, high, what, ring in SKY['built']]
+P['gone'] = sorted(set(P['gone']) | set(SKY['gone']))
+print(f"houses {first} to {len(B) - 1} are new, {len(SKY['gone'])} are gone: {len(P['gone'])} in all")
+for i, s in enumerate(P['stations']):
+    if s['name'] in table.STATIONS: P['stations'][i] = table.STATIONS[s['name']]; print('moved:', s['name'], s['at'], '->', P['stations'][i]['at'])
+# ---- lanes that run otherwise
+for i, points in table.ROADS.items():
+    assert P['roadClass'][i] == 'minor' and not P['roadNames'][i], i
+    P['roads'][i] = points
+
+# ---- streets that are missing
+for r in table.NEW_ROADS:
+    have = {tuple(p) for q in P['roads'] for p in q}; i = len(P['roads'])
+    assert tuple(r['points'][0]) in have and tuple(r['points'][-1]) in have, 'it has to begin and end at a corner of another street'
+    if r['points'] in P['roads']: continue
+    P['roads'].append(r['points']); P['roadClass'].append(r['class']); P['roadNames'].append(r['name']); P['roadOneway'].append(0)
+    line = LineString(r['points']); gone = set(P['gone'])
+    print(f"road {i}: {line.length * M:.0f} m, houses nearer than 6 m:", [(k, round(line.distance(Polygon(outline(b))) * M, 1)) for k, b in enumerate(B) if k not in gone and abs(b[2] / 100 - r['points'][1][0]) < 9 and abs(b[3] / 100 - r['points'][1][1]) < 9 and line.distance(Polygon(outline(b))) * M < 6])
 json.dump(P, open(sys.argv[2], 'w'), ensure_ascii=False, separators=(',', ':'))
 print(len(B), 'houses')

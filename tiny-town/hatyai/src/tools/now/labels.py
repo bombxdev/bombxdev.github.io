@@ -27,13 +27,13 @@ for r in L:
     if r['n'] in SHOP: put(SHOP[r['n']][0], spot(r), SHOP[r['n']][1])
     elif r['k'] == 'bank' and r['n'] in BANK and r['life'] >= 0.7: put(BANK[r['n']], spot(r), 'bank')
 # ---- what stays as it was: schools, temples, offices, petrol stations …, without what is gone and with the names of today ----
-AWAY = {'hospital': [r'ชัชปวิตร']}
+AWAY = {'hospital': [r'ชัชปวิตร'], 'mall': [r'^จุลดิศ']}
 for p in old:
     c = p['cat']
     if c in ('bank', 'food', 'hotel') or (c == 'mini' and p['name'] != 'โลตัส โก เฟรช'): continue
     if any(re.search(w, p['name']) for w in AWAY.get(c, ())): said.append('gone: ' + p['name']); continue
     name = next((g[4] for g in table.NAMED if re.search(g[0], p['name'], re.I) and math.hypot(p['at'][0] - g[1], p['at'][1] - g[2]) <= g[3]), p['name'])
-    put(name, p['at'], c)
+    put(name, table.STATIONS[name]['at'] if c == 'fuel' and name in table.STATIONS else p['at'], c)
 for name, cat, x, z, _ in table.PLACES: put(name, (x, z), cat)
 # ---- hotels: what can be booked today. Where OpenStreetMap has the house its place is taken, else that of the list ----
 HERE = read('web/hotels/here.json')
@@ -111,6 +111,7 @@ for s in P['signs']:
 # ---- the sights: new ones, and what is said of them ----
 for l in P['landmarks']:
     if l['name'] in table.CAPTIONS: l['caption'] = table.CAPTIONS[l['name']]
+    if l['name'] in table.SIGHTS_AT: l['at'] = table.SIGHTS_AT[l['name']]
 have = {l['name'] for l in P['landmarks']}
 P['landmarks'] += [l for l in table.LANDMARKS if l['name'] not in have]
 P['signs'] = [s for s in P['signs'] if not any(s['kind'] == k and math.hypot(s['at'][0] - x, s['at'][1] - z) < 0.05 for k, x, z in table.OLD_SIGNS)]
@@ -123,8 +124,8 @@ def within(points, x, z):
     return odd
 for x, z, kind in table.GROUNDS:
     for g in P['grounds']:
-        if within(g['points'], x, z): said.append(f"ground: {g['kind']} → {kind}"); g['kind'] = kind
-P['grounds'] = [g for g in P['grounds'] if g.get('of') != 'now'] + table.NEW_GROUNDS
+        if g.get('of') != 'now' and within(g['points'], x, z): said.append(f"ground: {g['kind']} → {kind}"); g['kind'] = kind
+P['grounds'] = [g for g in P['grounds'] if g['kind'] and g.get('of') != 'now'] + table.NEW_GROUNDS
 have = {s['name'] for s in P['starts']}
 P['starts'] += [s for s in table.STARTS if s['name'] not in have]
 assert len(P['landmarks']) <= 30, len(P['landmarks'])
