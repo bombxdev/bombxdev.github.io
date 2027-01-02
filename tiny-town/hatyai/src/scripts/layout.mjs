@@ -1,6 +1,6 @@
 const point = (p) => Array.isArray(p) && p.length >= 2 && p.slice(0, 2).every(Number.isFinite)
 export const KINDS = [
-  'chuechang', 'guanyin', 'brahma', 'steelchedi', 'goldchedi', 'samprang', 'chinagate', 'dragonpillar',
+  'chuechang', 'guanyin', 'brahma', 'steelchedi', 'goldchedi', 'samprang', 'chinagate', 'dragonpillar', 'nora',
   'temple', 'market', 'church', 'mall', 'station', 'school', 'police', 'clocktower', 'fountain',
   'reclining', 'airport', 'central', 'university', 'buddha', 'floating', 'stadium', 'hospital', 'bus',
 ]

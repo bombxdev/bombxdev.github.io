@@ -217,19 +217,19 @@ PLACES = [
     ('อินดิโก้ เซ็นเตอร์', 'mall', -43.6, 54.4, 'https://www.openstreetmap.org'),
     ('โอ๊ควูด เซ็นทรัล หาดใหญ่ (เปิดต้นปี 2027)', 'hotel', -16.26, 71.41, 'https://www.discoverasr.com/en/oakwood/thailand/oakwood-central-hat-yai'),
     ('ตึกศูนย์อุบัติเหตุ รพ.หาดใหญ่', 'hospital', -60.57, 4.53, 'https://www.openstreetmap.org'),
-    ('ตลาดเปิดท้ายฟลอริดา', 'market', -51.2, 54.9, 'https://www.openstreetmap.org'),
+    ('ตลาดฟลอริดา', 'market', -51.2, 54.9, 'https://www.openstreetmap.org'),
 ]
 # hotels that our map has at the wrong place
 MOVED = {'โรงแรมหรรษา เจบี': (-38.94, 11.9)}
 # hotels that opened since 2023 (read on their pages at Trip.com): the name, x, z, where from
 HOTELS = [
-    ('โรงแรมหาดใหญ่ ฮาวร์', -52.83, 42.35, 'https://www.trip.com/hotels/hat-yai-hotel-detail-113227428/'),
-    ('โรงแรมเฟาวน์เทน วิว', -50.55, 11.85, 'https://www.trip.com'),
-    ('โรงแรมเออร์เบินลี', -53.3, 32.4, 'https://www.trip.com'),
-    ('ซีซี โฮเทล', -41.06, 24.9, 'https://www.trip.com'),
-    ('สแน็ป แมนชั่น', -22.65, 1.62, 'https://www.trip.com'),
-    ('โรงแรมหาดใหญ่ มิดทาวน์', -30.6, 52.8, 'https://www.trip.com'),
-    ('โรงแรมเทอร็อค', -54.7, 30.6, 'https://www.trip.com'),
+    ('โรงแรมหาดใหญ่ ฮาวร์', -52.83, 42.35, 'https://sg.trip.com/hotels/hat-yai-hotel-detail-135674555/hatyai-hour-hotel/'),
+    ('โรงแรมเฟาวน์เทน วิว', -50.55, 11.85, 'https://sg.trip.com/hotels/hat-yai-hotel-detail-136536964/fountain-view-hotel/'),
+    ('โรงแรมเออร์เบินลี', -53.3, 32.4, 'https://in.trip.com/hotels/hat-yai-hotel-detail-123796761/urbanli-hatyai-hotel/'),
+    ('ซีซี โฮเทล', -41.06, 24.9, 'https://in.trip.com/hotels/hat-yai-hotel-detail-125413546/cc-hotel-hatyai/'),
+    ('สแน็ป แมนชั่น', -22.65, 1.62, 'https://sg.trip.com/hotels/hat-yai-hotel-detail-135987220/snap-mansion-hatyai/'),
+    ('โรงแรมหาดใหญ่ มิตรทาวน์', -30.6, 52.8, 'https://in.trip.com/hotels/hat-yai-hotel-detail-117741348/hatyai-midtown-hotel/'),
+    ('เทอร็อค บูทีคสเตย์', -54.7, 30.6, 'https://sg.trip.com/hotels/hat-yai-hotel-detail-136093900/terroc-boutique-stay-hat-yai/'),
 ]
 # large signs: (words in the sign, what is replaced, by what)
 SIGNS = [
@@ -242,10 +242,40 @@ CAPTIONS = {
     'ตลาดกิมหยง': 'ตลาดเก่ากลางเมือง ข้างถนนเพชรเกษมเชิงสะพานข้ามทางรถไฟ',
 }
 LANDMARKS = [
+    {'kind': 'nora', 'name': 'โนรา ไนท์มาร์เก็ต', 'caption': 'ตลาดกลางคืนแห่งใหม่ เปิดเมื่อ 4 กรกฎาคม 2026 ในสวนหย่อมริมถนนธรรมนูญวิถี ข้างศูนย์วัฒนธรรมไทย-จีน', 'at': [-31.2, 35.09], 'high': 7, 'clear': 0.01},
     {'kind': 'chinagate', 'name': 'ซุ้มประตูไชน่าทาวน์', 'caption': 'ซุ้ม 中國城 คร่อมถนนศุภสารรังสรรค์ ขับรถลอดได้ ข้างสวนหย่อมศุภสารรังสรรค์', 'at': [-31.95, 23.751], 'high': 14, 'clear': 0.01},
     {'kind': 'dragonpillar', 'name': 'เสามังกร ท่งเซียเซี่ยงตึ๊ง', 'caption': 'เสาหินแกรนิตแกะสลักมังกรพัน สูงราว 24 เมตร หน้ามูลนิธิมิตรภาพสามัคคี สมโภชกุมภาพันธ์ 2026', 'at': [-37.7275, 22.745], 'high': 26, 'clear': 0.01},
 ]
+def grove(x, z, trees, palms=()):
+    """trees where the picture from space has them: [x, z, half as wide as the crown], palms: [x, z, size], in metres from a place"""
+    return {'kind': 'grove', 'at': [x, z], 'a': 0, 'trees': [list(t) for t in trees], 'tall': [list(t) for t in palms]}
 NEW_SIGNS = [
+    # โนรา ไนท์มาร์เก็ต, since 4 July 2026 in the park along ถนนธรรมนูญวิถี (https://www.reporternews5.com/archives/74113, and its look since
+    # 30 October: https://www.seingmualchon.com/191467/): the beds of the park as the picture from space has them, the kitchen,
+    # tables, strings of bulbs, and the trees round it. The stalls: ROWS
+    {'kind': 'bed', 'at': [-35.224, 35.297], 'a': 0.094, 'wide': 45, 'deep': 6.5, 'trees': [[-15, -0.5, 2.2], [-4, 0.4, 2.4], [3, -0.6, 2.7], [9.5, 0.3, 2.5], [16, -0.4, 2.8]], 'tall': [[-20, 0, 1.3], [20.5, 0.4, 1.5]]},
+    {'kind': 'bed', 'at': [-33.953, 35.168], 'a': 0.094, 'wide': 32, 'deep': 7, 'trees': [[-9.5, -0.5, 2.3], [-3, 0.4, 2.6], [3.5, -0.4, 2.4], [9.5, 0.3, 2.7]], 'tall': [[-14, 0, 1.4], [14, 0.3, 1.5]]},
+    {'kind': 'bed', 'at': [-32.833, 35.06], 'a': 0.094, 'wide': 31, 'deep': 7, 'trees': [[-9, 0.4, 2.6], [-2.5, -0.5, 2.4], [4, 0.3, 2.7], [9.5, -0.4, 2.2]], 'tall': [[-13.5, 0, 1.5], [13.5, 0.2, 1.6]]},
+    {'kind': 'bed', 'at': [-31.707, 34.955], 'a': 0.094, 'wide': 29, 'deep': 7, 'trees': [[-8, -0.4, 2.4], [-1.5, 0.5, 2.6], [5, -0.4, 2.5]], 'tall': [[-12.5, 0.2, 1.5], [11.5, 0, 1.7]]},
+    {'kind': 'bed', 'at': [-30.604, 34.857], 'a': 0.094, 'wide': 30, 'deep': 7, 'trees': [[-4.5, 0.4, 2.5], [2, -0.5, 2.7], [8.5, 0.3, 2.4]], 'tall': [[-12, 0, 1.6], [13, 0.2, 1.4]]},
+    {'kind': 'bed', 'at': [-29.4, 34.772], 'a': 0.094, 'wide': 50, 'deep': 8, 'trees': [[-18, 0.5, 2.6], [-11, -0.6, 2.8], [-4, 0.6, 2.5], [3, -0.5, 2.9], [10, 0.5, 2.6], [17, -0.4, 2.7]], 'tall': [[-23, 0, 1.5], [22.5, 0, 1.5]]},
+    {'kind': 'nora', 'at': [-31.164, 34.93], 'a': 0.094, 'wide': 12.6, 'deep': 5.6},
+    {'kind': 'eat', 'at': [-32.256, 34.985], 'a': 0.094, 'across': 4, 'along': 2},
+    {'kind': 'eat', 'at': [-33.97, 35.415], 'a': 0.0, 'across': 5, 'along': 2},
+    # its slabs of concrete, painted anew in February 2026 (https://www.thaipost.net/district-news/952178/)
+    {'kind': 'slab', 'at': [-34.51, 35.315], 'a': 0.094, 'look': 0, 'arbor': 1},
+    {'kind': 'slab', 'at': [-33.387, 35.205], 'a': 0.094, 'look': 1},
+    {'kind': 'slab', 'at': [-30.122, 34.885], 'a': 0.094, 'look': 2},
+    {'kind': 'festoon', 'at': [-32.256, 35.06], 'a': 0.094, 'ends': [[-13.2, 4.6], [-7.2, -5.6], [7.2, -5.6], [13.2, 4.4]]},
+    {'kind': 'festoon', 'at': [-31.164, 35.035], 'a': 0.094, 'ends': [[-13.4, 1.6], [13.4, 1.4]]},
+    {'kind': 'festoon', 'at': [-30.0, 34.975], 'a': 0.094, 'ends': [[-12.6, -0.6], [13.2, 0.8]]},
+    grove(-32.0, 35.5, [[-28.6, 4.5, 6.5], [41.7, 0, 6.2], [28.3, -0.4, 5], [50, -2.5, 4.2], [75, -1.7, 4.8], [84.6, -2.9, 3.4], [33.3, 31.3, 6], [22.9, 40.4, 5], [-135.4, 0, 2.8], [-112.1, -0.4, 3.6], [-91.7, -1.3, 2.6]], [[-76.7, -2.1, 1.6], [-59.2, -9.6, 1.5]]),
+    {'kind': 'carport', 'at': [-32.1, 35.565], 'a': 0.077, 'wide': 21, 'deep': 5.2, 'high': 2.8, 'cars': 0},
+    # the red roofs beside it
+    {'kind': 'shrine', 'at': [-33.43, 35.985], 'a': 3.1416, 'on': 14, 'text': ['ศูนย์วัฒนธรรมไทย-จีน']},
+    # สวนหย่อมศุภสารรังสรรค์ beside the gate of Chinatown, and the large tree across the street
+    grove(-34.3, 23.6, [[-40.1, -3.4, 6.1], [-34.5, 0.5, 5.5], [-57.8, 1.9, 5.5], [-48, 5.1, 4.3], [-12.5, -20.8, 5.5], [-12.7, -8.9, 4.3], [-20.9, -0.8, 4.9], [-10.7, -0.9, 4.3], [-1.3, -0.9, 4.3], [11.5, -3.5, 5.5], [20, -4.9, 4.3],
+        [3.9, -26, 6.1], [11.9, -34, 6.1], [19.5, -34.8, 5.5], [20.8, -21.5, 5.5], [9.3, -16, 6.1], [0, -14.9, 4.3], [36, -33, 6], [43.5, -34.5, 5.4], [31.2, -15.7, 3.1], [50.2, -23.5, 5.5], [58.1, -31.3, 7.4], [61, -19.5, 5.8], [56.8, -8.8, 5.5], [13.2, 22.8, 8]]),
     {'kind': 'chinagate', 'at': [-31.95, 23.751], 'a': -1.5261, 'half': 7.55, 'couplet': '合順向善縱橫萬里錦繡中泰創未來'},
     {'kind': 'dragonpillar', 'at': [-37.7275, 22.745], 'a': 0.0887},
     # the rest of the foundation ท่งเซียเซี่ยงตึ๊ง as the picture from space shows it: shrine, arched hall, pavilions, gate, terrace
@@ -288,6 +318,13 @@ NEW_SIGNS = [
     {'kind': 'engine32', 'at': [-60.28, 36.86], 'a': 1.691},
     {'kind': 'quail', 'at': [-43.9, -75.2], 'a': 3.1416},
 ]
+# the stalls of โนรา ไนท์มาร์เก็ต on both sides of ถนนสามชัย, whose people have the lane for themselves: [what they sell, from where, to where], each
+# row seen from the left to the right by those who buy
+WALK = [4039]
+ROWS = [
+    ('food', [-32.03, 35.126, -30.55, 35.013]), ('night', [-30.33, 35.008, -29.05, 35.05]), ('both', [-32.92, 35.253, -32.2, 35.15]),
+    ('night', [-30.5, 35.262, -32.02, 35.377]), ('food', [-29.55, 35.284, -30.33, 35.259]),
+]
 # signs of before that the new ones take the place of: kind, x, z
 OLD_SIGNS = [('arch', -60.731, 16.904), ('shrine', -37.954, 22.402), ('mall', -47.54, 49.06)]
 # petrol stations that stand elsewhere than they did in the plan (the picture from space; its sign is in a photo of December 2026)
@@ -303,6 +340,8 @@ def oval(x, z, half, r, turn, n=12):
     return [[round(x + c * u - s * v, 3), round(z + s * u + c * v, 3)] for u, v in p]
 # ground that is new: the yards of the foundation ท่งเซียเซี่ยงตึ๊ง and of the hotel beside Central
 NEW_GROUNDS = [
+    # the paved park of โนรา ไนท์มาร์เก็ต between ถนนธรรมนูญวิถี and ถนนสามชัย
+    {'kind': 'yard', 'of': 'now', 'points': [[-28.62, 34.545], [-29.31, 34.618], [-35.24, 35.178], [-35.9, 35.23], [-36.0, 35.4], [-35.76, 35.53], [-34.04, 35.627], [-33.53, 35.525], [-32.93, 35.255], [-32.11, 35.138], [-30.42, 35.008], [-28.92, 35.055], [-28.58, 34.95]]},
     {'kind': 'yard', 'of': 'now', 'points': [[-37.79, 22.7], [-37.24, 22.66], [-37.12, 23.88], [-37.2, 23.96], [-37.68, 23.98]]},
     {'kind': 'yard', 'of': 'now', 'points': [[-17.640, 67.780], [-16.542, 68.372], [-16.896, 69.027], [-17.994, 68.435]]},
     # the plot of พลัส เพชรเกษม, the yard of the shop where a petrol station was before
@@ -316,12 +355,16 @@ NEW_GROUNDS = [
 ]
 # lanes that run otherwise: the one behind the new tower, and the ends of two across the yard of the petrol station, under its roof
 ROADS = {1372: [[-10.64, -3.97], [-8.565, -4.11], [-8.34, -2.97]],
+    949: [[-33.26, 35.52], [-32.93, 35.84], [-32.84, 36.1], [-32.82, 36.42]], 902: [[-32.06, 38.53], [-32.47, 36.54], [-32.82, 36.42]], # (beside ศูนย์วัฒนธรรมไทย-จีน)
     3006: [[-5.189, -4.114], [-5.169, -3.956]], 3007: [[-5.149, -4.118], [-5.129, -3.96]]}
 # a street that is missing, from corner to corner of others: the one along Central to ถนนโชติวิทยะกุล 1
 NEW_ROADS = [{'class': 'minor', 'name': '', 'points': [[-17.67, 66.79], [-18.03, 67.53], [-14.36, 69.36]]}]
+# canals that run below the ground: คลองเตย under สวนหย่อมธรรมนูญวิถี (the picture from space: a paved park from end to end)
+COVERED = [15]
 # sights that stand elsewhere than the map has them. (The clock tower: by the street. Streets, houses and pavilions round the
 # square all lie 6 to 8 m west of the picture from space; it is put where it stands among them)
 SIGHTS_AT = {'หอนาฬิกาหาดใหญ่': [-53.865, 16.755]}
 STARTS = [
+    {'name': 'โนรา ไนท์มาร์เก็ต', 'of': 'โนรา ไนท์มาร์เก็ต', 'from': [-29.2, 35.16, 3.16], 'see': [-31.0, 35.17]},
     {'name': 'ซุ้มไชน่าทาวน์', 'of': 'ซุ้มประตูไชน่าทาวน์', 'from': [-34.2, 24.0, -0.083], 'see': [-31.95, 23.75]},
 ]

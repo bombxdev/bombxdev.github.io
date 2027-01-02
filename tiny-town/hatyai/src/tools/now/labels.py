@@ -126,6 +126,10 @@ for x, z, kind in table.GROUNDS:
     for g in P['grounds']:
         if g.get('of') != 'now' and within(g['points'], x, z): said.append(f"ground: {g['kind']} → {kind}"); g['kind'] = kind
 P['grounds'] = [g for g in P['grounds'] if g['kind'] and g.get('of') != 'now'] + table.NEW_GROUNDS
+# ---- the stalls of the new night market ----
+Z = P['bazaar']
+Z['walk'] = list(dict.fromkeys(Z['walk'] + table.WALK))
+Z['rows'] = [r for r in Z['rows'] if r.get('of') != 'now'] + [{'sort': sort, 'line': line, 'roof': 'tent', 'of': 'now'} for sort, line in table.ROWS]
 have = {s['name'] for s in P['starts']}
 P['starts'] += [s for s in table.STARTS if s['name'] not in have]
 assert len(P['landmarks']) <= 30, len(P['landmarks'])

@@ -86,6 +86,7 @@ const pick = (list) => list[Math.floor(random() * list.length)]
 const cube = new T.BoxGeometry(),
   leaf = new T.DodecahedronGeometry(0.5),
   trunk = new T.BoxGeometry(), // (of a tree: rounder for the driver, see pack.js)
+  hedge = new T.BoxGeometry(),
   cone = new T.ConeGeometry(0.5, 1, 8),
   disc = new T.CylinderGeometry(0.5, 0.5, 1, 24)
 const standard = new T.MeshLambertMaterial({ flatShading: true })
@@ -156,7 +157,9 @@ const lampGlows = []
 const lampSpots = [],
   lampHeads = [] // where the light itself hangs: [x, y, z, the ground under it, number of its road]
 // poles and trunks, for whoever runs into them: { x, z, r: how thick, y: the height of the foot } (see world.js)
-const stakes = []
+const stakes = [],
+  // palms that stand at a place of their own: [x, z, size] (planted for the drive: planting.js)
+  palmSpots = []
 const batches = new Map(),
   tmp = new T.Object3D()
 function frame(x = 0, z = 0, a = 0, y = 0, k = 1) {

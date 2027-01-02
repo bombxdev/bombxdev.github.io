@@ -110,7 +110,7 @@ for words, x, z, reach in table.TWICE:
 # ---- and where they stand ----
 for words, x, z, reach, at_, _ in table.STANDS:
     for r in M:
-        if 'left' not in r and re.search(words, r['n'], re.I) and math.hypot(r['x'] - x, r['z'] - z) < reach: r['x'], r['z'] = at_; r['osm'] = r['hand'] = 1
+        if 'left' not in r and re.search(words, r['n'], re.I) and math.hypot(r['x'] - x, r['z'] - z) < reach: r['x'], r['z'] = at_; r['osm'] = r['hand'] = r['spot'] = 1
 out = [r for r in M if 'left' not in r]
 for r in out: r.pop('told', None); r.pop('shut', None)
 json.dump(out, open(S + 'living.json', 'w'), ensure_ascii=False)

@@ -1,6 +1,7 @@
 // ---- what Hat Yai looks like since the rebuilding of 2024 to 2026: the clock tower in its coat of cut steel, the fountain
 // with pools to sit by, the gate of Chinatown, the houses that are new. After published pictures that were only looked at
 // (README). In metres like all of PLACES: x to the right as you face them, y up, z out to the front ----
+Object.assign(AHEAD, { bed: 0, grove: 0, nora: 0, eat: 0, slab: 0, festoon: 0 })
 Object.assign(PLACES, (() => {
   // a piece of a ring, flat or sloping: from radius r0 (height y0) to r1 (y1), from angle a to b; down to h on both sides
   const arc = (q, r0, r1, y0, y1, a, b, n, color, h = 0, ends = true) => {
@@ -66,6 +67,19 @@ Object.assign(PLACES, (() => {
         k = 0.42 + i * 0.19
       q.box(x, y0 + (i + 0.5) * h, 0, w * k, h * 0.86, d * k, i % 2 ? light : dark)
     }
+  }
+  // a tree at (x, z), r: how wide its crown is, half of it, in metres
+  const grow = (b, spot, level, x, z, r, n, up = 0) => {
+    const y = level(x, z) + up,
+      h = r * (1.25 + 0.5 * dice(n, 1, 150)) + 1.2,
+      t = min(0.9, 0.14 * r + 0.12),
+      [u, w] = spot(x, z),
+      one = (list, k) => list[Math.floor(dice(n, k, 150) * list.length)]
+    b(x, y + h * 0.48, z, t, h, t, 0x7f6047, trunk)
+    b(x, y + h, z, r * 1.94, r * 2.1, r * 1.91, one([0x347351, 0x448742, 0x649632, 0x3a7a48], 2), leaf, 0, dice(n, 3, 150) * 6)
+    b(x + 0.29 * r, y + h + 0.5 * r, z - 0.28 * r, r * 1.35, r * 1.5, r * 1.37, one([0x8bb840, 0x6aab43, 0x7fa83c], 4), leaf, 0, dice(n, 5, 150) * 6)
+    stakes.push({ x: u, z: w, r: t / 2 / MPU, y: hillAt(u, w), h: (h * 0.9) / MPU })
+    lots.push([u, w, (r * 0.76) / MPU])
   }
   return {
     // หอนาฬิกาหาดใหญ่ since October 2026: the old cream tower stands inside a cage of brown steel, four tall arched sheets
@@ -687,6 +701,184 @@ Object.assign(PLACES, (() => {
       ink.words('loop', 'หน่วยกู้ภัยมูลนิธิมิตรภาพสามัคคี (ท่งเซียเซี่ยงตึ๊ง)', 0, H - 1.15, 0.17, 0.42, 0xffffff, { deep: 0.02, wide: w - 0.8 })
       for (const [i, c] of ['同', '聲', '善', '堂', '救', '護', '隊'].entries()) ink.words('brush', c, -w / 2 + 1 + i * 0.66, H - 2.25, 0.17, 0.56, 0x16324f, { deep: 0.02 })
       ink.words('heavy', 'RESCUE DIVISION', w / 2 - 2.9, H - 2.2, 0.17, 0.42, 0x16324f, { deep: 0.02, wide: 4.6 })
+    },
+    // a bed in the park along ถนนธรรมนูญวิถี: a low wall of white tiles with a violet rim, a hedge and trees in it, a rail towards the
+    // street (-z). trees: [x, z, half as wide as the crown]; tall: palms, [x, z, size]
+    bed(g, ink, b, { wide: W, deep: D, trees = [], tall = [] }, { hull, hold, spot, level }) {
+      const X = W / 2,
+        Z = D / 2,
+        T_ = 0.34,
+        h = 0.5
+      const ring = (q, y0, y1, o, c) => {
+        block(q, -X - o, X + o, y0, y1, Z - T_, Z + o, c)
+        block(q, -X - o, X + o, y0, y1, -Z - o, -Z + T_, c)
+        block(q, -X - o, -X + T_, y0, y1, -Z + T_, Z - T_, c)
+        block(q, X - T_, X + o, y0, y1, -Z + T_, Z - T_, c)
+      }
+      ring(hull, -0.5, h, 0, 0xe8e7e1)
+      ring(hull, h, h + 0.08, 0.04, 0x5d55a6)
+      // (the joints between the tiles)
+      for (const y of [0.13, 0.26, 0.39]) ring(g, y - 0.008, y + 0.008, 0.006, 0xbdbcb6)
+      block(hull, -X + T_, X - T_, -0.5, h - 0.08, -Z + T_, Z - T_, 0x64783f)
+      hold(-X, X, -Z, Z, h)
+      const n = Math.round((W - 1.4) / 3.9)
+      rowOf(n, -X + 0.7, X - 0.7, (x, i) => b(x, h + 0.3 + 0.1 * dice(n, i, 151), -D * 0.14, (W - 1.4) / n, 0.9, D * 0.42, [0x4d7d37, 0x5a8a3b, 0x466f35][i % 3], hedge))
+      g.railing([-X, 0, -Z - 0.5], [X, 0, -Z - 0.5], 0xa5c9ae, { h: 0.95, post: 2.4, bars: 0.6, thick: 0.07 })
+      trees.forEach(([x, z, r], i) => grow(b, spot, level, x, z, r, i + W * 10, h - 0.1))
+      for (const [x, z, size] of tall) palmSpots.push([...spot(x, z), size])
+    },
+    // trees and palms where the picture from space has them
+    grove(g, ink, b, { trees = [], tall = [] }, { spot, level }) {
+      trees.forEach(([x, z, r], i) => grow(b, spot, level, x, z, r, i))
+      for (const [x, z, size] of tall) palmSpots.push([...spot(x, z), size])
+    },
+    // the kitchen of โนรา ไนท์มาร์เก็ต (the market is there since 4 July 2026): a long canopy with painted boards all round, where a plate of
+    // rice with two curries is 20 baht. Its name stands on the side of the street
+    nora(g, ink, b, { wide: W, deep: D }, { hull, lit, big, hold }) {
+      const BLUE = 0x2d55ad,
+        TEAL = 0x1b9a94,
+        PLUM = 0xad1d68,
+        GOLD = 0xf6c53d,
+        X = W / 2,
+        Z = D / 2,
+        y0 = 2.6,
+        y1 = 3.6
+      for (const z of [-Z + 0.1, Z - 0.1])
+        for (const x of [-X + 0.1, 0, X - 0.1]) {
+          block(hull, x - 0.09, x + 0.09, 0, y0, z - 0.09, z + 0.09, x ? 0xdfe3e6 : TEAL)
+          if (!x) {
+            block(g, -0.14, 0.14, 0, 1.1, z - 0.14, z + 0.14, BLUE)
+            for (let i = 0; i < 4; i++) for (const p of [-1, 1]) g.plate(0, 0.2 + i * 0.24, z + p * 0.15, 0.09, 0.02, GOLD, 4)
+          }
+          hold(x - 0.12, x + 0.12, z - 0.12, z + 0.12, y0)
+        }
+      // two tents of dark canvas side by side
+      for (const [x0, x1] of [[-X, 0], [0, X]]) {
+        const m = (x0 + x1) / 2
+        hull.skin([[[x0, y1 - 0.12, Z], [x1, y1 - 0.12, Z], [x1, y1 - 0.12, -Z], [x0, y1 - 0.12, -Z]], [[m - 0.6, y1 + 1.15, 0.2], [m + 0.6, y1 + 1.15, 0.2], [m + 0.6, y1 + 1.15, -0.2], [m - 0.6, y1 + 1.15, -0.2]]], 0x2b2f36)
+      }
+      // the boards all round
+      for (const [x0, x1, z0, z1] of [[-X, X, Z - 0.05, Z + 0.05], [-X, X, -Z - 0.05, -Z + 0.05], [-X - 0.05, -X + 0.05, -Z, Z], [X - 0.05, X + 0.05, -Z, Z]]) {
+        block(lit, x0, x1, y0 + 0.3, y1, z0, z1, BLUE)
+        block(lit, x0, x1, y0, y0 + 0.3, z0, z1, TEAL)
+      }
+      for (const q of [g, big]) q.at(0, 0, 0, 1, PI)
+      title(big, 'bold', ['NORA NIGHT MARKET'], 0, y0 + 0.12, y1 - 0.04, Z + 0.06, W * 0.8, 0xffffff, { most: 0.66 })
+      for (const p of [-1, 1]) g.plate(p * W * 0.45, (y0 + y1) / 2 + 0.05, Z + 0.07, 0.34, 0.03, GOLD, 8)
+      for (const q of [g, big]) q.at()
+      title(big, 'bold', ['ครัวแบ่งปัน'], -W * 0.2, y0 + 0.12, y1 - 0.04, Z + 0.06, W * 0.34, GOLD, { most: 0.66 })
+      title(big, 'bold', ['ข้าวราดแกง 2 อย่าง 20 บาท'], W * 0.22, y0 + 0.16, y1 - 0.06, Z + 0.06, W * 0.46, 0xffffff, { most: 0.5 })
+      // the counters in their purple cloths, the trays on them
+      const FOOD = [0xc9762b, 0x3f6b2a, 0xb8442a, 0xd9a02f, 0x7d3a22, 0xe3c46a, 0x556b2f, 0xa65a2c]
+      for (const [z0, z1] of [[Z - 1.75, Z - 0.95], [-Z + 0.95, -Z + 1.75]]) {
+        block(hull, -X + 0.9, X - 0.9, 0, 0.8, z0, z1, PLUM)
+        block(g, -X + 0.88, X - 0.88, 0.1, 0.26, z0 - 0.015, z1 + 0.015, 0x2aa9a6)
+        block(g, -X + 0.86, X - 0.86, 0.8, 0.84, z0 - 0.03, z1 + 0.03, 0xf2f0ea)
+        rowOf(Math.round((W - 2) / 0.74), -X + 1, X - 1, (x, i) => {
+          block(g, x - 0.3, x + 0.3, 0.84, 0.9, z0 + 0.1, z1 - 0.1, 0xc9ced2)
+          block(g, x - 0.26, x + 0.26, 0.88, 0.915, z0 + 0.14, z1 - 0.14, FOOD[(i * 3 + (z0 > 0 ? 0 : 4)) % 8])
+        })
+        hold(-X + 0.9, X - 0.9, z0, z1, 0.85)
+      }
+    },
+    // folding tables with stools of coloured plastic
+    eat(g, ink, b, { across: N, along: M }, { hull, hold }) {
+      const TONES = [0x9acb2f, 0xd23a32, 0x2f74c0, 0xe9b62c]
+      for (let i = 0; i < N; i++)
+        for (let j = 0; j < M; j++) {
+          const x = (i - (N - 1) / 2) * 2.7,
+            z = (j - (M - 1) / 2) * 2.4,
+            t = TONES[(i * 3 + j) % 4]
+          block(hull, x - 0.6, x + 0.6, 0.7, 0.745, z - 0.32, z + 0.32, (i + j) % 3 ? 0xf1efe9 : 0xc2352e)
+          for (const u of [-0.5, 0.5]) for (const w of [-0.25, 0.25]) block(g, x + u - 0.02, x + u + 0.02, 0, 0.7, z + w - 0.02, z + w + 0.02, 0x8b9196)
+          for (const u of [-0.32, 0.32]) for (const w of [-0.62, 0.62]) hull.skin([[0, 0.17], [0.45, 0.13]].map(([y, r]) => [[x + u - r, y, z + w + r], [x + u + r, y, z + w + r], [x + u + r, y, z + w - r], [x + u - r, y, z + w - r]]), t)
+          hold(x - 0.6, x + 0.6, z - 0.75, z + 0.75, 0.8)
+        }
+    },
+    // a slab of concrete in that park, painted in February 2026 with dishes of the town that have a face, arms and legs; a round bench of
+    // concrete behind it, and with `arbor` bars of green steel over the bench
+    slab(g, ink, b, { look = 0, arbor }, { hull, hold, shut }) {
+      const W = 1.15,
+        H = 3.1,
+        D = 0.17,
+        MINT = 0x8ccfae,
+        WHITE = 0xf6f4ec,
+        DARK = 0x23262d,
+        [SKY, FLOOR, BODY, TRIM] = [[0x2459b8, 0xd2303a, 0xf4d23c, 0xc98f1e], [0x2a4fa8, 0x1f3c85, 0xc5c9cf, 0xd2303a], [0xf1c52b, 0xe08a25, 0xe4572e, 0xf6f4ec], [0x8f97a3, 0xf1c52b, 0xd2303a, 0xf6f4ec]][look % 4]
+      // (its top slants)
+      sheet(hull, [[-W - 0.12, 0], [W + 0.12, 0], [W + 0.12, H + 0.55], [-W - 0.12, H + 0.05]], -D, D, MINT)
+      hold(-W - 0.12, W + 0.12, -D, D, H)
+      for (const t of [0, PI]) {
+        for (const q of [g, hull]) q.at(0, 0, 0, 1, t)
+        block(hull, -W, W, 0.12, 1.1, D, D + 0.02, FLOOR)
+        block(hull, -W, W, 1.1, H - 0.1, D, D + 0.02, SKY)
+        const z = D + 0.03,
+          y = 1.62,
+          bar = (p, q, w, c) => beam(g, p, q, z, w, 0.03, c)
+        for (const p of [-1, 1]) {
+          bar([p * 0.2, y - 0.45], [p * 0.3, 0.62], 0.1, DARK)
+          bar([p * 0.3, 0.6], [p * 0.56, 0.58], 0.15, WHITE)
+          bar([p * 0.45, y], [p * 0.82, y + (p * (look % 2 ? 1 : -1) > 0 ? 0.42 : -0.3)], 0.09, DARK)
+          g.plate(p * 0.86, y + (p * (look % 2 ? 1 : -1) > 0 ? 0.48 : -0.36), z, 0.13, 0.04, WHITE, 8)
+        }
+        if (look % 4 === 0) for (let i = 0; i < 3; i++) for (const [x, h, c] of [[0.56, 0.3, BODY], [0.6, 0.07, TRIM]]) block(hull, -x, x, y - 0.5 + i * 0.34, y - 0.5 + i * 0.34 + h, D + 0.02, D + 0.06, c)
+        else if (look % 4 === 1) hull.plate(0, y + 0.02, D + 0.02, 0.58, 0.05, BODY, 18)
+        else if (look % 4 === 2) {
+          sheet(hull, [...Array.from({ length: 9 }, (_, i) => [0.66 * cos(PI + (i / 8) * PI), y + 0.2 + 0.66 * sin(PI + (i / 8) * PI)])], D + 0.02, D + 0.06, BODY)
+          for (let i = 0; i < 5; i++) g.plate(-0.44 + i * 0.22, y + 0.26, D + 0.02, 0.17, 0.05, 0xf7e3a0, 8)
+        } else {
+          hull.plate(0, y - 0.08, D + 0.02, 0.52, 0.05, BODY, 16)
+          for (let i = 0; i < 5; i++) bar([0, y + 0.42], [(i - 2) * 0.17, y + 0.72 - Math.abs(i - 2) * 0.07], 0.07, 0x3f8f4a)
+        }
+        // the face
+        const f = look % 4 === 2 ? y - 0.1 : y + 0.08
+        for (const p of [-1, 1]) {
+          g.plate(p * 0.17, f, D + 0.07, 0.13, 0.02, WHITE, 10)
+          g.plate(p * 0.15, f - 0.02, D + 0.09, 0.06, 0.02, DARK, 8)
+          beam(g, [p * 0.17, f - 0.2], [0, f - 0.27], D + 0.07, 0.045, 0.02, DARK)
+        }
+        for (const [i, [u, v]] of [[-0.85, 2.72], [0.3, 2.78], [0.88, 2.5], [-0.35, 2.55], [-0.95, 1.5]].entries()) g.plate(u, v, D + 0.02, i % 2 ? 0.07 : 0.1, 0.02, 0xf7d23a, 5)
+      }
+      for (const q of [g, hull]) q.at()
+      // the bench: a low wall in a bow, white tiles with a violet seat
+      const [a0, a1] = [PI * 1.06, PI * 1.94]
+      arc(hull, 3.6, 4.1, 0.42, 0.42, a0, a1, 14, 0xe4e2da)
+      arc(hull, 3.55, 4.15, 0.5, 0.5, a0, a1, 14, 0x5d55a6, 0.42)
+      for (let i = 0; i < 6; i++) {
+        const p = (r, k) => [r * cos(mix(a0, a1, (i + k) / 6)), r * sin(mix(a0, a1, (i + k) / 6))]
+        shut([p(4.1, 0), p(4.1, 1), p(3.6, 1), p(3.6, 0)], 0.5)
+      }
+      if (!arbor) return
+      const GREEN = 0x2f8a78,
+        n = 12,
+        on = (r, i, y) => [r * cos(mix(a0, a1, i / n)), y, r * sin(mix(a0, a1, i / n))]
+      for (let i = 0; i <= n; i++) {
+        hull.limb([[...on(3.0, i, 2.75), 0.03], [...on(4.9, i, 2.75), 0.03]], GREEN, 4)
+        if (i < n) for (const r of [3.3, 3.95, 4.6]) hull.limb([[...on(r, i, 2.7), 0.035], [...on(r, i + 1, 2.7), 0.035]], GREEN, 4)
+        if (i % 4 === 0) hull.limb([[...on(4.35, i, 0), 0.06], [...on(4.35, i, 2.7), 0.05]], GREEN, 6)
+      }
+    },
+    // strings of bulbs from a pole to others round it: ends: [x, z]
+    festoon(g, ink, b, { ends, high: H = 4.6 }, { hull, lit, hold, level }) {
+      const pole = (x, z) => {
+        hull.limb([[x, level(x, z), z, 0.05], [x, level(x, z) + H + 0.1, z, 0.035]], 0x3c4147, 5)
+        hold(x - 0.06, x + 0.06, z - 0.06, z + 0.06, H)
+        return [x, level(x, z) + H, z]
+      }
+      const p = pole(0, 0)
+      for (const [x, z] of ends) {
+        const q = pole(x, z),
+          l = hypot(x, z),
+          n = Math.round(l / 0.9),
+          at = (t) => [0, 1, 2].map((k) => mix(p[k], q[k], t) - (k === 1 ? 0.24 * l * t * (1 - t) : 0))
+        for (let i = 0; i < n; i++) {
+          if (i) {
+            const [u, v, w] = at(i / n)
+            lit.turned([[v - 0.17, 0.01], [v - 0.09, 0.07], [v, 0.02]].map(([y, r]) => [y, r, r, u, w]), 0xffe3a0, 4)
+          }
+          if (i % 2 === 0) g.limb([[...at(i / n), 0.012], [...at(min(1, (i + 2) / n)), 0.012]], 0x22262a, 3)
+        }
+      }
     },
     // พลัส เพชรเกษม beside Big C Extra, the tallest house of this end of the town: thirty storeys in two wings at a right
     // angle, 75 and 49 m long, white, greys and brown in steps; cars behind upright slats in the five lowest, rooms of glass,

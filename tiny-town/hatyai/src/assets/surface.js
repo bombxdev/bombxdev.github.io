@@ -210,7 +210,13 @@ const STREET_LOOK = `
             // everything else that is flat, after its colour: lawn, earth or concrete
             float green = smoothstep(0.0, 0.03, c.g - max(c.r, c.b)), brown = smoothstep(1.2, 1.5, c.r / max(c.b, 0.01)) * (1.0 - green);
             vec4 s = green > 0.5 ? flatStuff(P, ${STUFF.grass}.0, 25.0, 0.374) : flatStuff(P, brown > 0.5 ? ${STUFF.earth}.0 : ${STUFF.concrete}.0, 25.0, 0.49);
-            c *= green > 0.5 ? 0.3 + 0.7 * s.z : s.z;
+            if (green > 0.5) {
+              // (the greens of the map are too bright from so near: a lawn of this town is drier in places, and trodden in others)
+              c = mix(c, dot(c, vec3(0.25, 0.65, 0.1)) * vec3(0.86, 1.12, 0.36), 0.7);
+              c *= mix(vec3(1.0), vec3(1.2, 1.0, 0.72), smoothstep(0.45, 0.8, g1.g * 0.6 + g2.r * 0.4) * 0.7) * (0.8 + 0.12 * big);
+              float worn = smoothstep(0.56, 0.76, g2.g * 0.6 + g1.b * 0.4 + (0.3 - s.w) * 0.25);
+              c = mix(c * (0.27 + 0.73 * s.z), vec3(0.28, 0.22, 0.148) * (0.9 + 0.2 * big), worn * 0.65);
+            } else c *= s.z;
             bump.xz = s.xy * (green > 0.5 ? 0.8 : 0.5);
             cave = green > 0.5 ? 0.55 + 0.45 * smoothstep(0.0, 0.5, s.w) : 0.75 + 0.25 * smoothstep(0.0, 0.5, s.w);
             thin = green * 0.3;

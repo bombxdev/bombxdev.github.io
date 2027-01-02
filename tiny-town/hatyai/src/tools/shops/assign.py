@@ -113,6 +113,9 @@ for r in M:
         if found: add(r, found)
         else: lost['inside something big'] += 1
         continue
+    if r.get('spot'): # (looked up by hand: the nearest wall, whatever lies before it)
+        found = closest(r, inside(r['x'], r['z']))
+        if found: add(r, found); continue
     ci, cj = math.floor(r['x'] / CELL), math.floor(r['z'] / CELL)
     k = int(REACH / CELL) + 1
     found = []
@@ -158,8 +161,9 @@ print(len(M), 'placed', len(place), dict(lost))
 # who stands beside whom: bays whose middles are one house apart and that look the same way
 near = collections.defaultdict(list)
 where = collections.defaultdict(list)
+known = {B[r['bay']][4] for r in info if r.get('spot') and 'bay' in r}
 for q, b in enumerate(B):
-    if b[5] in OPEN and b[6] != 2 or b[5] in HOME: where[(math.floor(b[0] / 0.15), math.floor(b[1] / 0.15))].append(q)
+    if b[5] in OPEN and b[6] != 2 or b[5] in HOME or b[4] in known: where[(math.floor(b[0] / 0.15), math.floor(b[1] / 0.15))].append(q)
 def beside(q):
     if q in near: return near[q]
     b = B[q]; i, j = math.floor(b[0] / 0.15), math.floor(b[1] / 0.15)

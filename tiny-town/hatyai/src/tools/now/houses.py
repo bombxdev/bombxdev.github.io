@@ -32,6 +32,8 @@ def at(x, z):
         if abs(b[2] / 100 - x) < 4 and abs(b[3] / 100 - z) < 4 and Polygon(outline(b)).buffer(0).contains(o): return i
     raise SystemExit(f'no house at {x},{z}')
 
+# (the halls with red roofs beside โนรา ไนท์มาร์เก็ต, as the picture from space has them)
+P['buildingStyles'][6]['roofs'] = ['#c9402f', '#d24a38']
 # ---- where, floors, style, what: only those whose height does not fit any more
 for x, z, floors, style, what in (
     (-52.83, 42.35, 8, HOTEL, 'Hatyai Hour, 160 ถนนนิพัทธ์อุทิศ 2 (Sep 2026)'),
@@ -88,6 +90,11 @@ for i, s in enumerate(P['stations']):
 for i, points in table.ROADS.items():
     assert P['roadClass'][i] == 'minor' and not P['roadNames'][i], i
     P['roads'][i] = points
+
+# ---- canals under the ground
+for i in sorted(table.COVERED, reverse=True):
+    print('covered:', P['riverNames'][i], P['rivers'][i])
+    for k in ('rivers', 'riverNames', 'riverWidths'): del P[k][i]
 
 # ---- streets that are missing
 for r in table.NEW_ROADS:

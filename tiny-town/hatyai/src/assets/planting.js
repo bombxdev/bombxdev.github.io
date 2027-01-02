@@ -1,7 +1,6 @@
 // ---- what grows along the streets, as the driver sees it ----
 // what is marked `leafy` gets the look of foliage in the packed city (see `foliage`)
-const hedge = new T.BoxGeometry(),
-  blooms = new T.DodecahedronGeometry(0.5)
+const blooms = new T.DodecahedronGeometry(0.5)
 leaf.userData.leafy = hedge.userData.leafy = true
 // how the baked crowns, hedges and trunks look: leaves over leaves; dark close by, where the sprays of leaves.js cover them
 const greenInk = { value: null }, // the greens there are
@@ -79,6 +78,10 @@ dressing.push(() => {
     FLOWER = [0xd9568a, 0xe0733a, 0xe8d8e2, 0xd8453f]
   let plants = 0
   palms.length = 0 // (the town may be packed once more, see drive.js)
+  for (const [x, z, size] of palmSpots) {
+    palms.push([x, hillAt(x, z), z, 0.0245 * size, (x * 7.3 + z * 3.1) % 6])
+    stakes.push({ x, z, r: 0.0036 * size, y: hillAt(x, z) })
+  }
   roads.forEach((road, ri) => {
     const apart = between[ri],
       deck = deckOf.get(ri),
